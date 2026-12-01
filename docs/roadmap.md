@@ -1,0 +1,61 @@
+# Roadmap: what gets built, in order
+
+*1 Dec 2026 (second version). Times are estimates, counted in Claude Code chats.*
+
+## Where we are
+
+| Done | Date |
+|---|---|
+| The idea, the planning rounds and the decisions (`../discussion.md`) | 29–30 Nov 2026 |
+| **The step 0 trial:** your channels read, sources and free limits measured, video packs tested on free AI | 29 Nov 2026 |
+| **The verdict: built on Hermes Agent.** You said yes | 30 Nov 2026 |
+| **All keys added and tested** (NVIDIA, Z.ai, OpenRouter, YouTube, the Telegram bot, your user number) | 30 Nov 2026 |
+| **The Oracle account:** Free Tier, no payment method saved, region Mumbai | 1 Dec 2026 |
+| **Renamed to Vidur.** New jobs: publisher, business advisor. Persona designed. Redesigned as a Hermes plugin with a tab on Hermes' configuration page | 1 Dec 2026 |
+| **The core code** (the Hermes-free half of step 1): settings, database, key pool, small AI calls, collectors (YouTube, news, trends, anime calendar), outlier score, the brief's facts, commands. 121 tests, and one real collect on the laptop: 9 channels, 519 videos, 267 headlines | 1 Dec 2026 |
+
+**Waiting for you:** the server ([install.md](install.md), Stage 2), a new bot token (you'll enter it on the configuration page),
+the LinkedIn app ([setup.md](setup.md), 1.6), and your LinkedIn profile and resume.
+
+---
+
+## The build steps
+
+| Step | What gets built | What you can do after it | Chats *(est.)* |
+|---|---|---|---|
+| **0. Install Hermes** | Hermes on the server; keys; Telegram locked to you; NVIDIA plus backups; voice notes; approvals; the first persona. **The test day,** including a tiny test plugin and the configuration page through SSH | Chat with Vidur by text or voice; reminders; quick research | 1 |
+| **1. Vidur's base** | ✅ *Done on the laptop:* your settings, the key pool, the collectors, the brief's facts. *Left, after step 0:* the plugin skeleton; the final persona; **the Vidur tab** (Setup, Connections, You, Persona); the hourly timed job; the morning brief in Vidur's voice | Open the configuration page; get a brief every morning | 1 more |
+| **2. Content analyst** | **Shorts first:** 4–7 Short ideas and 2–4 long ideas a week per channel, with your 3:1 rule; scores (outlier, Hindi gap, format); the video pack and Short scripts with their checks; titles, audit, weekly plan, comments; hot alerts | Ask for any pack; get ideas and alerts with deadlines | 2–3 |
+| **3. Business advisor** | The scoreboard; goals; the Sunday business review; blunt decision answers | A weekly review with one decision to make | 1 |
+| **4. Publisher** | Your profile card (LinkedIn profile, resume) and LinkedIn voice card; **the work feed from your laptop**; drafts **with an image**; the AI-sounding check; **`/post`, `/skip`, `/queue`**; scheduling; the Posts page; the 60-day reminder | Approve and publish LinkedIn posts from Telegram | 2 |
+| **5. Scout** | Clip Scout; the watch engine with tech news and jobs | Pick clips each morning; make any watch with one message | 1–2 |
+| **6. Learning and links** | Learning from marks, edits and results; hand-offs to your other tools and Claude Code; weekly backups; X posting if you want it | Vidur fits you better over time | 1 |
+
+**In total: about 10–13 chats.** Each step starts in a fresh chat in the `Vidur` folder.
+
+**The order is yours (1 Dec 2026):** content first, then business, then the publisher. Growing the channels and your presence is the first priority.
+
+**Step 0 is also the test.** If the free AI services don't last a normal day, or no free model can hold Vidur's persona,
+we stop and rethink before building more.
+
+---
+
+## After the first version
+
+| Idea | Note |
+|---|---|
+| **X posting** | About $0.015 a post through X's API. Reading X is the expensive part |
+| **Threads, Bluesky** | Free official posting |
+| **Carousels drawn by code** | A post's points turned into a swipeable document |
+| **Other chat apps** (WhatsApp, Discord) | Hermes already supports them |
+| **Voice replies** | Hermes already has them (`/voice on`) |
+| **Reddit watching** | Needs a free Reddit app login |
+| **Reading X, Instagram trends** | Paid or restricted |
+| **Claude "paid mode"** | A switch, if you ever want Claude's API in place of free models |
+| **Claude Code using Vidur's tools** | Through MCP over SSH ([building.md](building.md), section 10) |
+| **Tulika AI avatar** | On days you can't record, Tulika makes the video from Vidur's full script |
+| **Links to EditKaro, PostKaro and Tulika** | Optional switches. Vidur stays standalone |
+| **A public address for the configuration page** | With a password and HTTPS, for people who can't use SSH |
+| **Retention coach** | Send your retention file; Vidur replies with the one fix |
+| **A LinkedIn Page** for your tools | Needs LinkedIn's company approval |
+| **Open-source release** | Under a unique public name ([building.md](building.md), section 11) |

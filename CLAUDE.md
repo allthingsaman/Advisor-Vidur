@@ -1,0 +1,32 @@
+# Vidur: the owner's personal AI advisor
+
+Vidur is a plugin for Hermes Agent (an open-source assistant) plus its own plain-Python core. He lives on the owner's
+Telegram and has four jobs: content analyst, business advisor and analyst, publisher (LinkedIn), and scout.
+He was called Odin until 1 Dec 2026. He is standalone: never mix him with PostKaro or any Karo project.
+
+The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply here too.
+
+## At the start of every chat here
+1. Read `docs/README.md`, then the pages that fit the task:
+   - `docs/architecture.md`: what Vidur is, the path of a message and of a post, his parts.
+   - `docs/building.md`: the folder layout, tools, the `/post` command, tests, how code reaches the server.
+   - `docs/roadmap.md`: the build steps and where we are.
+   - `docs/persona.md`: his character and the persona file.
+   - `docs/capabilities.md`: what each job delivers.
+   - `docs/install.md` and `docs/setup.md`: the server, the keys, the install and the test day.
+2. Read the memory note `content-assistant-idea.md` (index:
+   `/home/amanu/.claude/projects/-home-amanu-Desktop-Vishwakarma-ClipKaro/memory/MEMORY.md`). Its newest rounds are at the bottom.
+   Save new notes there too.
+3. `discussion.md` is the planning history. Where it differs from `docs/`, `docs/` wins.
+
+## Rules for this project
+- Plan in plain words and wait for the owner's yes before writing or changing code. One step per chat, in a fresh chat.
+- Never change Hermes' own code. Vidur plugs in through the plugin system, the persona file, settings and timed jobs.
+- Nothing is published without the owner's `/post` command. The AI gets no publish tool.
+- Keys: `~/Desktop/Vishwakarma/MyApiKeys.env`. Never print, copy into chat or commit a key. Test with scripts that show status only.
+- Never run `sudo`, on the laptop or the server: give the owner one checked command block.
+- The core code must run and be tested on the laptop without Hermes, without internet and without keys.
+- Local only, never to GitHub: `discussion.md`, `step0/`, `step0-trial-report.md`, `step1-keys.md`, `private/`,
+  `docs/install.md`, `docs/setup.md`, `docs/youtube-skills-review.md`, and any other creator's name.
+- Say "install" for Hermes (it isn't ours). "Deploy" or "send to the server" is for Vidur's own code.
+- Simple, everyday words. Update the docs, `../HANDOVER.md` and the memory note when something changes.

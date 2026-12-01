@@ -1,0 +1,270 @@
+"""Vidur's settings: one YAML file with everything about the owner.
+
+load() reads the file, fills in the defaults and says in plain words what is wrong.
+Sections this step doesn't use yet (linkedin, clip_scout, watches) are kept as they are.
+"""
+from __future__ import annotations
+
+import copy
+import datetime as dt
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+DEFAULTS = {
+    "owner": {"call_me": "", "address": "tum", "language": "hinglish-roman", "bluntness": "full",
+              "gaali": False, "speaking_speed_wpm": 150},
+    "hours": {"timezone": "Asia/Kolkata", "sleep": "22:00-06:00", "morning_brief": "07:00"},
+    "goals": [],
+    "content": {"ideas_per_week": {"shorts": "4-7", "long": "2-4"}, "rule_3_to_1": True, "channels": []},
+    "releases": [],
+    "collect": {
+        "youtube": {"long": 30, "shorts": 30, "live": 10},   # newest videos read per channel, per kind
+        "news": {"max_age_hours": 48, "per_search": 30},
+        "trends": {"geo": "IN"},
+        "anime": {"days_ahead": 7},
+        "keep_days": 30,                                     # old news and trends are dropped after this
+    },
+    "brief": {"days": 7, "outlier_score": 1.5, "per_section": 5, "releases_days_ahead": 21},
+    "ai": {
+        "writer": {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "medium"},
+        "checker": {"service": "gemini", "model": "gemini-3.5-flash"},
+        "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
+        "max_tokens_per_call": 6000,
+    },
+    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000}},
+    "keys": {"file": ""},
+}
+
+AI_SERVICES = ("groq", "gemini")
+NEWS_LANGUAGES = ("en", "hi")
+CALENDARS = ("anime",)
+
+
+class SettingsError(Exception):
+    """The settings can't be used. The message lists every problem, one per line."""
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(name).lower())
+
+
+def parse_youtube(ref) -> tuple[str, str] | None:
+    """Turn a channel id, a handle or a channel link into ("id", "UC…") or ("handle", "@name")."""
+    ref = str(ref or "").strip()
+    m = re.search(r"(?:^|/)@([A-Za-z0-9._-]{3,30})(?:$|[/?])", ref)
+    if m:
+        return "handle", "@" + m.group(1)
+    m = re.search(r"(?:^|/channel/)(UC[0-9A-Za-z_-]{22})(?:$|[/?])", ref)
+    if m:
+        return "id", m.group(1)
+    return None
+
+
+def parse_hhmm(text) -> int | None:
+    """"07:30" -> minutes after midnight, or None when it isn't a time."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(text).strip())
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def parse_date(value) -> dt.date | None:
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    try:
+        return dt.date.fromisoformat(str(value).strip())
+    except ValueError:
+        return None
+
+
+def parse_range(value) -> tuple[int, int] | None:
+    """"4-7" -> (4, 7); 5 -> (5, 5)."""
+    m = re.fullmatch(r"(\d+)(?:\s*-\s*(\d+))?", str(value).strip())
+    if not m:
+        return None
+    lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+    return (lo, hi) if lo <= hi else None
+
+
+def check(data) -> list[str]:
+    """Every problem in the settings, in plain words. An empty list means they're fine."""
+    if not isinstance(data, dict):
+        return ["The settings file must be a list of named sections (owner:, hours:, content: …)."]
+    p: list[str] = []
+
+    def section(name):
+        v = data.get(name, {})
+        if not isinstance(v, dict):
+            p.append(f"'{name}' must be a section with its own lines under it.")
+            return {}
+        return v
+
+    hours = section("hours")
+    try:
+        ZoneInfo(str(hours.get("timezone")))
+    except Exception:
+        p.append(f"hours.timezone '{hours.get('timezone')}' is not a known timezone (example: Asia/Kolkata).")
+    sleep = str(hours.get("sleep", "")).split("-")
+    if len(sleep) != 2 or parse_hhmm(sleep[0]) is None or parse_hhmm(sleep[1]) is None:
+        p.append(f"hours.sleep '{hours.get('sleep')}' must look like \"22:00-06:00\".")
+    if parse_hhmm(hours.get("morning_brief", "")) is None:
+        p.append(f"hours.morning_brief '{hours.get('morning_brief')}' must be a time like \"07:00\".")
+
+    wpm = section("owner").get("speaking_speed_wpm")
+    if not isinstance(wpm, (int, float)) or isinstance(wpm, bool) or not 80 <= wpm <= 400:
+        p.append(f"owner.speaking_speed_wpm '{wpm}' must be a number between 80 and 400.")
+
+    if not isinstance(data.get("goals", []), list):
+        p.append("'goals' must be a list.")
+
+    content = section("content")
+    ideas = content.get("ideas_per_week", {})
+    for kind in ("shorts", "long"):
+        if not isinstance(ideas, dict) or parse_range(ideas.get(kind, "")) is None:
+            p.append(f"content.ideas_per_week.{kind} must be a number or a range like \"4-7\".")
+
+    channels = content.get("channels", [])
+    if not isinstance(channels, list):
+        p.append("content.channels must be a list.")
+        channels = []
+    seen: dict[str, str] = {}
+    for i, c in enumerate(channels, 1):
+        where = f"content.channels, entry {i}"
+        if not isinstance(c, dict) or not str(c.get("name", "")).strip():
+            p.append(f"{where}: needs a name.")
+            continue
+        where = f"channel '{c['name']}'"
+        s = slug(c.get("slug") or c["name"])
+        if not s:
+            p.append(f"{where}: the name needs at least one letter or number.")
+        elif s in seen:
+            p.append(f"{where}: has the same short name as '{seen[s]}'. Give one of them a 'slug'.")
+        seen[s] = c["name"]
+        if parse_youtube(c.get("youtube")) is None:
+            p.append(f"{where}: 'youtube' must be a channel id (UC…), a handle (@name) or a channel link.")
+        if not str(c.get("niche", "")).strip():
+            p.append(f"{where}: needs a 'niche' (one or two words, like movies).")
+        for j, w in enumerate(c.get("watch") or [], 1):
+            if not isinstance(w, dict) or not str(w.get("name", "")).strip() or parse_youtube(w.get("youtube")) is None:
+                p.append(f"{where}, watch entry {j}: needs a name and a 'youtube' id, handle or link.")
+        for j, n in enumerate(c.get("news") or [], 1):
+            if not isinstance(n, dict) or not str(n.get("q", "")).strip():
+                p.append(f"{where}, news entry {j}: needs 'q', the words to search for.")
+            elif n.get("lang", "en") not in NEWS_LANGUAGES:
+                p.append(f"{where}, news entry {j}: 'lang' must be en or hi.")
+        for cal in c.get("calendars") or []:
+            if cal not in CALENDARS:
+                p.append(f"{where}: calendar '{cal}' is not known. Known: {', '.join(CALENDARS)}.")
+
+    releases = data.get("releases", [])
+    if not isinstance(releases, list):
+        p.append("'releases' must be a list.")
+        releases = []
+    for i, r in enumerate(releases, 1):
+        if not isinstance(r, dict) or not str(r.get("title", "")).strip() or parse_date(r.get("date")) is None:
+            p.append(f"releases, entry {i}: needs a title and a date like 2026-12-18.")
+
+    collect = section("collect")
+    yt = collect.get("youtube", {})
+    for kind in ("long", "shorts", "live"):
+        n = yt.get(kind) if isinstance(yt, dict) else None
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 50:
+            p.append(f"collect.youtube.{kind} must be a whole number from 0 to 50.")
+    for path in ("news.max_age_hours", "news.per_search", "anime.days_ahead", "keep_days"):
+        v = collect
+        for part in path.split("."):
+            v = v.get(part) if isinstance(v, dict) else None
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            p.append(f"collect.{path} must be a whole number, 1 or more.")
+
+    ai = section("ai")
+    for role in ("writer", "checker", "backup"):
+        r = ai.get(role)
+        if not isinstance(r, dict) or r.get("service") not in AI_SERVICES or not str(r.get("model", "")).strip():
+            p.append(f"ai.{role} needs a service ({' or '.join(AI_SERVICES)}) and a model name.")
+    cap = ai.get("max_tokens_per_call")
+    if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
+        p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")
+    return p
+
+
+class Settings:
+    """The settings, with the defaults filled in."""
+
+    def __init__(self, data: dict | None = None, path: Path | None = None):
+        self.data = _merge(DEFAULTS, data or {})
+        self.path = path
+
+    def get(self, dotted: str, default=None):
+        v = self.data
+        for part in dotted.split("."):
+            if not isinstance(v, dict) or part not in v:
+                return default
+            v = v[part]
+        return v
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.get("hours.timezone"))
+
+    def channels(self, role: str | None = None) -> list[dict]:
+        """The owner's channels (role "own") and the ones they follow ("watch"), one entry per channel."""
+        out, seen = [], set()
+        for c in self.get("content.channels", []):
+            own = self._channel(c, "own", c.get("niche", ""), None)
+            entries = [own] + [self._channel(w, "watch", w.get("niche") or c.get("niche", ""), own["slug"])
+                               for w in c.get("watch") or []]
+            for e in entries:
+                if e["ref"] not in seen:
+                    seen.add(e["ref"])
+                    out.append(e)
+        return [c for c in out if role in (None, c["role"])]
+
+    @staticmethod
+    def _channel(c: dict, role: str, niche: str, follows: str | None) -> dict:
+        kind, ref = parse_youtube(c.get("youtube"))
+        return {
+            "slug": slug(c.get("slug") or c["name"]), "name": str(c["name"]).strip(), "role": role,
+            "niche": str(niche).strip(), "follows": follows, "ref": ref,
+            "youtube_id": ref if kind == "id" else None, "handle": ref if kind == "handle" else None,
+            "news": [{"q": str(n["q"]).strip(), "lang": n.get("lang", "en")} for n in c.get("news") or []],
+            "calendars": list(c.get("calendars") or []), "note": c.get("note", ""),
+        }
+
+    def releases(self) -> list[dict]:
+        return sorted(({"title": str(r["title"]).strip(), "date": parse_date(r["date"]),
+                        "niche": str(r.get("niche", "")).strip()} for r in self.get("releases", [])),
+                      key=lambda r: r["date"])
+
+
+def load(path: str | Path) -> Settings:
+    path = Path(path).expanduser()
+    if not path.exists():
+        raise SettingsError(f"No settings file at {path}. Copy settings/vidur.example.yaml there and fill it in.")
+    try:
+        import yaml
+    except ImportError:
+        raise SettingsError("The settings file is YAML and needs the PyYAML library: pip install pyyaml") from None
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        raise SettingsError(f"The settings file {path} can't be read as YAML:\n{e}") from None
+    if not isinstance(data, dict):
+        raise SettingsError("\n".join(check(data)))
+    problems = check(_merge(DEFAULTS, data))
+    if problems:
+        raise SettingsError("\n".join(problems))
+    return Settings(data, path)

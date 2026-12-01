@@ -1,0 +1,161 @@
+"""Vidur's database: one SQLite file.
+
+Only the tables this step uses. Each later step adds its own (ideas, drafts, goals …) as a new
+numbered change in MIGRATIONS, so an existing database is upgraded in place and never rebuilt.
+All times are stored as seconds since 1970, in UTC.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+DAY = 86400
+
+MIGRATIONS = [
+    # 1: channels and videos with views over time, collected items, free limits used, the collect log
+    """
+    CREATE TABLE channels (
+        id TEXT PRIMARY KEY, slug TEXT, name TEXT, handle TEXT, role TEXT, niche TEXT,
+        subscribers INTEGER, total_views INTEGER, video_count INTEGER, updated_at INTEGER);
+    CREATE TABLE channel_stats (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, subscribers INTEGER, total_views INTEGER, video_count INTEGER,
+        PRIMARY KEY (channel_id, day));
+    CREATE TABLE videos (
+        id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT, published_at INTEGER,
+        duration_s INTEGER, views INTEGER, likes INTEGER, comments INTEGER, status TEXT,
+        first_seen INTEGER, updated_at INTEGER);
+    CREATE INDEX videos_by_channel ON videos (channel_id, kind, published_at);
+    CREATE TABLE video_views (
+        video_id TEXT NOT NULL, at INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY (video_id, at));
+    CREATE TABLE items (
+        id INTEGER PRIMARY KEY, source TEXT NOT NULL, topic TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
+        url TEXT, publisher TEXT, published_at INTEGER, happens_at INTEGER, extra TEXT, first_seen INTEGER,
+        UNIQUE (source, topic, key));
+    CREATE INDEX items_by_topic ON items (source, topic, published_at);
+    CREATE TABLE usage (
+        day TEXT NOT NULL, service TEXT NOT NULL, key_name TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0, units INTEGER NOT NULL DEFAULT 0,
+        errors INTEGER NOT NULL DEFAULT 0, blocked_until INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+        PRIMARY KEY (day, service, key_name));
+    CREATE TABLE runs (
+        id INTEGER PRIMARY KEY, part TEXT NOT NULL, started_at INTEGER NOT NULL, seconds REAL, ok INTEGER, note TEXT);
+    """,
+]
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open the database (making it if needed) and bring it up to the newest layout."""
+    if str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=30)
+    conn.row_factory = sqlite3.Row
+    if str(path) != ":memory:":
+        conn.execute("PRAGMA journal_mode=WAL")   # the chat and a timed job can use the file at the same time
+    migrate(conn)
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    have = conn.execute("PRAGMA user_version").fetchone()[0]
+    if have > len(MIGRATIONS):
+        raise RuntimeError(f"This database is from a newer Vidur (layout {have}; this code knows {len(MIGRATIONS)}).")
+    for n in range(have, len(MIGRATIONS)):
+        conn.executescript("BEGIN;" + MIGRATIONS[n] + f"PRAGMA user_version = {n + 1}; COMMIT;")
+    return len(MIGRATIONS)
+
+
+def save_channel(conn, c: dict, now: int, day: str | None = None) -> None:
+    """Add or update one channel. With `day`, today's numbers are also kept in the history."""
+    conn.execute(
+        """INSERT INTO channels (id, slug, name, handle, role, niche, subscribers, total_views, video_count, updated_at)
+           VALUES (:id, :slug, :name, :handle, :role, :niche, :subscribers, :total_views, :video_count, :now)
+           ON CONFLICT (id) DO UPDATE SET
+             slug = excluded.slug, name = excluded.name, role = excluded.role, niche = excluded.niche,
+             handle = COALESCE(excluded.handle, handle),
+             subscribers = COALESCE(excluded.subscribers, subscribers),
+             total_views = COALESCE(excluded.total_views, total_views),
+             video_count = COALESCE(excluded.video_count, video_count), updated_at = excluded.updated_at""",
+        {"handle": None, "subscribers": None, "total_views": None, "video_count": None, **c, "now": now})
+    if day and c.get("subscribers") is not None:
+        conn.execute("INSERT OR REPLACE INTO channel_stats VALUES (?, ?, ?, ?, ?)",
+                     (c["id"], day, c["subscribers"], c.get("total_views"), c.get("video_count")))
+
+
+def save_video(conn, v: dict, now: int) -> bool:
+    """Add or update one video, and note its views now if they moved. Returns True for a video not seen before."""
+    is_new = conn.execute("SELECT 1 FROM videos WHERE id = ?", (v["id"],)).fetchone() is None
+    conn.execute(
+        """INSERT INTO videos (id, channel_id, kind, title, published_at, duration_s, views, likes, comments, status,
+                               first_seen, updated_at)
+           VALUES (:id, :channel_id, :kind, :title, :published_at, :duration_s, :views, :likes, :comments, :status,
+                   :now, :now)
+           ON CONFLICT (id) DO UPDATE SET
+             kind = excluded.kind, title = excluded.title, status = excluded.status,
+             published_at = COALESCE(excluded.published_at, published_at),
+             duration_s = COALESCE(excluded.duration_s, duration_s),
+             views = COALESCE(excluded.views, views), likes = COALESCE(excluded.likes, likes),
+             comments = COALESCE(excluded.comments, comments), updated_at = excluded.updated_at""",
+        {"duration_s": None, "likes": None, "comments": None, "status": None, "views": None, **v, "now": now})
+    if v.get("views") is not None:
+        _note_views(conn, v["id"], v["views"], v.get("published_at"), now)
+    return is_new
+
+
+def _note_views(conn, video_id: str, views: int, published_at: int | None, now: int) -> None:
+    """Keep views over time without filling the disk: hourly for a video's first 14 days, daily after that."""
+    last = conn.execute("SELECT at, views FROM video_views WHERE video_id = ? ORDER BY at DESC LIMIT 1",
+                        (video_id,)).fetchone()
+    if last is not None:
+        young = published_at is not None and now - published_at < 14 * DAY
+        gap = 50 * 60 if young else 23 * 3600
+        if views == last["views"] or now - last["at"] < gap:
+            return
+    conn.execute("INSERT OR REPLACE INTO video_views VALUES (?, ?, ?)", (video_id, now, views))
+
+
+def save_items(conn, source: str, topic: str, items: list[dict], now: int) -> int:
+    """Add collected items (news, trends, calendar entries). Returns how many were new."""
+    new = 0
+    for it in items:
+        extra = json.dumps(it["extra"], ensure_ascii=False) if it.get("extra") is not None else None
+        known = conn.execute("SELECT id FROM items WHERE source = ? AND topic = ? AND key = ?",
+                             (source, topic, it["key"])).fetchone()
+        if known is None:
+            conn.execute(
+                """INSERT INTO items (source, topic, key, title, url, publisher, published_at, happens_at, extra,
+                                      first_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (source, topic, it["key"], it["title"], it.get("url"), it.get("publisher"), it.get("published_at"),
+                 it.get("happens_at"), extra, now))
+            new += 1
+        elif it.get("happens_at") is not None:   # a calendar entry can move: keep its newest date
+            conn.execute("UPDATE items SET title = ?, happens_at = ?, extra = ? WHERE id = ?",
+                         (it["title"], it["happens_at"], extra, known["id"]))
+    return new
+
+
+def log_run(conn, part: str, started_at: int, seconds: float, ok: bool, note: str) -> None:
+    conn.execute("INSERT INTO runs (part, started_at, seconds, ok, note) VALUES (?, ?, ?, ?, ?)",
+                 (part, started_at, round(seconds, 2), int(ok), note[:500]))
+
+
+def last_runs(conn) -> list[sqlite3.Row]:
+    """The newest run of each part of the collect."""
+    return conn.execute(
+        "SELECT part, started_at, seconds, ok, note FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY part) "
+        "ORDER BY part").fetchall()
+
+
+def prune(conn, now: int, keep_days: int) -> int:
+    """Drop news and trends older than keep_days, and calendar entries that long past. Returns rows removed."""
+    cut = now - keep_days * DAY
+    n = conn.execute("DELETE FROM items WHERE source IN ('news', 'trends') AND COALESCE(published_at, first_seen) < ?",
+                     (cut,)).rowcount
+    n += conn.execute("DELETE FROM items WHERE source = 'calendar' AND happens_at < ?", (cut,)).rowcount
+    n += conn.execute("DELETE FROM runs WHERE started_at < ?", (cut,)).rowcount
+    return n
+
+
+def counts(conn) -> dict:
+    return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("channels", "videos", "video_views", "items", "runs")}

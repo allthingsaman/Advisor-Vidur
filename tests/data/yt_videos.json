@@ -1,0 +1,20 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {"kind": "youtube#video", "id": "vid00000001",
+     "snippet": {"publishedAt": "2027-01-09T12:00:00Z", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa",
+                 "title": "10-minute Paneer Tikka 🔥 || Hostel Wali Recipe", "liveBroadcastContent": "none"},
+     "contentDetails": {"duration": "PT3M26S"},
+     "statistics": {"viewCount": "4521", "likeCount": "310", "favoriteCount": "0", "commentCount": "42"}},
+    {"kind": "youtube#video", "id": "vid00000002",
+     "snippet": {"publishedAt": "2027-01-05T12:00:00Z", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa",
+                 "title": "Maggi Ke 3 Naye Tareeke", "liveBroadcastContent": "none"},
+     "contentDetails": {"duration": "PT58S"},
+     "statistics": {"favoriteCount": "0"}},
+    {"kind": "youtube#video", "id": "vid00000003",
+     "snippet": {"publishedAt": "2027-01-10T00:30:00Z", "channelId": "UCaaaaaaaaaaaaaaaaaaaaaa",
+                 "title": "Sunday Live: Biryani Banate Hain", "liveBroadcastContent": "upcoming"},
+     "contentDetails": {"duration": "P0D"},
+     "statistics": {"viewCount": "0", "likeCount": "3", "commentCount": "0"}}
+  ]
+}

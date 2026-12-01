@@ -1,0 +1,73 @@
+# Vidur's settings: everything about you, in one file.
+# Copy this file to your data folder as vidur.yaml and change it to fit you.
+#   on the server:  ~/.hermes/vidur/vidur.yaml
+#   on a laptop:    private/vidur.yaml inside this folder (git never sees it)
+# Check it any time with:  python -m vidur check
+# The people and channels below are made up.
+
+owner:
+  call_me: Riya              # what Vidur calls you
+  address: tum               # tu, tum or aap
+  language: hinglish-roman   # hinglish-roman, hindi or english
+  bluntness: full
+  gaali: false
+  speaking_speed_wpm: 160    # your speed on camera, in words a minute. Scripts are timed with it
+
+hours:
+  timezone: Asia/Kolkata
+  sleep: "22:00-06:00"       # no timed job runs in these hours
+  morning_brief: "07:00"
+
+goals:
+  - "Grow the cooking channel to 10,000 subscribers"
+
+content:
+  ideas_per_week: {shorts: "4-7", long: "2-4"}   # per channel
+  rule_3_to_1: true                              # of every 4 ideas: 3 for views, 1 experiment
+  channels:
+    - name: Riya Cooks
+      youtube: "@riyacooks-example"              # a handle (@name), a channel id (UC…) or the channel's link
+      niche: cooking
+      note: "quick weeknight recipes"
+      watch:                                     # channels you follow in this niche
+        - {name: Tadka Lab, youtube: "@tadkalab-example"}
+        - {name: Ghar Ka Khana, youtube: "https://www.youtube.com/channel/UCexampleexampleexample0"}
+      news:                                      # Google News searches for this channel; lang is en or hi
+        - {q: "street food India", lang: en}
+        - {q: "रेसिपी", lang: hi}
+    - name: Riya Anime
+      youtube: "UCexampleexampleexample1"
+      niche: anime
+      calendars: [anime]                         # adds this week's most-followed anime episodes to the brief
+
+# Dates you want in the brief. "niche" ties a date to the channels of that niche; without it, every channel gets it.
+releases:
+  - {title: "A big food festival", date: 2027-01-15, niche: cooking}
+
+# --- The parts below have sensible defaults. Change them only if you need to. ---
+
+collect:
+  youtube: {long: 30, shorts: 30, live: 10}      # newest videos read per channel and kind (50 at most)
+  news: {max_age_hours: 48, per_search: 30}
+  trends: {geo: IN}
+  anime: {days_ahead: 7}
+  keep_days: 30                                  # old news and trends are dropped after this many days
+
+brief:
+  days: 7                    # how far back "recent" goes
+  outlier_score: 1.5         # a followed channel's video is listed when it has this many times its normal views
+  per_section: 5
+  releases_days_ahead: 21
+
+ai:                          # Vidur's own small calls. The main chat brain is set in Hermes, not here
+  writer:  {service: groq, model: openai/gpt-oss-120b, reasoning: medium}
+  checker: {service: gemini, model: gemini-3.5-flash}
+  backup:  {service: groq, model: qwen/qwen3.8-27b}
+  max_tokens_per_call: 6000
+
+limits:                      # per key, per day. A key that reaches its cap rests until the next day
+  groq: {calls_per_day: 1000}
+  youtube: {units_per_day: 10000}
+
+keys:
+  file: ""                   # a file with NAME=value lines, if your keys are not in Hermes' own .env

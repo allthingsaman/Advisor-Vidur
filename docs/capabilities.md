@@ -1,0 +1,227 @@
+# What Vidur can do
+
+Vidur's four jobs, what to say to him, what comes free with Hermes, and what he won't do.
+How it works inside is in [architecture.md](architecture.md). His character is in [persona.md](persona.md).
+
+*1 Dec 2026. A plan: only the core code under it is built so far. When each part arrives is in [roadmap.md](roadmap.md).*
+
+## In simple words
+
+Vidur lives on your Telegram. He has four jobs:
+
+| Job | In one line | Arrives in |
+|---|---|---|
+| **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | Steps 1–2 |
+| **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 |
+| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post` | Step 4 |
+| **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | Step 5 |
+
+Behind all four: **he learns** from your marks and results, and **everything about you is a setting**.
+
+---
+
+## What you can say (examples)
+
+| You say | Vidur does |
+|---|---|
+| *"Aaj ke ideas do"* | The top ideas per channel, with format and deadline |
+| *"G1 ka pack bhejo"* | The full video pack for idea G1 |
+| *"Is topic pe Short banau ya long?"* | Format advice with the reason |
+| *"Ye title check karo: …"* | Checks the title and thumbnail text; suggests better pairs |
+| *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
+| *A voice note with a thought* | A LinkedIn draft built from your own words |
+| `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
+| *"Is hafte ka hisaab do"* | The scoreboard and where you stand on your goals |
+| *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
+| *"Aaj ke clips dikhao"* | Today's Clip Scout list |
+| *"Roz 9 baje top 5 tech news bhejo"* | Makes a new watch and starts it after your okay |
+| *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
+| *"Ye AI jaisa laga"* | Saves what was wrong as a rule, with your yes |
+
+---
+
+## Job 1: Content analyst
+
+**For:** ALL THINGS (movies), Gaming Things, Anime Things, and Reels from the same ideas.
+
+### Your plan (1 Dec 2026): Shorts first
+**The goal right now is audience, not money:** bring the channels back to life and build viewers for the new ones.
+
+| | Each week, per channel |
+|---|---|
+| **Short ideas** | **4–7** |
+| **Long-video ideas** | **2–4** |
+| **Your 3:1 rule** | Of every 4 ideas, **3 core** (what should bring the most views) and **1 explore** (an experiment to widen the channel, so it isn't stuck on one topic) |
+
+- **Gaming Things:** your streams give you videos and clips already. Vidur's job there is **variety**: ideas beyond GTA, so the channel isn't one game.
+- **Shorts come two ways:** ideas made as Shorts from the start, and clips cut from your long videos and streams with your clipping tool.
+  Vidur marks which long ideas will clip well.
+
+### What you get
+- **The morning brief (7 AM):** top ideas per channel, today's deadlines, and what's releasing soon.
+- **Hot alerts:** something in your niche is taking off and there's a Hindi gap, with a deadline.
+- **Viral finder:** videos that beat their own channel's normal by a wide margin, and what they have in common.
+- **Idea cards:** the idea, why now, the data, the **Hindi gap**, core or explore (your 3:1 rule), the deadline,
+  **the format**, and how sure Vidur is.
+- **The video pack** (on request, about a minute):
+  - **5 hooks, the best 2 word for word,** with scores;
+  - titles and thumbnail text, checked for phone and desktop length;
+  - the plan with timing;
+  - **the full script word for word** at your speed (220 words a minute), in your voice;
+  - a **Short script**;
+  - a description draft;
+  - every number with its source.
+- **The weekly content plan,** a **channel audit**, and **comments** turned into ideas and reply drafts.
+
+### Format advice: what the numbers say about a Shorts-first plan
+**For your goal, Shorts first is the right call:** Shorts are how new viewers find a channel. Three things from the 2026 data to keep in mind:
+
+| What the data says | What Vidur does with it |
+|---|---|
+| **Shorts bring discovery; long videos bring nearly all the money.** Shorts pay a small fraction per view | Fine for now, since audience is the goal. Vidur tells you when a channel is ready to lean on long videos |
+| Channels posting Shorts had much stronger long videos than channels with none, but **at 35+ Shorts a month the gain was gone** | Your 4–7 a week is 16–28 a month: under that line. Vidur keeps it there |
+| A vendor study found **gaming channels grow better on long videos** than on Shorts | For Gaming Things, the stream videos stay the base and Shorts are the hook |
+| **A Short over 1 minute with any copyright claim is blocked worldwide** | Shorts with movie or anime footage stay **under 60 seconds** |
+| Instagram and Facebook now **cut the reach of accounts that mostly re-upload** others' videos; clips with added analysis count as original | Reels get your voice or your take on top, never a bare clip |
+
+For every idea Vidur says **Short, long or both, and why**. Once a month he checks the mix against your real results and tells you bluntly if it isn't working.
+*These numbers come from large studies of mostly English channels. No Hindi-only study exists, so your own results outrank them.*
+
+### How mistakes are kept out
+A second model checks every pack; code forces a rewrite when a number has no source, the timing is off,
+or a line sounds machine-made. For big videos there's **"Claude se check karao"**.
+
+---
+
+## Job 2: Business advisor and analyst
+
+**The analyst (numbers):**
+- **The scoreboard:** for each channel, uploads, views, subscribers and the best and worst video against your normal;
+  your GitHub projects (stars, releases); LinkedIn numbers you send.
+- **Goals:** you set a few (for example *"ALL THINGS: 2 long videos a week"*, *"LinkedIn: 3 posts a week"*).
+  Vidur tracks them and tells you plainly where you're behind.
+- **The weekly business review (Sunday):** what worked, what didn't, the one decision waiting on you, and next week's plan sized to your hours.
+- **Opportunity watch:** things worth acting on in your field (a release date, a trend, a paid clipping campaign, a programme you qualify for).
+
+**The advisor (judgment):** ask him anything: *"ye karu ya wo?"* He answers the way [persona.md](persona.md) describes:
+- **one recommendation**;
+- the reason and the numbers behind it;
+- the risk;
+- what would change his mind.
+
+**An honest limit:** free AI models are decent at reasoning from numbers and weak at deep business judgment.
+Vidur's advice is as good as the data he has. **For a decision that costs real money or months, use "Claude se check karao".**
+
+---
+
+## Job 3: Publisher (LinkedIn first)
+
+**The goal:** grow your LinkedIn audience as a builder, with posts that sound like you.
+
+### How it works
+1. **Vidur starts from something real:**
+   - **what you built in your `Vishwakarma` projects** (the work feed, below);
+   - what you shipped publicly (he reads your public GitHub releases);
+   - a result (a video that beat your normal, a number);
+   - a mistake and what it taught you;
+   - **a voice note** where you talk through a thought. This gives the most "you" posts, because the content is your words.
+2. **He writes a draft** in your LinkedIn voice, and a code check sends back anything that sounds generated.
+3. **You get "Draft #7" on Telegram,** exactly as it would be posted.
+4. **You change it by talking** (*"doosri line hatao"*), drop it (`/skip 7`), or publish it (`/post 7`, or `/post 7 5pm`).
+5. **Two days later** he asks for the numbers or a screenshot, and learns what works for you.
+
+### Who he writes as
+You're a software engineer who builds his own AI tools and runs channels. Vidur keeps a **private profile card** made from
+your LinkedIn profile and resume, so posts fit your real experience.
+
+### The work feed: from your laptop to Vidur
+Vidur lives on the server and can't see your laptop. So:
+- when a piece of work is finished in a Karo project, a **three-line note** goes into one work log on the laptop: what was built, why it matters, one number;
+- a small sync sends new notes to Vidur over the SSH link;
+- Vidur picks the notes worth a post, and asks you one question when he needs your opinion.
+
+### The image
+Every post gets an image. In this order, because posts with real pictures reach more people and generated art is the fastest way to look AI-made:
+1. **A real screenshot or photo** you send, or one from the project.
+2. **A clean card drawn by code:** a number, a before/after, a small diagram, in your colours. The text is always spelled right.
+3. **An AI-generated picture,** when the first two don't fit. Your Cloudflare key can make these for free (to be tested).
+
+You see the image with the draft, and can swap it before `/post`.
+
+### What he follows (from 2026 studies of millions of posts)
+- **2–4 posts a week.** More than about 7 a week lowers the reach of each one.
+- **A picture or a swipeable document with a real screenshot** reaches more people than plain text or video.
+- **Text of 1,000+ characters** does better than a few short lines. The first line has to earn the "see more".
+- **No link in the post body** (it cuts reach by about a fifth to a quarter).
+- **Weekday afternoons,** roughly 3–8 pm, then adjusted to your own results.
+- **Three hashtags or fewer.** No reshares, no "comment YES" bait.
+- **Posts that read as AI-written got 22–45% less engagement** in detector-based studies. This is why the persona work matters.
+
+### The limits you should know
+- **You approve every post.** LinkedIn's rules forbid automated posting, and the design makes it impossible anyway.
+- **LinkedIn doesn't let a personal app read results.** So you send Vidur the numbers or a screenshot.
+- **You reconnect LinkedIn every 60 days** (2 minutes; Vidur reminds you).
+- **No auto-comments, no auto-likes, no hidden browser.** All three can get an account restricted.
+- **A blunt expectation:** no study promises a follower count. Growth on LinkedIn is slow and steady; reach per post has fallen for most creators since 2024.
+
+### Later
+- **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
+- **Threads and Bluesky:** free, if you want them.
+- **Carousels made for you** from a post's points, drawn by code.
+
+---
+
+## Job 4: Scout
+
+- **Clip Scout:** each morning, the most-viewed **clippable** videos of the last 24 hours by category (podcasts, mysteries, streams).
+  Songs, trailers and Shorts are left out. You pick, and clip with your own tools.
+  *One fact to know: Instagram and Facebook now cut the reach of accounts that mostly re-upload others' videos.
+  Clips with your own take added count as original.*
+- **Tech news:** 5–10 items a day, each with one line on why it matters to you.
+- **Job hunter:** only jobs new since yesterday that match your profile. Sources: Adzuna and company career pages (Indeed can't be read by a program).
+  He never applies without your yes.
+- **Any watch:** one message makes a new one.
+
+---
+
+## Setup, settings and learning
+
+- **The first meeting:** he asks what to call you, your language, what you want help with, your channels, goals and hours.
+- **Changing anything:** by message, or on the **Vidur tab** of the configuration page.
+- **Keys and connections** (the Telegram token, AI keys, LinkedIn) are entered on the configuration page, never in chat.
+- **Learning:** your marks, your edits to drafts, and your results change what he suggests next.
+  The AI itself doesn't get smarter; what grows is **what Vidur knows about you**.
+
+---
+
+## Free with Hermes
+
+- Chat about anything; quick web research.
+- Voice notes in, and voice replies if you turn them on (`/voice on`).
+- Reminders: *"Kal 10 baje yaad dilana ki thumbnail banana hai."*
+- Search of your past chats.
+- WhatsApp, Discord and other chat apps later, with the same Vidur.
+
+| Command | What it does |
+|---|---|
+| `/post 7`, `/skip 7`, `/queue` | Publish, drop, or list drafts (Vidur's) |
+| `/connect` | How to open the configuration page; LinkedIn status (Vidur's) |
+| `/approve`, `/deny` | Allow or refuse a risky action |
+| `/memory pending` | What Vidur wants to remember; then approve or reject |
+| `/voice on`, `/voice off` | Voice replies |
+| `/update` | Update Hermes |
+
+---
+
+## What Vidur won't do
+
+| He won't | Why |
+|---|---|
+| Publish anything without your `/post` | Your name is on it. It's also LinkedIn's rule |
+| Comment, like or message as you | Automated engagement gets accounts restricted |
+| Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
+| Apply for a job or contact anyone | Your yes first |
+| Read your private YouTube or LinkedIn numbers by himself | Not available to a personal app. You send them |
+| Read Indeed, or X's feed | Blocked, or paid |
+| Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |
+| Handle passwords or private details in chat | The free AI services may keep what they're sent |

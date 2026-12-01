@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ht="https://trends.google.com/trending/rss" version="2.0">
+ <channel>
+  <title>Daily Search Trends</title>
+  <link>https://trends.google.com/trending/rss?geo=IN</link>
+  <item>
+   <title>street food festival</title>
+   <ht:approx_traffic>2000+</ht:approx_traffic>
+   <description/>
+   <link>https://trends.google.com/trending/rss?geo=IN</link>
+   <pubDate>Sat, 9 Jan 2027 08:30:00 -0800</pubDate>
+   <ht:picture_source>Example Times</ht:picture_source>
+   <ht:news_item>
+    <ht:news_item_title>Street food festival opens in Mumbai this weekend</ht:news_item_title>
+    <ht:news_item_snippet/>
+    <ht:news_item_url>https://exampletimes.test/street-food-festival</ht:news_item_url>
+    <ht:news_item_source>Example Times</ht:news_item_source>
+   </ht:news_item>
+  </item>
+  <item>
+   <title>india vs australia</title>
+   <ht:approx_traffic>50000+</ht:approx_traffic>
+   <pubDate>Sat, 9 Jan 2027 07:00:00 -0800</pubDate>
+  </item>
+  <item>
+   <title></title>
+  </item>
+ </channel>
+</rss>

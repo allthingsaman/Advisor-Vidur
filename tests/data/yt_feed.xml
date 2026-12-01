@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <link rel="self" href="http://www.youtube.com/feeds/videos.xml?playlist_id=UUSHaaaaaaaaaaaaaaaaaaaaaa"/>
+ <id>yt:playlist:UUSHaaaaaaaaaaaaaaaaaaaaaa</id>
+ <yt:playlistId>UUSHaaaaaaaaaaaaaaaaaaaaaa</yt:playlistId>
+ <yt:channelId>UCaaaaaaaaaaaaaaaaaaaaaa</yt:channelId>
+ <title>Short videos</title>
+ <author>
+  <name>Riya Cooks</name>
+  <uri>https://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa</uri>
+ </author>
+ <published>2021-03-04T10:00:00+00:00</published>
+ <entry>
+  <id>yt:video:sht00000001</id>
+  <yt:videoId>sht00000001</yt:videoId>
+  <yt:channelId>UCaaaaaaaaaaaaaaaaaaaaaa</yt:channelId>
+  <title>Chai Mein Namak? 😂 &amp; Dosto Ka Reaction</title>
+  <link rel="alternate" href="https://www.youtube.com/shorts/sht00000001"/>
+  <author><name>Riya Cooks</name><uri>https://www.youtube.com/channel/UCaaaaaaaaaaaaaaaaaaaaaa</uri></author>
+  <published>2027-01-09T05:51:37+00:00</published>
+  <updated>2027-01-09T17:14:45+00:00</updated>
+  <media:group>
+   <media:title>Chai Mein Namak? 😂 &amp; Dosto Ka Reaction</media:title>
+   <media:content url="https://www.youtube.com/v/sht00000001?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i1.ytimg.com/vi/sht00000001/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Chai ka naya experiment.</media:description>
+   <media:community>
+    <media:starRating count="12" average="5.00" min="1" max="5"/>
+    <media:statistics views="937"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:sht00000002</id>
+  <yt:videoId>sht00000002</yt:videoId>
+  <yt:channelId>UCaaaaaaaaaaaaaaaaaaaaaa</yt:channelId>
+  <title>30 Second Raita</title>
+  <link rel="alternate" href="https://www.youtube.com/shorts/sht00000002"/>
+  <published>2027-01-02T03:00:00+00:00</published>
+  <media:group>
+   <media:title>30 Second Raita</media:title>
+  </media:group>
+ </entry>
+</feed>
