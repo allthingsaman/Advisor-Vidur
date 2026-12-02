@@ -187,6 +187,21 @@ class SigningIn(Base):
         store.remove(OWN)
         self.assertIsNone(store.get(OWN))
 
+    def test_a_fresh_empty_window_for_each_sign_in(self):
+        from unittest import mock
+        with mock.patch.object(connections.shutil, "which", lambda name: "/usr/bin/" + name), \
+                mock.patch.object(connections.subprocess, "Popen") as popen, \
+                mock.patch.object(connections.tempfile, "mkdtemp", side_effect=["/tmp/p1", "/tmp/p2"]):
+            opener = connections.fresh_window_opener()
+            opener("https://accounts.google.com/x")
+            opener("https://accounts.google.com/y")
+        first, second = popen.call_args_list[0][0][0], popen.call_args_list[1][0][0]
+        self.assertEqual(first[:2], ["/usr/bin/google-chrome", "--user-data-dir=/tmp/p1"])
+        self.assertEqual(first[-1], "https://accounts.google.com/x")
+        self.assertEqual(second[1], "--user-data-dir=/tmp/p2", "every sign-in gets its own empty profile")
+        with mock.patch.object(connections.shutil, "which", lambda name: None):
+            self.assertIsNone(connections.fresh_window_opener(), "no Chrome: the usual browser is used")
+
     def test_the_real_listener_takes_the_answer_once_and_only_on_this_computer(self):
         import threading
         import urllib.request

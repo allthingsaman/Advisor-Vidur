@@ -16,6 +16,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.parse
 import webbrowser
@@ -25,7 +26,7 @@ from . import channels as channels_mod, db, keys, net
 
 SCOPES = ("https://www.googleapis.com/auth/yt-analytics.readonly",      # view YouTube Analytics reports
           "https://www.googleapis.com/auth/youtube.readonly")           # view the YouTube account (which channel)
-AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+AUTH_URL = "https://accounts.google.com/o/oauth2/auth"        # the same address PostKaro signs in through
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 MINE_URL = "https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true"
@@ -150,6 +151,23 @@ def _reason(r: net.Response) -> str:
 
 
 # --- signing in ------------------------------------------------------------------------------------------
+
+def fresh_window_opener():
+    """A way to open each sign-in in a brand-new, empty Chrome window (its own temporary profile).
+
+    Google's channel chooser can break when many Google accounts are signed in in one browser. In an empty
+    window only the account picked on the page is signed in. Returns None when Chrome isn't installed."""
+    chrome = next((shutil.which(n) for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+                   if shutil.which(n)), None)
+    if chrome is None:
+        return None
+
+    def open_fresh(url: str) -> None:
+        profile = tempfile.mkdtemp(prefix="vidur-signin-")
+        subprocess.Popen([chrome, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+                          "--new-window", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return open_fresh
+
 
 def browser_ask(build, say=print, timeout: float = 300, open_browser=webbrowser.open) -> dict:
     """Open Google's sign-in page and wait for it to send the owner back to this computer.

@@ -71,6 +71,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("channel", nargs="?", help="for remove: the channel's short name")
     p.add_argument("--once", action="store_true", help="for youtube: one sign-in only")
     p.add_argument("--minutes", type=float, default=5, help="for youtube: how long to wait for each sign-in")
+    p.add_argument("--same-browser", action="store_true",
+                   help="for youtube: use your usual browser, not a fresh empty window for each sign-in")
     sub.add_parser("numbers", help="your channels' own numbers, from the read-only connection")
     p = sub.add_parser("pack", help="write the script pack for one idea, for Claude Code")
     p.add_argument("idea", help="the idea's id, like G12")
@@ -178,6 +180,9 @@ def _connect(say, args, settings, conn, home) -> int:
         say(f"Disconnected: {name}. Google was asked to cancel the pass, and it is deleted here." if name else
             f"'{args.channel}' is not one of your channels: " + ", ".join(c["slug"] for c in settings.channels("own")))
         return 0 if name else 2
+    opener = None if args.same_browser else connections.fresh_window_opener()
+    if opener:
+        say("Each sign-in opens in a fresh, empty Chrome window. Close that window after it says \"Vidur: done\".")
     failures = 0
     while True:
         left = [s for s in connections.status(settings, conn, home) if not s["connected"]]
@@ -188,7 +193,9 @@ def _connect(say, args, settings, conn, home) -> int:
             "On Google's page, pick the Google account that owns one of them, then press Allow.")
         try:
             got = connections.connect(settings, conn, home, say=say,
-                                      ask=lambda build: connections.browser_ask(build, say, args.minutes * 60))
+                                      ask=lambda build: connections.browser_ask(
+                                          build, say, args.minutes * 60,
+                                          **({"open_browser": opener} if opener else {})))
             say(f"✓ Connected: {got['name']} (read-only).")
             failures = 0
         except connections.ConnectError as e:
