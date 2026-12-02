@@ -16,7 +16,12 @@ DEFAULTS = {
               "gaali": False, "speaking_speed_wpm": 150},
     "hours": {"timezone": "Asia/Kolkata", "sleep": "22:00-06:00", "morning_brief": "07:00"},
     "goals": [],
-    "content": {"ideas_per_week": {"shorts": "4-7", "long": "2-4"}, "rule_3_to_1": True, "channels": []},
+    "content": {
+        "ideas_per_week": {"shorts": "4-7", "long": "2-4"}, "rule_3_to_1": True, "channels": [],
+        # the watch list Vidur grows by himself: how many channels he adds per channel of yours, and his bars
+        "watch": {"per_niche": 12, "min_subscribers": 10000, "min_hindi_share": 0.5, "min_fit": 0.25,
+                  "search_days": 30, "candidates": 40},
+    },
     "releases": [],
     "collect": {
         "youtube": {"long": 30, "shorts": 30, "live": 10},   # newest videos read per channel, per kind
@@ -25,6 +30,12 @@ DEFAULTS = {
         "anime": {"days_ahead": 7},
         "keep_days": 30,                                     # old news and trends are dropped after this
     },
+    "ideas": {
+        "lookback_days": 14,          # a topic's demand is read from this many days of videos
+        "hit_score": 1.5,             # a video at this many times its channel's normal counts as a hit
+        "news_topics": 20,            # per channel, this many of the strongest topics get their own news search
+        "weights": {"demand": 0.4, "timing": 0.25, "gap": 0.15, "fit": 0.2},
+    },
     "brief": {"days": 7, "outlier_score": 1.5, "per_section": 5, "releases_days_ahead": 21},
     "ai": {
         "writer": {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "medium"},
@@ -32,13 +43,15 @@ DEFAULTS = {
         "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
         "max_tokens_per_call": 6000,
     },
-    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000}},
+    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
     "keys": {"file": ""},
 }
 
 AI_SERVICES = ("groq", "gemini")
 NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
+LEANS = ("shorts", "long")
+CONFIDENCES = ("normal", "low")
 
 
 class SettingsError(Exception):
@@ -168,11 +181,34 @@ def check(data) -> list[str]:
         for cal in c.get("calendars") or []:
             if cal not in CALENDARS:
                 p.append(f"{where}: calendar '{cal}' is not known. Known: {', '.join(CALENDARS)}.")
+        if c.get("lean", "shorts") not in LEANS:
+            p.append(f"{where}: 'lean' must be shorts or long.")
+        find = c.get("find") or []
+        if not isinstance(find, list) or any(not str(q).strip() for q in find):
+            p.append(f"{where}: 'find' must be a list of search words, like [\"movie review hindi\"].")
+        ig = c.get("ignore") or {}
+        if not isinstance(ig, dict) or (ig.get("before") is not None and parse_date(ig["before"]) is None) \
+                or not isinstance(ig.get("words") or [], list):
+            p.append(f"{where}: 'ignore' takes 'before' (a date like 2022-01-01) and/or 'words' (a list).")
+        fit = c.get("fit") or {}
+        if not isinstance(fit, dict) or fit.get("confidence", "normal") not in CONFIDENCES:
+            p.append(f"{where}: 'fit.confidence' must be normal or low.")
 
     releases = data.get("releases", [])
     if not isinstance(releases, list):
         p.append("'releases' must be a list.")
         releases = []
+    watch = content.get("watch", {})
+    for name in ("per_niche", "min_subscribers", "search_days", "candidates"):
+        v = watch.get(name) if isinstance(watch, dict) else None
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            p.append(f"content.watch.{name} must be a whole number, 0 or more.")
+    weights = (data.get("ideas") or {}).get("weights") if isinstance(data.get("ideas"), dict) else None
+    if not isinstance(weights, dict) or set(weights) != {"demand", "timing", "gap", "fit"} or any(
+            not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in weights.values()) \
+            or not sum(weights.values()):
+        p.append("ideas.weights needs four numbers: demand, timing, gap, fit.")
+
     for i, r in enumerate(releases, 1):
         if not isinstance(r, dict) or not str(r.get("title", "")).strip() or parse_date(r.get("date")) is None:
             p.append(f"releases, entry {i}: needs a title and a date like 2026-12-18.")
@@ -242,6 +278,13 @@ class Settings:
             "youtube_id": ref if kind == "id" else None, "handle": ref if kind == "handle" else None,
             "news": [{"q": str(n["q"]).strip(), "lang": n.get("lang", "en")} for n in c.get("news") or []],
             "calendars": list(c.get("calendars") or []), "note": c.get("note", ""),
+            "lean": c.get("lean", "shorts"), "find": [str(q).strip() for q in c.get("find") or []],
+            "ignore_before": parse_date((c.get("ignore") or {}).get("before")) if (c.get("ignore") or {}).get(
+                "before") is not None else None,
+            "ignore_words": [str(w).lower().strip() for w in (c.get("ignore") or {}).get("words") or []],
+            "fit_confidence": (c.get("fit") or {}).get("confidence", "normal"),
+            "fit_why": str((c.get("fit") or {}).get("why", "")).strip(),
+            "via": "api", "pinned": True,
         }
 
     def releases(self) -> list[dict]:

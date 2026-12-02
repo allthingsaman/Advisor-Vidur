@@ -19,7 +19,7 @@ class ReadingReplies(unittest.TestCase):
 
     def test_channels(self):
         a, b = youtube.read_channels(json.loads(data("yt_channels.json")))
-        self.assertEqual(a, {"id": OWN, "name": "Riya Cooks", "subscribers": 5400, "total_views": 1200300,
+        self.assertEqual(a, {"id": OWN, "name": "Riya Cooks", "country": None, "subscribers": 5400, "total_views": 1200300,
                              "video_count": 210})
         self.assertIsNone(b["subscribers"], "a channel that hides its subscribers has no count")
         self.assertEqual(youtube.read_channels(None), [])

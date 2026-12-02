@@ -5,17 +5,29 @@
     python -m vidur collect             read every source into the database
     python -m vidur collect --only news,trends
     python -m vidur brief               the facts for the morning brief
+    python -m vidur watch find          search YouTube for channels worth watching, and add the best
+                                        (--again: judge the ones found before again, without a new search)
+    python -m vidur watch list          who is watched for each of your channels (--all: also found and dropped)
+    python -m vidur watch add REF --for CHANNEL      watch a channel you name (a found name, UC… id, @handle, link)
+    python -m vidur watch drop NAME     stop watching a channel, for good
+    python -m vidur watch history --since 2026-09-01   read every watched channel's videos back to that date
+    python -m vidur label               the free AI labels new video titles: topic and kind (--since, --limit)
+    python -m vidur ideas               this week's ideas with ratings (--new: work them out again first)
+    python -m vidur check-ratings       test the ratings on a past month (--month 2026-11 --tune 2026-10)
+    python -m vidur pack G12            write the script pack for one idea, for Claude Code
 
 Nothing here ever prints a key: keys are shown by name only.
 """
 from __future__ import annotations
 
 import argparse
+import calendar
 import datetime as dt
 import sys
 import time
 
-from . import __version__, brief, collect, db, paths, settings as settings_mod
+from . import (__version__, brief, channels, collect, db, ideas, label, pack, paths, ratingcheck,
+               settings as settings_mod, watch)
 from .keys import KeyPool, scrub
 
 
@@ -31,6 +43,27 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("collect", help="read every source into the database")
     p.add_argument("--only", help="only these parts, comma-separated: " + ", ".join(collect.PARTS))
     sub.add_parser("brief", help="the facts for the morning brief")
+    p = sub.add_parser("watch", help="the watch list Vidur grows: find, list, add, drop, history")
+    p.add_argument("action", choices=("find", "list", "add", "drop", "history"))
+    p.add_argument("name", nargs="?", help="for add and drop: the channel")
+    p.add_argument("--for", dest="follows", help="for add: which of your channels it is watched for (its short name)")
+    p.add_argument("--all", action="store_true", help="for list: also the found and the dropped ones")
+    p.add_argument("--since", help="for history: a date like 2026-09-01")
+    p.add_argument("--again", action="store_true", help="for find: judge the channels found before again, no new search")
+    p = sub.add_parser("label", help="have the free AI label new video titles with their topic and kind")
+    p.add_argument("--since", help="label videos published since this date (default: 90 days back)")
+    p.add_argument("--limit", type=int, help="stop after about this many titles")
+    p = sub.add_parser("ideas", help="this week's ideas with ratings")
+    p.add_argument("--new", action="store_true", help="work the list out again from the newest data first")
+    p.add_argument("--no-ai", action="store_true", help="with --new: plain working titles, no AI call")
+    p.add_argument("--no-news", action="store_true", help="with --new: don't ask the news about each topic")
+    p = sub.add_parser("check-ratings", help="test the ratings on a past month")
+    p.add_argument("--month", help="the month to test on, like 2026-11 (default: last month)")
+    p.add_argument("--tune", help="the month the weights are tuned on (default: the month before that)")
+    p.add_argument("--no-news", action="store_true", help="don't ask the news about each topic")
+    p = sub.add_parser("pack", help="write the script pack for one idea, for Claude Code")
+    p.add_argument("idea", help="the idea's id, like G12")
+    p.add_argument("--no-search", action="store_true", help="skip the one YouTube search")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -66,10 +99,133 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if args.command == "brief":
             say(brief.text(brief.facts(settings, conn, pool)))
             return 0
+        if args.command == "watch":
+            return _watch(say, args, settings, conn, pool)
+        if args.command == "ideas":
+            if args.new:
+                got = ideas.make(settings, conn, pool, use_ai=not args.no_ai, ask_news=not args.no_news)
+                for problem in got["problems"]:
+                    say(f"✗ {problem}")
+                if got["unlabelled"]:
+                    say(f"Note: {got['unlabelled']} recent videos have no label yet and were not used. "
+                        "Run: python -m vidur label")
+            say(ideas.text(settings, conn))
+            return 0
+        if args.command == "check-ratings":
+            return _check_ratings(say, args, settings, conn, home)
+        if args.command == "pack":
+            try:
+                got = pack.make(settings, conn, pool, args.idea, home, search=not args.no_search)
+            except ValueError as e:
+                say(str(e))
+                return 2
+            for problem in got["problems"]:
+                say(f"✗ {problem}")
+            say(f"Pack written: {got['path']}")
+            say(f"The script will go to: ~/Desktop/Vishwakarma/{got['target']}")
+            say("In a Claude Code chat, say:")
+            say(f"  {got['ask']}")
+            return 0
+        if args.command == "label":
+            since = _since(args.since, 90)
+            if since is None:
+                say("--since needs a date like 2026-09-01.")
+                return 2
+            got = label.run(settings, conn, pool, since, args.limit, say=say)
+            say(f"{got['labelled']} titles labelled in {got['calls']} AI calls; {got['left']} left.")
+            if got["problem"]:
+                say(f"  ✗ stopped: {got['problem']}")
+            return 0 if not got["problem"] else 1
     finally:
         conn.commit()
         conn.close()
     return 2
+
+
+def _month(text: str | None, back: int, tz) -> str | None:
+    """"2026-11" checked; without one, the month `back` months before this one."""
+    if text:
+        try:
+            dt.date.fromisoformat(text + "-01")
+            return text
+        except ValueError:
+            return None
+    today = dt.datetime.now(tz).date()
+    year, month = today.year, today.month - back
+    while month < 1:
+        year, month = year - 1, month + 12
+    return f"{year}-{month:02d}"
+
+
+def _check_ratings(say, args, settings, conn, home) -> int:
+    month = _month(args.month, 1, settings.tz)
+    tune = _month(args.tune, 1, settings.tz) if args.tune else (
+        _month(None, 0, settings.tz) if month is None else
+        (dt.date.fromisoformat(month + "-01") - dt.timedelta(days=1)).strftime("%Y-%m"))
+    if month is None or tune is None:
+        say("--month and --tune need a month like 2026-11.")
+        return 2
+    p = ratingcheck.PASS
+    say(f"The pass mark, fixed before the run: at least {p['min_topics']} topics tested; the top-rated third must "
+        f"hit {p['top_minus_bottom']} points more often than the bottom third, {p['top_minus_all']} more than all "
+        f"tested topics, and {p['top_minus_copy']} more than \"copy last week's biggest topic\".")
+    got = ratingcheck.run(settings, conn, month, tune, home, ask_news=not args.no_news, say=say)
+    say(f"Rated {got['rated']} topics, tested {got['tested']} (not tested: {got['not_tested']}).")
+    for line in got["lines"]:
+        say(f"  {line}")
+    say({"pass": "VERDICT: PASSED.", "fail": "VERDICT: FAILED. The starting weights stay; idea lists will say so.",
+         "too_few": "VERDICT: too few topics to say. Idea lists stay marked UNTESTED."}[got["verdict"]])
+    say(f"Report: {got['report']}")
+    return 0
+
+
+def _since(text: str | None, default_days: int) -> int | None:
+    """A date like 2026-09-01 as seconds; without one, `default_days` back from now. None when it isn't a date."""
+    if not text:
+        return int(time.time()) - default_days * 86400
+    day = settings_mod.parse_date(text)
+    return calendar.timegm(day.timetuple()) if day else None
+
+
+def _watch(say, args, settings, conn, pool) -> int:
+    if args.action == "find":
+        got = watch.find(settings, conn, pool, say=say, search=not args.again)
+        say(f"{got['searches']} searches, {got['looked_at']} channels looked at, {len(got['added'])} added.")
+        for name in got["added"]:
+            say(f"  + {name}")
+        for problem in got["problems"]:
+            say(f"  ✗ {problem}")
+        if got["added"]:
+            say("Next: python -m vidur watch history --since <a date>   (their older videos, once)")
+        return 0 if got["looked_at"] else 1
+    if args.action == "list":
+        for group in watch.listing(settings, conn, args.all):
+            say(f"== watched for {group['channel']} ({group['slug']}): "
+                f"{sum(r['state'] in ('pinned', 'watching') for r in group['rows'])} channels ==")
+            for r in group["rows"]:
+                say(f"  [{r['state']}] {r['name']}: {r['reason']}")
+        return 0
+    if args.action == "drop":
+        name = watch.drop(conn, args.name or "")
+        say(f"Dropped: {name}. It won't be added again." if name else
+            f"No single found channel matches '{args.name}'. See: python -m vidur watch list --all")
+        return 0 if name else 2
+    if args.action == "add":
+        try:
+            say(f"Watching: {watch.add(settings, conn, pool, args.name or '', args.follows or '')}")
+            return 0
+        except ValueError as e:
+            say(str(e))
+            return 2
+    since = _since(args.since, 0) if args.since else None
+    if since is None:
+        say("history needs --since with a date like 2026-09-01.")
+        return 2
+    got = watch.history(settings, conn, pool, since, say=say)
+    say(f"{got['channels']} channels read back, {got['videos']} videos.")
+    for problem in got["problems"]:
+        say(f"  ✗ {problem}")
+    return 0 if not got["problems"] else 1
 
 
 def _status(say, home, settings, conn, pool) -> int:
@@ -92,6 +248,8 @@ def _status(say, home, settings, conn, pool) -> int:
         used = f"{u['units']:,} points" if u["service"] == "youtube" else f"{u['calls']:,} calls, {u['tokens']:,} tokens"
         say(f"  {u['service']}: {used}" + (f" (daily cap {cap:,})" if cap else "")
             + (f"; {u['resting']} key(s) resting" if u["resting"] else ""))
+    say(f"YouTube searches today: {collect.youtube.searches_today(conn, now)} "
+        f"(Vidur's cap {settings.get('limits.youtube.searches_per_day')})")
     say("Last collect:")
     runs = db.last_runs(conn)
     if not runs:

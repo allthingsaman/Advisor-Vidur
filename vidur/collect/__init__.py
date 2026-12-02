@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import time
 
-from .. import db
+from .. import channels as channels_mod, db
 from ..keys import scrub
 from . import calendars, news, trends, youtube
 
@@ -21,7 +21,7 @@ def run(settings, conn, pool, only: list[str] | None = None, now: int | None = N
     now = int(now if now is not None else time.time())
     day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
     jobs = {
-        "youtube": lambda: youtube.collect(settings, conn, pool, now, day),
+        "youtube": lambda: _youtube(settings, conn, pool, now, day),
         "news": lambda: news.collect(settings, conn, now, pause),
         "trends": lambda: trends.collect(settings, conn, now),
         "calendar": lambda: calendars.collect(settings, conn, now, pause),
@@ -48,3 +48,10 @@ def run(settings, conn, pool, only: list[str] | None = None, now: int | None = N
         db.prune(conn, now, settings.get("collect.keep_days"))
         conn.commit()
     return results
+
+
+def _youtube(settings, conn, pool, now, day) -> dict:
+    """The owner's channels and the pinned ones through the key; the channels Vidur found through the free feeds."""
+    got = youtube.collect(settings, conn, pool, now, day, channels_mod.all_channels(settings, conn))
+    channels_mod.tidy(settings, conn)
+    return got

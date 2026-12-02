@@ -125,19 +125,22 @@ class FakeYouTube:
         self.api_calls = 0
         self.points_left: int | None = None
         self.keys_seen: set[str] = set()
+        self.searches: list[dict] = []          # every search asked, as its query
+        self.search_results: dict[str, list[tuple[str, str]]] = {}   # search words -> [(video id, channel id)]
         fake_net.on("googleapis.com/youtube/v3/", self._api)
         fake_net.on("youtube.com/feeds/videos.xml", self._feed)
 
-    def channel(self, cid: str, name: str, handle: str | None = None, subscribers: int | None = 1000):
-        self.channels[cid] = {"name": name, "handle": handle, "subscribers": subscribers,
+    def channel(self, cid: str, name: str, handle: str | None = None, subscribers: int | None = 1000,
+                country: str | None = "IN"):
+        self.channels[cid] = {"name": name, "handle": handle, "subscribers": subscribers, "country": country,
                               "videos": {"long": [], "short": [], "live": []}}
         return self
 
     def video(self, cid: str, vid: str, kind: str = "long", views: int | None = 100, age_days: float = 10,
-              title: str | None = None, status: str = "none", seconds: int = 300):
+              title: str | None = None, status: str = "none", seconds: int = 300, audio: str | None = None):
         self.channels[cid]["videos"][kind].append(
             {"id": vid, "title": title or f"Video {vid}", "views": views, "published_at": int(NOW - age_days * DAY),
-             "status": status, "seconds": seconds})
+             "status": status, "seconds": seconds, "audio": audio})
         self.channels[cid]["videos"][kind].sort(key=lambda v: -v["published_at"])
         return self
 
@@ -170,8 +173,22 @@ class FakeYouTube:
             if not videos:
                 return net.Response(404, json.dumps({"error": {"code": 404, "errors": [
                     {"reason": "playlistNotFound"}]}}).encode())
-            return self._json({"items": [{"contentDetails": {"videoId": v["id"], "videoPublishedAt": iso(
-                v["published_at"])}} for v in videos[: int(q.get("maxResults", 5))]]})
+            start, size = int(q.get("pageToken", 0)), int(q.get("maxResults", 5))
+            page = {"items": [{"contentDetails": {"videoId": v["id"], "videoPublishedAt": iso(
+                v["published_at"])}} for v in videos[start: start + size]]}
+            if start + size < len(videos):
+                page["nextPageToken"] = str(start + size)
+            return self._json(page)
+        if path == "search":
+            self.searches.append(q)
+            items = []
+            for vid, cid in self.search_results.get(q.get("q", ""), []):
+                title = next((v["title"] for vs in self.channels[cid]["videos"].values() for v in vs
+                              if v["id"] == vid), f"Video {vid}")
+                items.append({"id": {"videoId": vid}, "snippet": {
+                    "channelId": cid, "channelTitle": self.channels[cid]["name"], "title": title,
+                    "publishedAt": iso(NOW - 5 * DAY)}})
+            return self._json({"items": items})
         if path == "videos":
             wanted = q["id"].split(",")
             assert len(wanted) <= 50, "the API takes 50 ids at most"
@@ -184,7 +201,8 @@ class FakeYouTube:
                                                                    "commentCount": "1"}
                             items.append({"id": v["id"], "snippet": {
                                 "publishedAt": iso(v["published_at"]), "channelId": cid, "title": v["title"],
-                                "liveBroadcastContent": v["status"]},
+                                "liveBroadcastContent": v["status"],
+                                **({"defaultAudioLanguage": v["audio"]} if v.get("audio") else {})},
                                 "contentDetails": {"duration": f"PT{v['seconds']}S"}, "statistics": stats})
             return self._json({"items": items})
         return net.Response(400, b'{"error": {"code": 400, "message": "unknown call"}}')
@@ -194,7 +212,8 @@ class FakeYouTube:
         stats = {"viewCount": "50000", "videoCount": "40", "hiddenSubscriberCount": c["subscribers"] is None}
         if c["subscribers"] is not None:
             stats["subscriberCount"] = str(c["subscribers"])
-        return {"id": cid, "snippet": {"title": c["name"]}, "statistics": stats}
+        snippet = {"title": c["name"], **({"country": c["country"]} if c.get("country") else {})}
+        return {"id": cid, "snippet": snippet, "statistics": stats}
 
     @staticmethod
     def _json(obj) -> net.Response:
@@ -235,3 +254,71 @@ def typical_youtube(fake_net: FakeNet) -> FakeYouTube:
     yt.video(WATCH, "watch-plain", "long", views=80000, age_days=4, title="Dal Tadka Basics")
     yt.video(OWN, "own-live-soon", "live", views=0, age_days=-0.5, status="upcoming", seconds=0)
     return yt
+
+
+def fake_groq(fake_net: FakeNet, answer) -> list[dict]:
+    """A pretend Groq. `answer(system, prompt)` returns the text (or a dict, sent as JSON) the model "writes".
+    Returns the list that fills with every request body, so a test can read what was asked."""
+    asked: list[dict] = []
+
+    def reply(call):
+        body = json.loads(call["body"])
+        asked.append(body)
+        system = "".join(m["content"] for m in body["messages"] if m["role"] == "system")
+        prompt = "".join(m["content"] for m in body["messages"] if m["role"] == "user")
+        text = answer(system, prompt)
+        if isinstance(text, net.Response):
+            return text
+        if not isinstance(text, str):
+            text = json.dumps(text, ensure_ascii=False)
+        return net.Response(200, json.dumps({"choices": [{"message": {"content": text}}],
+                                             "usage": {"total_tokens": 100}}).encode())
+    fake_net.on("api.groq.com", reply)
+    return asked
+
+
+# --- a small niche already in the database, for the ideas, the rating check and the pack -----------------------
+
+W1, W2, W3 = "UCw1w1w1w1w1w1w1w1w1w1w1", "UCw2w2w2w2w2w2w2w2w2w2w2", "UCw3w3w3w3w3w3w3w3w3w3w3"
+
+
+def niche_settings(**channel) -> Settings:
+    """One channel of the owner's (cooking) with three pinned channels to watch."""
+    return Settings({
+        "owner": {"call_me": "Riya", "speaking_speed_wpm": 200},
+        "content": {"ideas_per_week": {"shorts": 7, "long": "2-4"}, "channels": [
+            {"name": "Riya Cooks", "youtube": OWN, "niche": "cooking",
+             "watch": [{"name": "Tadka Lab", "youtube": W1}, {"name": "Desi Rasoi", "youtube": W2},
+                       {"name": "Chef Rohan", "youtube": W3}], **channel}]},
+        "releases": [{"title": "Street Food Festival", "date": "2027-01-15", "niche": "cooking"}],
+    })
+
+
+def seed_video(conn, vid: str, cid: str, views: int = 1000, age_days: float = 10, kind: str = "long",
+               title: str | None = None, topic: str | None = None, angle: str | None = "guide", now: int = NOW):
+    db.save_video(conn, {"id": vid, "channel_id": cid, "kind": kind, "title": title or f"Video {vid}",
+                         "published_at": int(now - age_days * DAY), "views": views}, now)
+    conn.execute("UPDATE videos SET topic = ?, angle = ? WHERE id = ?", (topic, angle, vid))
+
+
+def seed_niche(conn, now: int = NOW) -> None:
+    """The owner's channel and three watched ones, each with eight old videos at about 1,000 views (their normal)."""
+    for cid, name, role in ((OWN, "Riya Cooks", "own"), (W1, "Tadka Lab", "watch"), (W2, "Desi Rasoi", "watch"),
+                            (W3, "Chef Rohan", "watch")):
+        db.save_channel(conn, {"id": cid, "slug": name.lower().replace(" ", ""), "name": name, "role": role,
+                               "niche": "cooking", "subscribers": 5000}, now)
+        for i in range(8):
+            for kind in ("long", "short"):
+                seed_video(conn, f"{cid[2:4]}-{kind}-{i}", cid, views=1000, age_days=30 + i * 4, kind=kind,
+                           topic="general", angle="other", now=now)
+    conn.commit()
+
+
+def rss(items: list[tuple[str, str, int]]) -> bytes:
+    """A Google News feed from (headline, outlet, when)."""
+    import email.utils
+    body = "".join(
+        f"<item><title>{t} - {p}</title><link>https://news.example/{i}</link><guid>g{i}-{abs(hash(t)) % 99999}</guid>"
+        f"<pubDate>{email.utils.formatdate(when, usegmt=True)}</pubDate><source url=\"https://{i}.example\">{p}</source>"
+        "</item>" for i, (t, p, when) in enumerate(items))
+    return f"<?xml version=\"1.0\"?><rss><channel>{body}</channel></rss>".encode()

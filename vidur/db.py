@@ -41,6 +41,26 @@ MIGRATIONS = [
     CREATE TABLE runs (
         id INTEGER PRIMARY KEY, part TEXT NOT NULL, started_at INTEGER NOT NULL, seconds REAL, ok INTEGER, note TEXT);
     """,
+    # 2: the watch list Vidur grows, labels on videos and headlines, ideas with ratings, small saved facts
+    """
+    ALTER TABLE videos ADD COLUMN ignored INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE videos ADD COLUMN topic TEXT;
+    ALTER TABLE videos ADD COLUMN angle TEXT;
+    ALTER TABLE videos ADD COLUMN lang TEXT;
+    ALTER TABLE items ADD COLUMN topic_label TEXT;
+    CREATE INDEX videos_by_topic ON videos (topic, published_at);
+    CREATE TABLE watchlist (
+        channel_id TEXT PRIMARY KEY, name TEXT, follows TEXT NOT NULL, niche TEXT, state TEXT NOT NULL,
+        source TEXT NOT NULL, subscribers INTEGER, hindi_share REAL, fit REAL, median_views INTEGER,
+        uploads_30d INTEGER, hits INTEGER, reason TEXT, country TEXT, audio_hindi REAL, kind TEXT, spoken TEXT,
+        titles TEXT, found_at INTEGER, updated_at INTEGER);
+    CREATE TABLE ideas (
+        id TEXT PRIMARY KEY, channel TEXT NOT NULL, week TEXT NOT NULL, topic TEXT NOT NULL, kind TEXT NOT NULL,
+        angle TEXT, title TEXT, why TEXT, rating INTEGER, parts TEXT, sure TEXT, role TEXT, deadline INTEGER,
+        facts TEXT, state TEXT NOT NULL DEFAULT 'new', made_at INTEGER, updated_at INTEGER,
+        UNIQUE (channel, week, topic, kind));
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    """,
 ]
 
 
@@ -153,7 +173,18 @@ def prune(conn, now: int, keep_days: int) -> int:
                      (cut,)).rowcount
     n += conn.execute("DELETE FROM items WHERE source = 'calendar' AND happens_at < ?", (cut,)).rowcount
     n += conn.execute("DELETE FROM runs WHERE started_at < ?", (cut,)).rowcount
+    n += conn.execute("DELETE FROM items WHERE source = 'topicnews' AND COALESCE(published_at, first_seen) < ?",
+                      (now - max(keep_days, 120) * DAY,)).rowcount      # kept longer: the rating check reads it
     return n
+
+
+def get_meta(conn, key: str, default=None):
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else default
+
+
+def set_meta(conn, key: str, value) -> None:
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
 
 
 def counts(conn) -> dict:

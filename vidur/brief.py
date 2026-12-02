@@ -10,7 +10,7 @@ import json
 import time
 from zoneinfo import ZoneInfo
 
-from . import db
+from . import channels as channels_mod, db
 from .score import outliers, stories
 
 DAY = 86400
@@ -24,7 +24,7 @@ def facts(settings, conn, pool=None, now: int | None = None) -> dict:
     days = settings.get("brief.days")
     top = settings.get("brief.per_section")
     news_hours = settings.get("collect.news.max_age_hours")
-    all_channels = settings.channels()
+    all_channels = channels_mod.all_channels(settings, conn)
     ids = _ids(conn, all_channels)
 
     out = {"made_at": now, "date": today, "timezone": str(tz), "days": days, "channels": [], "warnings": [],
@@ -97,7 +97,8 @@ def _ids(conn, channels: list[dict]) -> dict[str, str]:
 
 
 def _days_since_last(conn, channel_id: str, kind: str, now: int) -> float | None:
-    row = conn.execute("SELECT MAX(published_at) FROM videos WHERE channel_id = ? AND kind = ? AND status IS NULL",
+    row = conn.execute("SELECT MAX(published_at) FROM videos WHERE channel_id = ? AND kind = ? AND status IS NULL "
+                       "AND ignored = 0",
                        (channel_id, kind)).fetchone()
     return round((now - row[0]) / DAY, 1) if row[0] else None
 

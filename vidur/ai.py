@@ -44,7 +44,8 @@ def est_tokens(text: str) -> int:
 
 
 def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: str = "",
-        want_json: bool = False, max_out: int = 1500, temperature: float | None = None) -> Reply:
+        want_json: bool = False, max_out: int = 1500, temperature: float | None = None,
+        reasoning: str | None = None) -> Reply:
     """Ask the model that has this role (writer or checker); fall to the backup model if it can't answer."""
     cap = settings.get("ai.max_tokens_per_call")
     size = est_tokens(system) + est_tokens(prompt) + max_out
@@ -68,7 +69,8 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
                 break
             started = time.time()
             try:
-                r = _call(service, model, key, system, prompt, want_json, max_out, temperature, choice)
+                r = _call(service, model, key, system, prompt, want_json, max_out, temperature,
+                          {**choice, "reasoning": reasoning} if reasoning and choice.get("reasoning") else choice)
             except net.NetError as e:
                 pool.used(key)
                 said.append(f"{service} {model}: {e}")

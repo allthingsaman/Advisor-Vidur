@@ -16,7 +16,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 from .. import db, net
-from ..keys import KeyPool, NoKey
+from ..keys import KeyPool, NoKey, day_of
 
 API = "https://www.googleapis.com/youtube/v3/"
 FEED = "https://www.youtube.com/feeds/videos.xml?playlist_id="
@@ -63,6 +63,7 @@ def read_channels(payload: dict) -> list[dict]:
     for it in (payload or {}).get("items") or []:
         st = it.get("statistics") or {}
         out.append({"id": it["id"], "name": (it.get("snippet") or {}).get("title"),
+                    "country": (it.get("snippet") or {}).get("country"),
                     "subscribers": None if st.get("hiddenSubscriberCount") else _int(st.get("subscriberCount")),
                     "total_views": _int(st.get("viewCount")), "video_count": _int(st.get("videoCount"))})
     return out
@@ -107,6 +108,27 @@ def read_feed(body: bytes) -> tuple[dict, list[dict]]:
     return channel, [v for v in videos if v["id"]]
 
 
+def read_page(payload: dict) -> tuple[list[tuple[str, int | None]], str | None]:
+    """One page of a channel's list -> ([(video id, when it was published)], the next page's token or None)."""
+    rows = []
+    for it in (payload or {}).get("items") or []:
+        cd = it.get("contentDetails") or {}
+        if cd.get("videoId"):
+            rows.append((cd["videoId"], parse_time(cd.get("videoPublishedAt"))))
+    return rows, (payload or {}).get("nextPageToken")
+
+
+def read_search(payload: dict) -> list[dict]:
+    """Search results -> the videos found, each with its channel."""
+    out = []
+    for it in (payload or {}).get("items") or []:
+        sn, vid = it.get("snippet") or {}, (it.get("id") or {}).get("videoId")
+        if vid and sn.get("channelId"):
+            out.append({"video_id": vid, "channel_id": sn["channelId"], "channel_name": sn.get("channelTitle"),
+                        "title": sn.get("title"), "published_at": parse_time(sn.get("publishedAt"))})
+    return out
+
+
 # --- the calls -----------------------------------------------------------------------------------
 
 def _api(pool: KeyPool, path: str, **params):
@@ -134,6 +156,87 @@ def _api(pool: KeyPool, path: str, **params):
         pool.block_for_today(key, f"YouTube refused the key ({reason or r.status})")
         raise OutOfPoints(f"YouTube refused the key ({reason or r.status})")
     raise net.NetError(f"YouTube API {path}: HTTP {r.status} {reason} {message}"[:200])
+
+
+SEARCH_SERVICE = "youtube_search"      # searches have their own small daily allowance, so they are counted apart
+
+
+def searches_today(conn, now: float) -> int:
+    row = conn.execute("SELECT SUM(calls) FROM usage WHERE day = ? AND service = ?",
+                       (day_of("youtube", now), SEARCH_SERVICE)).fetchone()
+    return row[0] or 0
+
+
+def search(pool: KeyPool, conn, now: float, cap: int | None, **params) -> list[dict]:
+    """One YouTube search for videos. Raises OutOfPoints when today's searches (Vidur's own cap) are used."""
+    if conn is not None and cap is not None and searches_today(conn, now) >= cap:
+        raise OutOfPoints(f"today's {cap} YouTube searches are used")
+    found = read_search(_api(pool, "search", part="snippet", type="video", maxResults=50, **params))
+    if conn is not None:
+        ident = (day_of("youtube", now), SEARCH_SERVICE, "searches")
+        conn.execute("INSERT OR IGNORE INTO usage (day, service, key_name) VALUES (?, ?, ?)", ident)
+        conn.execute("UPDATE usage SET calls = calls + 1 WHERE day = ? AND service = ? AND key_name = ?", ident)
+        conn.commit()
+    return found
+
+
+def channel_numbers(pool: KeyPool, channel_ids: list[str]) -> list[dict]:
+    """Name, subscribers and totals for many channels: one point per 50."""
+    out = []
+    for i in range(0, len(channel_ids), 50):
+        out += read_channels(_api(pool, "channels", part="snippet,statistics", id=",".join(channel_ids[i:i + 50])))
+    return out
+
+
+def channel_by_handle(pool: KeyPool, handle: str) -> dict | None:
+    found = read_channels(_api(pool, "channels", part="snippet,statistics", forHandle=handle))
+    return found[0] if found else None
+
+
+def audio_languages(pool: KeyPool, video_ids: list[str]) -> dict[str, str | None]:
+    """The spoken language YouTube has on record for each video (often missing, sometimes wrong). 1 point per 50."""
+    out = {}
+    for i in range(0, len(video_ids), 50):
+        for it in (_api(pool, "videos", part="snippet", id=",".join(video_ids[i:i + 50])) or {}).get("items") or []:
+            out[it["id"]] = (it.get("snippet") or {}).get("defaultAudioLanguage")
+    return out
+
+
+def feed_videos(channel_id: str, kinds=("long", "short")) -> list[dict]:
+    """A channel's newest videos from the free public feeds (up to 15 of each kind), each marked with its kind."""
+    out = []
+    for kind in kinds:
+        r = net.get(FEED + _list_id(kind, channel_id))
+        if r.status == 404:
+            continue
+        if r.status != 200:
+            raise net.NetError(f"YouTube feed: HTTP {r.status}")
+        out += [{**v, "kind": kind} for v in read_feed(r.body)[1]]
+    return out
+
+
+def history(conn, pool: KeyPool, channel_id: str, since: int, now: int, kinds=("long", "short", "live"),
+            max_pages: int = 40) -> int:
+    """Every video a channel published since `since`, not only the newest few. About 2 points per 50 videos."""
+    saved = 0
+    for kind in kinds:
+        ids, token, pages = [], None, 0
+        while pages < max_pages:
+            params = {"part": "contentDetails", "playlistId": _list_id(kind, channel_id), "maxResults": 50}
+            if token:
+                params["pageToken"] = token
+            rows, token = read_page(_api(pool, "playlistItems", **params))
+            pages += 1
+            ids += [vid for vid, at in rows if at is None or at >= since]
+            if not token or not rows or any(at is not None and at < since for _, at in rows):
+                break
+        for i in range(0, len(ids), 50):
+            for v in read_videos(_api(pool, "videos", part="snippet,statistics,contentDetails",
+                                      id=",".join(ids[i:i + 50]))):
+                db.save_video(conn, {**v, "channel_id": channel_id, "kind": kind}, now)
+                saved += 1
+        conn.commit()
+    return saved
 
 
 def _list_id(kind: str, channel_id: str) -> str:
@@ -179,9 +282,10 @@ def _row(c: dict, numbers: dict | None = None) -> dict:
             "niche": c["niche"], **(numbers or {})}
 
 
-def collect(settings, conn, pool: KeyPool, now: int, day: str) -> dict:
-    """Read every channel in the settings. Returns {"channels", "videos", "new", "source", "problems"}."""
-    channels = settings.channels()
+def collect(settings, conn, pool: KeyPool, now: int, day: str, channels: list[dict] | None = None) -> dict:
+    """Read every channel (the settings' own, unless a list is given). Channels marked via "feed" are read
+    through the free public feeds even when a key is there. Returns {"channels", "videos", "source", "problems"}."""
+    channels = settings.channels() if channels is None else channels
     want = {kind: settings.get(f"collect.youtube.{SETTING[kind]}") for kind in LISTS}
     out = {"channels": 0, "videos": 0, "source": "api", "problems": []}
     use_api, why_not = pool.has("youtube"), "no YouTube key is set"
@@ -233,7 +337,7 @@ def collect(settings, conn, pool: KeyPool, now: int, day: str) -> dict:
     # 3. Each channel's newest videos, kind by kind. One channel failing doesn't stop the others.
     for c in ready:
         try:
-            if use_api:
+            if use_api and c.get("via") != "feed":
                 try:
                     out["videos"] += _channel_by_api(conn, pool, c, want, now)
                 except OutOfPoints as e:

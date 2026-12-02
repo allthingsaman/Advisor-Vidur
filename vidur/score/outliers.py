@@ -17,7 +17,7 @@ def normal(conn, channel_id: str, kind: str, now: int) -> tuple[float | None, in
     """(The channel's normal views for this kind, how many videos it is based on). None when there are no videos."""
     rows = conn.execute(
         """SELECT views FROM videos WHERE channel_id = ? AND kind = ? AND views IS NOT NULL
-           AND status IS NULL AND published_at <= ? ORDER BY published_at DESC LIMIT ?""",
+           AND status IS NULL AND ignored = 0 AND published_at <= ? ORDER BY published_at DESC LIMIT ?""",
         (channel_id, kind, now - SETTLE_DAYS * DAY, BASE_SIZE)).fetchall()
     if not rows:
         return None, 0
@@ -41,8 +41,8 @@ def recent(conn, channel_id: str, now: int, days: int) -> list[dict]:
     """
     rows = conn.execute(
         """SELECT id, kind, title, published_at, views, status, duration_s FROM videos
-           WHERE channel_id = ? AND published_at >= ? AND views IS NOT NULL AND status IS NULL
-           ORDER BY published_at DESC""", (channel_id, now - days * DAY)).fetchall()
+           WHERE channel_id = ? AND published_at >= ? AND published_at <= ? AND views IS NOT NULL
+           AND status IS NULL AND ignored = 0 ORDER BY published_at DESC""", (channel_id, now - days * DAY, now)).fetchall()
     normals: dict[str, tuple] = {}
     out = []
     for r in rows:

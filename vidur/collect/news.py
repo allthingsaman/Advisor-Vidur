@@ -20,6 +20,11 @@ def search_url(q: str, lang: str, max_age_hours: int) -> str:
     return SEARCH + urllib.parse.urlencode({"q": f"{q} when:{age}", **EDITIONS[lang]})
 
 
+def topic_url(name: str, lang: str, after, before) -> str:
+    """A search for one exact name between two dates (after: that day or later, before: earlier than that day)."""
+    return SEARCH + urllib.parse.urlencode({"q": f'"{name}" after:{after} before:{before}', **EDITIONS[lang]})
+
+
 def parse_date(text: str | None) -> int | None:
     try:
         return int(email.utils.parsedate_to_datetime(text).timestamp())
