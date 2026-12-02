@@ -16,8 +16,8 @@
 | **Renamed to Vidur.** New jobs: publisher, business advisor. Persona designed. Redesigned as a Hermes plugin with a tab on Hermes' configuration page | 1 Dec 2026 |
 | **The core code** (the Hermes-free half of step 1): settings, database, key pool, small AI calls, collectors (YouTube, news, trends, anime calendar), outlier score, the brief's facts, commands. 121 tests, and one real collect on the laptop: 9 channels, 519 videos, 267 headlines | 1 Dec 2026 |
 
-**Waiting for you:** **the test day** ([install.md](install.md), Stage 4: your 10 tries),
-the LinkedIn app ([setup.md](setup.md), 1.6), and your LinkedIn profile and resume.
+**Waiting for you:** the 7 AM message on 3 Dec, the last check of **the test day** ([install.md](install.md), Stage 4).
+*(2 Dec 2026: the LinkedIn app is made; your profile PDF and resume are in `private/`; your LinkedIn voice card is made.)*
 **Next chat:** "Vidur step 0: test day report", then "Vidur step 1: plugin".
 
 ---
@@ -28,11 +28,11 @@ the LinkedIn app ([setup.md](setup.md), 1.6), and your LinkedIn profile and resu
 |---|---|---|---|
 | **0. Install Hermes** | Hermes on the server; keys; Telegram locked to you; NVIDIA plus backups; voice notes; approvals; the first persona. **The test day,** including a tiny test plugin and the configuration page through SSH | Chat with Vidur by text or voice; reminders; quick research | 1 |
 | **1. Vidur's base** | ✅ *Done on the laptop:* your settings, the key pool, the collectors, the brief's facts. *Left, after step 0:* the plugin skeleton; the final persona; **the Vidur tab** (Setup, Connections, You, Persona); the hourly timed job; the morning brief in Vidur's voice | Open the configuration page; get a brief every morning | 1 more |
-| **2. Content analyst** | **Shorts first:** 4–7 Short ideas and 2–4 long ideas a week per channel, with your 3:1 rule; scores (outlier, Hindi gap, format); the video pack and Short scripts with their checks; titles, audit, weekly plan, comments; hot alerts | Ask for any pack; get ideas and alerts with deadlines | 2–3 |
-| **3. Business advisor** | The scoreboard; goals; the Sunday business review; blunt decision answers | A weekly review with one decision to make | 1 |
+| **2. Content analyst** | **Shorts first:** 7 Short ideas and 2–4 long ideas a week per channel, with your 3:1 rule; scores (outlier, Hindi gap, format); the video pack and Short scripts with their checks; titles, audit, weekly plan, comments; hot alerts. **Added 2 Dec:** the watch list grown per niche (popular Hinglish channels first); your on-camera voice card from your own videos; read-only connections to your 3 YouTube channels; the ratings tested on last month's data before you see them | Ask for any pack; get ideas and alerts with deadlines | 2–3 |
+| **3. Business advisor** | The scoreboard; goals; the Sunday business review; blunt decision answers. **Added 2 Dec:** read-only connections to your 2 Instagram accounts; the monetisation tracker (1,000 subscribers and the watch hours, against the 1 Feb 2027 change); Vidur's own hit rate | A weekly review with one decision to make | 1 |
 | **4. Publisher** | Your profile card (LinkedIn profile, resume) and LinkedIn voice card; **the work feed from your laptop**; drafts **with an image**; the AI-sounding check; **`/post`, `/skip`, `/queue`**; scheduling; the Posts page; the 60-day reminder | Approve and publish LinkedIn posts from Telegram | 2 |
-| **5. Scout** | Clip Scout; the watch engine with tech news and jobs | Pick clips each morning; make any watch with one message | 1–2 |
-| **6. Learning and links** | Learning from marks, edits and results; hand-offs to your other tools and Claude Code; weekly backups; X posting if you want it | Vidur fits you better over time | 1 |
+| **5. Scout** | Clip Scout, **with picks for your Open Feed clipping channel**; the watch engine with tech news and jobs | Pick clips each morning; make any watch with one message | 1–2 |
+| **6. Learning and links** | Learning from marks, edits and results; **hand-offs to ClipKaro, Tulika AI, EditKaro and PostKaro** ([capabilities.md](capabilities.md), "Working with your other tools") and Claude Code; weekly backups; X posting if you want it | Vidur fits you better over time | 1 |
 
 **In total: about 10–13 chats.** Each step starts in a fresh chat in the `Vidur` folder.
 

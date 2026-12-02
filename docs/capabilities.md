@@ -45,15 +45,22 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 **For:** ALL THINGS (movies), Gaming Things, Anime Things, and Reels from the same ideas.
 
 ### Your plan (1 Dec 2026): Shorts first
-**The goal right now is audience, not money:** bring the channels back to life and build viewers for the new ones.
+**The goal right now is audience:** bring the channels back to life and build viewers for the new ones.
+
+**Your first goal (2 Dec 2026): get Anime Things and Gaming Things monetised.**
+- Today's bar: **1,000 subscribers** and **4,000 watch hours** in 12 months (or 10 million Shorts views in 90 days).
+- **From 1 Feb 2027 YouTube doubles it for new channels:** 8,000 hours, or 20 million Shorts views. Vidur tracks both lines.
+- **Views in the Shorts feed don't count as watch hours.** Long videos and streams do. So Shorts bring the subscribers, and
+  long videos and streams bring the hours.
 
 | | Each week, per channel |
 |---|---|
-| **Short ideas** | **4–7** |
+| **Short ideas** | **7** (one a day; your target, 2 Dec 2026) |
 | **Long-video ideas** | **2–4** |
 | **Your 3:1 rule** | Of every 4 ideas, **3 core** (what should bring the most views) and **1 explore** (an experiment to widen the channel, so it isn't stuck on one topic) |
 
-- **Gaming Things:** your streams give you videos and clips already. Vidur's job there is **variety**: ideas beyond GTA, so the channel isn't one game.
+- **Gaming Things:** your streams give you videos and clips already. Vidur's job there is **variety**: ideas beyond whichever game is working right now, so it stays a gaming channel, not a one-game channel.
+- **Core and explore come from the data, per channel:** core = what does best on that channel and the channels it watches; explore = the rest of its niche. Vidur already reads all three channels and the channels each one watches.
 - **Shorts come two ways:** ideas made as Shorts from the start, and clips cut from your long videos and streams with your clipping tool.
   Vidur marks which long ideas will clip well.
 
@@ -79,7 +86,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | What the data says | What Vidur does with it |
 |---|---|
 | **Shorts bring discovery; long videos bring nearly all the money.** Shorts pay a small fraction per view | Fine for now, since audience is the goal. Vidur tells you when a channel is ready to lean on long videos |
-| Channels posting Shorts had much stronger long videos than channels with none, but **at 35+ Shorts a month the gain was gone** | Your 4–7 a week is 16–28 a month: under that line. Vidur keeps it there |
+| Channels posting Shorts had much stronger long videos than channels with none, but **at 35+ Shorts a month the gain was gone** | Your 7 a week is about 30 a month: just under that line. Vidur keeps it there |
 | A vendor study found **gaming channels grow better on long videos** than on Shorts | For Gaming Things, the stream videos stay the base and Shorts are the hook |
 | **A Short over 1 minute with any copyright claim is blocked worldwide** | Shorts with movie or anime footage stay **under 60 seconds** |
 | Instagram and Facebook now **cut the reach of accounts that mostly re-upload** others' videos; clips with added analysis count as original | Reels get your voice or your take on top, never a bare clip |
@@ -98,6 +105,10 @@ or a line sounds machine-made. For big videos there's **"Claude se check karao"*
 **The analyst (numbers):**
 - **The scoreboard:** for each channel, uploads, views, subscribers and the best and worst video against your normal;
   your GitHub projects (stars, releases); LinkedIn numbers you send.
+- **Your private numbers (your yes, 2 Dec 2026):** read-only connections to your **3 YouTube channels** and your
+  **2 Instagram accounts**. They add how many people click, how long they watch, where viewers come from, and how the
+  same clip does on Reels and on Shorts. Vidur can only read through them, never post.
+- **The monetisation tracker:** subscribers and watch hours against the bar, and the pace needed to get there.
 - **Goals:** you set a few (for example *"ALL THINGS: 2 long videos a week"*, *"LinkedIn: 3 posts a week"*).
   Vidur tracks them and tells you plainly where you're behind.
 - **The weekly business review (Sunday):** what worked, what didn't, the one decision waiting on you, and next week's plan sized to your hours.
@@ -177,10 +188,30 @@ You see the image with the draft, and can swap it before `/post`.
   Songs, trailers and Shorts are left out. You pick, and clip with your own tools.
   *One fact to know: Instagram and Facebook now cut the reach of accounts that mostly re-upload others' videos.
   Clips with your own take added count as original.*
+- **Open Feed (your idea, 2 Dec 2026):** a channel on YouTube and Instagram for clips from any niche, made for paid
+  clipping campaigns. Clip Scout feeds it: what's taking off anywhere on the internet (podcasts, interviews, streams;
+  never songs), with the link ready to hand to your clipping tool.
 - **Tech news:** 5–10 items a day, each with one line on why it matters to you.
 - **Job hunter:** only jobs new since yesterday that match your profile. Sources: Adzuna and company career pages (Indeed can't be read by a program).
   He never applies without your yes.
 - **Any watch:** one message makes a new one.
+
+---
+
+## Working with your other tools (2 Dec 2026)
+
+Vidur is one part of your suite. **He stays standalone:** he runs without the other tools and shares no code with them.
+**And everything he makes is ready to hand over:**
+
+| Vidur gives | It goes to | For |
+|---|---|---|
+| A clip pick: the link, why it's taking off, the campaign it fits | **ClipKaro** | Open Feed and your own channels |
+| The full script, word for word, with timing | **You on camera**, or **Tulika AI** with your voice on days you can't record | Any video |
+| The plan, the on-screen text and the edit notes | **EditKaro** | The edit |
+| The title, description and tags | **PostKaro** | Posting |
+
+After you post, Vidur reads the results on YouTube and Instagram himself and learns from them.
+The exact file each tool takes is fixed in step 6, by reading what that tool expects.
 
 ---
 
@@ -221,7 +252,7 @@ You see the image with the draft, and can swap it before `/post`.
 | Comment, like or message as you | Automated engagement gets accounts restricted |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
 | Apply for a job or contact anyone | Your yes first |
-| Read your private YouTube or LinkedIn numbers by himself | Not available to a personal app. You send them |
+| Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the read-only connections you make) |
 | Read Indeed, or X's feed | Blocked, or paid |
 | Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |
 | Handle passwords or private details in chat | The free AI services may keep what they're sent |

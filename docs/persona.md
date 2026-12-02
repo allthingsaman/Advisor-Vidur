@@ -245,12 +245,22 @@ A: Abe saale, teen din se yahi sun raha hoon. G1 ka Hindi gap kal band ho jayega
 | How blunt | **Fully blunt.** Honest and unfiltered. No buttering. A blunt advisor, not a yes-man |
 | Gaali in chat | **Yes**, and Vidur can aim it at you too |
 | Your name in the persona | Yes: he calls you by name |
-
 | LinkedIn language | **English**, to keep it professional |
 | LinkedIn profile | linkedin.com/in/allthingsaman |
+| Posting target (2 Dec 2026) | Per channel, per week: **7 Shorts** (one a day) and **2–4 long videos**, on all 3 channels, with the **3:1 rule** (3 core videos for views, 1 explore video to widen the channel) |
+| First goal (2 Dec 2026) | **Monetise Anime Things and Gaming Things:** 1,000 subscribers and 4,000 watch hours each, before YouTube doubles the bar for new channels on **1 Feb 2027** (to 8,000 hours or 20 million Shorts views) |
+| Hours | **No fixed hours, no days off.** He wants an update **every day**. Vidur measures what he really ships each week and plans from that |
+| Channels to watch | **No limit.** Vidur finds them: the popular ones first, **Hinglish channels first** |
+| His voice on camera | Learn it from his own videos: the Berserk Vol. 1 explanation and the Senju clan video (Anime Things), the Ramayana review and the other reviews and explanations (ALL THINGS) |
+| No-go list | None for now, inside his niches |
+| Numbers | Vidur may read everything: read-only connections to his **3 YouTube channels and 2 Instagram accounts** |
 
-**Still open:**
-1. **Your resume, and your profile as a file.** LinkedIn blocks programs from reading profiles, so on your profile use **More → Save to PDF** and put the PDF in `private/` (the folder is made in step 1). They become a private profile card.
-   Only a short summary is ever sent to an AI.
-2. **5–10 things you wrote yourself** (posts, messages, emails), for the LinkedIn voice card.
-3. **Your posting target** per channel per week. The idea target is set; this is what you promise yourself to upload.
+**Done on 2 Dec 2026:**
+1. **Your resume and your LinkedIn profile as a PDF** are in `private/`. In step 4 they become a private profile card;
+   only a short summary is ever sent to an AI.
+2. **Your LinkedIn voice card** is made: `private/cards/linkedin-voice.md`. It was written from two of your posts (Scraplash,
+   Jul 2025; ClipKaro, Nov 2026) and your own description: professional, not AI-sounding, with your humour. It keeps what
+   is yours in those posts (real numbers, the real reason, a pun, thanking people, "tell me what breaks") and drops the
+   AI give-aways (emoji on every line, "Introducing…!", "not just X, but Y", long dashes, many hashtags).
+   The LinkedIn connection can only post, not read, so the posts came from links you sent.
+   **Optional later:** voice notes of 1–2 minutes about something you built, and your edits to drafts, improve the card.
