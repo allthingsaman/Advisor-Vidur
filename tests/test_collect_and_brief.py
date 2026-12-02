@@ -29,12 +29,14 @@ class TheCollectRun(World):
     def test_every_part_runs_and_is_logged(self):
         results = self.run_collect()
         self.assertEqual([(r["part"], r["ok"]) for r in results],
-                         [("youtube", True), ("news", True), ("trends", True), ("calendar", True)])
+                         [("youtube", True), ("news", True), ("trends", True), ("calendar", True),
+                          ("analytics", True)])
         self.assertEqual(results[0]["note"], "3 channels, 26 videos, from api")
         self.assertEqual(results[1]["note"], "2 searches, 5 headlines, 5 new")
         logged = {r["part"]: r for r in db.last_runs(self.conn)}
         self.assertEqual(set(logged), set(collect.PARTS))
         self.assertEqual(logged["calendar"]["note"], "3 entries, 3 new")
+        self.assertEqual(logged["analytics"]["note"], "no channel connected; 0 channels, 0 days")
         self.assertEqual(db.counts(self.conn)["items"], 5 + 2 + 3)
 
     def test_only_the_named_parts(self):
@@ -51,7 +53,8 @@ class TheCollectRun(World):
         self.addCleanup(setattr, youtube, "collect", original)
         results = self.run_collect()
         self.assertEqual([(r["part"], r["ok"]) for r in results],
-                         [("youtube", False), ("news", True), ("trends", True), ("calendar", True)])
+                         [("youtube", False), ("news", True), ("trends", True), ("calendar", True),
+                          ("analytics", True)])
         self.assertIn("failed: RuntimeError: something broke near ***", results[0]["note"])
         self.assertNoSecret(results, "the results")
         self.assertNoSecret([tuple(r) for r in self.conn.execute("SELECT * FROM runs")], "the collect log")

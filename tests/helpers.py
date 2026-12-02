@@ -90,6 +90,23 @@ class FakeNet:
         return [c["url"] for c in self.calls if part in c["url"]]
 
 
+class MemoryStore:
+    """Stands in for the computer's password store."""
+    name = "a pretend password store"
+
+    def __init__(self):
+        self.data: dict[str, str] = {}
+
+    def get(self, channel_id):
+        return self.data.get(channel_id)
+
+    def put(self, channel_id, label, value):
+        self.data[channel_id] = value
+
+    def remove(self, channel_id):
+        self.data.pop(channel_id, None)
+
+
 class Base(unittest.TestCase):
     """A test with the fake internet switched on and an empty database in memory."""
 
@@ -97,10 +114,15 @@ class Base(unittest.TestCase):
         self.net = FakeNet()
         self._old_transport = net.set_transport(self.net)
         self.conn = db.connect(":memory:")
+        from vidur import connections
+        self.passes = MemoryStore()                 # no test ever touches the computer's real password store
+        self._old_store = connections.set_store(self.passes)
         self.addCleanup(self._cleanup)
 
     def _cleanup(self):
         net.set_transport(self._old_transport)
+        from vidur import connections
+        connections.set_store(self._old_store)
         self.conn.close()
         self.assertEqual(self.net.unexpected, [], "the test reached for the internet")
 

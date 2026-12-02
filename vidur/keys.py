@@ -36,6 +36,12 @@ def scrub(text) -> str:
     return text
 
 
+def hide(secret: str) -> None:
+    """Remember a secret that is not a Key (a sign-in pass, a client secret), so scrub() removes it everywhere."""
+    if secret and len(secret) >= 8:
+        _secrets.add(secret)
+
+
 class Key:
     """One key. Printing it, or putting it in an error, shows only its name."""
     __slots__ = ("name", "service", "_secret")

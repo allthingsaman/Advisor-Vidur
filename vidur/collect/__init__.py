@@ -10,12 +10,13 @@ import time
 
 from .. import channels as channels_mod, db
 from ..keys import scrub
-from . import calendars, news, trends, youtube
+from . import analytics, calendars, news, trends, youtube
 
-PARTS = ("youtube", "news", "trends", "calendar")
+PARTS = ("youtube", "news", "trends", "calendar", "analytics")
 
 
-def run(settings, conn, pool, only: list[str] | None = None, now: int | None = None, pause: float = 1.0) -> list[dict]:
+def run(settings, conn, pool, only: list[str] | None = None, now: int | None = None, pause: float = 1.0,
+        home=None) -> list[dict]:
     """Collect from every source (or only the named ones). Returns one result per part:
     {"part", "ok", "note", "problems"}; "note" is a short line that is safe to show."""
     now = int(now if now is not None else time.time())
@@ -25,6 +26,7 @@ def run(settings, conn, pool, only: list[str] | None = None, now: int | None = N
         "news": lambda: news.collect(settings, conn, now, pause),
         "trends": lambda: trends.collect(settings, conn, now),
         "calendar": lambda: calendars.collect(settings, conn, now, pause),
+        "analytics": lambda: analytics.collect(settings, conn, home, now),      # the owner's own private numbers
     }
     results = []
     for part in PARTS:
@@ -34,7 +36,8 @@ def run(settings, conn, pool, only: list[str] | None = None, now: int | None = N
         try:
             got = jobs[part]()
             problems = [scrub(p) for p in got.pop("problems", [])]
-            counts = ", ".join(f"{v} {k}" if k != "source" else f"from {v}" for k, v in got.items())
+            aside = got.pop("note", None)
+            counts = (f"{aside}; " if aside else "") + ", ".join(f"{v} {k}" if k != "source" else f"from {v}" for k, v in got.items())
             ok = not problems or any(isinstance(v, int) and v for v in got.values())
             note = counts + (f"; {len(problems)} problem(s): " + " | ".join(problems) if problems else "")
         except Exception as e:      # a collector must never take the whole run down

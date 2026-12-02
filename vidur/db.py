@@ -61,6 +61,26 @@ MIGRATIONS = [
         UNIQUE (channel, week, topic, kind));
     CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
     """,
+    # 3: the owner's own private numbers, read through the read-only YouTube connection
+    """
+    CREATE TABLE own_daily (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, content TEXT NOT NULL, views INTEGER, engaged_views INTEGER,
+        minutes REAL, avg_view_s REAL, likes INTEGER, comments INTEGER, shares INTEGER,
+        PRIMARY KEY (channel_id, day, content));
+    CREATE TABLE own_subs (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, gained INTEGER, lost INTEGER, views INTEGER, minutes REAL,
+        PRIMARY KEY (channel_id, day));
+    CREATE TABLE own_traffic (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, source TEXT NOT NULL, views INTEGER, minutes REAL,
+        PRIMARY KEY (channel_id, day, source));
+    CREATE TABLE own_video_stats (
+        channel_id TEXT NOT NULL, video_id TEXT NOT NULL, period TEXT NOT NULL, read_day TEXT, views INTEGER,
+        minutes REAL, avg_view_s REAL, avg_view_pct REAL, subs_gained INTEGER,
+        PRIMARY KEY (channel_id, video_id, period));
+    CREATE TABLE own_reach (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, video_id TEXT NOT NULL, impressions INTEGER, clicks REAL,
+        PRIMARY KEY (channel_id, day, video_id));
+    """,
 ]
 
 

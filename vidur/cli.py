@@ -15,6 +15,10 @@
     python -m vidur ideas               this week's ideas with ratings (--new: work them out again first)
     python -m vidur check-ratings       test the ratings on a past month (--month 2026-11 --tune 2026-10)
     python -m vidur pack G12            write the script pack for one idea, for Claude Code
+    python -m vidur connect youtube     sign in to your channels on Google's page (read-only), one after another
+    python -m vidur connect status      which of your channels are connected
+    python -m vidur connect remove CHANNEL    disconnect one channel (its short name)
+    python -m vidur numbers             your channels' own numbers: watch hours, Shorts views, subscribers, sources
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -26,8 +30,9 @@ import datetime as dt
 import sys
 import time
 
-from . import (__version__, brief, channels, collect, db, ideas, label, pack, paths, ratingcheck,
+from . import (__version__, brief, channels, collect, connections, db, ideas, label, pack, paths, ratingcheck,
                settings as settings_mod, watch)
+from .collect import analytics
 from .keys import KeyPool, scrub
 
 
@@ -61,6 +66,12 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("--month", help="the month to test on, like 2026-11 (default: last month)")
     p.add_argument("--tune", help="the month the weights are tuned on (default: the month before that)")
     p.add_argument("--no-news", action="store_true", help="don't ask the news about each topic")
+    p = sub.add_parser("connect", help="read-only connections to your own YouTube channels")
+    p.add_argument("action", choices=("youtube", "status", "remove"))
+    p.add_argument("channel", nargs="?", help="for remove: the channel's short name")
+    p.add_argument("--once", action="store_true", help="for youtube: one sign-in only")
+    p.add_argument("--minutes", type=float, default=5, help="for youtube: how long to wait for each sign-in")
+    sub.add_parser("numbers", help="your channels' own numbers, from the read-only connection")
     p = sub.add_parser("pack", help="write the script pack for one idea, for Claude Code")
     p.add_argument("idea", help="the idea's id, like G12")
     p.add_argument("--no-search", action="store_true", help="skip the one YouTube search")
@@ -92,7 +103,7 @@ def main(argv: list[str] | None = None, out=None) -> int:
             if unknown:
                 say(f"Not a part of the collect: {', '.join(unknown)}. Parts: {', '.join(collect.PARTS)}.")
                 return 2
-            results = collect.run(settings, conn, pool, only)
+            results = collect.run(settings, conn, pool, only, home=home)
             for r in results:
                 say(f"{'✓' if r['ok'] else '✗'} {r['part']}: {r['note']}")
             return 0 if all(r["ok"] for r in results) else 1
@@ -101,6 +112,11 @@ def main(argv: list[str] | None = None, out=None) -> int:
             return 0
         if args.command == "watch":
             return _watch(say, args, settings, conn, pool)
+        if args.command == "connect":
+            return _connect(say, args, settings, conn, home)
+        if args.command == "numbers":
+            say(analytics.text(analytics.numbers(settings, conn, home)))
+            return 0
         if args.command == "ideas":
             if args.new:
                 got = ideas.make(settings, conn, pool, use_ai=not args.no_ai, ask_news=not args.no_news)
@@ -140,6 +156,50 @@ def main(argv: list[str] | None = None, out=None) -> int:
         conn.commit()
         conn.close()
     return 2
+
+
+def _connect(say, args, settings, conn, home) -> int:
+    def show() -> list[dict]:
+        rows = connections.status(settings, conn, home)
+        for s in rows:
+            if s["connected"]:
+                since = dt.datetime.fromtimestamp(s["since"], settings.tz).strftime("%d %b %Y") if s["since"] else "?"
+                say(f"  ✓ {s['name']}: connected since {since}; numbers up to {s['newest_day'] or 'nothing read yet'}")
+            else:
+                say(f"  · {s['name']}: not connected")
+        return rows
+
+    if args.action == "status":
+        say(f"Read-only YouTube connections (kept in {connections.store(home).name}):")
+        show()
+        return 0
+    if args.action == "remove":
+        name = connections.remove(settings, conn, home, args.channel or "")
+        say(f"Disconnected: {name}. Google was asked to cancel the pass, and it is deleted here." if name else
+            f"'{args.channel}' is not one of your channels: " + ", ".join(c["slug"] for c in settings.channels("own")))
+        return 0 if name else 2
+    failures = 0
+    while True:
+        left = [s for s in connections.status(settings, conn, home) if not s["connected"]]
+        if not left:
+            say("All your channels are connected.")
+            break
+        say(f"Still to connect: {', '.join(s['name'] for s in left)}. "
+            "On Google's page, pick the Google account that owns one of them, then press Allow.")
+        try:
+            got = connections.connect(settings, conn, home, say=say,
+                                      ask=lambda build: connections.browser_ask(build, say, args.minutes * 60))
+            say(f"✓ Connected: {got['name']} (read-only).")
+            failures = 0
+        except connections.ConnectError as e:
+            say(f"✗ {e}")
+            failures += 1
+            if "No answer came back" in str(e) or "key file needs" in str(e) or failures >= 3:
+                break
+        if args.once:
+            break
+    show()
+    return 0 if any(s["connected"] for s in connections.status(settings, conn, home)) else 1
 
 
 def _month(text: str | None, back: int, tz) -> str | None:
