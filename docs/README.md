@@ -6,9 +6,9 @@ He's named after Vidura, the counsellor in the Mahabharata who told the king the
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Status, 1 Dec 2026: planned, tested in a trial, all keys in, Oracle account ready.*
-***The core code is built and tested on the laptop** (settings, database, key pool, collectors, outlier score, the brief's facts).*
-*Nothing runs on a server yet: no plugin, no tab, no timed jobs.*
+*Status, 2 Dec 2026: **Hermes is installed on the free Oracle server and Vidur answers on Telegram** (step 0's install;*
+*the test day is next).* ***The core code is built and tested on the laptop** (settings, database, key pool, collectors, outlier score, the brief's facts).*
+*Vidur's own code isn't on the server yet: no plugin, no tab, no timed jobs.*
 *He was called Odin until 1 Dec 2026.*
 
 New here? Read the "In simple words" part of [architecture.md](architecture.md) first.

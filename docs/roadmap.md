@@ -11,11 +11,14 @@
 | **The verdict: built on Hermes Agent.** You said yes | 30 Nov 2026 |
 | **All keys added and tested** (NVIDIA, Z.ai, OpenRouter, YouTube, the Telegram bot, your user number) | 30 Nov 2026 |
 | **The Oracle account:** Free Tier, no payment method saved, region Mumbai | 1 Dec 2026 |
+| **The server:** `vidur`, 2 cores, 12 GB, Ubuntu 24.04, Mumbai. Oracle was full, so a retry script got it on try 107 | 2 Dec 2026 |
+| **Step 0's install:** Hermes on the server, keys moved, settings, the first persona, your new Telegram bot. Main model **Nemotron 3.5 Super** (Nemotron 3 Ultra was too crowded); replies in about 10 s ([install.md](install.md), Stage 3) | 2 Dec 2026 |
 | **Renamed to Vidur.** New jobs: publisher, business advisor. Persona designed. Redesigned as a Hermes plugin with a tab on Hermes' configuration page | 1 Dec 2026 |
 | **The core code** (the Hermes-free half of step 1): settings, database, key pool, small AI calls, collectors (YouTube, news, trends, anime calendar), outlier score, the brief's facts, commands. 121 tests, and one real collect on the laptop: 9 channels, 519 videos, 267 headlines | 1 Dec 2026 |
 
-**Waiting for you:** the server ([install.md](install.md), Stage 2), a new bot token (you'll enter it on the configuration page),
+**Waiting for you:** **the test day** ([install.md](install.md), Stage 4: your 10 tries),
 the LinkedIn app ([setup.md](setup.md), 1.6), and your LinkedIn profile and resume.
+**Next chat:** "Vidur step 0: test day report", then "Vidur step 1: plugin".
 
 ---
 
