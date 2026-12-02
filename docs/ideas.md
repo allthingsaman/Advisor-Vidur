@@ -252,11 +252,27 @@ Each collect keeps a reading of every recent video's views, so **the history tha
 
 ---
 
-## 7. What isn't built yet
+## 7. Your own channels' numbers (the read-only connection, 2 Dec 2026)
+
+```
+python -m vidur connect youtube      sign in once per channel (a fresh, empty browser window each time)
+python -m vidur connect status       which channels are connected
+python -m vidur connect remove SLUG  disconnect one; Google is told to cancel the pass too
+python -m vidur numbers              watch hours, Shorts views, subscribers, where viewers come from, top videos
+```
+
+- **Read-only.** Vidur asks Google only for "view" permissions. A sign-in for a channel that isn't yours is refused.
+- **Where the pass lives:** the laptop's own password store. Never in a file, the database or the screen.
+- **Read twice a day** with the collect. Google's numbers run 2 to 3 days behind; the last 10 days are read again each time.
+- **Watch hours** count long videos and live streams; Shorts are shown apart because they don't count for the bar.
+- **Shorts views for the bar are engaged views.** Checked against your Earn pages: they match; plain views are about double.
+- **Impressions and click rate** come in a daily file Google makes; it was switched on at the first read.
+- **The Earn page stays the judge.** Vidur's hours were within 10% of it on the first read.
+
+## 8. What isn't built yet
 
 - Ideas, packs and alerts **on Telegram** (the plugin step).
 - **Hot alerts** for news that no watched channel has covered yet.
 - Your **marks** ("G12 liya") and Vidur's own hit rate.
-- The read-only connection to your **YouTube numbers** (clicks, watch time).
 - Titles and thumbnail checks, the channel audit, the weekly plan, comments.
 - A fuller **on-camera voice card** made from more of your own videos.

@@ -255,7 +255,9 @@ class ReadingNumbers(Base):
         self.assertEqual((row["views_28"], row["gained_28"], row["lost_28"]), (8400, 84, 28))
         text = analytics.text([row])
         for part in ("Watch hours, last 365 days: 730.0 from long videos (365.0) and live streams (365.0)",
-                     "Bar for ad money: 1,000 subscribers (reached) and 4,000 hours (you: 18.2%)",
+                     "Bar for ad money: 1,000 subscribers (reached) and 4,000 hours (you: 18.2%) "
+                     "or 10,000,000 Shorts views (you: 0.07%)",
+                     "Shorts views, last 90 days: 7,200 engaged views, the kind the bar counts (all views: 9,000)",
                      "Where viewers came from: shorts 2,800, yt_search 2,800.",
                      "people watch 46% of it", "The Earn page in YouTube Studio is the judge"):
             self.assertIn(part, text)

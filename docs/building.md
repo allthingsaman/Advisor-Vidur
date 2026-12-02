@@ -91,13 +91,14 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/label.py` | The free AI labels each video title with its topic and its kind (review, explained, news …). It only labels |
 | `vidur/ideas.py` | **Ideas with ratings.** Code makes the rating from four parts ([ideas.md](ideas.md)) |
 | `vidur/ratingcheck.py` | **The rating check:** tests the ratings on a past month, with a pass mark fixed in the code |
+| `vidur/connections.py`, `vidur/collect/analytics.py` | The read-only YouTube sign-in (pass kept in the password store) and the daily read of your own numbers |
 | `vidur/pack.py` | **The script pack:** one idea, with its numbers, headlines and your voice card, as a brief for Claude Code |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
-| `tests/` | 187 tests with made-up sample data |
+| `tests/` | 201 tests with made-up sample data |
 
 **By hand, from this folder:**
 ```
@@ -237,7 +238,7 @@ News and trends older than 30 days are dropped (a setting).
   - that no key or pass is ever printed.
 - **LinkedIn is tested with a "dry run"** that builds the exact request without sending it, then with one real post you approve.
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
-- **Built so far (187 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
+- **Built so far (201 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
   the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack.
   The publish gate is tested when the publisher is built.
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and

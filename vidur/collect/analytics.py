@@ -283,11 +283,12 @@ def text(rows: list[dict]) -> str:
         lines.append(f"Numbers from {r['first_day']} to {r['newest_day']}. Subscribers: {r['subscribers'] or 0:,}.")
         lines.append(f"Watch hours, last 365 days: {r['hours_that_count']:,} from long videos ({h['long']:,}) and live "
                      f"streams ({h['live']:,}). Shorts added {h['shorts']:,} more, which don't count for the bar.")
-        lines.append(f"Shorts views, last 90 days: {r['shorts_views_90']:,} (engaged views: {r['shorts_engaged_90']:,}).")
+        lines.append(f"Shorts views, last 90 days: {r['shorts_engaged_90']:,} engaged views, the kind the bar counts "
+                     f"(all views: {r['shorts_views_90']:,}).")
         for name, bar in BARS.items():
             lines.append(f"  Bar for {name}: {bar['subscribers']:,} subscribers ({'reached' if (r['subscribers'] or 0) >= bar['subscribers'] else 'short by ' + format(bar['subscribers'] - (r['subscribers'] or 0), ',')})"
                          f" and {bar['hours']:,} hours (you: {round(100 * r['hours_that_count'] / bar['hours'], 1)}%)"
-                         f" or {bar['shorts_views']:,} Shorts views (you: {round(100 * r['shorts_views_90'] / bar['shorts_views'], 2)}%).")
+                         f" or {bar['shorts_views']:,} Shorts views (you: {round(100 * r['shorts_engaged_90'] / bar['shorts_views'], 2)}%).")
         lines.append(f"Last 28 days: {r['views_28']:,} views, {r['hours_28']:,} watch hours, subscribers "
                      f"+{r['gained_28']:,} and -{r['lost_28']:,}.")
         if r["sources_28"]:
