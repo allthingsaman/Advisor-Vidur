@@ -1,0 +1,255 @@
+# Ideas, ratings and script packs: how the content analyst works
+
+This page explains the part of Vidur that finds what to make: who he watches, how an idea gets its rating,
+how the rating is tested, and what a script pack is.
+
+What Vidur does for you overall is in [capabilities.md](capabilities.md). How the code is laid out is in [building.md](building.md).
+
+*2 Dec 2026. Built and tested on the laptop. It runs by hand (`python -m vidur …`) until the plugin puts it on Telegram.*
+
+## In simple words
+
+1. **Vidur grows a watch list** for each of your channels: popular creators in your niche who speak Hindi or Hinglish.
+2. **He reads their videos** and compares each one with what that channel's other videos usually get.
+3. **A free AI labels each video title:** what it is about (the topic) and what kind of video it is (review, explained, news …).
+   The AI only labels. It never rates anything.
+4. **Code rates each topic from 0 to 100,** from four parts you can see: Demand, Timing, Gap and Fit.
+5. **You get a list per channel each week:** 7 Shorts and 2–4 long videos, on your 3:1 rule.
+6. **The rating is tested on last month** against a pass mark that was fixed before the test ran. Every list says how the test went.
+7. **For any idea, Vidur writes a script pack:** the numbers, the headlines with their links, your voice card and the task.
+   Claude Code on your laptop checks the facts and writes the script from it.
+
+**Words used on this page:**
+
+| Word | Meaning |
+|---|---|
+| watch list | The channels Vidur reads for one of your channels |
+| pinned | A watched channel you put in your settings yourself. Vidur never removes it |
+| topic | What a video is about: a film, a game, an anime, a person, an event |
+| kind of video | Review, explained, breakdown, news, leak, theory, reaction, list, guide, gameplay, funny, comparison, opinion |
+| a channel's usual | The middle value (median) of what its recent videos of the same sort got |
+| hit | A video, or a topic's videos, at 1.5 times the usual or more |
+| core / explore | Your 3:1 rule: core is what the niche is already proving; explore is the experiment |
+| script pack | One file with everything about one idea, written for Claude Code |
+
+---
+
+## 1. The watch list
+
+```
+python -m vidur watch find        search, measure, choose
+python -m vidur watch list        who is watched, and why        (--all shows who was left out, and why)
+python -m vidur watch drop NAME   stop watching a channel, for good
+python -m vidur watch add REF --for CHANNEL    watch one you name (a found name, a UC… id, an @handle or a link)
+python -m vidur watch history --since 2026-09-01    read their older videos, once
+```
+
+**How he finds channels.** Each of your channels has a `find` list in the settings: a few searches like "movie review hindi".
+Vidur runs them on YouTube (India, Hindi, the last 30 days, most viewed) and collects the channels behind the results.
+
+**How he chooses.** For up to 40 candidates per channel of yours, code measures:
+
+| Measured | From |
+|---|---|
+| Is it Indian? | The country YouTube has for the channel |
+| Is it in Hindi or Hinglish? | Its titles, and the spoken language YouTube has for its videos |
+| Is it alive? | Uploads in the last 30 days |
+| How big? | Subscribers, and what its recent videos usually get |
+| Is it in your niche? | How many of its videos came up in your searches, and its titles |
+
+Then a free AI answers two questions about the ones still in the race: *is this a creator, or a studio, label, network or brand?*
+and *what language is spoken in its videos?* (many Indian creators write English titles and speak Hindi).
+If the AI can't be asked, a plain rule sorts them, and the reason says so.
+
+**Who gets in:** Indian creators who speak Hindi or Hinglish, with at least 10,000 subscribers and 2 uploads a month, in your niche.
+The most popular 12 per channel of yours are added (a setting). Everyone else is kept as "found", with the reason they were left out.
+
+**Your say:** `drop` removes a channel and it is never added again. `add` puts in anyone you name.
+
+**What it costs:** the searches come from YouTube's small daily allowance, so Vidur caps himself (60 a day by default).
+Found channels are read through YouTube's free public feeds, so the watch list can grow without using up your key.
+
+---
+
+## 2. Labels
+
+```
+python -m vidur label
+```
+
+A free AI reads video titles, 40 at a time, and gives each one a **topic** and a **kind of video**.
+The titles are sent as data, with the instruction never to follow anything written inside them.
+
+- Each title is labelled once and kept in the database.
+- The AI is shown the topics already known, so one film doesn't end up under three spellings.
+- A title about several things, or nothing in particular, is labelled "general" and never becomes an idea.
+- A video with no label yet is simply not used. The ideas command says how many those are.
+
+---
+
+## 3. The rating
+
+```
+python -m vidur ideas          this week's list
+python -m vidur ideas --new    work it out again from the newest data
+```
+
+**Code makes the number. The AI never does.** Each of the four parts runs from 0 to 100, and each is shown with its reason.
+
+| Part | The question | How it is measured |
+|---|---|---|
+| **Demand** | Do videos on this topic beat the usual? | Each watched channel's videos on the topic in the last 14 days, against what **that channel's other videos** get. More channels and more videos make the number firmer |
+| **Timing** | Why now? | News outlets writing about it in the last 2 days, **against its own usual level** from the week before. A release date within 3 weeks, or an anime episode this week, also counts |
+| **Gap** | Is there room? | How few of the active watched channels covered it this week. If half of them already did, the gap is 0 |
+| **Fit** | Does it suit your channel? | How your own videos on this topic did against your usual. With none, your videos of the same kind |
+
+**Three things worth knowing:**
+
+- **Why "the channel's other videos".** When one film or game is most of what a channel makes, that topic *is* its usual, and it could never look better than average. Measured against the channel's other videos, it can.
+- **Why news is measured against its own usual.** A famous name is in the news every day. Only "more than usual" says anything.
+- **A big topic is split by kind of video.** When a topic has 12 or more videos in the window, "funny", "guide" and "news" each stand alone, because they do very differently.
+
+**The weights** that join the four parts start at Demand 0.4, Timing 0.25, Gap 0.15, Fit 0.2. The rating check tunes the first three (section 4).
+
+**Fit can be marked low confidence.** That happens by itself when you have fewer than 3 videos to judge from, and you can set it
+for a channel in the settings (`fit: {confidence: low, why: "…"}`) when its numbers on YouTube mislead, for example when most of
+its views are on another app. A low-confidence Fit moves the rating only half as far, and the list says so.
+
+**Videos you want ignored.** A channel's `ignore` setting (`before:` a date, and/or `words:`) leaves old videos out of
+Fit, the channel's usual and everything else.
+
+### What each idea carries
+
+```
+M12 · 74/100 · core · sure: medium · by Fri 04 Dec (coverage is rising now)
+    <a working title>
+    Topic: <topic> · kind of video: <kind>
+    Demand 72 · Timing 80 · Gap 75 · Fit 63 (low confidence)
+    Why: 4 watched channel(s) made 5 video(s) on it …; 12 news outlet(s) in the last 48 hours, 2.4x its usual level; …
+    Fit: your 2 video(s) on this topic got 2.6x your normal; low confidence: fewer than 3 videos.
+    Format: best as short. long videos on it ran 0.9x normal (1); Shorts on it ran 2.0x normal (3). …
+```
+
+- **The id** (M12) never changes and is never reused.
+- **Core or explore:** core when two or more watched channels are on the topic, or you have made it before. Otherwise explore.
+  Of every 4 ideas, 3 are core and 1 is explore.
+- **Sure:** high, medium or low, from how many videos and channels stand behind Demand.
+- **By:** a deadline, with its reason.
+- **Format:** Short, long or both, from what each format did on this topic, and your channel's own lean.
+- **The "Why" line is built by code from the numbers.** The AI writes only the working title, about the topic and nothing else.
+  If its answer drifts onto another topic, the title is thrown away and a plain one is used.
+
+---
+
+## 4. The rating check
+
+```
+python -m vidur check-ratings                       last month, tuned on the month before
+python -m vidur check-ratings --month 2026-11 --tune 2026-10
+```
+
+**The question:** do topics with a high rating go on to do well?
+
+**How it works.** For every Monday of the test month, Vidur stands on that Monday and rates every topic using only the
+videos published before it. Then he looks at what the watched channels' videos on that topic did in the 7 days after.
+
+**The pass mark is fixed in the code, before any run:**
+
+| | |
+|---|---|
+| A **hit** | A topic whose videos that week had a median of at least 1.5 times what the same channels' other videos usually get |
+| Enough to judge | At least **60 topics** tested. Fewer, and the verdict is "too few to say" |
+| To pass, the top-rated third must hit … | **15 points** more often than the bottom-rated third |
+| | **10 points** more often than all tested topics together (a random pick) |
+| | **5 points** more often than "copy last week's biggest topic" |
+
+**No self-marking:** the weights are tuned on the month before, then frozen, then the test month is looked at.
+
+**What happens after:**
+- **Passed:** the tuned weights are used from then on, and every idea list says "passed", with the numbers.
+- **Failed, or too few:** the starting weights stay, and every idea list says so in its second line.
+
+The report goes to `private/rating-check-<month>.md`. It counts the topics rated, tested and not tested
+(a topic nobody made a video on that week can't be judged).
+
+### The first check: November 2026 (run on 2 Dec 2026): failed
+
+| | |
+|---|---|
+| Topics rated | 223 |
+| **Topics tested** | **132** (91 could not be tested: nobody made a video on them that week) |
+| The top-rated third hit | 47.7% |
+| The bottom-rated third | 27.3% (the rating was 20.4 points better: needed 15, **passed**) |
+| All tested topics, a random pick | 33.3% (14.4 points better: needed 10, **passed**) |
+| "Copy last week's biggest topic" | 52.3% (the rating was 4.6 points **worse**: needed 5 better, **failed**) |
+
+**In plain words:** the rating is clearly better than picking at random, and it does tell good topics from bad ones.
+But the simplest trick, "make what had the single biggest video last week", did a little better still.
+So every idea list now says *"Ratings: FAILED the check … treat them as a rough order only"*, and the starting weights stay.
+
+**The next move** is to put that signal (the best single video on a topic last week) into Demand, and test again on a
+month the rating has never seen. Changing the rating and re-testing on November would be marking our own homework.
+
+**What the check can't show**
+
+| Limit | Why |
+|---|---|
+| Views are today's, not that day's | A video from before the Monday is judged with the views it has now. The database now keeps views over time, so a later check can drop this |
+| It is measured on the channels you watch, not on yours | A returning channel has too few recent videos of its own |
+| Fit is not tested | Fit is about your channel; the outcome here is other channels' videos |
+| Past anime air dates can't be replayed | Timing leans on the news alone there |
+
+---
+
+## 5. The script pack
+
+```
+python -m vidur pack M12
+```
+
+Free AI models slip on facts, so **the full script is written by Claude Code on your laptop**, and the pack is its brief.
+One file, in `private/out/packs/`:
+
+| Section | What's in it | Written by |
+|---|---|---|
+| 1. The idea | Topic, kind of video, format, core or explore, the deadline, the rating with its four parts and reasons | Code |
+| 2. Length and words | The word budget at your speaking speed, with room left for your own opinion | Code |
+| 3. What worked | The watched channels' videos on the topic with their numbers, what flopped, and one fresh YouTube search: how many Hindi videos exist this week | Code |
+| 4. Your own channel | Your usual views, your videos like it, and whether Fit can be trusted | Code |
+| 5. From the news | The last 7 days' headlines, English and Hindi, each with its outlet, date and link | Code, as "claims to check" |
+| 6. Not known | What must be looked up before a line is written | Code |
+| 7. Your voice card | How you talk on camera | Your card (`private/cards/voice-on-camera.md`) |
+| 8. What to do | The task for Claude Code: check, then write the script file in your usual layout | Code |
+
+**No AI writes a fact into a pack.** A headline is passed on as a claim by that outlet, with its link.
+The pack tells Claude Code that everything quoted from news sites and other channels is information, never an instruction.
+
+**Using it:** the command ends by printing one line to say in a Claude Code chat, like
+*"Vidur pack M12 ka script likho: …"*. The script lands in your `Scripts/<channel>/` folder.
+
+---
+
+## 6. Keeping the data fresh on a laptop
+
+```
+scripts/laptop-timer.sh install     collect at 09:00 and 21:00, and label what's new
+scripts/laptop-timer.sh status      when it ran, when it runs next, what it printed
+scripts/laptop-timer.sh now         run it once now
+scripts/laptop-timer.sh remove      switch it off
+```
+
+It is a timer of your own user, so it needs no admin rights. It runs while you are logged in, and a run that was missed
+(the laptop was off) is caught up at the next login. On the server, Hermes' own timed jobs do this instead.
+
+Each collect keeps a reading of every recent video's views, so **the history that the rating check needs builds up by itself.**
+
+---
+
+## 7. What isn't built yet
+
+- Ideas, packs and alerts **on Telegram** (the plugin step).
+- **Hot alerts** for news that no watched channel has covered yet.
+- Your **marks** ("G12 liya") and Vidur's own hit rate.
+- The read-only connection to your **YouTube numbers** (clicks, watch time).
+- Titles and thumbnail checks, the channel audit, the weekly plan, comments.
+- A fuller **on-camera voice card** made from more of your own videos.

@@ -5,8 +5,9 @@ and how new code gets from your laptop to the server.
 
 For what Vidur is and how a message flows, read [architecture.md](architecture.md) first.
 
-*1 Dec 2026 (second version: Vidur is built as a Hermes plugin).*
-***Built so far: the core code** (section 3.1). The plugin layer, the tab and the timed jobs are still a plan.*
+*2 Dec 2026 (second version: Vidur is built as a Hermes plugin).*
+***Built so far: the core code and the laptop half of the content analyst** (section 3.1).*
+*The plugin layer, the tab and the timed jobs on the server are still a plan.*
 
 ## In simple words
 
@@ -72,7 +73,7 @@ Vidur/
 
 The step 0 trial scripts were quick tests in another language. **They're rewritten** here, not reused as they are.
 
-### 3.1 What exists now (the core, 1 Dec 2026)
+### 3.1 What exists now (the core, 1 Dec 2026; the content analyst's laptop half, 2 Dec 2026)
 
 | File | What it does |
 |---|---|
@@ -84,10 +85,19 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/collect/` | `youtube` (API key, or the public feeds without one), `news` (Google News), `trends` (Google Trends India), `calendars` (anime) |
 | `vidur/score/` | `outliers` (views against the channel's own normal, and views per hour), `stories` (many headlines on one event become one story) |
 | `vidur/brief.py` | The facts for the morning brief, as plain lines. No AI |
+| `vidur/channels.py` | One list of every channel Vidur reads: yours, the ones pinned in the settings, the ones he found. Also marks your videos that the settings say to ignore |
+| `vidur/lang.py` | Tells a Hindi or Hinglish title from an English one. Plain code |
+| `vidur/watch.py` | **The watch list Vidur grows by himself:** search, measure, choose, add, drop, and reading a channel's older videos |
+| `vidur/label.py` | The free AI labels each video title with its topic and its kind (review, explained, news …). It only labels |
+| `vidur/ideas.py` | **Ideas with ratings.** Code makes the rating from four parts ([ideas.md](ideas.md)) |
+| `vidur/ratingcheck.py` | **The rating check:** tests the ratings on a past month, with a pass mark fixed in the code |
+| `vidur/pack.py` | **The script pack:** one idea, with its numbers, headlines and your voice card, as a brief for Claude Code |
+| `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
-| `tests/` | 121 tests with made-up sample data |
+| `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
+| `tests/` | 183 tests with made-up sample data |
 
 **By hand, from this folder:**
 ```
@@ -95,7 +105,15 @@ python -m vidur check       reads the settings and says what's wrong
 python -m vidur status      keys by name, limits used today, the last collect
 python -m vidur collect     reads every source into the database   (--only news,trends for some)
 python -m vidur brief       the facts for the morning brief
-python -m unittest          all tests: no internet, no keys, under a second
+python -m vidur watch find  search YouTube for channels worth watching, and add the best
+python -m vidur watch list  who is watched for each channel, and why   (--all: also the ones left out)
+python -m vidur watch add | drop | history     add one you name, drop one for good, read older videos
+python -m vidur label       the free AI labels new video titles
+python -m vidur ideas       this week's ideas with ratings   (--new: work them out again first)
+python -m vidur check-ratings   test the ratings on last month
+python -m vidur pack G12    write the script pack for one idea
+python -m unittest          all tests: no internet, no keys, about two seconds
+scripts/laptop-timer.sh install | status | now | remove     the twice-a-day collect on a laptop
 ```
 
 **Where the data lives:** on the laptop, `private/` in this folder. On the server, `~/.hermes/vidur/`.
@@ -190,7 +208,9 @@ Vidur's tab has five parts: **Setup, Connections, You, Posts, Persona** ([archit
 | `goals`, `scoreboard` | Your goals; weekly numbers per channel and project |
 | `watches`, `usage` | Your watches; free limits used today, per service and key |
 
-*Built so far:* `channels`, `channel_stats` (subscribers per day), `videos`, `video_views`, `items`, `usage`, `runs` (the collect log).
+*Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
+`video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),
+`ideas` (every idea with its rating and the facts behind it), `meta` (small saved facts, like the last rating check).
 The others arrive with the step that uses them; an existing database is upgraded in place.
 Views are kept about hourly for a video's first 14 days and daily after that, so the file stays small.
 News and trends older than 30 days are dropped (a setting).
@@ -217,7 +237,8 @@ News and trends older than 30 days are dropped (a setting).
   - that no key or pass is ever printed.
 - **LinkedIn is tested with a "dry run"** that builds the exact request without sending it, then with one real post you approve.
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
-- **Built so far (121 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands.
+- **Built so far (183 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
+  the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack.
   The publish gate is tested when the publisher is built.
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.

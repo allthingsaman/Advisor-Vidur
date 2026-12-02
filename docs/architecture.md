@@ -254,7 +254,7 @@ hours:    {timezone: Asia/Kolkata, sleep: "22:00-06:00", morning_brief: "07:00"}
 goals:
   - "Bring the channels back to life and build an audience (not money yet)"
 content:
-  ideas_per_week: {shorts: "4-7", long: "2-4"}     # per channel
+  ideas_per_week: {shorts: 7, long: "2-4"}         # per channel
   rule_3_to_1: true                                 # 3 core : 1 explore, on every channel
   channels:
     - name: ALL THINGS
@@ -264,7 +264,11 @@ content:
         - {name: <a channel>, youtube: <id, @handle or link>}
       news:                                         # Google News searches; lang is en or hi
         - {q: "Avengers Doomsday", lang: hi}
-    - {name: Gaming Things, youtube: ..., niche: gaming, note: "streams give the videos; ideas are for variety"}
+      lean: long                                    # long or shorts: the format this channel goes for first
+      find: ["movie review hindi"]                  # searches that grow this channel's watch list
+      ignore: {before: 2022-01-01}                  # old videos left out of every number
+    - {name: Gaming Things, youtube: ..., niche: gaming, note: "streams give the videos; ideas are for variety",
+       fit: {confidence: low, why: "its views are on another app"}}
     - {name: Anime Things, youtube: ..., niche: anime, calendars: [anime]}
 releases:                                           # dates you want in the brief
   - {title: "Avengers: Doomsday", date: 2026-12-18, niche: movies}

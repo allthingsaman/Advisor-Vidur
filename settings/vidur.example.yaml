@@ -24,11 +24,24 @@ goals:
 content:
   ideas_per_week: {shorts: "4-7", long: "2-4"}   # per channel
   rule_3_to_1: true                              # of every 4 ideas: 3 for views, 1 experiment
+  watch:                                         # the watch list Vidur grows by himself (python -m vidur watch find)
+    per_niche: 12                                # how many channels he adds per channel of yours
+    min_subscribers: 10000
+    min_hindi_share: 0.5                         # share of Hindi or Hinglish titles that makes a channel "Hindi"
+    min_fit: 0.25                                # share of its videos that must belong to the niche
+    search_days: 30
+    candidates: 40                               # channels looked at per channel of yours
   channels:
     - name: Riya Cooks
       youtube: "@riyacooks-example"              # a handle (@name), a channel id (UC…) or the channel's link
       niche: cooking
       note: "quick weeknight recipes"
+      lean: shorts                               # shorts or long: which format this channel goes for first
+      find:                                      # what Vidur searches on YouTube to grow this channel's watch list
+        - "recipe hindi"
+        - "street food hindi"
+      # ignore: {before: 2022-01-01, words: [gameplay]}   # your old videos to leave out of every number
+      # fit: {confidence: low, why: "most of its views are on another app"}   # when your own numbers mislead
       watch:                                     # channels you follow in this niche
         - {name: Tadka Lab, youtube: "@tadkalab-example"}
         - {name: Ghar Ka Khana, youtube: "https://www.youtube.com/channel/UCexampleexampleexample0"}
@@ -53,6 +66,12 @@ collect:
   anime: {days_ahead: 7}
   keep_days: 30                                  # old news and trends are dropped after this many days
 
+ideas:
+  lookback_days: 14          # a topic's demand is read from this many days of videos
+  hit_score: 1.5             # a video at this many times its channel's usual counts as a hit
+  news_topics: 20            # per channel, this many of the strongest topics get their own news search
+  weights: {demand: 0.4, timing: 0.25, gap: 0.15, fit: 0.2}   # the rating check replaces these when it passes
+
 brief:
   days: 7                    # how far back "recent" goes
   outlier_score: 1.5         # a followed channel's video is listed when it has this many times its normal views
@@ -67,7 +86,7 @@ ai:                          # Vidur's own small calls. The main chat brain is s
 
 limits:                      # per key, per day. A key that reaches its cap rests until the next day
   groq: {calls_per_day: 1000}
-  youtube: {units_per_day: 10000}
+  youtube: {units_per_day: 10000, searches_per_day: 60}   # searches have their own, smaller daily allowance
 
 keys:
   file: ""                   # a file with NAME=value lines, if your keys are not in Hermes' own .env

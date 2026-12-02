@@ -56,8 +56,8 @@ def measure(videos: list[dict], words: frozenset[str], now: int) -> dict:
             "median_views": int(statistics.median(views)) if views else 0, "titles": titles[:6]}
 
 
-OFFICIAL_NAMES = frozenset("""music news studios studio entertainment films pictures tv records official netflix
-hotstar zee sony crunchyroll series cinemas trailers network media""".split())
+OFFICIAL_NAMES = frozenset("""music news studios studio entertainment films pictures tv records official
+cinemas trailers network""".split())
 OFFICIAL_TITLES = frozenset("official trailer teaser song lyrical jukebox episode promo streaming audio".split())
 KINDS = ("creator", "official", "clips")
 SPOKEN = ("hindi", "english", "other", "unsure")

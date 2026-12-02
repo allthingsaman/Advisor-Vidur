@@ -58,7 +58,7 @@ class Packing(Base):
                      "## 7. His voice card", "## 8. What to do",
                      "A long video of 8 to 12 minutes. He speaks 200 words a minute.",
                      "write **1,280 to 1,920 words**", "This channel needs watch hours",
-                     "Ratings: UNTESTED", "Bhai, seedha bolta hai.",
+                     "Ratings: UNTESTED", "### Voice\nBhai, seedha bolta hai.",
                      "`~/Desktop/Vishwakarma/Scripts/Riya-Cooks/2027-01-paneer-tikka-guide.md`",
                      "`[SQUARE BRACKET]` slots for his own opinion (at least 5)",
                      "no copied lines, no names of other creators"):

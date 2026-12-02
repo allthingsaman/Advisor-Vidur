@@ -155,8 +155,8 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
         L.append("No watched channel has a video on it in this window any more. The idea's own numbers are in section 1.")
     else:
         vids = sorted(table["videos"], key=lambda v: -(v["score"] if v["score"] is not None else -1))
-        L += [f"{len(vids)} videos from {table['channels']} channels. \"x normal\" is views against that channel's own "
-              "usual video of the same kind.", "",
+        L += [f"{len(vids)} videos from {table['channels']} channels. \"x normal\" is views against what that channel's "
+              "other videos of the same kind usually get.", "",
               "| Video | Channel | Kind | Angle | Views | x normal | Days old |", "|---|---|---|---|---|---|---|"]
         for v in vids[:10]:
             score = "too new" if v["score"] is None else f"{v['score']}x"
@@ -233,7 +233,9 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
 
     card = home / VOICE_CARD
     L += ["", "## 7. His voice card"]
-    L.append(card.read_text(encoding="utf-8").strip() if card.exists() else
+    # The card's own headings go one level down, so they sit inside this section.
+    L.append(re.sub(r"(?m)^(#+) ", lambda m: "#" * min(6, len(m.group(1)) + 2) + " ",
+                    card.read_text(encoding="utf-8").strip()) if card.exists() else
              f"*No voice card at {card}. Ask him before writing.*")
 
     folder = re.sub(r"\s+", "-", own["name"].strip())

@@ -8,6 +8,8 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 
 *Status, 2 Dec 2026: **Hermes is installed on the free Oracle server and Vidur answers on Telegram** (step 0's install;*
 *the test day is next).* ***The core code is built and tested on the laptop** (settings, database, key pool, collectors, outlier score, the brief's facts).*
+***The laptop half of the content analyst is built too (2 Dec 2026):** the watch list Vidur grows by himself, ideas with ratings,*
+*the rating check on last month, and the script pack for Claude Code ([ideas.md](ideas.md)).*
 *Vidur's own code isn't on the server yet: no plugin, no tab, no timed jobs.*
 *He was called Odin until 1 Dec 2026.*
 
@@ -17,6 +19,7 @@ New here? Read the "In simple words" part of [architecture.md](architecture.md) 
 |---|---|---|
 | [architecture.md](architecture.md) | **How Vidur works:** what he is (a plugin inside Hermes), what Hermes already does and what Vidur adds, the path of a message, of a timed job and of a post, the configuration page, his parts, safety | everyone |
 | [capabilities.md](capabilities.md) | **What Vidur can do:** his four jobs (content analyst, publisher, business advisor, scout), what to say to him, format advice for Shorts and long videos, the commands, and what he won't do | everyone |
+| [ideas.md](ideas.md) | **How ideas are found and rated:** the watch list, the four parts of a rating, the rating check and its pass mark, the script pack, the twice-a-day collect on a laptop | everyone |
 | [persona.md](persona.md) | **Who Vidur is and how he talks:** the character, the ten rules, the list of machine-made habits he avoids, examples, the three voices, and the persona file itself | everyone |
 | [building.md](building.md) | **How the code is written:** the plugin, the folder, tools, the `/post` command, skills, the Vidur tab, the database, tests, laptop → server, open-sourcing | developers, curious users |
 | [roadmap.md](roadmap.md) | **What gets built, in order,** with a rough number of chats per step, and ideas for later | everyone |

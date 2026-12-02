@@ -1,6 +1,6 @@
 # Roadmap: what gets built, in order
 
-*1 Dec 2026 (second version). Times are estimates, counted in Claude Code chats.*
+*2 Dec 2026 (second version). Times are estimates, counted in Claude Code chats.*
 
 ## Where we are
 
@@ -15,6 +15,7 @@
 | **Step 0's install:** Hermes on the server, keys moved, settings, the first persona, your new Telegram bot. Main model **Nemotron 3.5 Super** (Nemotron 3 Ultra was too crowded); replies in about 10 s ([install.md](install.md), Stage 3) | 2 Dec 2026 |
 | **Renamed to Vidur.** New jobs: publisher, business advisor. Persona designed. Redesigned as a Hermes plugin with a tab on Hermes' configuration page | 1 Dec 2026 |
 | **The core code** (the Hermes-free half of step 1): settings, database, key pool, small AI calls, collectors (YouTube, news, trends, anime calendar), outlier score, the brief's facts, commands. 121 tests, and one real collect on the laptop: 9 channels, 519 videos, 267 headlines | 1 Dec 2026 |
+| **The laptop half of step 2 (content analyst):** the watch list Vidur grows (36 Hindi-speaking creators found, 12 per channel), a free AI labelling about 4,100 video titles, ideas with ratings made by code, the rating check on November (**failed** its pass mark: better than random by 14 points, but "copy last week's biggest topic" did 5 points better; 132 topics tested), the script pack for Claude Code, and a twice-a-day collect on the laptop. 183 tests ([ideas.md](ideas.md)) | 2 Dec 2026 |
 
 **Waiting for you:** the 7 AM message on 3 Dec, the last check of **the test day** ([install.md](install.md), Stage 4).
 *(2 Dec 2026: the LinkedIn app is made; your profile PDF and resume are in `private/`; your LinkedIn voice card is made.)*
@@ -28,7 +29,7 @@
 |---|---|---|---|
 | **0. Install Hermes** | Hermes on the server; keys; Telegram locked to you; NVIDIA plus backups; voice notes; approvals; the first persona. **The test day,** including a tiny test plugin and the configuration page through SSH | Chat with Vidur by text or voice; reminders; quick research | 1 |
 | **1. Vidur's base** | ✅ *Done on the laptop:* your settings, the key pool, the collectors, the brief's facts. *Left, after step 0:* the plugin skeleton; the final persona; **the Vidur tab** (Setup, Connections, You, Persona); the hourly timed job; the morning brief in Vidur's voice | Open the configuration page; get a brief every morning | 1 more |
-| **2. Content analyst** | **Shorts first:** 7 Short ideas and 2–4 long ideas a week per channel, with your 3:1 rule; scores (outlier, Hindi gap, format); the video pack and Short scripts with their checks; titles, audit, weekly plan, comments; hot alerts. **Added 2 Dec:** the watch list grown per niche (popular Hinglish channels first); your on-camera voice card from your own videos; read-only connections to your 3 YouTube channels; the ratings tested on last month's data before you see them | Ask for any pack; get ideas and alerts with deadlines | 2–3 |
+| **2. Content analyst** | ✅ *Done on the laptop (2 Dec):* the watch list, ideas with ratings, the rating check, the script pack ([ideas.md](ideas.md)). *Left, after step 1's plugin:* ideas, packs and hot alerts on Telegram; your marks ("G12 liya") and Vidur's hit rate; the read-only YouTube connection; your fuller on-camera voice card; titles, audit, weekly plan, comments. **The whole step:** **Shorts first:** 7 Short ideas and 2–4 long ideas a week per channel, with your 3:1 rule; scores (outlier, Hindi gap, format); the video pack and Short scripts with their checks; titles, audit, weekly plan, comments; hot alerts. **Added 2 Dec:** the watch list grown per niche (popular Hinglish channels first); your on-camera voice card from your own videos; read-only connections to your 3 YouTube channels; the ratings tested on last month's data before you see them | Ask for any pack; get ideas and alerts with deadlines | 2–3 |
 | **3. Business advisor** | The scoreboard; goals; the Sunday business review; blunt decision answers. **Added 2 Dec:** read-only connections to your 2 Instagram accounts; the monetisation tracker (1,000 subscribers and the watch hours, against the 1 Feb 2027 change); Vidur's own hit rate | A weekly review with one decision to make | 1 |
 | **4. Publisher** | Your profile card (LinkedIn profile, resume) and LinkedIn voice card; **the work feed from your laptop**; drafts **with an image**; the AI-sounding check; **`/post`, `/skip`, `/queue`**; scheduling; the Posts page; the 60-day reminder | Approve and publish LinkedIn posts from Telegram | 2 |
 | **5. Scout** | Clip Scout, **with picks for your Open Feed clipping channel**; the watch engine with tech news and jobs | Pick clips each morning; make any watch with one message | 1–2 |

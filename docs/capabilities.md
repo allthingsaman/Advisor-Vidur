@@ -3,7 +3,8 @@
 Vidur's four jobs, what to say to him, what comes free with Hermes, and what he won't do.
 How it works inside is in [architecture.md](architecture.md). His character is in [persona.md](persona.md).
 
-*1 Dec 2026. A plan: only the core code under it is built so far. When each part arrives is in [roadmap.md](roadmap.md).*
+*2 Dec 2026. Mostly a plan. Built so far, on the laptop: the core code, and the content analyst's watch list, ideas with ratings,*
+*rating check and script pack ([ideas.md](ideas.md)). When each part arrives is in [roadmap.md](roadmap.md).*
 
 ## In simple words
 
@@ -95,8 +96,12 @@ For every idea Vidur says **Short, long or both, and why**. Once a month he chec
 *These numbers come from large studies of mostly English channels. No Hindi-only study exists, so your own results outrank them.*
 
 ### How mistakes are kept out
-A second model checks every pack; code forces a rewrite when a number has no source, the timing is off,
-or a line sounds machine-made. For big videos there's **"Claude se check karao"**.
+- **Ratings are made by code, not by an AI,** and tested on last month against a pass mark fixed beforehand.
+  Every idea list says whether the ratings passed ([ideas.md](ideas.md), section 4).
+- **Scripts (your decision, 2 Dec 2026):** until Vidur has a strong model, he writes a **script pack** (the idea, the numbers,
+  the headlines with their links, your voice card, the task), and **Claude Code on your laptop checks the facts and writes the script**.
+- Later, on the server: a second model checks every pack; code forces a rewrite when a number has no source, the timing is off,
+  or a line sounds machine-made.
 
 ---
 

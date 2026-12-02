@@ -278,7 +278,8 @@ def report_text(settings, r: dict, marks: list[dict]) -> str:
         for m in marks:
             rating = "not in the data" if m["rating"] is None else f"{m['rating']}/100"
             place = "" if m["rank"] is None else f"{m['rank']} of {m['of']}"
-            lines.append(f"| {m['id']} | {m['mark']} | {m['topic']} | {rating} | {place} |")
+            topic = m["topic"].replace("|", ", kind: ")           # a bar would break the table
+            lines.append(f"| {m['id']} | {m['mark']} | {topic} | {rating} | {place} |")
         lines += ["", "A small sample, so read it as a hint only. The rating knows a topic and a kind of video, "
                       "not the exact angle you had in mind (a UFO location and a price story are both \"GTA 6\")."]
     return "\n".join(lines) + "\n"
