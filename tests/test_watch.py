@@ -142,6 +142,10 @@ class Finding(Base):
         self.assertEqual(self.find(s)["added"], ["Desi Rasoi (for Riya Cooks)"])
         self.assertEqual(self.find(s)["added"], [], "a second run adds nothing: the place is taken")
 
+    def test_find_for_one_channel_only(self):
+        self.assertEqual(self.find(only="someoneelse")["searches"], 0)
+        self.assertEqual(self.find(only="riyacooks")["searches"], 2)
+
     def test_a_dropped_channel_never_comes_back(self):
         self.find()
         self.assertEqual(watch.drop(self.conn, "desi"), "Desi Rasoi")

@@ -71,6 +71,7 @@ ideas:
   hit_score: 1.5             # a video at this many times its channel's usual counts as a hit
   news_topics: 20            # per channel, this many of the strongest topics get their own news search
   weights: {demand: 0.4, timing: 0.25, gap: 0.15, fit: 0.2}   # the rating check replaces these when it passes
+  best_share: 0.5            # inside Demand: how much the week's single best video counts, next to the usual one
 
 brief:
   days: 7                    # how far back "recent" goes

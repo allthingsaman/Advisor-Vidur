@@ -37,7 +37,7 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 ## 1. The watch list
 
 ```
-python -m vidur watch find        search, measure, choose
+python -m vidur watch find        search, measure, choose        (--for CHANNEL: only one of your channels)
 python -m vidur watch list        who is watched, and why        (--all shows who was left out, and why)
 python -m vidur watch drop NAME   stop watching a channel, for good
 python -m vidur watch add REF --for CHANNEL    watch one you name (a found name, a UC… id, an @handle or a link)
@@ -98,7 +98,7 @@ python -m vidur ideas --new    work it out again from the newest data
 
 | Part | The question | How it is measured |
 |---|---|---|
-| **Demand** | Do videos on this topic beat the usual? | Each watched channel's videos on the topic in the last 14 days, against what **that channel's other videos** get. More channels and more videos make the number firmer |
+| **Demand** | Do videos on this topic beat the usual? | Two things, half and half. **The usual video:** each watched channel's videos on the topic in the last 14 days, against what **that channel's other videos** get; more channels and more videos make it firmer. **The best single video of the last week,** hours-old ones included: a fresh video is counted by what it has reached so far, since it can only go up |
 | **Timing** | Why now? | News outlets writing about it in the last 2 days, **against its own usual level** from the week before. A release date within 3 weeks, or an anime episode this week, also counts |
 | **Gap** | Is there room? | How few of the active watched channels covered it this week. If half of them already did, the gap is 0 |
 | **Fit** | Does it suit your channel? | How your own videos on this topic did against your usual. With none, your videos of the same kind |
@@ -109,7 +109,11 @@ python -m vidur ideas --new    work it out again from the newest data
 - **Why news is measured against its own usual.** A famous name is in the news every day. Only "more than usual" says anything.
 - **A big topic is split by kind of video.** When a topic has 12 or more videos in the window, "funny", "guide" and "news" each stand alone, because they do very differently.
 
-**The weights** that join the four parts start at Demand 0.4, Timing 0.25, Gap 0.15, Fit 0.2. The rating check tunes the first three (section 4).
+**The weights** that join the four parts start at Demand 0.4, Timing 0.25, Gap 0.15, Fit 0.2. The rating check tunes the first three,
+and how much the best video counts inside Demand (section 4).
+
+**Channels you chose yourself** (pinned in the settings, or added by name) count like every watched channel.
+When the week's best video is on one of them, the idea's "Why" line says so.
 
 **Fit can be marked low confidence.** That happens by itself when you have fewer than 3 videos to judge from, and you can set it
 for a channel in the settings (`fit: {confidence: low, why: "…"}`) when its numbers on YouTube mislead, for example when most of
@@ -187,8 +191,11 @@ The report goes to `private/rating-check-<month>.md`. It counts the topics rated
 But the simplest trick, "make what had the single biggest video last week", did a little better still.
 So every idea list now says *"Ratings: FAILED the check … treat them as a rough order only"*, and the starting weights stay.
 
-**The next move** is to put that signal (the best single video on a topic last week) into Demand, and test again on a
-month the rating has never seen. Changing the rating and re-testing on November would be marking our own homework.
+**What was changed because of it (2 Dec 2026, your yes):** the best single video of the last week is now half of Demand.
+The changed rating has **not** been tested: re-testing it on November would be marking our own homework.
+So every idea list now says *"Ratings: UNTESTED. The way they are made was changed after the check on 2026-11 …"*
+until a check runs on a month the rating has never seen. The next one: December's data, in January
+(`python -m vidur check-ratings --month 2026-12 --tune 2026-11`).
 
 **What the check can't show**
 

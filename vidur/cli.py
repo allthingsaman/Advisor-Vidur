@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("watch", help="the watch list Vidur grows: find, list, add, drop, history")
     p.add_argument("action", choices=("find", "list", "add", "drop", "history"))
     p.add_argument("name", nargs="?", help="for add and drop: the channel")
-    p.add_argument("--for", dest="follows", help="for add: which of your channels it is watched for (its short name)")
+    p.add_argument("--for", dest="follows", help="for add: which of your channels it is watched for (its short name); for find: only this channel")
     p.add_argument("--all", action="store_true", help="for list: also the found and the dropped ones")
     p.add_argument("--since", help="for history: a date like 2026-09-01")
     p.add_argument("--again", action="store_true", help="for find: judge the channels found before again, no new search")
@@ -189,7 +189,10 @@ def _since(text: str | None, default_days: int) -> int | None:
 
 def _watch(say, args, settings, conn, pool) -> int:
     if args.action == "find":
-        got = watch.find(settings, conn, pool, say=say, search=not args.again)
+        if args.follows and args.follows not in [c["slug"] for c in settings.channels("own")]:
+            say(f"'{args.follows}' is not one of your channels: " + ", ".join(c["slug"] for c in settings.channels("own")))
+            return 2
+        got = watch.find(settings, conn, pool, say=say, search=not args.again, only=args.follows)
         say(f"{got['searches']} searches, {got['looked_at']} channels looked at, {len(got['added'])} added.")
         for name in got["added"]:
             say(f"  + {name}")

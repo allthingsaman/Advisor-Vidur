@@ -35,6 +35,7 @@ DEFAULTS = {
         "hit_score": 1.5,             # a video at this many times its channel's normal counts as a hit
         "news_topics": 20,            # per channel, this many of the strongest topics get their own news search
         "weights": {"demand": 0.4, "timing": 0.25, "gap": 0.15, "fit": 0.2},
+        "best_share": 0.5,            # inside Demand: how much the week's single best video counts, next to the usual one
     },
     "brief": {"days": 7, "outlier_score": 1.5, "per_section": 5, "releases_days_ahead": 21},
     "ai": {

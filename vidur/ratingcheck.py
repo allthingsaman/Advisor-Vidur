@@ -69,8 +69,17 @@ def week_rows(settings, conn, own: dict, monday: int, now: int, ask_news: bool, 
         outcome = statistics.median(scores) if scores else None
         rows.append({"channel": own["slug"], "monday": monday, "topic": t["topic"],
                      "parts": {p: t["parts"][p] for p in TESTED_PARTS}, "copy": max(last_week, default=0.0),
+                     "demand_usual": t["demand_usual"], "demand_best": t["demand_best"],
                      "outcome": outcome, "videos_after": len(scores), "hit": outcome is not None and outcome >= hit})
     return rows, problems
+
+
+def _parts(r: dict, w: dict) -> dict:
+    """A row's parts, with Demand joined again when the weights carry their own share for the best video."""
+    if "best_share" not in w or "demand_usual" not in r:
+        return r["parts"]
+    b = w["best_share"]
+    return {**r["parts"], "demand": (1 - b) * r["demand_usual"] + b * r["demand_best"]}
 
 
 def evaluate(rows: list[dict], w: dict) -> dict:
@@ -85,7 +94,7 @@ def evaluate(rows: list[dict], w: dict) -> dict:
             small += len(members)
             continue
         k = max(1, round(len(members) / 3))
-        by_rating = sorted(members, key=lambda r: (-ideas.combine(r["parts"], w, with_fit=False), r["topic"]))
+        by_rating = sorted(members, key=lambda r: (-ideas.combine(_parts(r, w), w, with_fit=False), r["topic"]))
         by_copy = sorted(members, key=lambda r: (-r["copy"], r["topic"]))
         top += by_rating[:k]
         bottom += by_rating[-k:]
@@ -116,19 +125,21 @@ def verdict(e: dict) -> tuple[str, list[str]]:
 
 
 def tune(rows: list[dict], default: dict) -> dict:
-    """The weights for Demand, Timing and Gap (in tenths, adding up to 1) that best split hits from misses."""
+    """The weights for Demand, Timing and Gap (in tenths, adding up to 1), and inside Demand the share of the
+    week's best video (in quarters), that best split hits from misses."""
     best, best_key = None, None
-    for d in range(0, 11):
-        for t in range(0, 11 - d):
-            w = {"demand": d / 10, "timing": t / 10, "gap": (10 - d - t) / 10, "fit": 0.0}
-            e = evaluate(rows, w)
-            if e["top"] is None:
-                continue
-            distance = sum(abs(w[p] - default[p]) for p in TESTED_PARTS)
-            key = (e["top"] - e["bottom"], e["top"], -distance)
-            if best_key is None or key > best_key:
-                best, best_key = w, key
-    return best or {p: default[p] for p in ("demand", "timing", "gap", "fit")}
+    for share in (0.0, 0.25, 0.5, 0.75, 1.0):
+        for d in range(0, 11):
+            for t in range(0, 11 - d):
+                w = {"demand": d / 10, "timing": t / 10, "gap": (10 - d - t) / 10, "fit": 0.0, "best_share": share}
+                e = evaluate(rows, w)
+                if e["top"] is None:
+                    continue
+                distance = sum(abs(w[p] - default[p]) for p in TESTED_PARTS) + abs(share - 0.5)
+                key = (e["top"] - e["bottom"], e["top"], -distance)
+                if best_key is None or key > best_key:
+                    best, best_key = w, key
+    return best or {**{p: default[p] for p in ("demand", "timing", "gap", "fit")}, "best_share": 0.5}
 
 
 def with_fit(w: dict, fit_weight: float) -> dict:
@@ -196,17 +207,20 @@ def run(settings, conn, month: str, tune_month: str, home: Path, now: int | None
     per_channel = {own["name"]: evaluate([r for r in test_rows if r["channel"] == own["slug"]], tuned)
                    for own in settings.channels("own")}
     final = with_fit(tuned, default["fit"])
+    share = tuned.get("best_share", 0.5)
     out = {"month": month, "tune_month": tune_month, "verdict": outcome, "lines": lines, **result,
+           "version": ideas.RATING_VERSION, "best_share": share,
            "needed": PASS["min_topics"], "weights": final, "tuned_on": evaluate(tune_rows, tuned),
-           "default_weights_result": evaluate(test_rows, default), "per_channel": per_channel,
+           "default_weights_result": evaluate(test_rows, {**default, "best_share": 0.5}), "per_channel": per_channel,
            "problems": problems, "made_at": now,
            "mondays": [dt.datetime.fromtimestamp(m, settings.tz).strftime("%d %b") for m in
                        mondays(month, settings.tz, now)]}
     db.set_meta(conn, "rating_check", out)
     if outcome == "pass":
         db.set_meta(conn, "rating_weights", final)
-    else:
-        conn.execute("DELETE FROM meta WHERE key = 'rating_weights'")     # a failed check never changes the weights
+        db.set_meta(conn, "rating_best_share", share)
+    else:   # a failed check never changes the weights
+        conn.execute("DELETE FROM meta WHERE key IN ('rating_weights', 'rating_best_share')")
     conn.commit()
     marks = trial_marks(settings, conn, home / "trial-marks.tsv", now)
     report = home / f"rating-check-{month}.md"
@@ -259,7 +273,8 @@ def report_text(settings, r: dict, marks: list[dict]) -> str:
         "", "## The weights",
         f"- Tuned on {r['tune_month']} ({t['tested']} topics tested there; top third {_pct(t['top'])}, bottom third "
         f"{_pct(t['bottom'])}): Demand {w['demand']}, Timing {w['timing']}, Gap {w['gap']}, Fit {w['fit']} "
-        "(Fit keeps its starting weight: it can't be tested this way).",
+        f"(Fit keeps its starting weight: it can't be tested this way). Inside Demand the week's best video counts "
+        f"{round(r.get('best_share', 0.5) * 100)}%, the usual video the rest.",
         f"- With the starting weights, {r['month']} would have read: top third {_pct(d['top'])}, bottom third "
         f"{_pct(d['bottom'])}.",
         ("- These tuned weights are now in use." if r["verdict"] == "pass" else

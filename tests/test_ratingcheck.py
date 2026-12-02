@@ -49,6 +49,10 @@ class PassMark(Base):
         w = ratingcheck.tune(rows, W)
         self.assertGreater(w["timing"], w["demand"])
         self.assertEqual(round(w["demand"] + w["timing"] + w["gap"], 5), 1)
+        self.assertIn(w["best_share"], (0.0, 0.25, 0.5, 0.75, 1.0))
+        rows2 = [{**row(f"b{n}", demand=50, hit=n >= 6), "demand_usual": 90 - n * 10, "demand_best": 10 + n * 10}
+                 for n in range(9)]
+        self.assertGreaterEqual(ratingcheck.tune(rows2, W)["best_share"], 0.75, "when only the best video tells, it leads")
         final = ratingcheck.with_fit(w, 0.2)
         self.assertEqual(round(sum(final.values()), 3), 1.0)
         self.assertEqual(final["fit"], 0.2)
@@ -119,6 +123,8 @@ class WholeRun(Base):
         got = self.run_it()
         self.assertEqual(got["verdict"], "pass")
         self.assertEqual(db.get_meta(self.conn, "rating_weights"), got["weights"])
+        self.assertEqual(db.get_meta(self.conn, "rating_best_share"), got["best_share"])
+        self.assertEqual(got["version"], ideas.RATING_VERSION)
         self.assertEqual(got["weights"]["fit"], 0.2)
         self.assertIn("passed the check on 2026-11 (32 topics tested", ideas.check_line(self.conn))
         self.assertIn("PASSED", Path(got["report"]).read_text())

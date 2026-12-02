@@ -68,14 +68,38 @@ class Rating(Base):
         got, _ = self.rate()
         p, d, m = got["paneer tikka"], got["dal"], got["momos"]
         self.assertEqual((p["median"], p["channels"], p["hits"]), (2.5, 3, 3))
-        self.assertEqual(p["parts"]["demand"], 98.6, "2.5x on three channels")
+        self.assertEqual((p["demand_usual"], p["best"], p["demand_best"]), (98.6, 3.0, 97.3),
+                         "the usual video 2.5x on three channels; the best of the week 3x")
+        self.assertEqual(p["parts"]["demand"], 98.0, "the two, half and half")
         self.assertLess(d["parts"]["demand"], 45)
         self.assertEqual((p["covered_7d"], p["active"], p["parts"]["gap"]), (2, 2, 0),
                          "both channels that posted this week covered it; the third one's video is 8 days old")
         self.assertEqual(d["parts"]["gap"], 0, "1 of 2 active channels is already half of them")
-        self.assertEqual((m["scores"], m["parts"]["demand"]), ([], 40.0), "a 1-day-old video counts as coverage only")
+        self.assertEqual((m["scores"], m["demand_usual"]), ([], 40.0), "a 1-day-old video has no settled score yet")
+        self.assertEqual((m["best"], m["best_video"]["score"]), (9.0, None),
+                         "but it already has 9x the channel's usual, and can only go up: that is the best-video signal")
+        self.assertIn("best video of the week: 9.0x in 24 hours and still climbing on Desi Rasoi (a channel you chose)",
+                      ideas.why_line(m))
+        self.assertEqual(m["parts"]["demand"], 70.0)
         self.assertGreater(p["rating"], d["rating"])
         self.assertEqual(list(got)[0], "paneer tikka", "best first")
+
+    def test_a_fresh_video_counts_in_the_past_only_when_its_views_that_day_were_kept(self):
+        then = NOW - 6 * DAY                 # paneer's 8-day-old video was 2 days old then: still climbing
+        self.assertIsNone(self.rate(then)[0]["paneer tikka"]["best"], "no reading from that day: it is left out")
+        self.conn.execute("INSERT OR REPLACE INTO video_views VALUES ('paneertikka-long-2-8', ?, 1500)", (then - 3600,))
+        t = self.rate(then)[0]["paneer tikka"]
+        self.assertEqual((t["best"], t["best_video"]["views"]), (1.5, 1500), "with a reading from then, it counts as it stood")
+        self.assertEqual(ideas.views_at(self.conn, "x", 500, NOW, NOW + 5), (500, True))
+        self.assertEqual(ideas.views_at(self.conn, "x", 500, NOW, NOW - 5), (500, False))
+
+    def test_the_best_videos_share_is_a_setting_the_check_can_tune(self):
+        t = self.rate()[0]["momos"]
+        self.assertEqual((ideas.demand(t, 0), ideas.demand(t, 1)), (40.0, 100.0))
+        from vidur import db
+        self.assertEqual(ideas.best_share(self.s, self.conn), 0.5)
+        db.set_meta(self.conn, "rating_best_share", 0.75)
+        self.assertEqual(ideas.best_share(self.s, self.conn), 0.75)
 
     def test_nothing_after_the_moment_asked_about_is_used(self):
         before, _ = self.rate(NOW - 4 * DAY)
@@ -205,7 +229,7 @@ class TheList(Base):
         self.assertEqual(sum(r["role"] == "explore" for r in longs), 1)
         self.assertEqual(sorted(r["id"] for r in shorts + longs), [f"C{n}" for n in range(11, 22)],
                          "C for cooking, numbers from 11")
-        self.assertEqual(shorts[0]["title"], "Core Dish 0: guide", "without the AI: a plain working title")
+        self.assertIn("Core Dish 0: guide", [r["title"] for r in shorts], "without the AI: a plain working title")
 
     def test_numbers_are_kept_and_never_reused(self):
         self.make(use_ai=False)
@@ -249,9 +273,13 @@ class TheList(Base):
         self.assertIn("SHORTS (7; 5 core, 2 explore)", text)
         self.assertIn("Fit 50 (low confidence)", text)
         self.assertIn("low confidence: its views are on Instagram", text)
-        db.set_meta(self.conn, "rating_check", {"verdict": "fail", "month": "2026-12", "tested": 80, "top": 30.0,
-                                                "bottom": 28.0})
+        check = {"verdict": "fail", "month": "2026-12", "tested": 80, "top": 30.0, "bottom": 28.0,
+                 "version": ideas.RATING_VERSION}
+        db.set_meta(self.conn, "rating_check", check)
         self.assertIn("Ratings: FAILED the check on 2026-12 (80 topics tested", ideas.text(self.s, self.conn, NOW))
+        db.set_meta(self.conn, "rating_check", {**check, "version": ideas.RATING_VERSION - 1})
+        self.assertIn("Ratings: UNTESTED. The way they are made was changed after the check on 2026-12 (which the old "
+                      "way failed)", ideas.text(self.s, self.conn, NOW), "an old check never vouches for a changed rating")
 
     def test_format_advice_follows_what_worked(self):
         topic(self.conn, "core dish 0", (9000, 9500), (5, 6), kind="short")

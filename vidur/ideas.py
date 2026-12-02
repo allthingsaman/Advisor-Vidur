@@ -2,7 +2,8 @@
 
 Code makes the rating, from four parts that are each shown with their reason:
 
-    Demand   how far videos on this topic beat the same channel's other videos, and on how many channels
+    Demand   how far videos on this topic beat the same channel's other videos, and on how many channels:
+             the usual video on the topic, and the single best one of the last week (hours-old ones included)
     Timing   whether the news about it is above its own usual level, and how close a release date is
     Gap      how few of the watched Hindi channels have covered it this week
     Fit      how this kind of video did on the owner's own channel
@@ -25,6 +26,8 @@ from .score import outliers, stories
 
 DAY = 86400
 SETTLE = outliers.SETTLE_DAYS       # a video younger than this is still climbing: it counts as coverage, not as a score
+RATING_VERSION = 2                  # raised whenever the way a rating is made changes: an older check then no longer counts
+BEST_DAYS = 7                       # "the best single video" is looked for in this many days
 SPLIT_AT = 12                       # a topic with this many videos in the window is split by kind of video
 SPLIT_MIN = 3                       # ... into kinds that have at least this many
 FIRST_NUMBER = 11                   # idea numbers start here: 1 to 5 were used by the trial of 29 Nov 2026
@@ -96,6 +99,29 @@ def normal_without(conn, channel_id: str, kind: str, topic: str, as_of: int, cac
     return value
 
 
+def views_at(conn, video_id: str, views_now: int, read_at: int | None, as_of: int) -> tuple[int | None, bool]:
+    """(The views a video had at `as_of`, were they really known then?).
+
+    Asked about now, that is its newest count. Asked about the past, it is the reading kept nearest before that
+    moment (within a day). Where no reading was kept, today's count is the only one there is: (today's, False)."""
+    if read_at is not None and as_of >= read_at:
+        return views_now, True
+    row = conn.execute("SELECT at, views FROM video_views WHERE video_id = ? AND at <= ? ORDER BY at DESC LIMIT 1",
+                       (video_id, as_of)).fetchone()
+    if row is not None and as_of - row["at"] <= DAY:
+        return row["views"], True
+    return views_now, False
+
+
+def preferred_ids(settings, conn) -> set[str]:
+    """The channels the owner chose himself: pinned in the settings, or added by name."""
+    pinned = settings.channels("watch")
+    out = set(channels_mod.ids(conn, pinned).values())
+    out |= {r["channel_id"] for r in conn.execute("SELECT channel_id FROM watchlist WHERE source = 'added' "
+                                                  "AND state = 'watching'")}
+    return out
+
+
 # --- what the database knows about each topic, as of a moment -------------------------------------------------
 
 def topic_table(settings, conn, own: dict, as_of: int) -> dict[str, dict]:
@@ -106,7 +132,8 @@ def topic_table(settings, conn, own: dict, as_of: int) -> dict[str, dict]:
         return {}
     marks = ",".join("?" * len(group))
     rows = conn.execute(
-        f"""SELECT v.id, v.title, v.channel_id, c.name AS channel, v.kind, v.angle, v.topic, v.views, v.published_at
+        f"""SELECT v.id, v.title, v.channel_id, c.name AS channel, v.kind, v.angle, v.topic, v.views, v.published_at,
+                   v.updated_at
             FROM videos v JOIN channels c ON c.id = v.channel_id
             WHERE v.channel_id IN ({marks}) AND v.topic IS NOT NULL AND v.topic != ? AND v.ignored = 0
               AND v.status IS NULL AND v.views IS NOT NULL AND v.published_at > ? AND v.published_at <= ?""",
@@ -116,11 +143,17 @@ def topic_table(settings, conn, own: dict, as_of: int) -> dict[str, dict]:
         f"AND published_at <= ?", (*group, as_of - 7 * DAY, as_of)).fetchone()[0]
     normals: dict = {}
     whole: dict[str, list] = {}
+    preferred = preferred_ids(settings, conn)
     for r in rows:
         usual = normal_without(conn, r["channel_id"], r["kind"], r["topic"], as_of, normals)
         age = (as_of - r["published_at"]) / DAY
-        score = round(r["views"] / usual, 2) if age >= SETTLE and usual else None
-        whole.setdefault(r["topic"], []).append({**dict(r), "age_days": round(age, 1), "score": score})
+        views, known = views_at(conn, r["id"], r["views"], r["updated_at"], as_of)
+        # A settled video is scored (with today's views when that day's were not kept). A video still climbing has
+        # only a floor: what it had reached by then against the channel's usual. It can only go up from there.
+        score = round(views / usual, 2) if age >= SETTLE and usual else None
+        floor = round(views / usual, 2) if age < SETTLE and usual and known else None
+        whole.setdefault(r["topic"], []).append({**dict(r), "views": views, "age_days": round(age, 1), "score": score,
+                                                 "floor": floor, "preferred": r["channel_id"] in preferred})
     table: dict[str, dict] = {}
     for key, vids in whole.items():
         if len(vids) >= SPLIT_AT:               # a big topic: each kind of video with enough videos stands alone
@@ -150,15 +183,35 @@ def topic_table(settings, conn, own: dict, as_of: int) -> dict[str, dict]:
         t["prev_3d"] = sum(3 < v["age_days"] <= 6 for v in vids)
         t["by_kind"] = {k: [v["score"] for v in vids if v["kind"] == k and v["score"] is not None]
                         for k in ("long", "short")}
+        # The single best video of the last week: a settled one by its score, a fresh one by what it has reached so far.
+        recent = [(v["score"] if v["score"] is not None else v["floor"], v) for v in vids if v["age_days"] <= BEST_DAYS]
+        recent = [(x, v) for x, v in recent if x is not None]
+        t["best"], t["best_video"] = max(recent, key=lambda p: p[0]) if recent else (None, None)
     return table
 
 
-def demand(t: dict) -> float:
+def demand_usual(t: dict) -> float:
+    """From the usual (median) video on the topic."""
     if not t["scores"]:
         return 40.0                               # seen, but nothing has settled yet: a little under neutral
     # One video alone moves the number only a third of the way; one channel alone only 60% of the way.
     sure = min(1.0, len(t["scores"]) / 3) * (0.6, 0.85, 1.0)[min(t["channels"], 3) - 1]
     return clip(45 + (as_points(t["median"]) - 45) * sure + (0, 5, 10)[min(t["channels"], 3) - 1])
+
+
+def demand_best(t: dict) -> float:
+    """From the single best video of the last week. Without one, the usual video speaks alone."""
+    return as_points(t["best"]) if t.get("best") is not None else demand_usual(t)
+
+
+def demand(t: dict, best_share: float = 0.5) -> float:
+    """The usual video and the best video, joined. `best_share` is how much the best one counts (0 to 1)."""
+    return clip((1 - best_share) * demand_usual(t) + best_share * demand_best(t))
+
+
+def best_share(settings, conn) -> float:
+    tuned = db.get_meta(conn, "rating_best_share")
+    return float(tuned) if isinstance(tuned, (int, float)) else float(settings.get("ideas.best_share"))
 
 
 def gap(t: dict) -> float:
@@ -313,7 +366,8 @@ def rate(settings, conn, own: dict, as_of: int, w: dict | None = None, news_paus
     w = w or weights(settings, conn)
     table = topic_table(settings, conn, own, as_of)
     own_id = channels_mod.ids(conn, [own]).get(own["ref"])
-    by_demand = sorted(table.values(), key=lambda t: -demand(t))
+    share = best_share(settings, conn)
+    by_demand = sorted(table.values(), key=lambda t: -demand(t, share))
     problems = []
     if ask_news:
         top = list(dict.fromkeys(base_of(t["topic"]) for t in by_demand))[: settings.get("ideas.news_topics")]
@@ -324,9 +378,10 @@ def rate(settings, conn, own: dict, as_of: int, w: dict | None = None, news_paus
         release_days, release, episode = _dates(settings, conn, own, t["topic"], as_of)
         angle = best_angle(t)
         f = fit(settings, conn, own, own_id, t["topic"], angle, as_of)
-        parts = {"demand": round(demand(t), 1), "gap": round(gap(t), 1), "fit": round(f["used"], 1),
+        parts = {"demand": round(demand(t, share), 1), "gap": round(gap(t), 1), "fit": round(f["used"], 1),
                  "timing": round(timing(outlets, before, release_days, episode, t["last_3d"] > t["prev_3d"]), 1)}
         out.append({**t, "name": name_of(conn, t["topic"]), "angle": angle, "parts": parts, "fit": f,
+                    "demand_usual": round(demand_usual(t), 1), "demand_best": round(demand_best(t), 1),
                     "outlets": outlets, "outlets_before": before, "news_level": news_level(outlets, before),
                     "headlines": headlines, "release_days": release_days, "release": release,
                     "episode": episode, "rating": combine(parts, w),
@@ -396,6 +451,11 @@ def why_line(t: dict) -> str:
                     f"{t['hits']} beat 1.5x")
     else:
         bits.append(f"{t['channels']} watched channel(s) just posted on it; none has settled yet")
+    b = t.get("best_video")
+    if b is not None:
+        age = f"{round(b['age_days'] * 24)} hours" if b["age_days"] < 2 else f"{round(b['age_days'])} days"
+        bits.append(f"best video of the week: {t['best']}x in {age}" + (" and still climbing" if b["score"] is None else "")
+                    + f" on {b['channel']}" + (" (a channel you chose)" if b.get("preferred") else ""))
     if t["outlets"] is None:
         bits.append("the news could not be asked")
     elif t["news_level"] is None:
@@ -508,6 +568,7 @@ def make(settings, conn, pool=None, now: int | None = None, use_ai: bool = True,
             until, until_why = deadline(t, now)
             examples = sorted([v for v in t["videos"] if v["score"] is not None], key=lambda v: -v["score"])[:3] \
                 or sorted(t["videos"], key=lambda v: -v["views"])[:3]
+            best = t.get("best_video")
             ideas.append({
                 "topic": t["topic"], "name": t["name"], "topic_name": label.name_of(conn, base_of(t["topic"])),
                 "kind": kind, "angle": angle, "rating": t["rating"],
@@ -518,6 +579,9 @@ def make(settings, conn, pool=None, now: int | None = None, use_ai: bool = True,
                           "release": t["release"],
                           "release_days": t["release_days"], "channels": t["channels"], "videos": len(t["videos"]),
                           "median": t["median"], "hits": t["hits"], "covered_7d": t["covered_7d"],
+                          "best": t.get("best"), "best_video": best and {k: best[k] for k in (
+                              "id", "title", "channel", "kind", "views", "age_days", "preferred")},
+                          "demand_usual": t["demand_usual"], "demand_best": t["demand_best"],
                           "active": t["active"],
                           "examples": [{k: v[k] for k in ("id", "title", "channel", "kind", "angle", "views", "score",
                                                            "age_days")} for v in examples]}})
@@ -566,6 +630,10 @@ def check_line(conn) -> str:
     c = db.get_meta(conn, "rating_check")
     if not c:
         return "Ratings: UNTESTED. Run: python -m vidur check-ratings"
+    if c.get("version", 1) != RATING_VERSION:
+        was = {"pass": "passed", "fail": "failed", "too_few": "could not be judged on"}[c["verdict"]]
+        return (f"Ratings: UNTESTED. The way they are made was changed after the check on {c['month']} "
+                f"(which the old way {was}). They need a check on a month they have never seen.")
     if c["verdict"] == "pass":
         return (f"Ratings: passed the check on {c['month']} ({c['tested']} topics tested; top third hit "
                 f"{c['top']}%, bottom third {c['bottom']}%).")

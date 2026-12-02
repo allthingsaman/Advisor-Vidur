@@ -97,7 +97,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
-| `tests/` | 183 tests with made-up sample data |
+| `tests/` | 187 tests with made-up sample data |
 
 **By hand, from this folder:**
 ```
@@ -237,7 +237,7 @@ News and trends older than 30 days are dropped (a setting).
   - that no key or pass is ever printed.
 - **LinkedIn is tested with a "dry run"** that builds the exact request without sending it, then with one real post you approve.
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
-- **Built so far (183 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
+- **Built so far (187 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
   the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack.
   The publish gate is tested when the publisher is built.
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and

@@ -162,9 +162,9 @@ def _search(settings, conn, pool, c: dict, now: int, taken: set, dropped: set, o
 
 
 def find(settings, conn, pool, now: int | None = None, pause: float | None = None, say=lambda line: None,
-         search: bool = True) -> dict:
+         search: bool = True, only: str | None = None) -> dict:
     """Search, measure, judge and choose. With search=False the channels found before are measured and judged
-    again, which costs no searches. Returns {"searches", "looked_at", "added": [names], "problems"}."""
+    again, which costs no searches. `only` keeps it to one of the owner's channels (its short name). Returns {"searches", "looked_at", "added": [names], "problems"}."""
     now = int(now if now is not None else time.time())
     pause = PAUSE if pause is None else pause
     rules = settings.get("content.watch")
@@ -174,6 +174,8 @@ def find(settings, conn, pool, now: int | None = None, pause: float | None = Non
     dropped = {r["channel_id"] for r in conn.execute("SELECT channel_id FROM watchlist WHERE state = 'dropped'")}
 
     for c in settings.channels("own"):
+        if only and c["slug"] != only:
+            continue
         words = niche_words(c)
         if search:
             hits = _search(settings, conn, pool, c, now, taken, dropped, out)
