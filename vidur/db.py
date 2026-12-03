@@ -81,6 +81,13 @@ MIGRATIONS = [
         channel_id TEXT NOT NULL, day TEXT NOT NULL, video_id TEXT NOT NULL, impressions INTEGER, clicks REAL,
         PRIMARY KEY (channel_id, day, video_id));
     """,
+    # 4: posts waiting for the owner's /post, and what happened to each
+    """
+    CREATE TABLE drafts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, target TEXT NOT NULL, text TEXT NOT NULL, made_by TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'new', shown_hash TEXT, shown_at INTEGER, posted_at INTEGER, post_ref TEXT,
+        error TEXT, created_at INTEGER NOT NULL);
+    """,
 ]
 
 

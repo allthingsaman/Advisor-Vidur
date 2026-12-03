@@ -21,6 +21,7 @@ NAMED = [
     (re.compile(r"^GROQ_API_KEY(_\d+)?$"), "groq"),
     (re.compile(r"^(GEMINI|GOOGLE)_API_KEY(_\d+)?$"), "gemini"),
     (re.compile(r"^YOUTUBE_API_KEY(_\d+)?$"), "youtube"),
+    (re.compile(r"^NVIDIA_API_KEY(_\d+)?$"), "nvidia"),
 ]
 # Keys with a plain name (API_KEY_1 …) are told apart by how the key itself starts.
 BY_SHAPE = [("gsk_", "groq"), ("AIza", "gemini"), ("AQ.", "gemini")]

@@ -16,6 +16,7 @@ from .keys import KeyPool, NoKey, scrub
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 TRIES_PER_MODEL = 3
 
 
@@ -101,6 +102,10 @@ def ask_json(prompt: str, **kw):
 
 
 def _call(service, model, key, system, prompt, want_json, max_out, temperature, choice) -> net.Response:
+    if service == "nvidia":
+        messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+        body = {"model": model, "messages": messages, "max_tokens": max_out, "temperature": temperature}
+        return net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=120)
     if service == "groq":
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         body = {"model": model, "messages": messages, "max_completion_tokens": max_out, "temperature": temperature}
@@ -124,9 +129,10 @@ def _read(service: str, r: net.Response) -> tuple[str, int]:
     """The answer's text and the tokens the call used. Empty text when the reply holds no answer."""
     try:
         data = r.json()
-        if service == "groq":
-            return (data["choices"][0]["message"].get("content") or "",
-                    int((data.get("usage") or {}).get("total_tokens") or 0))
+        if service in ("groq", "nvidia"):
+            text = data["choices"][0]["message"].get("content") or ""
+            text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)       # some models put their thinking inline
+            return text, int((data.get("usage") or {}).get("total_tokens") or 0)
         parts = data["candidates"][0]["content"].get("parts") or []
         return ("".join(p.get("text", "") for p in parts if not p.get("thought")),
                 int((data.get("usageMetadata") or {}).get("totalTokenCount") or 0))

@@ -143,3 +143,40 @@ class ProblemsInPlainWords(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InsideHermes(unittest.TestCase):
+    """Hermes carries ruamel.yaml, not PyYAML: the settings must read the same either way."""
+
+    def test_falls_back_to_ruamel(self):
+        import sys
+        import types
+        from unittest import mock
+        from vidur import settings as settings_mod
+
+        import yaml as real_yaml           # kept before PyYAML is hidden below
+
+        class FakeYAML:                     # what ruamel's YAML(typ="safe") does, enough for this test
+            def __init__(self, typ=None, pure=False):
+                assert typ == "safe"
+
+            def load(self, text):
+                return real_yaml.safe_load(text)
+        ruamel = types.ModuleType("ruamel")
+        ruamel_yaml = types.ModuleType("ruamel.yaml")
+        ruamel_yaml.YAML = FakeYAML
+        ruamel.yaml = ruamel_yaml
+        with mock.patch.dict(sys.modules, {"yaml": None, "ruamel": ruamel, "ruamel.yaml": ruamel_yaml}):
+            self.assertEqual(settings_mod._read_yaml("a: 1\nb: [x, y]\n"), {"a": 1, "b": ["x", "y"]})
+        with mock.patch.dict(sys.modules, {"yaml": None, "ruamel": None, "ruamel.yaml": None}):
+            with self.assertRaises(settings_mod.SettingsError):
+                settings_mod._read_yaml("a: 1")
+
+    def test_the_channel_and_the_advisor(self):
+        from vidur import settings as settings_mod
+        base = settings_mod._merge(settings_mod.DEFAULTS, {})
+        for good in ("@atgamingthings", "-1001234567890", ""):
+            self.assertEqual(settings_mod.check({**base, "publish": {"telegram_channel": good}}), [], good)
+        problems = settings_mod.check({**base, "publish": {"telegram_channel": "https://t.me/x"}})
+        self.assertIn("publish.telegram_channel must be", problems[0])
+        self.assertEqual(settings_mod.Settings({}).get("ai.advisor.service"), "nvidia")

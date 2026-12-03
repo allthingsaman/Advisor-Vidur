@@ -42,13 +42,17 @@ DEFAULTS = {
         "writer": {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "medium"},
         "checker": {"service": "gemini", "model": "gemini-3.5-flash"},
         "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
+        # Vidur's two lines of advice on top of the morning brief: the same brain as his chat.
+        "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
         "max_tokens_per_call": 6000,
     },
     "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
+    # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
+    "publish": {"telegram_channel": "", "telegram_channel_name": ""},
     "keys": {"file": ""},
 }
 
-AI_SERVICES = ("groq", "gemini")
+AI_SERVICES = ("groq", "gemini", "nvidia")
 NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
 LEANS = ("shorts", "long")
@@ -228,10 +232,13 @@ def check(data) -> list[str]:
             p.append(f"collect.{path} must be a whole number, 1 or more.")
 
     ai = section("ai")
-    for role in ("writer", "checker", "backup"):
+    for role in ("writer", "checker", "backup", "advisor"):
         r = ai.get(role)
         if not isinstance(r, dict) or r.get("service") not in AI_SERVICES or not str(r.get("model", "")).strip():
             p.append(f"ai.{role} needs a service ({' or '.join(AI_SERVICES)}) and a model name.")
+    channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
+    if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
+        p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
     cap = ai.get("max_tokens_per_call")
     if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
         p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")
@@ -294,17 +301,38 @@ class Settings:
                       key=lambda r: r["date"])
 
 
+def _read_yaml(text: str):
+    """PyYAML where it is installed (the laptop); inside Hermes, the ruamel.yaml library Hermes itself carries."""
+    try:
+        import yaml
+        return yaml.safe_load(text)
+    except ImportError:
+        pass
+    try:
+        from ruamel.yaml import YAML
+    except ImportError:
+        raise SettingsError("The settings file is YAML and needs the PyYAML library: pip install pyyaml") from None
+    return _plain(YAML(typ="safe", pure=True).load(text))
+
+
+def _plain(value):
+    """ruamel's own list and dict types, turned into plain ones."""
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return value
+
+
 def load(path: str | Path) -> Settings:
     path = Path(path).expanduser()
     if not path.exists():
         raise SettingsError(f"No settings file at {path}. Copy settings/vidur.example.yaml there and fill it in.")
     try:
-        import yaml
-    except ImportError:
-        raise SettingsError("The settings file is YAML and needs the PyYAML library: pip install pyyaml") from None
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except yaml.YAMLError as e:
+        data = _read_yaml(path.read_text(encoding="utf-8")) or {}
+    except SettingsError:
+        raise
+    except Exception as e:      # the YAML library's own error, whichever library it is
         raise SettingsError(f"The settings file {path} can't be read as YAML:\n{e}") from None
     if not isinstance(data, dict):
         raise SettingsError("\n".join(check(data)))

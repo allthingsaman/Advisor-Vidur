@@ -149,3 +149,23 @@ class Asking(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Nvidia(unittest.TestCase):
+    def test_the_advisor_calls_nvidia_and_drops_inline_thinking(self):
+        import json as _json
+        from vidur import ai, net
+        from vidur.keys import KeyPool, find_keys
+        from vidur.settings import Settings
+        from .helpers import FakeNet
+        fake = FakeNet()
+        old = net.set_transport(fake)
+        self.addCleanup(lambda: net.set_transport(old))
+        fake.on("integrate.api.nvidia.com", body={"choices": [{"message": {"content": "<think>hmm</think>Long video banao."}}],
+                                                  "usage": {"total_tokens": 900}})
+        pool = KeyPool(find_keys({"NVIDIA_API_KEY": "nvapi-FAKEfakeFAKE0001"}), None, {}, lambda: 0)
+        reply = ai.ask("facts", settings=Settings({}), pool=pool, role="advisor", system="s", max_out=3000)
+        self.assertEqual((reply.text, reply.service, reply.tokens), ("Long video banao.", "nvidia", 900))
+        body = _json.loads(fake.calls[0]["body"])
+        self.assertEqual((body["model"], body["max_tokens"]), ("nvidia/nemotron-3.5-super-vl-120b-a12b", 3000))
+        self.assertEqual(fake.calls[0]["headers"]["Authorization"], "Bearer nvapi-FAKEfakeFAKE0001")

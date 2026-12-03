@@ -1,0 +1,245 @@
+"""The Vidur plugin: a thin layer that hands Hermes Vidur's tools, commands and two guards.
+
+Everything real lives in Vidur's own code (the `vidur` package next to this file). Data lives in
+~/.hermes/vidur/, outside the plugin, so updating the plugin never touches it.
+
+  Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post)
+  Commands, code only: /queue [N], /post N, /skip N, /brief
+  Guards:             no terminal, files, code, browser or sending messages for the AI;
+                      a voice note that came out in Urdu letters is transcribed again as Hindi
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+
+try:                                    # inside Hermes: Vidur's code is a package next to this file
+    from .vidur import db, ideas, keys, paths, report, settings as settings_mod, voice
+    from .vidur.collect import analytics
+    from .vidur.publish import drafts
+except ImportError:                     # the tests: Vidur's code from the repository
+    from vidur import db, ideas, keys, paths, report, settings as settings_mod, voice
+    from vidur.collect import analytics
+    from vidur.publish import drafts
+
+
+def analytics_text(settings, conn, home) -> str:
+    return analytics.text(analytics.numbers(settings, conn, home))
+
+
+log = logging.getLogger("vidur")
+
+# Tools the AI may never use, whatever a setting says. Names that start with one of BLOCKED_PREFIXES too.
+BLOCKED = frozenset("""terminal process execute_code read_file write_file patch search_files send_message
+delegate_task computer_use image_generate""".split())
+BLOCKED_PREFIXES = ("browser_", "computer_")
+META_TOOLS = frozenset({"tool_call", "tool_describe"})     # Hermes' "call a tool by name" helpers
+BLOCK_MESSAGE = ("Blocked by Vidur's rules: no terminal, files, code, browser or sending messages. "
+                 "Answer without it, or say in one line what is missing. Posting happens only through Aman's /post.")
+
+
+def _open():
+    home = paths.home()
+    settings = settings_mod.load(home / paths.SETTINGS_FILE)
+    return home, settings, db.connect(home / paths.DB_FILE)
+
+
+def _owner_ids() -> set[str]:
+    env = {**keys.read_env_file("~/.hermes/.env"), **os.environ}
+    return {x.strip() for x in env.get("TELEGRAM_ALLOWED_USERS", "").split(",") if x.strip()}
+
+
+# --- the guards --------------------------------------------------------------------------------------------
+
+def is_blocked(tool_name: str, args) -> bool:
+    name = str(tool_name or "")
+    if name in BLOCKED or name.startswith(BLOCKED_PREFIXES):
+        return True
+    if name in META_TOOLS:              # tool_call(name="terminal", ...) is the same as calling terminal
+        inner = json.dumps(args, default=str) if not isinstance(args, str) else args
+        return any(f'"{b}"' in inner for b in BLOCKED) or any(f'"{p}' in inner for p in BLOCKED_PREFIXES)
+    return False
+
+
+def guard(tool_name=None, args=None, **kwargs):
+    try:
+        if is_blocked(tool_name, args):
+            log.info("vidur: blocked the tool %s", tool_name)
+            return {"action": "block", "message": BLOCK_MESSAGE}
+    except Exception:                   # when in doubt, block
+        return {"action": "block", "message": BLOCK_MESSAGE}
+    return None
+
+
+def urdu_fix(user_message=None, platform=None, **kwargs):
+    """A voice note that came out in Urdu letters: hand the AI the same note transcribed as Hindi."""
+    try:
+        if not user_message or not voice.came_out_urdu(user_message):
+            return None
+        path = voice.audio_path(user_message)
+        if path is None:
+            return None
+        home, settings, conn = _open()
+        try:
+            pool = keys.KeyPool.from_env(settings, conn)
+            hindi = voice.transcribe_hindi(pool, path)
+        finally:
+            conn.close()
+        if hindi:
+            return {"context": "This voice note came out in Urdu letters. The same note transcribed as Hindi: "
+                               f"\"{hindi}\". Treat this as what Aman said, and reply in Roman Hinglish."}
+    except Exception as e:              # never stop a reply because of this
+        log.warning("vidur: urdu fix skipped: %s", e)
+    return None
+
+
+# --- tools ---------------------------------------------------------------------------------------------------
+
+def _tool(fn):
+    def handler(params=None, **kwargs):
+        try:
+            return json.dumps({"ok": True, **fn(params or {})}, ensure_ascii=False)
+        except Exception as e:
+            log.warning("vidur: tool failed: %s", e)
+            return json.dumps({"ok": False, "error": keys.scrub(f"{type(e).__name__}: {e}")[:300]})
+    return handler
+
+
+def tool_today(params):
+    home, settings, conn = _open()
+    try:
+        return {"brief": report.morning(settings, conn, None, home, use_ai=False, make_draft=False)}
+    finally:
+        conn.close()
+
+
+def tool_ideas(params):
+    home, settings, conn = _open()
+    try:
+        now = int(time.time())
+        week = ideas.week_of(now, settings.tz)
+        want = (params.get("channel") or "").strip()
+        rows = conn.execute("SELECT * FROM ideas WHERE week = ? AND state != 'off' ORDER BY channel, kind, rating DESC",
+                            (week,)).fetchall()
+        lines = [ideas.check_line(conn)]
+        for r in rows:
+            if want and r["channel"] != want:
+                continue
+            facts = json.loads(r["facts"] or "{}")
+            lines.append(f"{r['id']} · {r['channel']} · {'long' if r['kind'] == 'long' else 'Short'} · {r['rating']}/100 · "
+                         f"{r['role']} · {r['title']} · best as {facts.get('format')} · why: {r['why']}")
+        return {"ideas": "\n".join(lines[:40]), "note": "Ids like M11 are what Aman uses. Packs are made on his laptop."}
+    finally:
+        conn.close()
+
+
+def tool_numbers(params):
+    home, settings, conn = _open()
+    try:
+        return {"numbers": analytics_text(settings, conn, home)}
+    finally:
+        conn.close()
+
+
+def tool_draft(params):
+    text = str(params.get("text") or "")
+    home, settings, conn = _open()
+    try:
+        did = drafts.add(conn, text, made_by="vidur")
+    finally:
+        conn.close()
+    name = settings.get("publish.telegram_channel_name") or "his Telegram channel"
+    return {"draft": did, "posted": False,
+            "tell_aman": f"Draft #{did} for {name} is saved, not posted. He sees it exactly with /queue {did} "
+                         f"and posts it himself with /post {did}. You cannot post it."}
+
+
+TOOLS = [
+    ("vidur_today", tool_today, "Today's facts from Vidur's own data: Aman's channels' numbers, what is taking off in "
+     "each niche (with links), this week's top ideas, coming releases. Use it for 'aaj ka update', 'kya chal raha hai'.",
+     {}),
+    ("vidur_ideas", tool_ideas, "This week's video ideas with ratings for Aman's channels (ids like M11, G15, A12). "
+     "Use it when he asks for ideas, or about one idea id.",
+     {"channel": {"type": "string", "enum": ["allthings", "gamingthings", "animethings"],
+                  "description": "Optional: one channel only"}}),
+    ("vidur_numbers", tool_numbers, "Aman's own channels' private numbers, read-only: watch hours, Shorts views, "
+     "subscribers gained and lost, where viewers come from, most watched videos.", {}),
+    ("vidur_draft", tool_draft, "Save a post for Aman's Telegram channel as a draft. It is NOT posted: only Aman's "
+     "/post command posts. Use it when he asks you to write something for his channel.",
+     {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
+]
+
+
+# --- commands (code only; the AI is not involved) -------------------------------------------------------------
+
+def _from_owner(source) -> bool:
+    if source is None:                  # the server's own command line
+        return True
+    user = str(getattr(source, "user_id", "") or "")
+    platform = str(getattr(source, "platform", "") or "").lower()
+    if platform in ("cli", "local", "tui", ""):
+        return True
+    return user in _owner_ids()
+
+
+def _command(fn, needs_owner: bool = True):
+    def handler(raw_args: str = "", source=None, **kwargs):
+        if needs_owner and not _from_owner(source):
+            return "Only the owner can do that."
+        home, settings, conn = _open()
+        try:
+            return fn(settings, conn, home, (raw_args or "").strip())
+        except drafts.DraftError as e:
+            return str(e)
+        except Exception as e:
+            log.warning("vidur: command failed: %s", e)
+            return keys.scrub(f"That didn't work: {type(e).__name__}: {e}")[:300]
+        finally:
+            conn.close()
+    return handler
+
+
+def cmd_queue(settings, conn, home, arg):
+    if arg:
+        d = drafts.get(conn, arg)
+        drafts.show(conn, d["id"])
+        return drafts.framed(drafts.get(conn, d["id"]), settings.get("publish.telegram_channel_name") or "")
+    return drafts.queue(conn)
+
+
+def cmd_post(settings, conn, home, arg):
+    if not arg:
+        return "Which draft? /post N (see /queue)."
+    return drafts.post(conn, settings, arg)
+
+
+def cmd_skip(settings, conn, home, arg):
+    if not arg:
+        return "Which draft? /skip N (see /queue)."
+    return drafts.skip(conn, arg)
+
+
+def cmd_brief(settings, conn, home, arg):
+    pool = keys.KeyPool.from_env(settings, conn)
+    return report.morning(settings, conn, pool, home, use_ai=False)
+
+
+COMMANDS = [
+    ("queue", cmd_queue, "Drafts waiting for you; /queue N shows one exactly as it will go out", "[N]"),
+    ("post", cmd_post, "Post draft N to your Telegram channel", "<N>"),
+    ("skip", cmd_skip, "Drop draft N", "<N>"),
+    ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
+]
+
+
+def register(ctx):
+    for name, fn, description, props in TOOLS:
+        ctx.register_tool(name=name, toolset="vidur", handler=_tool(fn), schema={
+            "name": name, "description": description,
+            "parameters": {"type": "object", "properties": props, "required": ["text"] if name == "vidur_draft" else []}})
+    for name, fn, description, hint in COMMANDS:
+        ctx.register_command(name, _command(fn), description=description, args_hint=hint)
+    ctx.register_hook("pre_tool_call", guard)
+    ctx.register_hook("pre_llm_call", urdu_fix)

@@ -32,7 +32,8 @@ class FindingKeys(unittest.TestCase):
             "NVIDIA_API_KEY": "nvapi-FAKEnotours000001", "TELEGRAM_BOT_TOKEN": "123:FAKEtelegram00001", "API_KEY_10": ""})
         self.assertEqual([(k.service, k.name) for k in found], [
             ("groq", "API_KEY_1"), ("groq", "API_KEY_2"), ("gemini", "API_KEY_9"), ("gemini", "GEMINI_API_KEY_2"),
-            ("groq", "GROQ_API_KEY"), ("youtube", "YOUTUBE_API_KEY")])
+            ("groq", "GROQ_API_KEY"), ("nvidia", "NVIDIA_API_KEY"), ("youtube", "YOUTUBE_API_KEY")],
+            "an NVIDIA key is used for the brief's advice; Cloudflare and the bot token are never pool keys")
 
     def test_the_same_key_under_two_names_counts_once(self):
         found = keys.find_keys({"API_KEY_1": GROQ_SECRETS[0], "GROQ_API_KEY": GROQ_SECRETS[0]})
