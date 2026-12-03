@@ -229,7 +229,8 @@ class TheList(Base):
         self.assertEqual(sum(r["role"] == "explore" for r in longs), 1)
         self.assertEqual(sorted(r["id"] for r in shorts + longs), [f"C{n}" for n in range(11, 22)],
                          "C for cooking, numbers from 11")
-        self.assertIn("Core Dish 0: guide", [r["title"] for r in shorts], "without the AI: a plain working title")
+        self.assertIn("Core Dish 0 Guide: Shuru Kaise Karein // Core Dish 0", [r["title"] for r in shorts],
+                      "without the AI: a plain working title")
 
     def test_numbers_are_kept_and_never_reused(self):
         self.make(use_ai=False)
@@ -244,23 +245,45 @@ class TheList(Base):
                          "the two ideas pushed off the list stay in the database, marked off")
         self.assertEqual(len(self.rows("short")), 7)
 
+    def test_an_explore_idea_needs_a_signal_of_its_own(self):
+        def topic_(name, core, best=None, hits=0, release=None, rating=70):
+            return {"topic": name, "core": core, "best": best, "hits": hits, "release_days": release, "rating": rating}
+        topics = [topic_("c1", True, rating=80), topic_("c2", True, rating=79), topic_("c3", True, rating=78),
+                  topic_("weak", False, best=0.56, rating=90), topic_("strong", False, best=1.4, rating=60),
+                  topic_("film", False, release=5, rating=50)]
+        self.assertEqual([x["topic"] for x in ideas.pick(topics, 4)], ["c1", "c2", "c3", "strong"],
+                         "one video at half its channel's usual is no signal, whatever the rating says")
+        got = [x["topic"] for x in ideas.pick(topics, 6)]
+        self.assertNotIn("weak", got, "not even to fill the list")
+        self.assertIn("film", got, "a release coming is a signal")
+
     def test_the_ai_only_words_the_title(self):
         def answer(system, prompt):
             out = []
             for line in prompt.splitlines():
+                if ". topic: " not in line:
+                    continue
                 n, rest = line.split(". topic: ", 1)
-                out.append({"n": int(n), "topic": rest.split(" | ")[0], "title": f"Ye wala dekho // idea {n}"})
+                topic_name = rest.split(" | ")[0]
+                out.append({"n": int(n), "topic": topic_name, "title": f"Iski Poori Kahani Samjho // {topic_name}"})
             out[2]["topic"] = "Something Else"           # the AI drifts onto another topic for one line
+            out[3]["title"] = "Ye Dekho Abhi, Miss Mat Karo! // x"     # hype: replaced by the plain title
+            out[4]["title"] = "Top 5 Baatein // x"                       # a number the topic doesn't have
             return {"titles": out}
+        seed_video(self.conn, "mine-1", OWN, views=5000, age_days=20, title="Wanda Ne Illuminati Ka Safaya Kiya")
+        self.conn.commit()
         asked = fake_groq(self.net, answer)
         self.make()
         self.assertEqual(len(asked), 1, "one small call for the whole channel")
-        self.assertIn("State no fact, name or event", asked[0]["messages"][0]["content"])
-        self.assertNotIn("video 0", asked[0]["messages"][1]["content"], "other channels' titles are not sent along")
+        system, prompt = asked[0]["messages"][0]["content"], asked[0]["messages"][1]["content"]
+        self.assertIn("Never state a fact, number, name or event that is not in the line itself", system)
+        self.assertIn("His own titles (the style only; they are about other topics):\n- Wanda Ne Illuminati Ka Safaya Kiya",
+                      prompt)
+        self.assertNotIn("video 0", prompt, "other channels' titles are not sent along")
         rows = self.rows("short") + self.rows("long")
-        self.assertEqual(sum(r["title"].startswith("Ye wala dekho") for r in rows), 10)
-        self.assertEqual(sum(r["title"].endswith(": guide") for r in rows), 1,
-                         "the title that did not repeat its topic is thrown away; the plain one stays")
+        self.assertEqual(sum(r["title"].startswith("Iski Poori Kahani Samjho") for r in rows), 8)
+        self.assertEqual(sum("Guide: Shuru Kaise Karein //" in r["title"] for r in rows), 3,
+                         "a drifted, a hype and a made-up-number title all fall back to the plain one")
         self.assertTrue(all("watched channel(s) made" in r["why"] for r in rows), "the reason is built by code")
 
     def test_the_list_as_text_is_honest_about_testing_and_fit(self):

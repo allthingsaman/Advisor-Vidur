@@ -16,10 +16,10 @@ SAT = calendar.timegm((2027, 1, 9, 13, 30, 0))       # Saturday 9 Jan 2027, 7 PM
 WED = calendar.timegm((2027, 1, 6, 6, 30, 0))        # Wednesday 6 Jan 2027, noon in India
 
 
-def item(n, kind="long", rating=75, due_days=7, state="new", role="core"):
+def item(n, kind="long", rating=75, due_days=7, state="new", role="core", urgency="hard"):
     return {"id": f"X{n}", "kind": kind, "hook": f"Idea {n}", "topic": "", "rating": rating, "rating_text": f"{rating}/100",
             "role": role, "state": state, "deadline": SAT + due_days * DAY, "why": "", "carried": False, "bonus": False,
-            "late": False}
+            "late": False, "urgency": urgency}
 
 
 ADVICE = {"long": {"days": [1, 3], "time": "19:00"}, "short": {"days": [], "time": "13:00"}}   # Tue, Thu best
@@ -72,6 +72,31 @@ class Schedule(Base):
         got = self.plan([item(n, "short") for n in range(7)] + [item(10 + n, rating=71 + n) for n in range(4)])
         self.assertFalse(any(i["bonus"] for i in got["longs"]), "70 and up: never dropped for time")
         self.assertEqual(got["total"], 21.25, "over his hours, and the plan says so")
+
+    def test_how_real_a_deadline_is(self):
+        def u(why, state="new"):
+            return week.urgency({"state": state}, {"deadline_why": why})
+        self.assertEqual([u("Street Food Festival is 5 day(s) away"), u("a video on it is taking off right now"),
+                          u("fresh news that no watched channel has covered yet"), u("x", state="hot")], ["hard"] * 4)
+        self.assertEqual([u("the news about it is well above its usual"), u("coverage is rising now")], ["soft"] * 2)
+        self.assertEqual([u("no rush seen in the data"), u("")], ["none"] * 2)
+
+    def test_no_rush_spreads_out_and_is_never_late(self):
+        got = self.plan([item(n, "short", due_days=1, urgency="none") for n in range(7)] +
+                        [item(10, due_days=1, urgency="none"), item(11, due_days=1, urgency="none")])
+        self.assertEqual([i["post"][0] for i in got["shorts"]], list(range(7)), "one a day, never two")
+        self.assertEqual([self.days[i["post"][0]].strftime("%a") for i in got["longs"]], ["Tue", "Thu"],
+                         "the data's best days, with two days of making each")
+        self.assertFalse(any(i["late"] for i in got["longs"] + got["shorts"]))
+        self.assertTrue(all(len(i["make"]) == 2 for i in got["longs"]), "no long video squeezed into one day")
+
+    def test_warm_news_goes_early_but_never_doubles_up_or_says_late(self):
+        got = self.plan([item(n, "short", due_days=1, urgency="soft") for n in range(3)] +
+                        [item(10, rating=60, urgency="none"), item(11, due_days=1, urgency="soft")])
+        self.assertEqual([i["post"][0] for i in got["shorts"]], [0, 1, 2])
+        self.assertEqual(got["longs"][0]["id"], "X11", "the warm one is placed first")
+        self.assertLessEqual(got["longs"][0]["post"][0], 3, "in the first half of the week")
+        self.assertFalse(any(i["late"] for i in got["longs"] + got["shorts"]))
 
     def test_urgent_shorts_double_up_then_say_late(self):
         got = self.plan([item(n, "short", due_days=1) for n in range(3)])

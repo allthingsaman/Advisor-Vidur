@@ -29,7 +29,7 @@ class Cards(Base):
         self.assertIn("Ratings abhi test nahi hue", lines[1])
         self.assertIn("RIYA COOKS (cooking · Shorts pe zor)", text)
         self.assertIn(f"\n{self.long_id} · ", text)
-        self.assertIn("Paneer Tikka: guide", text, "without an AI title, the plain one")
+        self.assertIn("Paneer Tikka Guide: Shuru Kaise Karein", text, "without an AI title, the plain one")
         self.assertIn("Ek idea poora dekhna: /idea C11 · Lena hai: /pack C11 (ya bolo \"C11 liya\")", text)
         self.assertNotIn("Kyun:", text, "the whole list stays short")
         one = cards.week_list(self.s, self.conn, NOW, channel=self.s.channels("own")[0])
@@ -80,7 +80,7 @@ class Cards(Base):
         got = pack.make(self.s, self.conn, pool(self.conn), self.long_id, home, NOW, news_pause=0)
         text = cards.pack_reply(self.s, got)
         lines = text.split("\n")
-        self.assertEqual(lines[0], f"Pack {self.long_id} taiyaar: Paneer Tikka: guide")
+        self.assertEqual(lines[0], f"Pack {self.long_id} taiyaar: Paneer Tikka Guide: Shuru Kaise Karein")
         self.assertEqual(lines[1], "Riya Cooks · long video, 6 se 9 minute (about 960 se 1,440 words, opinion slots alag)")
         for part in ("Is hafte YouTube pe: is topic pe 2 video mile, unme 1 Hindi ya Hinglish mein.",
                      "News: pichhle 7 din ki 3 headlines pack mein hain", "IS TOPIC PE SABSE ACHHE CHALE",

@@ -25,7 +25,7 @@ from .doc import Doc, markdown, page
 from .report import _clean_title, _on_niche, link
 from .score import outliers
 from .settings import parse_range
-from .words import plain
+from .words import cut, plain
 
 DAY = 86400
 KEEP = 8                  # plans kept in each folder; older ones are removed
@@ -64,6 +64,18 @@ def window(settings, now: int) -> tuple[list[dt.date], str]:
 
 # --- the plan --------------------------------------------------------------------------------------------------
 
+def urgency(r, facts: dict) -> str:
+    """How real an idea's deadline is. "hard": a release, or a hot alert (a video taking off, fresh news); the plan
+    keeps it and says when it can't. "soft": the news is warm now; it goes early in the week, never marked late.
+    "none": the 7 days every idea gets ("no rush seen"), which is no deadline at all."""
+    why = facts.get("deadline_why") or ""
+    if r["state"] == "hot" or "day(s) away" in why or why.startswith(("a video on it is taking off", "fresh news")):
+        return "hard"
+    if why.startswith(("the news about it", "coverage is rising")):
+        return "soft"
+    return "none"
+
+
 def _item(r, carried: bool = False) -> dict:
     facts = r["facts"]
     facts = json.loads(facts or "{}") if isinstance(facts, str) or facts is None else facts
@@ -72,7 +84,7 @@ def _item(r, carried: bool = False) -> dict:
     return {"id": r["id"], "kind": r["kind"], "hook": hook, "topic": topic, "rating": r["rating"] or 0,
             "rating_text": ideas.rating_text(r), "role": r["role"], "state": r["state"], "deadline": r["deadline"],
             "why": r["why"] if viewers else cards._short_why(facts), "carried": carried, "bonus": False,
-            "late": False}
+            "late": False, "urgency": urgency(r, facts)}
 
 
 def items(settings, conn, own: dict, week: str, now: int, matches: list[dict]) -> list[dict]:
@@ -97,10 +109,19 @@ def schedule(settings, own: dict, planned: list[dict], days: list[dt.date], advi
     cost, per_day = settings.get("plan.hours"), settings.get("plan.hours_per_day")
     guide, good = per_day * 7, settings.get("plan.good_rating")
     lo_long = (parse_range(settings.get("content.ideas_per_week.long")) or (0, 0))[0]
-    longs = sorted((i for i in planned if i["kind"] == "long"),
-                   key=lambda i: (not i["carried"], i["deadline"], -i["rating"]))
-    shorts = sorted((i for i in planned if i["kind"] == "short"),
-                    key=lambda i: (not i["carried"], i["deadline"], -i["rating"]))
+    rank_u = {"hard": 0, "soft": 1, "none": 2}
+
+    def first(i):
+        return (not i["carried"], rank_u[i.get("urgency", "hard")], i["deadline"], -i["rating"])
+
+    def due_of(i) -> int:
+        """The last day (0 to 6) it should go up by: its deadline when hard, the first half of the week when soft,
+        the end of the week when there is none."""
+        u = i.get("urgency", "hard")
+        raw = (dt.datetime.fromtimestamp(i["deadline"], settings.tz).date() - days[0]).days
+        return min(raw, 6) if u == "hard" else min(max(raw, 3), 6) if u == "soft" else 6
+    longs = sorted((i for i in planned if i["kind"] == "long"), key=first)
+    shorts = sorted((i for i in planned if i["kind"] == "short"), key=first)
     total = sum(cost[i["kind"]] for i in planned)
     # Over his hours: long videos past the low end of his range may be marked bonus, lowest rating first.
     # Never a good one, one he took, one carried over, or one viewers asked for. Shorts stay: one a day is his target.
@@ -125,12 +146,12 @@ def schedule(settings, own: dict, planned: list[dict], days: list[dt.date], advi
     busy = [0.0] * 7                    # long-video making already planned, per day
     posted: list[int] = []
     for i in longs:
-        due = min((dt.datetime.fromtimestamp(i["deadline"], settings.tz).date() - days[0]).days, 6)
+        due = due_of(i)
         open_days = [d for d in range(7) if d not in posted and all(busy[m] + h <= cap for m, h in making(d))]
         spaced = [d for d in open_days if all(abs(d - p) >= 2 for p in posted)]
         pool = spaced or open_days or [d for d in range(7) if d not in posted] or [6]
         in_time = [d for d in pool if d <= due]
-        early_ok = due < 2
+        early_ok = due < 2 and i.get("urgency", "hard") == "hard"
 
         def order(d):        # an urgent one: the second day before the first (a day to make it)
             return (d < 2 and not early_ok, 1 - d if d < 2 else 0, rank.get(days[d].weekday(), 9), d)
@@ -141,12 +162,13 @@ def schedule(settings, own: dict, planned: list[dict], days: list[dt.date], advi
             busy[m] += h
         i["post"] = (d, advice["long"]["time"])
     load = [0.0] * 7
-    # Shorts: one a day, earliest deadline first. An urgent one may be a second Short that day, 4 hours after the first.
+    # Shorts: one a day, earliest deadline first. Only a hard deadline may make a second Short that day, 4 hours after
+    # the first.
     per_day = [0] * 7
     for i in shorts:
-        due = min((dt.datetime.fromtimestamp(i["deadline"], settings.tz).date() - days[0]).days, 6)
+        due = due_of(i)
         d = next((x for x in range(due + 1) if per_day[x] == 0), None) if due >= 0 else None
-        if d is None and due >= 0:
+        if d is None and due >= 0 and i.get("urgency", "hard") == "hard":
             d = next((x for x in range(due + 1) if per_day[x] < 2), None)
         if d is None:
             d = next((x for x in range(7) if per_day[x] == 0), per_day.index(min(per_day)))
@@ -158,7 +180,7 @@ def schedule(settings, own: dict, planned: list[dict], days: list[dt.date], advi
             for d, h in i["make"]:
                 load[d] += h
         due = dt.datetime.fromtimestamp(i["deadline"], settings.tz).date()
-        i["late"] = due < days[i["post"][0]]
+        i["late"] = i.get("urgency", "hard") == "hard" and due < days[i["post"][0]]
     return {"longs": longs, "shorts": shorts, "load": load, "total": total,
             "all": sum(cost[i["kind"]] for i in planned), "guide": guide}
 
@@ -262,6 +284,15 @@ def _make_text(days, i) -> str:
     return f"{when} ({hrs(total)})"
 
 
+def _by_text(i, tz) -> str:
+    """The "Kab tak" column: the date only when the deadline is real."""
+    u = i.get("urgency", "hard")
+    if u == "none":
+        return "koi jaldi nahi"
+    when = dt.datetime.fromtimestamp(i["deadline"], tz).strftime("%a %d %b")
+    return when if u == "hard" else f"{when} (khabar garam, jaldi achha)"
+
+
 def _tags(i) -> str:
     tags = []
     if i["state"] in STATE:
@@ -301,7 +332,7 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
             if i["bonus"]:
                 continue
             if any(d == 0 for d, _ in i["make"]):
-                first.append(f"{c['own']['name']}: banao **{i['id']}** ({KIND[i['kind']]}: {i['hook'][:60]})")
+                first.append(f"{c['own']['name']}: banao **{i['id']}** ({KIND[i['kind']]}: {cut(i['hook'], 60)})")
             if i["post"][0] == 0:
                 first.append(f"{c['own']['name']}: post **{i['id']}** {timing.time_label(i['post'][1])} pe")
     if first:
@@ -319,7 +350,7 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
         settle = outliers.SETTLE_DAYS
         if up:
             doc.table(["Video", "Kya", "Views", "Normal se", "Umar"],
-                      [[f"[{_clean_title(v['title'])[:70]}]({link(v['id'])})", KIND.get(v["kind"], v["kind"]),
+                      [[f"[{cut(_clean_title(v['title']), 70)}]({link(v['id'])})", KIND.get(v["kind"], v["kind"]),
                         plain(v["views"]), ("abhi naya" if v["age_days"] < settle else
                                             f"{v['score']}x" if v["score"] is not None else "–"),
                         f"{v['age_days']:.0f} din" if v["age_days"] >= 1 else f"{round(v['age_days'] * 24)} ghante"]
@@ -327,9 +358,9 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
             best = max((v for v in up if v["score"] is not None and v["age_days"] >= settle),
                        key=lambda v: v["score"], default=None)
             if best is not None:
-                doc.p(f"Sabse achha: **{_clean_title(best['title'])[:70]}**, apne normal se {best['score']}x.")
+                doc.p(f"Sabse achha: **{cut(_clean_title(best['title']), 70)}**, apne normal se {best['score']}x.")
             elif all(v["age_days"] < settle for v in up):
-                doc.p(f"Sab {settle} din se naye hain, abhi chadh rahe hain: inka result agle hafte ke plan mein.")
+                doc.p(f"Sab {settle} din se kam purane hain, abhi chadh rahe hain: inka result agle hafte ke plan mein.")
         else:
             doc.p("Is hafte koi upload nahi.")
         if b["have"]:
@@ -346,7 +377,7 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
             doc.p("Is channel ke private numbers abhi nahi aaye.")
         if b["standouts"]:
             doc.p("Niche mein is hafte jo chala (unke apne normal se):")
-            doc.ul([f"[{_clean_title(v['title'])[:80]}]({link(v['id'])}) · {v['channel']} · "
+            doc.ul([f"[{cut(_clean_title(v['title']), 80)}]({link(v['id'])}) · {v['channel']} · "
                     f"{plain(v['views'], about=True)} views · {v['score']}x" for v in b["standouts"]])
 
     # 2. Posting times
@@ -372,6 +403,13 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
                 doc.p(f"{name}: tumhare viewers sabse zyada {top[0]['label']} ({'+' if top[0]['vs'] >= 0 else ''}"
                       f"{top[0]['vs']}%) aur {top[1]['label']} ko dekhte hain, sabse kam {top[-1]['label']} "
                       f"({top[-1]['vs']}%) (pichhle 8 hafte, tumhare apne numbers).")
+        plan_days = [timing.WEEKDAYS[d] for d in c["advice"]["long"]["days"][:3]]
+        if "long" in wd and plan_days:
+            mine = [d["label"] for d in sorted(wd["long"], key=lambda d: -d["vs"])[:2]]
+            if not set(mine) & set(plan_days):
+                doc.p(f"Ye do alag hain: posting data ke achhe din {', '.join(plan_days)}, aur tumhare viewers sabse "
+                      f"zyada {' aur '.join(mine)} ko dekhte hain. Plan long videos {', '.join(plan_days)} pe rakhta "
+                      "hai (posting data se). Studio ka Audience chart dekh ke batao, to badal denge.")
 
     # 3. The plan
     doc.h2("3. Agle hafte ka plan")
@@ -393,7 +431,7 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
             rows.append([f"**{i['id']}**{_tags(i)}", KIND[i["kind"]], i["hook"] + (f" ({i['topic']})" if i["topic"]
                                                                                  else ""),
                          f"{i['rating_text']} · {i['role']}", _make_text(days, i), _post_text(days, i),
-                         dt.datetime.fromtimestamp(i["deadline"], tz).strftime("%a %d %b")])
+                         _by_text(i, tz)])
         if rows:
             doc.table(["Id", "Kya", "Idea", "Rating", "Banao", "Post", "Kab tak"], rows)
             doc.p("Kyun:")
@@ -406,6 +444,12 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
 
     # 4. Day by day
     doc.h2("4. Din-ba-din")
+    guide_day = settings.get("plan.hours_per_day") * len(parts["channels"])
+    week_total = sum(c["plan"]["total"] for c in parts["channels"])
+    if week_total > guide_day * 7:
+        doc.note(f"Is hafte ka kaam lagbhag {hrs(week_total)} ka hai; guide {hrs(guide_day * 7)}. Achhe ideas time ki "
+                 "wajah se nahi hatte, isliye din bhaari hain. Time kam pade to pehle 'bonus' wale, phir sabse kam "
+                 "rating wale chhodo.")
     for d, day in enumerate(days):
         lines, total = [], 0.0
         for c in parts["channels"]:
@@ -422,7 +466,8 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
                 bits.append("post " + ", ".join(f"**{i['id']}** {KIND[i['kind']]} {timing.time_label(i['post'][1])}"
                                                 for i in post))
             lines.append(f"**{c['own']['name']}:** " + " · ".join(bits))
-        doc.h3(f"{day_label(day)} · lagbhag {hrs(total)}" if total else day_label(day))
+        heavy = f" (guide {hrs(guide_day)}: bahut bhaari din, kuch aage khiska sakte ho)" if total > 2 * guide_day else ""
+        doc.h3(f"{day_label(day)} · lagbhag {hrs(total)}{heavy}" if total else day_label(day))
         doc.ul(lines or ["Kuch tay nahi: bonus ya stream ke liye khaali."])
 
     # 5. Audit
@@ -468,10 +513,10 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
     for r in h["rows"][-8:][::-1]:
         res = r["result"]
         if r["state"] == "made" and res["state"] == "judged":
-            shown.append(f"{r['idea']['id']} → \"{(r['video']['title'] or '')[:60]}\" · {res['times']}x · "
+            shown.append(f"{r['idea']['id']} → \"{cut(r['video']['title'] or '', 60)}\" · {res['times']}x · "
                          f"{'HIT' if res['hit'] else 'hit nahi'}")
         elif r["state"] == "made":
-            shown.append(f"{r['idea']['id']} → \"{(r['video']['title'] or '')[:60]}\" · 7 din abhi poore nahi")
+            shown.append(f"{r['idea']['id']} → \"{cut(r['video']['title'] or '', 60)}\" · 7 din abhi poore nahi")
         else:
             shown.append(f"{r['idea']['id']} → video {'nahi aaya' if r['state'] == 'missed' else 'abhi baaki'}")
     doc.ul(shown)

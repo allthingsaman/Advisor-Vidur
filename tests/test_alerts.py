@@ -19,7 +19,7 @@ STORY = [("Delhi Paneer Festival announced with record stalls", "Mint", NOW - 36
 def ai_answer(system, prompt):
     if "label YouTube video titles" in system:
         return {"labels": [{"n": 1, "topic": "Delhi Paneer Festival", "angle": "news"}]}
-    return {"titles": [{"n": 1, "topic": "Delhi Paneer Festival", "title": "Paneer mela aa gaya // Delhi Paneer Festival"}]}
+    return {"titles": [{"n": 1, "topic": "Delhi Paneer Festival", "title": "Delhi Paneer Mela Mein Kya Khaas Hai? // Delhi Paneer Festival"}]}
 
 
 class Hot(Base):
@@ -152,7 +152,7 @@ class News(Base):
         idea_id = self.conn.execute("SELECT idea_id FROM alerts").fetchone()[0]
         idea = ideas.get(self.conn, idea_id)
         self.assertEqual((idea["kind"], idea["role"], idea["sure"], idea["state"]), ("short", "explore", "low", "hot"))
-        self.assertEqual(idea["title"], "Paneer mela aa gaya // Delhi Paneer Festival")
+        self.assertEqual(idea["title"], "Delhi Paneer Mela Mein Kya Khaas Hai? // Delhi Paneer Festival")
         self.assertIsInstance(idea["rating"], int)
         self.assertIn("made a video on it since the news broke", idea["why"])
         home = Path(tempfile.mkdtemp())

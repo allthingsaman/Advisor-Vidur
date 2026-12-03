@@ -154,7 +154,7 @@ class Commands(Base):
         code, text = self.run_it("ideas", "--new", "--no-news", "--no-ai")
         self.assertEqual(code, 0)
         self.assertIn("C11 · ", text)
-        self.assertIn("Paneer Tikka: guide", text)
+        self.assertIn("Paneer Tikka Guide: Shuru Kaise Karein", text)
         self.assertIn("Ratings: UNTESTED", text)
         self.assertIn("Note: 1 recent videos have no label yet and were not used.", text)
         self.net.on("news.google.com/rss/search", status=503)
