@@ -77,6 +77,10 @@ DEFAULTS = {
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
     "publish": {"telegram_channel": "", "telegram_channel_name": ""},
     "keys": {"file": ""},
+    # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
+    "business": {"github_user": ""},
+    # Read-only Instagram (Meta's "Instagram API with Instagram Login"): the API version Vidur asks for
+    "instagram": {"api_version": "v25.0"},
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")

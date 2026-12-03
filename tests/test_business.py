@@ -1,0 +1,255 @@
+"""Step 3, the business side: goals, the monetisation tracker, the scoreboard, GitHub, read-only Instagram and the
+Sunday review."""
+import datetime as dt
+import json
+
+from vidur import db, goals, instagram, monetise, review, scoreboard
+from vidur.collect import github
+from vidur.publish import drafts
+
+from .helpers import DAY, NOW, OWN, Base, fake_groq, niche_settings, pool, seed_niche, seed_video
+
+END = dt.date(2027, 1, 8)                    # Google's newest day for NOW (Sun 10 Jan 2027, 06:30 in India)
+
+
+def private(conn, days=60, kind="shorts", value=1000, minutes=0, gained=3, lost=1):
+    for n in range(days):
+        day = (END - dt.timedelta(days=n)).isoformat()
+        conn.execute("INSERT OR REPLACE INTO own_daily (channel_id, day, content, views, engaged_views, minutes) "
+                     "VALUES (?, ?, ?, ?, ?, ?)", (OWN, day, kind, 1500, value, minutes))
+        conn.execute("INSERT OR REPLACE INTO own_subs (channel_id, day, gained, lost, views) VALUES (?, ?, ?, ?, ?)",
+                     (OWN, day, gained, lost, 1500))
+    conn.commit()
+
+
+class Goals(Base):
+    def setUp(self):
+        super().setUp()
+        self.s = niche_settings()
+        seed_niche(self.conn)
+
+    def test_defaults_are_the_plans_targets_counted_sunday_to_saturday(self):
+        seed_video(self.conn, "s-1", OWN, kind="short", age_days=0.1)        # Sunday morning: this week
+        seed_video(self.conn, "s-0", OWN, kind="short", age_days=1)          # Saturday: last week
+        self.conn.commit()
+        self.assertEqual(goals.week(NOW, self.s.tz), (dt.date(2027, 1, 10), dt.date(2027, 1, 16)))
+        text = goals.text(self.s, self.conn, NOW)
+        self.assertIn("is hafta (Sun 10 Jan – Sat 16 Jan), 6 din aur", text)
+        self.assertIn("1. Riya Cooks: 7 Shorts a week — 1 of 7 · 6 baaki", text)
+        self.assertIn("2. Riya Cooks: 2 long videos a week — 0 of 2 · 2 baaki", text)
+        self.assertIn("Vidur ne tumhare plan se rakhe hain", text)
+
+    def test_a_new_goal_replaces_the_same_kind_and_keeps_the_rest(self):
+        reply = goals.command(self.s, self.conn, "riya: 5 shorts a week", NOW)
+        self.assertIn("Rakh liya: Riya Cooks: 5 Shorts a week.", reply)
+        names = [goals.name(self.s, g) for g in goals.saved(self.s, self.conn)]
+        self.assertEqual(names, ["Riya Cooks: 2 long videos a week", "Riya Cooks: 5 Shorts a week"])
+        goals.command(self.s, self.conn, "cooking: 3 streams a week", NOW)
+        self.assertIn("Riya Cooks: 3 streams a week", [goals.name(self.s, g) for g in goals.saved(self.s, self.conn)])
+
+    def test_words_are_kept_and_posts_are_counted_from_drafts(self):
+        reply = goals.command(self.s, self.conn, "Hindi dubbing seekhna", NOW)
+        self.assertIn("Ise Vidur gin nahi sakta", reply)
+        self.assertIn("Hindi dubbing seekhna — Vidur gin nahi sakta", reply)
+        goals.command(self.s, self.conn, "telegram: 2 posts a week", NOW)
+        d = drafts.add(self.conn, "hello", made_by="vidur", now=NOW)
+        self.conn.execute("UPDATE drafts SET state = 'posted', posted_at = ? WHERE id = ?", (NOW, d))
+        self.assertIn("Telegram channel: 2 posts a week — 1 of 2 · 1 baaki", goals.text(self.s, self.conn, NOW))
+        self.assertIsNone(goals.parse(self.s, self.conn, "riya: 3 posts a week")["kind"],
+                          "a YouTube channel has no 'posts': kept as words, never counted wrong")
+
+    def test_drop(self):
+        reply = goals.command(self.s, self.conn, "drop 2", NOW)
+        self.assertIn("Hata diya: Riya Cooks: 2 long videos a week.", reply)
+        self.assertEqual(len(goals.saved(self.s, self.conn)), 1)
+        self.assertIn("Goal 9 nahi mila", goals.command(self.s, self.conn, "drop 9", NOW))
+
+
+class Tracker(Base):
+    def test_reach_day_lets_old_days_leave_the_window(self):
+        newest = dt.date(2027, 1, 1)
+        series = {newest - dt.timedelta(days=n): 10.0 for n in range(10)}            # 100 in the window now
+        self.assertEqual(monetise.reach_day(series, newest, 5, 90, 100), newest, "already there")
+        self.assertEqual(monetise.reach_day(series, newest, 5, 90, 150), newest + dt.timedelta(days=10))
+        old = {newest - dt.timedelta(days=80 + n): 10.0 for n in range(10)}          # all of it leaves in 10 days
+        self.assertIsNone(monetise.reach_day(old, newest, 0, 90, 150), "nothing coming in: never")
+        self.assertEqual(monetise.reach_day(old, newest, 10, 90, 150), newest + dt.timedelta(days=15),
+                         "the first 10 days only make up for what leaves")
+
+    def test_the_tracker_text(self):
+        s = niche_settings()
+        seed_niche(self.conn)
+        self.conn.execute("UPDATE channels SET subscribers = 985 WHERE id = ?", (OWN,))
+        private(self.conn)
+        text = monetise.text(s, self.conn, NOW)
+        self.assertIn("Vidur · monetise tracker · Sun 10 Jan (Google ka data Fri 8 Jan tak)", text)
+        self.assertIn("1. RIYA COOKS · Shorts pe zor", text)
+        self.assertIn("Subscribers 985 of 1,000 · roz +2 → is raftaar se lagbhag 18 Jan (1 Feb se pehle).", text)
+        self.assertIn("Shorts views (90 din) 60 hazaar of 1 crore (0.6%) · roz 1,000 → is raftaar se 3 saal mein "
+                      "bhi nahi.", text, "90 days of 1,000 a day is never 1 crore")
+        self.assertIn("1 Feb tak (22 din): is raftaar se nahi. Chahiye roz 4.1 lakh Shorts views (Shorts views wala "
+                      "raasta paas hai; aaj ki raftaar ka 414 guna).", text)
+        self.assertIn("Pehla level (fan funding", text)
+
+
+class Board(Base):
+    def setUp(self):
+        super().setUp()
+        self.s = niche_settings()
+        seed_niche(self.conn)
+
+    def test_the_last_seven_days(self):
+        seed_video(self.conn, "hit", OWN, views=5000, kind="short", age_days=5, title="Paneer in 30 seconds")
+        seed_video(self.conn, "flop", OWN, views=200, kind="short", age_days=4, title="Dal again")
+        seed_video(self.conn, "young", OWN, views=10, kind="short", age_days=1, title="Too young to judge")
+        private(self.conn, days=14)
+        self.conn.commit()
+        text = scoreboard.text(self.s, self.conn, NOW)
+        self.assertIn("Vidur · scoreboard · pichhle 7 din (Sun 3 Jan – Sat 9 Jan)", text)
+        self.assertIn("Upload: 3 Shorts.", text)
+        self.assertIn("views gine nahi ja sake", text, "no notes of each video from before the 7 days")
+        self.assertIn("Google (2 Jan–8 Jan): 10 hazaar views (+0%)", text)
+        self.assertIn("Sabse achha: \"Paneer in 30 seconds\" · Short · 5.0x normal · https://youtu.be/hit", text)
+        self.assertIn("Sabse kamzor: \"Dal again\" · Short · 0.2x normal", text)
+        self.assertNotIn("Too young", text, "a video needs 3 days before it is judged")
+        self.assertIn("INSTAGRAM\nAbhi juda nahi", text)
+        self.assertNotIn("GITHUB", text, "no GitHub name in the settings: no section")
+
+    def test_github(self):
+        self.s.data["business"] = {"github_user": "someone"}
+        self.net.on("api.github.com/users/someone/repos", body=[
+            {"name": "tool", "full_name": "someone/tool", "stargazers_count": 12, "forks_count": 2, "fork": False},
+            {"name": "copy", "full_name": "someone/copy", "stargazers_count": 99, "fork": True}])
+        self.net.on("repos/someone/tool/releases/latest", body={"tag_name": "v1.2", "published_at": "2027-01-05T10:00:00Z"})
+        self.assertEqual(github.collect(self.s, self.conn, NOW), {"repos": 1, "problems": []})
+        self.assertEqual(github.collect(self.s, self.conn, NOW), {"note": "already read today"})
+        self.assertEqual(len(self.net.urls("users/someone")), 1, "once a day")
+        self.conn.execute("INSERT INTO github_repos (repo, day, stars, forks) VALUES ('tool', '2027-01-02', 9, 2)")
+        text = scoreboard.text(self.s, self.conn, NOW)
+        self.assertIn("GITHUB\n1 public repos, 12 stars (+3 in 7 din).\n- tool: 12 stars, 2 forks · newest release v1.2 "
+                      "2027-01-05", text)
+        self.assertNotIn("copy", text, "forks of other people's projects are not his")
+
+
+class Instagram(Base):
+    def setUp(self):
+        super().setUp()
+        self.s = niche_settings()
+        self.env = {"INSTAGRAM_APP_ID": "123", "INSTAGRAM_APP_SECRET": "app-secret-xyz"}
+
+    def sign_in(self):
+        said = []
+
+        def ask(prompt):
+            url = next(x for x in said if "instagram.com/oauth/authorize" in x).strip()
+            state = dict(p.split("=", 1) for p in url.split("?", 1)[1].split("&"))["state"]
+            return f"https://localhost/vidur/?code=CODE1&state={state}#_"
+        self.net.on("api.instagram.com/oauth/access_token", body={"access_token": "SHORT-tok", "user_id": 77})
+        self.net.on("graph.instagram.com/access_token", body={"access_token": "LONG-tok", "expires_in": 5184000})
+        self.net.on("graph.instagram.com/v25.0/me", body={"user_id": "77", "username": "riya.cooks",
+                                                          "followers_count": 900, "account_type": "MEDIA_CREATOR"})
+        got = instagram.connect(self.s, self.conn, None, "riyacooks", ask=ask, say=said.append, now=NOW,
+                                environ=self.env)
+        return got, said
+
+    def test_sign_in_keeps_the_pass_only_in_the_store(self):
+        got, said = self.sign_in()
+        self.assertEqual(got["username"], "riya.cooks")
+        self.assertEqual(self.passes.data, {"instagram:riyacooks": "LONG-tok"})
+        self.assertNotIn("LONG-tok", json.dumps(instagram.accounts(self.conn)))
+        self.assertFalse(any("tok" in x or "app-secret" in x for x in said), "no pass or secret on screen")
+        auth = next(x for x in said if "oauth/authorize" in x)
+        self.assertIn("scope=instagram_business_basic%2Cinstagram_business_manage_insights", auth, "read only")
+        token_call = self.net.calls[0]
+        self.assertIn(b"code=CODE1", token_call["body"])
+        with self.assertRaises(instagram.InstagramError):
+            instagram.code_from("https://localhost/vidur/?code=X&state=wrong", "right")
+        with self.assertRaises(instagram.InstagramError):
+            instagram.code_from("https://localhost/vidur/?error=access_denied&state=right", "right")
+
+    def test_collect_reads_days_and_posts_once_a_day(self):
+        self.sign_in()
+        self.net.on("/77/insights", body={"data": [{"name": "views", "total_value": {"value": 500}},
+                                                   {"name": "reach", "total_value": {"value": 300}}]})
+        self.net.on("/77/media", body={"data": [
+            {"id": "m1", "caption": "Paneer reel", "media_product_type": "REELS", "media_type": "VIDEO",
+             "permalink": "https://www.instagram.com/reel/m1/", "timestamp": "2027-01-07T10:00:00+0000"},
+            {"id": "m0", "caption": "old", "timestamp": "2026-11-01T10:00:00+0000"}]})
+        self.net.on("/m1/insights", body={"data": [{"name": "views", "values": [{"value": 4200}]},
+                                                   {"name": "reach", "values": [{"value": 3000}]},
+                                                   {"name": "ig_reels_avg_watch_time", "values": [{"value": 6500}]}]})
+        got = instagram.collect(self.s, self.conn, None, NOW)
+        self.assertEqual(got, {"accounts": 1, "posts": 1, "problems": []})
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM ig_daily WHERE views = 500").fetchone()[0], 28)
+        row = self.conn.execute("SELECT views, avg_watch_s, kind FROM ig_media WHERE id = 'm1'").fetchone()
+        self.assertEqual(tuple(row), (4200, 6.5, "reel"))
+        self.assertTrue(all("access_token=LONG-tok" in u for u in self.net.urls("/77/")))
+        calls = len(self.net.calls)
+        self.assertEqual(instagram.collect(self.s, self.conn, None, NOW + 3600)["accounts"], 0, "read once a day")
+        self.assertEqual(len(self.net.calls), calls)
+        text = scoreboard.text(self.s, self.conn, NOW)
+        self.assertIn("- Riya Cooks (@riya.cooks): 3,500 views (+0%), reach 2,100; followers 900; 1 post.", text)
+        self.assertIn("Sabse achha: \"Paneer reel\" · 4,200 views · https://www.instagram.com/reel/m1/", text)
+
+    def test_a_refused_metric_set_is_asked_one_by_one(self):
+        self.sign_in()
+
+        def answer(call):
+            from vidur import net
+            m = call["query"]["metric"]
+            if "," in m or m == "accounts_engaged":
+                return net.Response(400, json.dumps({"error": {"message": "invalid metric"}}).encode())
+            return net.Response(200, json.dumps({"data": [{"name": m, "total_value": {"value": 7}}]}).encode())
+        self.net.on("/77/insights", answer)
+        self.net.on("/77/media", body={"data": []})
+        self.assertEqual(instagram.collect(self.s, self.conn, None, NOW)["problems"], [])
+        row = self.conn.execute("SELECT views, reach, engaged FROM ig_daily WHERE views IS NOT NULL LIMIT 1").fetchone()
+        self.assertEqual(tuple(row), (7, 7, None))
+
+    def test_the_pass_is_renewed_when_twenty_days_old(self):
+        self.sign_in()
+        self.net.on("refresh_access_token", body={"access_token": "NEW-tok", "expires_in": 5184000})
+        self.assertFalse(instagram.renew(self.s, self.conn, None, "riyacooks", NOW + 5 * DAY))
+        self.assertTrue(instagram.renew(self.s, self.conn, None, "riyacooks", NOW + 21 * DAY))
+        self.assertEqual(self.passes.data["instagram:riyacooks"], "NEW-tok")
+        self.assertEqual(instagram.remove(self.s, self.conn, None, "riyacooks"), "riya.cooks")
+        self.assertEqual(self.passes.data, {})
+
+
+class Review(Base):
+    def setUp(self):
+        super().setUp()
+        self.s = niche_settings()
+        seed_niche(self.conn)
+
+    def test_the_week_that_ended(self):
+        for n in range(3):
+            seed_video(self.conn, f"s{n}", OWN, kind="short", age_days=1 + n)       # Sat, Fri, Thu: last week
+        seed_video(self.conn, "l0", OWN, kind="long", age_days=0.1)                # this week: not counted
+        days = [(dt.date(2027, 1, 3) + dt.timedelta(days=n)).isoformat() for n in range(7)]
+        db.set_meta(self.conn, "week_plan:2027-01-03", {"made_at": 0, "days": days, "channels": {"riyacooks": [
+            {"id": "C1", "kind": "short", "post": ["2027-01-04", "13:00"], "make": []},
+            {"id": "C2", "kind": "long", "post": ["2027-01-06", "19:00"], "make": []}]}})
+        private(self.conn)
+        self.conn.commit()
+        text = review.text(self.s, self.conn, now=NOW, use_ai=False)
+        self.assertTrue(text.startswith("Vidur · hafte ka business review · Sun 3 Jan – Sat 9 Jan\n"))
+        self.assertIn("GOALS: 0 of 2 poore\n✗ Riya Cooks: 7 Shorts a week: 3 of 7\n✗ Riya Cooks: 2 long videos a week: "
+                      "0 of 2", text)
+        self.assertIn("Riya Cooks: plan mein 1 Short + 1 long; aaye 3 Shorts.", text)
+        self.assertIn("1. RIYA COOKS\nUpload: 3 Shorts.", text)
+        self.assertIn("MONETISE (1 Feb 2027 tak)\nRiya Cooks: 1 Feb tak (22 din): is raftaar se nahi.", text)
+        self.assertIn("Vidur ka hit rate", text)
+        self.assertLess(len(text), 3901)
+
+    def test_no_plan_and_the_decision_line(self):
+        self.s.data["ai"]["advisor"] = {"service": "groq", "model": "openai/gpt-oss-120b"}
+        answers = iter(["Faisla: Shorts pe raho ya long shuru karo? Shorts pe raho, 2 long ka goal 0 raha.",
+                        "Faisla: 50 Shorts daalo.", "Faisla: 60 Shorts daalo."])
+        asked = fake_groq(self.net, lambda system, prompt: next(answers))
+        text = review.text(self.s, self.conn, pool(self.conn), NOW)
+        self.assertIn("Saturday wala plan nahi tha", text)
+        self.assertIn("Sat 9 Jan\n\nFaisla: Shorts pe raho ya long shuru karo?", text)
+        self.assertIn("ONE decision", asked[0]["messages"][0]["content"])
+        text = review.text(self.s, self.conn, pool(self.conn), NOW + 1)
+        self.assertNotIn("50 Shorts", text, "a number the review doesn't have: the line is dropped")

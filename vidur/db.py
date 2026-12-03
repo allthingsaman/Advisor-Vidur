@@ -106,6 +106,23 @@ MIGRATIONS = [
         labelled_at INTEGER, idea_id TEXT);
     CREATE INDEX comments_by_channel ON comments (channel_id, published_at);
     """,
+    # 7: his GitHub projects, one line per repository per day (the scoreboard)
+    """
+    CREATE TABLE github_repos (
+        repo TEXT NOT NULL, day TEXT NOT NULL, stars INTEGER, forks INTEGER, release TEXT, pushed_at TEXT,
+        PRIMARY KEY (repo, day));
+    """,
+    # 8: his Instagram accounts, read-only: one line per account per day, and each recent post's numbers
+    """
+    CREATE TABLE ig_daily (
+        account TEXT NOT NULL, day TEXT NOT NULL, followers INTEGER, views INTEGER, reach INTEGER, engaged INTEGER,
+        interactions INTEGER, PRIMARY KEY (account, day));
+    CREATE TABLE ig_media (
+        id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT, caption TEXT, permalink TEXT, posted_at INTEGER,
+        views INTEGER, reach INTEGER, likes INTEGER, comments INTEGER, shares INTEGER, saved INTEGER,
+        avg_watch_s REAL, read_at INTEGER);
+    CREATE INDEX ig_media_by_account ON ig_media (account, posted_at);
+    """,
 ]
 
 

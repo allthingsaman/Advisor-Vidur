@@ -76,11 +76,12 @@ class PluginHome(Base):
 
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
-        self.assertEqual(sorted(self.ctx.tools), ["vidur_draft", "vidur_ideas", "vidur_numbers", "vidur_pack",
-                                                  "vidur_today"])
+        self.assertEqual(sorted(self.ctx.tools), ["vidur_business", "vidur_draft", "vidur_goal", "vidur_ideas",
+                                                  "vidur_numbers", "vidur_pack", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "daily", "drafts", "hitrate",
-                                                     "idea", "ideas", "pack", "post", "skip", "titlecheck", "week"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "daily", "drafts", "goal",
+                                                     "goals", "hitrate", "idea", "ideas", "monetise", "pack", "post",
+                                                     "review", "score", "skip", "titlecheck", "week"])
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
         self.assertNotIn("post", " ".join(self.ctx.tools), "there is no posting tool for the AI")

@@ -30,6 +30,12 @@
     python -m vidur hitrate             did the ideas you took become videos, and did they hit
     python -m vidur daily               the 9 AM report: yesterday per channel, the pace to 1 Feb, today's work
                                         (--no-ai: without the two lines of advice)
+    python -m vidur score [CHANNEL]     the scoreboard: the last 7 days per channel, Instagram, GitHub
+    python -m vidur monetise [CHANNEL]  the monetisation tracker: both bars, the date at this pace, what 1 Feb needs
+    python -m vidur goals               this week's goals and how far along they are
+    python -m vidur goal "gaming: 5 shorts a week"   set a goal (goal drop N removes one)
+    python -m vidur review              the Sunday business review of the week that ended (--no-ai)
+    python -m vidur connect instagram CHANNEL   sign in one Instagram account, read-only (paste the address back)
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -41,8 +47,9 @@ import datetime as dt
 import sys
 import time
 
-from . import (__version__, alerts, audit, brief, cards, channels, collect, comments, connections, daily, db, hitrate,
-               ideas, label, pack, paths, ratingcheck, settings as settings_mod, talk, timing, titles, watch, week)
+from . import (__version__, alerts, audit, brief, cards, channels, collect, comments, connections, daily, db, goals,
+               hitrate, ideas, instagram, label, monetise, pack, paths, ratingcheck, review, scoreboard,
+               settings as settings_mod, talk, timing, titles, watch, week)
 from .collect import analytics
 from .keys import KeyPool, scrub
 
@@ -78,8 +85,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("--tune", help="the month the weights are tuned on (default: the month before that)")
     p.add_argument("--no-news", action="store_true", help="don't ask the news about each topic")
     p = sub.add_parser("connect", help="read-only connections to your own YouTube channels")
-    p.add_argument("action", choices=("youtube", "status", "remove"))
-    p.add_argument("channel", nargs="?", help="for remove: the channel's short name")
+    p.add_argument("action", choices=("youtube", "instagram", "status", "remove"))
+    p.add_argument("channel", nargs="?", help="for instagram and remove: the channel's short name")
+    p.add_argument("--instagram", action="store_true", help="for remove: the channel's Instagram account")
     p.add_argument("--once", action="store_true", help="for youtube: one sign-in only")
     p.add_argument("--minutes", type=float, default=5, help="for youtube: how long to wait for each sign-in")
     p.add_argument("--same-browser", action="store_true",
@@ -95,6 +103,15 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("text", nargs="+", help='"[channel:] <title> | <thumbnail text>"')
     p = sub.add_parser("daily", help="the 9 AM report: yesterday per channel, the pace to the goal date, today's work")
     p.add_argument("--no-ai", action="store_true", help="without the two lines of advice")
+    for name, what in (("score", "the scoreboard: the last 7 days per channel, Instagram, GitHub"),
+                       ("monetise", "the monetisation tracker: both bars, the date at this pace, what 1 Feb needs")):
+        p = sub.add_parser(name, help=what)
+        p.add_argument("channel", nargs="?", help="one channel (gaming, anime, movies ...); all when left out")
+    sub.add_parser("goals", help="this week's goals and how far along they are")
+    p = sub.add_parser("goal", help='set a goal ("gaming: 5 shorts a week"), or "drop N"')
+    p.add_argument("text", nargs="+")
+    p = sub.add_parser("review", help="the Sunday business review of the week that ended")
+    p.add_argument("--no-ai", action="store_true", help="without the decision line on top")
     p = sub.add_parser("week", help="the weekly plan for the 7 days from tomorrow (HTML and Markdown files)")
     p.add_argument("--new-ideas", action="store_true", help="make the week's ideas again first")
     for name, what in (("timing", "when to post, from the data"),
@@ -201,6 +218,22 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if args.command == "daily":
             say(daily.text(settings, conn, None if args.no_ai else pool, use_ai=not args.no_ai))
             return 0
+        if args.command in ("score", "monetise"):
+            channel = cards.which_channel(settings, conn, args.channel) if args.channel else None
+            if args.channel and channel is None:
+                say(f"'{args.channel}' is not one of your channels: " + ", ".join(c["slug"] for c in settings.channels("own")))
+                return 2
+            say((scoreboard if args.command == "score" else monetise).text(settings, conn, channel_only=channel))
+            return 0
+        if args.command == "goals":
+            say(goals.text(settings, conn))
+            return 0
+        if args.command == "goal":
+            say(goals.command(settings, conn, " ".join(args.text)))
+            return 0
+        if args.command == "review":
+            say(review.text(settings, conn, None if args.no_ai else pool, use_ai=not args.no_ai))
+            return 0
         if args.command == "week":
             got = week.build(settings, conn, pool, home, make_ideas="always" if args.new_ideas else "if missing",
                              say=say)
@@ -270,7 +303,29 @@ def _connect(say, args, settings, conn, home) -> int:
     if args.action == "status":
         say(f"Read-only YouTube connections (kept in {connections.store(home).name}):")
         show()
+        say("Read-only Instagram connections:")
+        for line in instagram.status_lines(settings, conn):
+            say(line)
         return 0
+    if args.action == "instagram":
+        channel = cards.which_channel(settings, conn, args.channel or "")
+        if channel is None:
+            say("Name the channel this Instagram account belongs to: python -m vidur connect instagram gaming "
+                "(or: " + ", ".join(c["slug"] for c in settings.channels("own")) + ")")
+            return 2
+        try:
+            got = instagram.connect(settings, conn, home, channel["slug"], say=say)
+        except instagram.InstagramError as e:
+            say(f"✗ {e}")
+            return 1
+        say(f"✓ Connected: @{got['username']} for {channel['name']} (read-only). The hourly collect reads it once a day.")
+        return 0
+    if args.action == "remove" and args.instagram:
+        channel = cards.which_channel(settings, conn, args.channel or "")
+        name = instagram.remove(settings, conn, home, channel["slug"]) if channel else None
+        say(f"Disconnected Instagram @{name}; its pass is deleted here." if name else "No Instagram account is "
+            "connected for that channel.")
+        return 0 if name else 2
     if args.action == "remove":
         name = connections.remove(settings, conn, home, args.channel or "")
         say(f"Disconnected: {name}. Google was asked to cancel the pass, and it is deleted here." if name else

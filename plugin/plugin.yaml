@@ -1,5 +1,5 @@
 name: vidur
-version: "0.7.2"
+version: "0.8.0"
 description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, the 9 AM daily report, the weekly plan file (Saturday 7 PM), channel audits, viewers' comments, hit rate, numbers and the morning brief from Vidur's own data; drafts that only the owner's /post publishes; no terminal, files, code or browser for the chat."
 provides_tools:
   - vidur_today

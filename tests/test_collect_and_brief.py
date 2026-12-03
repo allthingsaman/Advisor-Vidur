@@ -30,7 +30,7 @@ class TheCollectRun(World):
         results = self.run_collect()
         self.assertEqual([(r["part"], r["ok"]) for r in results],
                          [("youtube", True), ("news", True), ("trends", True), ("calendar", True),
-                          ("analytics", True), ("comments", True)])
+                          ("analytics", True), ("comments", True), ("github", True), ("instagram", True)])
         self.assertEqual(results[0]["note"], "3 channels, 26 videos, from api")
         self.assertEqual(results[1]["note"], "2 searches, 5 headlines, 5 new")
         logged = {r["part"]: r for r in db.last_runs(self.conn)}
@@ -54,7 +54,7 @@ class TheCollectRun(World):
         results = self.run_collect()
         self.assertEqual([(r["part"], r["ok"]) for r in results],
                          [("youtube", False), ("news", True), ("trends", True), ("calendar", True),
-                          ("analytics", True), ("comments", True)])
+                          ("analytics", True), ("comments", True), ("github", True), ("instagram", True)])
         self.assertIn("failed: RuntimeError: something broke near ***", results[0]["note"])
         self.assertNoSecret(results, "the results")
         self.assertNoSecret([tuple(r) for r in self.conn.execute("SELECT * FROM runs")], "the collect log")

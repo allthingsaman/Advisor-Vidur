@@ -9,10 +9,11 @@ import datetime as dt
 import time
 
 from .. import channels as channels_mod, db
+from .. import instagram
 from ..keys import scrub
-from . import analytics, calendars, comments, news, trends, youtube
+from . import analytics, calendars, comments, github, news, trends, youtube
 
-PARTS = ("youtube", "news", "trends", "calendar", "analytics", "comments")
+PARTS = ("youtube", "news", "trends", "calendar", "analytics", "comments", "github", "instagram")
 
 
 def run(settings, conn, pool, only: list[str] | None = None, now: int | None = None, pause: float = 1.0,
@@ -28,6 +29,8 @@ def run(settings, conn, pool, only: list[str] | None = None, now: int | None = N
         "calendar": lambda: calendars.collect(settings, conn, now, pause),
         "analytics": lambda: analytics.collect(settings, conn, home, now),      # the owner's own private numbers
         "comments": lambda: comments.collect(settings, conn, pool, now),        # once a day per channel
+        "github": lambda: github.collect(settings, conn, now),                  # once a day, his own repositories
+        "instagram": lambda: instagram.collect(settings, conn, home, now),      # once a day, read-only
     }
     results = []
     for part in PARTS:

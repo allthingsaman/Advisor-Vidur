@@ -69,7 +69,7 @@ class CommandLine(Base):
         code, text = self.run_cli("collect")
         self.assertEqual(code, 0, text)
         self.assertEqual([line[:9] for line in text.splitlines()], ["✓ youtube", "✓ news: 2", "✓ trends:", "✓ calenda", "✓ analyti",
-                                                                   "✓ comment"])
+                                                                   "✓ comment", "✓ github:", "✓ instagr"])
 
         code, text = self.run_cli("status")
         self.assertIn("Database: 3 channels, 26 videos, 26 view readings, 10 news and calendar items.", text)

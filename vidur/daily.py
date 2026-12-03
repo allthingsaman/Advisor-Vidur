@@ -47,22 +47,31 @@ def _rate(x: float) -> str:
     return f"{x:.1f}".rstrip("0").rstrip(".") if x < 10 else plain(x)
 
 
-def _yesterday(conn, cid: str, yday: dt.date, start: int) -> dict:
-    """Yesterday's views on his videos (from Vidur's hourly notes of each video), and the public subscriber count and
-    its change. "have" is False when the views can't be counted: the collect didn't run yesterday, or most videos had
-    no count from before yesterday to compare with (the first day Vidur reads a channel)."""
+def views_between(conn, cid: str, start: int, end: int) -> dict:
+    """Views his videos gained from `start` to `end`, from Vidur's notes of each video: the last count before `end`
+    minus the last before `start`. A video first seen in between that went up before `start` has nothing to compare
+    with and is left out ("seen" counts it, "counted" doesn't)."""
     gained = counted = seen = 0
     for r in conn.execute(
             "SELECT v.published_at, (SELECT views FROM video_views WHERE video_id = v.id AND at < ? ORDER BY at DESC "
             "LIMIT 1) AS y, (SELECT views FROM video_views WHERE video_id = v.id AND at < ? ORDER BY at DESC LIMIT 1) "
-            "AS b FROM videos v WHERE v.channel_id = ? AND v.ignored = 0", (start + DAY, start, cid)):
+            "AS b FROM videos v WHERE v.channel_id = ? AND v.ignored = 0", (end, start, cid)):
         if r["y"] is None:
             continue
         seen += 1
         if r["b"] is None and (r["published_at"] or 0) < start:
-            continue                        # first seen yesterday: nothing to compare with
+            continue
         gained += max(r["y"] - (r["b"] or 0), 0)
         counted += 1
+    return {"views": int(gained), "counted": counted, "seen": seen}
+
+
+def _yesterday(conn, cid: str, yday: dt.date, start: int) -> dict:
+    """Yesterday's views on his videos (from Vidur's hourly notes of each video), and the public subscriber count and
+    its change. "have" is False when the views can't be counted: the collect didn't run yesterday, or most videos had
+    no count from before yesterday to compare with (the first day Vidur reads a channel)."""
+    v = views_between(conn, cid, start, start + DAY)
+    gained, counted, seen = v["views"], v["counted"], v["seen"]
     ran = _sum(conn, "SELECT COUNT(*) FROM runs WHERE part = 'youtube' AND ok = 1 AND started_at >= ? AND "
                      "started_at < ?", (start, start + DAY))
     rows = {r["day"]: r["subscribers"] for r in conn.execute(

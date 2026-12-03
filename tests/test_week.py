@@ -141,6 +141,7 @@ class Document(Base):
         self.assertEqual((saved["days"][0], saved["days"][-1]), ("2027-01-10", "2027-01-16"), "kept for the 9 AM report")
         self.assertEqual(sorted(i["id"] for i in saved["channels"]["riyacooks"]), sorted(planned))
         self.assertTrue(all(i["post"][0] in saved["days"] for i in saved["channels"]["riyacooks"]))
+        self.assertEqual(db.get_meta(self.conn, "week_plan:2027-01-10"), saved, "kept by week for the Sunday review")
         self.assertIn("### Sun 10 Jan", md)
         self.assertIn("| Id | Kya | Idea | Rating | Banao | Post | Kab tak |", md)
         self.assertIn("<table>", html)

@@ -594,7 +594,11 @@ def build(settings, conn, pool, home: Path, now: int | None = None, make_ideas: 
                       "watch_days": timing.watch_days(settings, conn, own, now),
                       "audit": audit.audit(settings, conn, own, now),
                       "comments": comments.summary(settings, conn, own, now)})
-    db.set_meta(conn, "week_plan", saved(days, chans, now))      # the 9 AM report reads today's part of it
+    plan = saved(days, chans, now)
+    db.set_meta(conn, "week_plan", plan)                          # the 9 AM report reads today's part of it
+    db.set_meta(conn, f"week_plan:{plan['days'][0]}", plan)       # the Sunday review finds the week's own plan
+    conn.execute("DELETE FROM meta WHERE key LIKE 'week_plan:%' AND key < ?",
+                 (f"week_plan:{(days[0] - dt.timedelta(days=60)).isoformat()}",))
     conn.commit()
     parts = {"channels": chans, "hitrate": hitrate.summary(settings, conn, now), "problems": problems}
     doc = build_doc(settings, conn, now, days, parts)

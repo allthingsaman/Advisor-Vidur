@@ -4,9 +4,11 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
 ~/.hermes/vidur/, outside the plugin, so updating the plugin never touches it.
 
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
-                      vidur_pack ("G12 liya": marks the idea taken and makes its script pack)
+                      vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
+                      vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal)
   Commands, code only: /drafts [N], /post N, /skip N, /brief, /daily, /ideas [channel], /idea G12, /pack G12,
-                      /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate
+                      /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
+                      /score, /monetise, /goals, /goal, /review
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -18,13 +20,13 @@ import os
 import time
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, cards, comments, daily, db, hitrate, ideas, keys, marks, pack, paths, report,
-                        settings as settings_mod, titles, voice, week)
+    from .vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
+                        paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, cards, comments, daily, db, hitrate, ideas, keys, marks, pack, paths, report,
-                       settings as settings_mod, titles, voice, week)
+    from vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
+                       paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
     from vidur.publish import drafts
 
@@ -181,6 +183,26 @@ def tool_pack(params):
                                         "script is written on his laptop by Claude Code. Do not write the script."}
 
 
+def tool_business(params):
+    home, settings, conn = _open()
+    try:
+        return {"scoreboard": scoreboard.text(settings, conn), "goals": goals.text(settings, conn),
+                "monetise": monetise.text(settings, conn),
+                "note": "Numbers from Vidur's own data. Use them as they are; add no number of your own."}
+    finally:
+        conn.close()
+
+
+def tool_goal(params):
+    home, settings, conn = _open()
+    try:
+        drop = params.get("drop")
+        reply = goals.command(settings, conn, f"drop {int(drop)}" if drop else str(params.get("goal") or ""))
+        return {"result": reply}
+    finally:
+        conn.close()
+
+
 TOOLS = [
     ("vidur_today", tool_today, "Today's facts from Vidur's own data: Aman's channels' numbers, what is taking off in "
      "each niche (with links), this week's top ideas, coming releases. Use it for 'aaj ka update', 'kya chal raha hai'.",
@@ -199,6 +221,14 @@ TOOLS = [
     ("vidur_draft", tool_draft, "Save a post for Aman's Telegram channel as a draft. It is NOT posted: only Aman's "
      "/post command posts. Use it when he asks you to write something for his channel.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
+    ("vidur_business", tool_business, "Aman's business numbers: the scoreboard (last 7 days per channel, Instagram, "
+     "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
+     "at this pace, what 1 Feb 2027 needs a day). Use it for 'hisaab do', 'goals kahan hain', 'monetise kab hoga'.",
+     {}),
+    ("vidur_goal", tool_goal, "Set or drop one of Aman's weekly goals when he asks. A counted goal is written "
+     "'<channel>: <number> <shorts|long videos|streams> a week' or 'linkedin: <number> posts a week'.",
+     {"goal": {"type": "string", "description": "The goal, like 'gaming: 5 shorts a week'"},
+      "drop": {"type": "integer", "description": "Instead: the number of a goal to drop"}}),
 ]
 
 
@@ -361,6 +391,28 @@ def cmd_daily(settings, conn, home, arg):
     return daily.text(settings, conn, use_ai=False)
 
 
+def cmd_score(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "score")
+    return problem or scoreboard.text(settings, conn, channel_only=channel)
+
+
+def cmd_monetise(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "monetise")
+    return problem or monetise.text(settings, conn, channel_only=channel)
+
+
+def cmd_goals(settings, conn, home, arg):
+    return goals.text(settings, conn)
+
+
+def cmd_goal(settings, conn, home, arg):
+    return goals.command(settings, conn, arg)
+
+
+def cmd_review(settings, conn, home, arg):
+    return review.text(settings, conn, use_ai=False)
+
+
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
     return report.morning(settings, conn, pool, home, use_ai=False)
@@ -384,6 +436,11 @@ COMMANDS = [
     ("audit", cmd_audit, "Each channel's last 28 days, ending in one fix; /audit gaming for one", "[channel]"),
     ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
     ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
+    ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
+    ("monetise", cmd_monetise, "Both YouTube bars per channel, the date at this pace, what 1 Feb needs", "[channel]"),
+    ("goals", cmd_goals, "This week's goals and how far along they are", ""),
+    ("goal", cmd_goal, "Set a goal: /goal gaming: 5 shorts a week · /goal drop N", "[goal]"),
+    ("review", cmd_review, "The business review of the week that ended (also every Sunday at 10 AM)", ""),
 ]
 
 
