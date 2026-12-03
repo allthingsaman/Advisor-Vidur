@@ -41,7 +41,8 @@ def run(settings, conn, pool, only: list[str] | None = None, now: int | None = N
             got = jobs[part]()
             problems = [scrub(p) for p in got.pop("problems", [])]
             aside = got.pop("note", None)
-            counts = (f"{aside}; " if aside else "") + ", ".join(f"{v} {k}" if k != "source" else f"from {v}" for k, v in got.items())
+            counts = "; ".join(x for x in (aside, ", ".join(f"{v} {k}" if k != "source" else f"from {v}"
+                                                           for k, v in got.items())) if x)
             ok = not problems or any(isinstance(v, int) and v for v in got.values())
             note = counts + (f"; {len(problems)} problem(s): " + " | ".join(problems) if problems else "")
         except Exception as e:      # a collector must never take the whole run down

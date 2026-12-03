@@ -140,11 +140,12 @@ def github_text(settings, conn, today: dt.date) -> list[str]:
         (week_ago,))}
     stars = sum(r["stars"] or 0 for r in rows)
     then = sum(old.values()) if old else None
-    lines = ["GITHUB", f"{len(rows)} public repos, {stars} stars"
+    lines = ["GITHUB", f"{len(rows)} public repos, {stars} star{'' if stars == 1 else 's'}"
              + (f" ({'+' if stars - then >= 0 else ''}{stars - then} in 7 din)." if then is not None else ".")]
     for r in rows[:5]:
         rel = f" · newest release {r['release']}" if r["release"] else ""
-        lines.append(f"- {r['repo']}: {r['stars']} stars, {r['forks']} forks{rel}")
+        lines.append(f"- {r['repo']}: {r['stars']} star{'' if r['stars'] == 1 else 's'}, "
+                     f"{r['forks']} fork{'' if r['forks'] == 1 else 's'}{rel}")
     return lines
 
 
