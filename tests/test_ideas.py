@@ -265,10 +265,12 @@ class TheList(Base):
                     continue
                 n, rest = line.split(". topic: ", 1)
                 topic_name = rest.split(" | ")[0]
-                out.append({"n": int(n), "topic": topic_name, "title": f"Iski Poori Kahani Samjho // {topic_name}"})
+                out.append({"n": int(n), "topic": topic_name,
+                            "title": f"{topic_name.title()} Ki Poori Kahani Samjho // something the AI made up"})
             out[2]["topic"] = "Something Else"           # the AI drifts onto another topic for one line
             out[3]["title"] = "Ye Dekho Abhi, Miss Mat Karo! // x"     # hype: replaced by the plain title
             out[4]["title"] = "Top 5 Baatein // x"                       # a number the topic doesn't have
+            out[5]["title"] = "Iski Poori Kahani Samjho // x"            # doesn't name the topic at all
             return {"titles": out}
         seed_video(self.conn, "mine-1", OWN, views=5000, age_days=20, title="Wanda Ne Illuminati Ka Safaya Kiya")
         self.conn.commit()
@@ -281,9 +283,12 @@ class TheList(Base):
                       prompt)
         self.assertNotIn("video 0", prompt, "other channels' titles are not sent along")
         rows = self.rows("short") + self.rows("long")
-        self.assertEqual(sum(r["title"].startswith("Iski Poori Kahani Samjho") for r in rows), 8)
-        self.assertEqual(sum("Guide: Shuru Kaise Karein //" in r["title"] for r in rows), 3,
-                         "a drifted, a hype and a made-up-number title all fall back to the plain one")
+        kept = [r for r in rows if "Ki Poori Kahani Samjho" in r["title"]]
+        self.assertEqual(len(kept), 7)
+        self.assertTrue(all(r["title"].endswith(" // " + r["title"].split(" Ki Poori")[0]) for r in kept),
+                        "after ' // ' always the plain topic, set by code, whatever the AI wrote there")
+        self.assertEqual(sum("Guide: Shuru Kaise Karein //" in r["title"] for r in rows), 4,
+                         "a drifted, a hype, a made-up-number and a no-topic title all fall back to the plain one")
         self.assertTrue(all("watched channel(s) made" in r["why"] for r in rows), "the reason is built by code")
 
     def test_the_list_as_text_is_honest_about_testing_and_fit(self):

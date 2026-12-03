@@ -150,12 +150,21 @@ M12 · 74/100 · core · sure: medium · by Fri 04 Dec (coverage is rising now)
 
 - **The id** (M12) never changes and is never reused.
 - **Core or explore:** core when two or more watched channels are on the topic, or you have made it before. Otherwise explore.
-  Of every 4 ideas, 3 are core and 1 is explore.
+  Of every 4 ideas, 3 are core and 1 is explore. *(Since 3 Dec 2026)* an explore idea needs a real signal: a video on it
+  that did at least its channel's normal, a hit, or a release date coming. Without one it isn't picked, not even to fill
+  the list.
 - **Sure:** high, medium or low, from how many videos and channels stand behind Demand.
 - **By:** a deadline, with its reason.
 - **Format:** Short, long or both, from what each format did on this topic, and your channel's own lean.
 - **The "Why" line is built by code from the numbers.** The AI writes only the working title, about the topic and nothing else.
   If its answer drifts onto another topic, the title is thrown away and a plain one is used.
+- **The working title (3 Dec 2026).** The AI gets your own 6 most-watched titles of the last 180 days on that channel,
+  as the style to copy, and is asked for a question the video answers ("Doctor Doom Kitna Powerful Hai?") or a clear
+  promise, in Roman Hinglish. Code then checks it. A title is replaced by a plain one from code
+  ("Dune 3 Explained: Poori Baat") when it has a "!", is over 70 letters, uses a filler or hype word (suno, dekho, jaldi,
+  ultimate, shocking, Short, compilation, update …), doesn't name the topic, or has a number the topic doesn't have
+  (a made-up "Top 5"). The part after " // " is always the plain topic, written by code, never by the AI.
+  It is a working title: you still write the final one (and `/titlecheck` checks it).
 
 ---
 
@@ -432,9 +441,19 @@ What is in it, per channel:
 - **Your hours are a guide, never a cap on a good idea.** The guide is 2 hours a day per channel (14 a week).
   Making takes: a long video 4 hours, a Short 45 minutes, a stream 2½ hours. All of these are in your settings
   (`plan:`), so you can change them.
-- **Shorts:** one a day, the closest deadline first. If two can't wait, the second goes up 4 hours after the first.
+- **Three kinds of deadline (3 Dec 2026).** A *real* one: a release some days away, a video on it taking off, fresh news,
+  or a hot alert. A *soft* one: the news or coverage is rising, so sooner is better, but nothing is lost on day 6.
+  It shows as "date (khabar garam, jaldi achha)" and is placed between day 3 and day 6. *None*: nothing makes it urgent;
+  it shows as "koi jaldi nahi" and goes wherever there is room.
+- **Shorts:** one a day; real deadlines first, then soft, then the rest. Only a real deadline gets a second Short on the
+  same day (4 hours after the first).
 - **Long videos:** on the data's best weekdays, two days apart where possible, made over the two days before.
-  The closest deadline goes first; if it can't be met, the plan says "deadline se baad!".
+  Real deadlines go first. Only a real deadline can be posted early or be marked "deadline se baad!".
+- **Heavy days:** a day with more than twice the daily guide of work says "(guide X: bahut bhaari din, kuch aage
+  khiska sakte ho)". When the whole week is over the guide, section 4 says so once at the top.
+- **Two kinds of "good day":** the best days to post (from the posting data) and the days your audience is on YouTube
+  (Studio's Audience chart, which Vidur can't read) can differ. The plan says which it used, and asks you to check the
+  Studio chart.
 - **"bonus":** past the low end of your range (2 long videos a week), a long video that takes the week over your hours
   is marked "bonus": make it if time allows. Never one rated 70 or more, one you took, one carried over, or one viewers asked for.
 - **An idea you took that has no video yet** is carried into the next week's plan.
