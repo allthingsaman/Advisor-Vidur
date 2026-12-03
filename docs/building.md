@@ -359,7 +359,7 @@ LinkedIn's terms are strict about apps, so the public docs will say plainly: con
 
 ## 12. How each build chat goes
 
-1. **A fresh chat in this folder,** for example "Vidur step 2".
+1. **A chat in this folder,** for example "Vidur step 2". Steps can follow one another in the same chat (your word, 3 Dec 2026).
 2. Claude reads `docs/`, the roadmap and the memory notes.
 3. **A plan in plain words, then your yes.**
 4. Build, with tests on the laptop.

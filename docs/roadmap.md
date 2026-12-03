@@ -40,7 +40,7 @@ Since 3 Dec evening Vidur's 8 commands sit at the top of Telegram's "/" menu (yo
 | **5. Scout** | Clip Scout, **with picks for your Open Feed clipping channel**; the watch engine with tech news and jobs | Pick clips each morning; make any watch with one message | 1–2 |
 | **6. Learning and links** | Learning from marks, edits and results; **hand-offs to ClipKaro, Tulika AI, EditKaro and PostKaro** ([capabilities.md](capabilities.md), "Working with your other tools") and Claude Code; weekly backups; X posting if you want it | Vidur fits you better over time | 1 |
 
-**In total: about 10–13 chats.** Each step starts in a fresh chat in the `Vidur` folder.
+**In total: about 10–13 chats' worth of work.** Since 3 Dec 2026 the steps can run one after another in the same chat (your word).
 
 **The order is yours (1 Dec 2026):** content first, then business, then the publisher. Growing the channels and your presence is the first priority.
 

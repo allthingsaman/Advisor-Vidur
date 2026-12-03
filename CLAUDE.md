@@ -23,7 +23,9 @@ The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply
 3. `discussion.md` is the planning history. Where it differs from `docs/`, `docs/` wins.
 
 ## Rules for this project
-- Plan in plain words and wait for the owner's yes before writing or changing code. One step per chat, in a fresh chat.
+- Plan in plain words and wait for the owner's yes before writing or changing code.
+- Steps may follow one another in the same chat (his word, 3 Dec 2026: "I want to do all the step in this chat, so you
+  have all the context"). Don't send him to a fresh chat; when a chat gets long, it is summarised and the work goes on.
 - Never change Hermes' own code. Vidur plugs in through the plugin system, the persona file, settings and timed jobs.
 - Nothing is published without the owner's `/post` command. The AI gets no publish tool.
 - Keys: `~/Desktop/Vishwakarma/MyApiKeys.env`. Never print, copy into chat or commit a key. Test with scripts that show status only.
