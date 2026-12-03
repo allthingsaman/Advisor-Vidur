@@ -38,10 +38,10 @@ def get(conn, draft_id) -> dict:
     try:
         n = int(str(draft_id).strip().lstrip("#"))
     except ValueError:
-        raise DraftError(f"'{draft_id}' is not a draft number. See /queue.") from None
+        raise DraftError(f"'{draft_id}' is not a draft number. See /drafts.") from None
     row = conn.execute("SELECT * FROM drafts WHERE id = ?", (n,)).fetchone()
     if row is None:
-        raise DraftError(f"There is no draft #{n}. See /queue.")
+        raise DraftError(f"There is no draft #{n}. See /drafts.")
     return dict(row)
 
 
@@ -79,9 +79,9 @@ def post(conn, settings, draft_id, send=None, now: int | None = None) -> str:
     if d["state"] == "skipped":
         raise DraftError(f"Draft #{d['id']} was dropped with /skip. It can't be posted.")
     if d["state"] == "new" or not d["shown_hash"]:
-        raise DraftError(f"You haven't seen draft #{d['id']} yet. Look at it first: /queue {d['id']}")
+        raise DraftError(f"You haven't seen draft #{d['id']} yet. Look at it first: /drafts {d['id']}")
     if _hash(d["text"]) != d["shown_hash"]:
-        raise DraftError(f"Draft #{d['id']} changed after you saw it, so it was not posted. Look again: /queue {d['id']}")
+        raise DraftError(f"Draft #{d['id']} changed after you saw it, so it was not posted. Look again: /drafts {d['id']}")
     if send is None:
         chat = settings.get("publish.telegram_channel")
         if not chat:
@@ -115,7 +115,7 @@ def queue(conn, limit: int = 10) -> str:
                         (limit,)).fetchall()
     if not rows:
         return "No drafts are waiting."
-    lines = ["Drafts waiting (see one whole with /queue N):"]
+    lines = ["Drafts waiting (see one whole with /drafts N):"]
     for r in rows:
         first = r["text"].strip().splitlines()[0][:70]
         lines.append(f"#{r['id']} · {r['made_by']} · {first}" + (" · last try failed" if r["state"] == "failed" else ""))

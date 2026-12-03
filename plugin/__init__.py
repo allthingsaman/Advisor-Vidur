@@ -4,7 +4,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
 ~/.hermes/vidur/, outside the plugin, so updating the plugin never touches it.
 
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post)
-  Commands, code only: /queue [N], /post N, /skip N, /brief
+  Commands, code only: /drafts [N], /post N, /skip N, /brief
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -152,7 +152,7 @@ def tool_draft(params):
         conn.close()
     name = settings.get("publish.telegram_channel_name") or "his Telegram channel"
     return {"draft": did, "posted": False,
-            "tell_aman": f"Draft #{did} for {name} is saved, not posted. He sees it exactly with /queue {did} "
+            "tell_aman": f"Draft #{did} for {name} is saved, not posted. He sees it exactly with /drafts {did} "
                          f"and posts it himself with /post {did}. You cannot post it."}
 
 
@@ -201,7 +201,7 @@ def _command(fn, needs_owner: bool = True):
     return handler
 
 
-def cmd_queue(settings, conn, home, arg):
+def cmd_drafts(settings, conn, home, arg):
     if arg:
         d = drafts.get(conn, arg)
         drafts.show(conn, d["id"])
@@ -211,13 +211,13 @@ def cmd_queue(settings, conn, home, arg):
 
 def cmd_post(settings, conn, home, arg):
     if not arg:
-        return "Which draft? /post N (see /queue)."
+        return "Which draft? /post N (see /drafts)."
     return drafts.post(conn, settings, arg)
 
 
 def cmd_skip(settings, conn, home, arg):
     if not arg:
-        return "Which draft? /skip N (see /queue)."
+        return "Which draft? /skip N (see /drafts)."
     return drafts.skip(conn, arg)
 
 
@@ -227,7 +227,7 @@ def cmd_brief(settings, conn, home, arg):
 
 
 COMMANDS = [
-    ("queue", cmd_queue, "Drafts waiting for you; /queue N shows one exactly as it will go out", "[N]"),
+    ("drafts", cmd_drafts, "Drafts waiting for you; /drafts N shows one exactly as it will go out", "[N]"),
     ("post", cmd_post, "Post draft N to your Telegram channel", "<N>"),
     ("skip", cmd_skip, "Drop draft N", "<N>"),
     ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),

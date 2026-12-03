@@ -69,7 +69,7 @@ class Plugin(Base):
     def test_what_hermes_gets(self):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_draft", "vidur_ideas", "vidur_numbers", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["brief", "post", "queue", "skip"])
+        self.assertEqual(sorted(self.ctx.commands), ["brief", "drafts", "post", "skip"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
         self.assertNotIn("post", " ".join(self.ctx.tools), "there is no posting tool for the AI")
 
@@ -101,11 +101,11 @@ class Plugin(Base):
         self.tool("vidur_draft", text="Aaj ka post")
         self.assertEqual(self.command("post", "1", user="999"), "Only the owner can do that.")
         self.assertIn("You haven't seen draft #1", self.command("post", "1"))
-        self.assertIn("Draft #1 (Telegram: Riya), exactly as it will go out:\n\nAaj ka post", self.command("queue", "1"))
+        self.assertIn("Draft #1 (Telegram: Riya), exactly as it will go out:\n\nAaj ka post", self.command("drafts", "1"))
         self.net.on("api.telegram.org", lambda call: __import__("vidur").net.Response(
             200, b'{"ok": true, "result": {"message_id": 5, "id": 1}}'))
         self.assertEqual(self.command("post", "1"), "Posted draft #1. https://t.me/riyacooks/5")
-        self.assertIn("No drafts are waiting", self.command("queue"))
+        self.assertIn("No drafts are waiting", self.command("drafts"))
         self.assertIn("Which draft?", self.command("skip"))
         self.assertIn("is not a draft number", self.command("skip", "x"))
         self.assertTrue(self.command("brief", platform="cli", user="").startswith("Vidur · subah ka update"))
