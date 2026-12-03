@@ -106,6 +106,11 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/collect/comments.py`, `vidur/comments.py` | **Comments:** read once a day without names; sorted by the free AI as data; a request asked twice becomes an idea (section 14) |
 | `vidur/hitrate.py` | **Vidur's hit rate:** each idea you took joined to its video, judged on day 7's views (section 15) |
 | `vidur/daily.py` | **The 9 AM daily report:** yesterday on each channel (views counted per video from Vidur's hourly notes), the pace to YouTube's bar on 1 Feb 2027 (the bar's own window on that day), and today's part of the weekly plan |
+| `vidur/goals.py` | **Goals (step 3):** weekly targets counted by code, Sunday to Saturday (uploads per channel and kind, posts per place); anything else kept as words. Until you set any: 7 Shorts and 2 long videos a week per channel |
+| `vidur/monetise.py` | **The monetisation tracker:** both bars per channel, the date at this pace (worked out day by day, old days leaving the bar's window), and what 1 Feb 2027 needs a day |
+| `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
+| `vidur/instagram.py` | **Read-only Instagram** (Meta's "Instagram API with Instagram Login"): the sign-in (the address is pasted back; it runs on the server), the 60-day pass renewed by itself, and a daily read of followers, views, reach and each recent post |
+| `vidur/review.py` | **The Sunday business review:** goals hit and missed, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, and the one decision (the free AI's two lines, number-checked) |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
@@ -135,6 +140,11 @@ python -m vidur week        the weekly plan for the 7 days from tomorrow, as HTM
 python -m vidur timing | audit | comments [channel]    posting times, the audit, viewers' comments   (comments --sort)
 python -m vidur hitrate     did the ideas you took become videos, and did they hit
 python -m vidur daily       the 9 AM report: yesterday, the pace to 1 Feb, today's work (--no-ai: no advice lines)
+python -m vidur score | monetise [channel]    the scoreboard, the monetisation tracker
+python -m vidur goals       this week's goals;  python -m vidur goal "gaming: 5 shorts a week"  (goal drop N)
+python -m vidur review      the business review of the week that ended (--no-ai)
+python -m vidur connect instagram gaming      sign in one Instagram account (scripts/connect-instagram.sh runs it on the server)
+python3 scripts/send-keys.py NAME ...         send named keys from your key file to the server (names only on screen)
 python -m unittest          all tests: no internet, no keys, about two seconds
 scripts/laptop-timer.sh install | status | now | remove     the twice-a-day collect on a laptop
 ```
@@ -154,12 +164,13 @@ The collector reads each list, so "Short or long" is never a guess.
 | What | Where on the server | What it does |
 |---|---|---|
 | **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes five tools, fourteen commands and two guards (below) |
-| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube connections, locked), `cards/voice-on-camera.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans) |
+| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube and Instagram connections, locked), `cards/voice-on-camera.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans) |
 | **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
 | **The hot alerts** (`scripts/server/vidur_alerts.py`) | Hermes timed job `vidur-alerts`, 2:00 PM and 8:00 PM | Sends what is hot; sends nothing when nothing is ([ideas.md](ideas.md), section 7) |
 | **The weekly plan** (`scripts/server/vidur_week.py`) | Hermes timed job `vidur-week`, Saturday 7:00 PM | Makes next week's ideas, then sends the plan as two files (an HTML and a .md) with a short message ([ideas.md](ideas.md), section 11). The files are copied to `~/.hermes/cache/documents/`, the folder Hermes sends files from; a `MEDIA:<path>` line in the job's output is what makes Hermes send one. Job id `bf5579845a3d`, made on 3 Dec 2026 with `--no-wrap-response`, so the message has no "Cronjob Response" header; first run Sat 5 Dec |
 | **The daily report** (`scripts/server/vidur_daily.py`) | Hermes timed job `vidur-daily`, 9:00 AM (job id `513893b65a7f`, made 3 Dec 2026 with `--no-wrap-response`) | Yesterday on each channel, whether it is on pace for YouTube's bar by 1 Feb 2027 and what is needed a day, and today's part of the weekly plan (the plan is saved in the database each time it is made). Laid out by code; the free AI adds two lines of advice on top, dropped when they carry a number the report doesn't have |
+| **The business review** (`scripts/server/vidur_review.py`) | Hermes timed job `vidur-review`, Sunday 10:00 AM (made 3 Dec 2026 with `--no-wrap-response`; first run Sun 6 Dec) | The week that ended, Sunday to Saturday: goals, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, the one decision. Laid out by code; the decision line is the free AI's, dropped when it carries a number the review doesn't have |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2.1 ([persona.md](persona.md), section 9). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
 
@@ -172,6 +183,8 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_pack` | "G12 liya": marks the idea as yours and makes its pack. It is told never to write the script |
 | `vidur_numbers` | Your channels' private numbers (read-only) |
 | `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
+| `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
+| `vidur_goal` | Sets or drops one goal when you ask in the chat |
 
 **Your commands** (code only, the AI is not involved; on Telegram only your account may use them):
 
@@ -191,8 +204,13 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/audit`, `/audit gaming` | The last 28 days, ending in one fix |
 | `/comments`, `/comments anime` | What viewers asked for, corrected and asked |
 | `/hitrate` | Did the ideas you took become videos, and did they hit |
+| `/review` | The business review of the week that ended (it also comes every Sunday at 10 AM) |
+| `/score`, `/score gaming` | The scoreboard: the last 7 days per channel, Instagram, GitHub |
+| `/monetise`, `/monetise anime` | Both YouTube bars, the date at this pace, what 1 Feb needs a day |
+| `/goals` | This week's goals and how far along they are |
+| `/goal gaming: 5 shorts a week`, `/goal drop 3` | Set or drop a goal |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 14 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 19 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -207,7 +225,8 @@ written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out o
 instead of cancelling the reply. Backups of every changed file sit next to it on the server (`*.before-step1`).
 On 3 Dec evening the menu priority above was added to `~/.hermes/config.yaml` (backup `config.yaml.before-menu`).
 On 3 Dec night (step 2d) `/week`, `/audit`, `/comments` and `/hitrate` were added to it (backup `config.yaml.before-2d`), and the order was checked against Telegram's own copy of the menu. `/daily` followed later that night, after `/brief`
-(backup `config.yaml.before-daily`).
+(backup `config.yaml.before-daily`). Step 3 (3 Dec, near midnight) put `/review`, `/score`, `/monetise`, `/goals` and
+`/goal` after `/week` (backup `config.yaml.before-step3`; the timed jobs' file backup is `cron/jobs.json.before-review`).
 
 ### 3.3 The morning brief
 
@@ -309,7 +328,10 @@ Vidur's tab has five parts: **Setup, Connections, You, Posts, Persona** ([archit
 `video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),
 `ideas` (every idea with its rating and the facts behind it), `meta` (small saved facts, like the last rating check),
 `marks` (each "liya" with its time and whether it came from a command or the chat), `alerts` (every hot alert sent),
-`comments` (the text of comments on your videos, with likes, date, and the AI's sort; never a name).
+`comments` (the text of comments on your videos, with likes, date, and the AI's sort; never a name),
+`github_repos` (your public repositories' stars, forks and newest release, one line a day), `ig_daily` and `ig_media`
+(your Instagram accounts' daily numbers and each recent post's; read-only). Goals and the saved weekly plans live in
+`meta` (`goals`; `week_plan`, and `week_plan:<first day>` for the Sunday review).
 The others arrive with the step that uses them; an existing database is upgraded in place.
 Views are kept about hourly for a video's first 14 days and daily after that, so the file stays small.
 News and trends older than 30 days are dropped (a setting).

@@ -14,7 +14,7 @@ Vidur lives on your Telegram. He has four jobs:
 | Job | In one line | Arrives in |
 |---|---|---|
 | **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | Steps 1–2 |
-| **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 |
+| **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 (built 3 Dec 2026; Instagram waits for your sign-in) |
 | **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post` | Step 4 |
 | **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | Step 5 |
 
@@ -38,7 +38,10 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
 | *A voice note with a thought* | A LinkedIn draft built from your own words |
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
-| *"Is hafte ka hisaab do"* | The scoreboard and where you stand on your goals |
+| *"Is hafte ka hisaab do"*, `/score` | The scoreboard: the last 7 days per channel, Instagram, GitHub; and your goals (built 3 Dec 2026) |
+| `/monetise` | Both YouTube bars per channel, the date you get there at this pace, what 1 Feb needs a day (built 3 Dec 2026) |
+| `/goals`, `/goal gaming: 5 shorts a week` | This week's goals (Sunday to Saturday) and how far along; set or drop one (built 3 Dec 2026) |
+| `/review` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
 | *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
 | *"Aaj ke clips dikhao"* | Today's Clip Scout list |
 | *"Roz 9 baje top 5 tech news bhejo"* | Makes a new watch and starts it after your okay |
