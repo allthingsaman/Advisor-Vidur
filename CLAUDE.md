@@ -35,6 +35,9 @@ The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply
   `docs/install.md`, `docs/setup.md`, `docs/youtube-skills-review.md`, and any other creator's name.
 - Say "install" for Hermes (it isn't ours). "Deploy" or "send to the server" is for Vidur's own code.
 - Simple, everyday words. Update the docs, `../HANDOVER.md` and the memory note when something changes.
+- **Tests only Aman can do** go into `manual-tests.md` (local only) at the end of every step, and into the "Tests
+  waiting for him" table in `VISION.md` section 5. When he reports one, move it to Done with the date and the result
+  (his word, 3 Dec 2026). Test everything else yourself first.
 
 ## Writing a script from a pack ("Vidur pack G12 ka script likho")
 - Aman takes ideas on Telegram ("G12 liya" or `/pack G12`), so **the pack is made on the server**. First run
