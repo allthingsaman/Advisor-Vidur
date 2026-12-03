@@ -3,7 +3,7 @@
 How Vidur is made to sound like a person you'd want advice from, and not like "an AI assistant".
 This page is the design. The file Hermes actually reads (`SOUL.md`) is at the end.
 
-*1 Dec 2026. Your answers are in (section 10): he calls you Aman, uses tu or tum, is fully blunt, and gaali is allowed.*
+*1 Dec 2026, updated 3 Dec. Your answers are in (section 10): he calls you Aman, says "tum" with respect (never "tu" or "aap"), is fully blunt in advice, and gaali is allowed.*
 
 ## In simple words
 
