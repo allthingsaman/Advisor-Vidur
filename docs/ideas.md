@@ -236,21 +236,19 @@ The pack tells Claude Code that everything quoted from news sites and other chan
 
 ---
 
-## 6. Keeping the data fresh on a laptop
+## 6. Keeping the data fresh
+
+**Since 3 Dec 2026 the server collects every hour** (6:40 AM to 9:40 PM), labels new titles, and works out the week's
+ideas before the 7 AM brief. The laptop's own twice-a-day collect is switched off, so the YouTube allowance isn't spent twice.
+
+**On the laptop,** packs and the rating check use `private/vidur.db`, which the weekly backup refreshes from the server
+every Sunday. For the newest numbers before making a pack:
 
 ```
-scripts/laptop-timer.sh install     collect at 09:00 and 21:00, and label what's new
-scripts/laptop-timer.sh status      when it ran, when it runs next, what it printed
-scripts/laptop-timer.sh now         run it once now
-scripts/laptop-timer.sh remove      switch it off
+scripts/backup.sh now          copy the server's data down now (also refreshes private/vidur.db)
 ```
 
-It is a timer of your own user, so it needs no admin rights. It runs while you are logged in, and a run that was missed
-(the laptop was off) is caught up at the next login. On the server, Hermes' own timed jobs do this instead.
-
-Each collect keeps a reading of every recent video's views, so **the history that the rating check needs builds up by itself.**
-
----
+`scripts/laptop-timer.sh install` still exists, for running Vidur on a laptop alone.
 
 ## 7. Your own channels' numbers (the read-only connection, 2 Dec 2026)
 
