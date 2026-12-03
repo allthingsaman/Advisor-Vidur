@@ -15,7 +15,7 @@
 | **Step 0's install:** Hermes on the server, keys moved, settings, the first persona, your new Telegram bot. Main model **Nemotron 3.5 Super** (Nemotron 3 Ultra was too crowded); replies in about 10 s ([install.md](install.md), Stage 3) | 2 Dec 2026 |
 | **Renamed to Vidur.** New jobs: publisher, business advisor. Persona designed. Redesigned as a Hermes plugin with a tab on Hermes' configuration page | 1 Dec 2026 |
 | **The core code** (the Hermes-free half of step 1): settings, database, key pool, small AI calls, collectors (YouTube, news, trends, anime calendar), outlier score, the brief's facts, commands. 121 tests, and one real collect on the laptop: 9 channels, 519 videos, 267 headlines | 1 Dec 2026 |
-| **Read-only connections to your 3 YouTube channels:** watch hours, Shorts engaged views, subscribers, where viewers come from, top videos, read twice a day; impressions and click rate from Google's daily file. Checked against your Earn pages ([ideas.md](ideas.md), section 9) | 2 Dec 2026 |
+| **Read-only connections to your 3 YouTube channels:** watch hours, Shorts engaged views, subscribers, where viewers come from, top videos, read twice a day; impressions and click rate from Google's daily file. Checked against your Earn pages ([ideas.md](ideas.md), section 10) | 2 Dec 2026 |
 | **The test day report** (`../step0-install-report.md`): the free setup lasts a day; Nemotron 3.5 Super stays the main brain | 3 Dec 2026 |
 | **Step 1 on the server:** the Vidur plugin (four tools, `/brief`, `/drafts`, `/post`, `/skip`), the guard (no terminal, files, code or browser for the chat), persona v2 ("tum"), the 7 AM brief laid out by code, the hourly collect, posts to your Telegram channel only on `/post`, the configuration page as a service, a weekly backup to the laptop ([building.md](building.md), section 3.2) | 3 Dec 2026 |
 | **The laptop half of step 2 (content analyst):** the watch list Vidur grows (36 Hindi-speaking creators found, 12 per channel), a free AI labelling about 4,100 video titles, ideas with ratings made by code, the rating check on November (**failed** its pass mark: better than random by 14 points, but "copy last week's biggest topic" did 5 points better; 132 topics tested), the script pack for Claude Code, and a twice-a-day collect on the laptop. 183 tests ([ideas.md](ideas.md)) | 2 Dec 2026 |
@@ -23,7 +23,7 @@
 
 **Your tests (3 Dec):** `/brief`, `/drafts`, `/post` (went out to @atgamingthings) and a voice note worked. **Still to do:** send `/new` once on Telegram (your chat started before persona v2, and Hermes keeps the persona a chat started with); a friend messages the bot. The message format gets reworked together later.
 **Step 2b, for you to test:** `/ideas`, `/idea G12`, "G12 liya", then "Vidur pack G12 ka script likho" in a laptop Claude Code chat; `/alerts off` and `/alerts on`; the first alert (8 PM, if anything is hot) and the brief's "ABHI HOT" part.
-Since 3 Dec evening Vidur's 8 commands sit at the top of Telegram's "/" menu (your wish).
+Since 3 Dec evening Vidur's commands sit at the top of Telegram's "/" menu (your wish).
 **Next chat (your choice, 3 Dec):** "Vidur step 2c: the on-camera voice card and title checks" (content first; the scripts sound like you, and each idea gets titles checked against what works). After it: "Vidur step 1b: the Vidur tab".
 
 ---

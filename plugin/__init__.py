@@ -18,11 +18,11 @@ import os
 import time
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, voice
+    from .vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, titles, voice
     from .vidur.collect import analytics
     from .vidur.publish import drafts
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, voice
+    from vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, titles, voice
     from vidur.collect import analytics
     from vidur.publish import drafts
 
@@ -291,6 +291,16 @@ def cmd_pack(settings, conn, home, arg):
         return str(e)
 
 
+def cmd_titlecheck(settings, conn, home, arg):
+    if not arg:
+        return ("Kaunsa title? Aise likho: /titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK\n"
+                "(| ke baad thumbnail ka text. Channel batana ho to aage likho: /titlecheck gaming: <title>)")
+    try:
+        return titles.message(settings, titles.check(settings, conn, arg))
+    except ValueError as e:
+        return str(e)
+
+
 def cmd_alerts(settings, conn, home, arg):
     word = arg.lower()
     if word in ("off", "band", "stop"):
@@ -330,6 +340,8 @@ COMMANDS = [
     ("idea", cmd_idea, "One idea in full: /idea G12", "[id]"),
     ("pack", cmd_pack, "Take an idea and make its script pack: /pack G12", "[id]"),
     ("alerts", cmd_alerts, "Hot alerts: today's, and /alerts off or /alerts on", "[on|off]"),
+    ("titlecheck", cmd_titlecheck, "Check a title and thumbnail text: /titlecheck <title> | <thumbnail>",
+     "[title | thumbnail]"),
 ]
 
 

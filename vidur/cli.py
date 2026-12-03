@@ -20,6 +20,8 @@
     python -m vidur connect status      which of your channels are connected
     python -m vidur connect remove CHANNEL    disconnect one channel (its short name)
     python -m vidur numbers             your channels' own numbers: watch hours, Shorts views, subscribers, sources
+    python -m vidur voice               how you talk on camera, measured from transcripts of your own videos
+    python -m vidur title "gaming: GTA 6 ka leak | MAP LEAK"    check a title and its thumbnail text
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -32,7 +34,7 @@ import sys
 import time
 
 from . import (__version__, alerts, brief, channels, collect, connections, db, ideas, label, pack, paths, ratingcheck,
-               settings as settings_mod, watch)
+               settings as settings_mod, talk, titles, watch)
 from .collect import analytics
 from .keys import KeyPool, scrub
 
@@ -80,6 +82,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("--no-search", action="store_true", help="skip the one YouTube search")
     p = sub.add_parser("alerts", help="what is hot right now (nothing is sent or saved); --replay tests the rules")
     p.add_argument("--replay", type=int, metavar="DAYS", help="run the rules on the past DAYS days' slots instead")
+    sub.add_parser("voice", help="how you talk on camera, measured from transcripts of your own videos")
+    p = sub.add_parser("title", help="check a title and its thumbnail text against plain rules and the niche")
+    p.add_argument("text", nargs="+", help='"[channel:] <title> | <thumbnail text>"')
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -143,6 +148,28 @@ def main(argv: list[str] | None = None, out=None) -> int:
                 say(f"\n{n}. " + "\n".join(alerts.item_lines(settings, conn, c, None)))
             for problem in problems:
                 say(f"✗ {problem}")
+            return 0
+        if args.command == "title":
+            try:
+                say(titles.message(settings, titles.check(settings, conn, " ".join(args.text))))
+            except ValueError as e:
+                say(str(e).replace("/titlecheck", 'python -m vidur title'))
+                return 2
+            return 0
+        if args.command == "voice":
+            got, report = talk.run(conn, home)
+            if not got["all"]:
+                say(talk.text(got).rstrip())
+                say("Copy the transcripts there, one file per video named by its id (like TUCOQmoZZeY.txt).")
+                return 1
+            a = got["all"]
+            say(f"{a['videos']} of your videos read ({a['minutes']} minutes, {a['words']:,} words); "
+                f"{len(got['skipped'])} skipped.")
+            for name, s in sorted(got["channels"].items()):
+                say(f"  {name}: {s['videos']} videos, {s['wpm']} words a minute, "
+                    f"gaali {s['gaali_per_1000']} per 1,000 words")
+            say(f"The settings say {settings.get('owner.speaking_speed_wpm')} words a minute.")
+            say(f"Everything measured: {report}")
             return 0
         if args.command == "check-ratings":
             return _check_ratings(say, args, settings, conn, home)

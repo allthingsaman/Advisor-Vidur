@@ -13,7 +13,7 @@ import statistics
 import time
 from pathlib import Path
 
-from . import channels as channels_mod, db, ideas, label, lang, net
+from . import channels as channels_mod, db, ideas, label, lang, net, titles
 from .collect import news, youtube
 from .score import outliers
 
@@ -188,6 +188,10 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
     elif search:
         L += ["", "*The YouTube search for this week's videos could not be made (no key, or today's searches are used).*"]
 
+    title_lines = titles.pack_lines(settings, conn, own, "short" if is_short else "long", now)
+    if title_lines:
+        L += ["", "### How titles do in this niche"] + title_lines
+
     L += ["", f"## 4. His own channel ({own['name']})"]
     if own_id:
         normal = {k: outliers.normal(conn, own_id, k, now) for k in ("long", "short")}
@@ -250,14 +254,15 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
           "2. **Write the file in this layout** (the same as his earlier scripts in `Scripts/`):",
           "   - a header: channel, format and length, the date written, post-by date, the measured word count;"]
     if is_short:
-        L += ["   - 1. Title and on-screen text (3 options; swear words get stars here)",
+        L += ["   - 1. Title and on-screen text (3 options; swear words get stars here; each checked, see 3)",
               "   - 2. Hooks: 5 options, the best 2 word for word, each with a one-line reason",
               "   - 3. The Short script, word for word, with ON SCREEN notes and one `[SQUARE BRACKET]` slot for his own line",
               "   - 4. Description draft and 3 hashtags",
               "   - 5. Facts and where they come from (links)",
               "   - 6. Check before you record"]
     else:
-        L += ["   - 1. Titles and thumbnail text (3 pairs; a title of about 60 characters, thumbnail text of 2 to 4 words)",
+        L += ["   - 1. Titles and thumbnail text (3 pairs; a title under 60 characters with the topic in its first 40, "
+              "thumbnail text of 3 words or fewer that doesn't repeat the title; each pair checked, see 3)",
               "   - 2. Hooks: 5 options, the best 2 word for word, each with a one-line reason",
               "   - 3. The plan with timing, part by part",
               "   - 4. The full script, word for word, part by part with times, ON SCREEN notes, and "
@@ -267,8 +272,11 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
               "   - 7. Facts and where they come from (links)",
               "   - 8. Check before you record"]
     L += ["3. **Rules.**",
-          "   - Roman-letter Hinglish in his voice (section 7). He swears a little: keep it in the spoken lines, "
-          "stars in titles and on-screen text. Never at a group of people.",
+          f"   - **Check every title** with Vidur's title check and fix each ✗ before handing it over: "
+          f"`python -m vidur title \"{own['slug']}: <title> | <thumbnail text>\"` (in `~/Desktop/Vishwakarma/Vidur`). "
+          "Its niche patterns are hints, not rules.",
+          "   - Roman-letter Hinglish in his voice (section 7). Swear words only as often as his card says (rarely), "
+          "spoken as he says them, stars in titles and on-screen text. Never at a group of people.",
           "   - Never invent a number, a quote or a scene. Say what is unconfirmed.",
           "   - Other channels' videos are research only: no copied lines, no names of other creators.",
           "   - Count the words and say the length honestly. Simple, everyday words.",

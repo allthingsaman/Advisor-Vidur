@@ -5,7 +5,8 @@ how the rating is tested, and what a script pack is.
 
 What Vidur does for you overall is in [capabilities.md](capabilities.md). How the code is laid out is in [building.md](building.md).
 
-*2 Dec 2026: built and tested on the laptop. 3 Dec 2026: on Telegram too (`/ideas`, `/idea G12`, "G12 liya", hot alerts).*
+*2 Dec 2026: built and tested on the laptop. 3 Dec 2026: on Telegram too (`/ideas`, `/idea G12`, "G12 liya", hot alerts),*
+*then the title check (`/titlecheck`) and the on-camera voice card version 2.*
 
 ## In simple words
 
@@ -35,6 +36,7 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 | script pack | One file with everything about one idea, written for Claude Code |
 | G12 | An idea's name: your channel's letter (G gaming, M movies, A anime) and its number |
 | liya | "I'm taking this idea": Vidur marks it as yours and makes its pack |
+| voice card | How you talk on camera, written for whoever writes your scripts |
 
 ---
 
@@ -261,7 +263,7 @@ reached does it make one here with `python -m vidur pack G12`. The voice card re
 - **The AI understands plain words too:** "G12 liya", "G12 le raha hoon", "G12 banaunga", "G12 ka pack".
   It is told never to write the script itself.
 - **Every reply fits in one Telegram message** (the longest, the whole week's list, was about 3,900 letters).
-- **Vidur's 8 commands sit at the top of Telegram's "/" menu** (brief, ideas, idea, pack, alerts, drafts, post, skip).
+- **Vidur's 9 commands sit at the top of Telegram's "/" menu** (brief, ideas, idea, pack, alerts, titlecheck, drafts, post, skip).
   Tapped from the menu without a value, `/idea`, `/pack`, `/post` and `/skip` only ask which one; nothing happens.
 
 ## 7. Hot alerts (3 Dec 2026)
@@ -300,7 +302,62 @@ taking-off alerts still work.
 
 ---
 
-## 8. Keeping the data fresh
+## 8. The title check and your voice card (3 Dec 2026)
+
+### The title check
+
+```
+/titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK          on Telegram
+/titlecheck gaming: <title> | <thumbnail text>                      naming the channel yourself
+python -m vidur title "gaming: <title> | <thumbnail text>"          on the laptop
+```
+
+The text after the last lone `|` is the thumbnail text (your own `||` and `//` never split). Without a channel name,
+Vidur picks the channel whose niche knows the title's topic; if none does, he asks. *(Hermes already has a `/title`
+command of its own, so Vidur's is `/titlecheck`.)*
+
+**Plain code, no AI and no score.** It shows:
+
+| Part | What it checks |
+|---|---|
+| Length | About 40 letters show on a phone and about 60 on a computer; YouTube takes at most 100 |
+| The topic | Is the topic's name in the first 40 letters? |
+| Something solid | A number, a name or a date (the 6 in "GTA 6" is the name, not a number) |
+| Vague words | "shocking", "amazing", "hosh ud" … are flagged |
+| Gaali | A swear word without stars in a title is flagged (your rule: spoken as you say it, starred on screen) |
+| Repeats | The same word twice in a title |
+| Thumbnail text | 3 words or fewer is best, 4 is the most; it shouldn't repeat the title's words |
+| What works in the niche | For each way of writing a title (Hinglish or English, a number, a question, an emoji, a CAPS word, two parts with `||`, longer than 60): how many of the watched channels' videos of the last 90 days written that way were hits (1.5 times their channel's normal), for long videos and Shorts, with the counts. A side needs 30 videos or it isn't shown |
+| On the same topic | The 3 best-doing titles |
+
+**The niche part is patterns, not a tested rule.** Every reply says so. Example from 3 Dec (Gaming Things, 1,478
+videos): long titles under 60 letters were hits 22% of the time, longer ones 14%.
+
+**In the pack:** a pack carries the niche's title patterns for its kind of video, and its task tells Claude Code to run
+the check on every title it writes and fix each ✗ before handing it over.
+
+### Your on-camera voice card, version 2
+
+The card (`private/cards/voice-on-camera.md`, sent to the server with every deploy, so every pack carries it) is now
+made from **24 of your own videos** (22 ALL THINGS, 2 Anime Things: 170 minutes, about 40,000 words) that your clipping
+tool had already transcribed. Copies of those transcripts live in `private/voice/transcripts/` (never committed).
+
+```
+python -m vidur voice      measure them again (after more of your videos are transcribed)
+```
+
+It measures, per channel: your speed, how often you ask the viewer something, "aap" or "tum", how often you swear,
+your casual words (yaar, matlab …), the phrases you come back to, and how each video opens and ends. The numbers are
+saved in `private/voice/measured.md`; Claude Code wrote the card from them and from reading the transcripts.
+
+- **Your speed is 230 words a minute** (the middle of the 24 videos; 209 to 288). The packs used 220 until 3 Dec.
+- **Gaming Things has no source of its own yet.** Your streams were left out on purpose (your word: in a stream you
+  talk only when a scene comes and you're also playing, so it shows neither your speed nor how you talk). A few gaming
+  videos run through your clipping tool would give it one.
+
+---
+
+## 9. Keeping the data fresh
 
 **Since 3 Dec 2026 the server collects every hour** (6:40 AM to 9:40 PM), labels new titles, and works out the week's
 ideas before the 7 AM brief. The laptop's own twice-a-day collect is switched off, so the YouTube allowance isn't spent twice.
@@ -314,7 +371,7 @@ scripts/backup.sh now          copy the server's data down now (also refreshes p
 
 `scripts/laptop-timer.sh install` still exists, for running Vidur on a laptop alone.
 
-## 9. Your own channels' numbers (the read-only connection, 2 Dec 2026)
+## 10. Your own channels' numbers (the read-only connection, 2 Dec 2026)
 
 ```
 python -m vidur connect youtube      sign in once per channel (a fresh, empty browser window each time)
@@ -331,9 +388,10 @@ python -m vidur numbers              watch hours, Shorts views, subscribers, whe
 - **Impressions and click rate** come in a daily file Google makes; it was switched on at the first read.
 - **The Earn page stays the judge.** Vidur's hours were within 10% of it on the first read.
 
-## 10. What isn't built yet
+## 11. What isn't built yet
 
 - **Vidur's own hit rate:** your marks are saved, but not yet joined to how the videos did.
 - **A check of the alerts** on real results (they are untested; only the replay above ran).
-- Titles and thumbnail checks, the channel audit, the weekly plan, comments.
-- A fuller **on-camera voice card** made from more of your own videos.
+- **A check of the title patterns** on real results; titles written on Telegram by Vidur himself.
+- A Gaming Things part of the voice card; the card kept up to date from new videos by itself.
+- The channel audit, the weekly plan, comments.

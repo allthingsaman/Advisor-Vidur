@@ -1,6 +1,6 @@
 name: vidur
-version: "0.4.1"
-description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, numbers and the morning brief from Vidur's own data; drafts that only the owner's /post publishes; no terminal, files, code or browser for the chat."
+version: "0.5.0"
+description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, numbers and the morning brief from Vidur's own data; drafts that only the owner's /post publishes; no terminal, files, code or browser for the chat."
 provides_tools:
   - vidur_today
   - vidur_ideas

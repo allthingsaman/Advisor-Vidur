@@ -97,12 +97,15 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/marks.py` | Your marks: "G12 liya" saves when you took which idea |
 | `vidur/alerts.py` | **Hot alerts:** a video taking off, or big news no one has covered; the replay with its fixed pass mark; the on/off switch |
 | `scripts/get-pack.sh` | Copies a pack made on the server ("G12 liya") to `private/out/packs/` for Claude Code |
+| `vidur/titles.py` | **The title check:** plain rules, and the niche's title patterns with their counts ([ideas.md](ideas.md), section 8) |
+| `vidur/talk.py` | How you talk on camera, measured from transcripts of your own videos, for the voice card |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
-| `tests/` | 241 tests with made-up sample data |
+| `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
+| `tests/` | 255 tests with made-up sample data |
 
 **By hand, from this folder:**
 ```
@@ -119,6 +122,8 @@ python -m vidur check-ratings   test the ratings on last month
 python -m vidur pack G12    write the script pack for one idea
 python -m vidur alerts      what is hot right now (dry: nothing sent or saved)   (--replay 7: the past 7 days)
 scripts/get-pack.sh G12     copy the newest G12 pack from the server
+python -m vidur title "gaming: <title> | <thumbnail text>"    the title check
+python -m vidur voice       measure how you talk, from private/voice/transcripts/
 python -m unittest          all tests: no internet, no keys, about two seconds
 scripts/laptop-timer.sh install | status | now | remove     the twice-a-day collect on a laptop
 ```
@@ -137,7 +142,7 @@ The collector reads each list, so "Short or long" is never a guess.
 
 | What | Where on the server | What it does |
 |---|---|---|
-| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes five tools, eight commands and two guards (below) |
+| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes five tools, nine commands and two guards (below) |
 | **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube connections, locked), `cards/voice-on-camera.md`, `out/packs/` |
 | **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source and labels new titles. No AI, no message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
@@ -167,8 +172,9 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/idea G12` | One idea in full, with links |
 | `/pack G12` | Same as saying "G12 liya": the mark, then the pack |
 | `/alerts`, `/alerts off`, `/alerts on` | The hot alerts' state, and the switch |
+| `/titlecheck <title> \| <thumbnail>` | The title check (Hermes owns `/title`) |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 8 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 9 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -309,9 +315,9 @@ News and trends older than 30 days are dropped (a setting).
   - that no key or pass is ever printed.
 - **LinkedIn is tested with a "dry run"** that builds the exact request without sending it, then with one real post you approve.
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
-- **Built so far (241 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
+- **Built so far (255 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
   the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack;
-  the ideas on Telegram, the marks, the hot alerts and their replay.
+  the ideas on Telegram, the marks, the hot alerts and their replay; the title check and the voice measuring.
   The publish gate is tested when the publisher is built.
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.

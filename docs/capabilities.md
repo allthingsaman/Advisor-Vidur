@@ -28,7 +28,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"Aaj ke ideas do"* | The top ideas per channel, with format and deadline |
 | *"G1 ka pack bhejo"* | The full video pack for idea G1 |
 | *"Is topic pe Short banau ya long?"* | Format advice with the reason |
-| *"Ye title check karo: …"* | Checks the title and thumbnail text; suggests better pairs |
+| `/titlecheck <title> \| <thumbnail>` | Checks the title and thumbnail text against plain rules and what works in the niche (built 3 Dec 2026). Better pairs come from Claude Code in the pack |
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
 | *A voice note with a thought* | A LinkedIn draft built from your own words |
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
@@ -77,7 +77,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
   - **5 hooks, the best 2 word for word,** with scores;
   - titles and thumbnail text, checked for phone and desktop length;
   - the plan with timing;
-  - **the full script word for word** at your speed (220 words a minute), in your voice;
+  - **the full script word for word** at your speed (230 words a minute, measured from 24 of your videos), in your voice;
   - a **Short script**;
   - a description draft;
   - every number with its source.

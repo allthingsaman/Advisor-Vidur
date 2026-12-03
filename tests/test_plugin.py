@@ -80,7 +80,7 @@ class Plugin(PluginHome):
                                                   "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
         self.assertEqual(sorted(self.ctx.commands), ["alerts", "brief", "drafts", "idea", "ideas", "pack", "post",
-                                                     "skip"])
+                                                     "skip", "titlecheck"])
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
         self.assertNotIn("post", " ".join(self.ctx.tools), "there is no posting tool for the AI")
@@ -142,6 +142,7 @@ class Plugin(PluginHome):
         self.assertIn("Which draft?", self.command("skip"))
         self.assertIn("Kaunsa idea?", self.command("pack"))
         self.assertIn("Kaunsa idea?", self.command("idea"))
+        self.assertIn("Kaunsa title?", self.command("titlecheck"))
         self.assertEqual(conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone(), before,
                          "a tap on /post or /skip in the menu changes nothing")
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
