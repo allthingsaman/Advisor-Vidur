@@ -180,6 +180,13 @@ You see the image with the draft, and can swap it before `/post`.
 - **No auto-comments, no auto-likes, no hidden browser.** All three can get an account restricted.
 - **A blunt expectation:** no study promises a follower count. Growth on LinkedIn is slow and steady; reach per post has fallen for most creators since 2024.
 
+### Your Telegram channel (built 3 Dec 2026)
+- **Each morning's brief ends with a ready post** for your channel (Gaming Things, @atgamingthings): the day's most watched
+  new gaming videos from the channels Vidur watches, each with its link.
+- **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **He cannot post it.**
+- **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
+  **`/skip 3`** drops it. `/post` refuses a draft you haven't seen, or one that changed after you saw it.
+
 ### Later
 - **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
 - **Threads and Bluesky:** free, if you want them.

@@ -5,9 +5,9 @@ and how new code gets from your laptop to the server.
 
 For what Vidur is and how a message flows, read [architecture.md](architecture.md) first.
 
-*2 Dec 2026 (second version: Vidur is built as a Hermes plugin).*
-***Built so far: the core code and the laptop half of the content analyst** (section 3.1).*
-*The plugin layer, the tab and the timed jobs on the server are still a plan.*
+*3 Dec 2026 (second version: Vidur is built as a Hermes plugin).*
+***Built and running on the server: the plugin, the morning brief, the hourly collect, channel drafts with `/post`** (section 3.2).*
+*Still a plan: the Vidur tab on the configuration page.*
 
 ## In simple words
 
@@ -98,7 +98,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
-| `tests/` | 201 tests with made-up sample data |
+| `tests/` | 220 tests with made-up sample data |
 
 **By hand, from this folder:**
 ```
@@ -126,6 +126,58 @@ The code finds the right one by itself (`--home` or `VIDUR_HOME` overrides it).
 The collector reads each list, so "Short or long" is never a guess.
 
 ---
+
+### 3.2 On the server (3 Dec 2026)
+
+| What | Where on the server | What it does |
+|---|---|---|
+| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes four tools, four commands and two guards (below) |
+| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube connections, locked) |
+| **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source and labels new titles. No AI, no message |
+| **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas, then sends the brief (section 3.3) |
+| **The persona file** | `~/.hermes/SOUL.md` | Version 2 ([persona.md](persona.md), section 9) |
+| **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
+
+**The tools the AI gets** (and nothing that can post):
+
+| Tool | Gives |
+|---|---|
+| `vidur_today` | Today's facts: your channels, what is taking off in each niche with links, top ideas, releases |
+| `vidur_ideas` | This week's ideas with ratings (ids like M11) |
+| `vidur_numbers` | Your channels' private numbers (read-only) |
+| `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
+
+**Your commands** (code only, the AI is not involved; on Telegram only your account may use them):
+
+| Command | Does |
+|---|---|
+| `/brief` | Today's update now |
+| `/drafts` | Drafts waiting; `/drafts 3` shows draft 3 exactly as it will go out |
+| `/post 3` | Posts draft 3 to your channel, **only exactly as you last saw it**, and never twice |
+| `/skip 3` | Drops draft 3 |
+
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)*
+
+**The two guards:**
+- **No terminal, files, code, browser or sending messages for the AI.** Those tool groups are switched off for Telegram,
+  and a "before a tool runs" guard blocks them anyway, including through Hermes' "call a tool by name" helper.
+- **Voice notes that come out in Urdu letters** are transcribed once more as Hindi, and the AI is handed that text.
+
+**Other settings changed on 3 Dec:** a message sent while Vidur is replying now waits its turn (`busy_input_mode: queue`)
+instead of cancelling the reply. Backups of every changed file sit next to it on the server (`*.before-step1`).
+
+### 3.3 The morning brief
+
+Laid out by code, so it always looks the same: numbered items, a blank line between them, a link on every video,
+numbers in plain words ("about 78 lakh"). In order:
+1. **Vidur's two lines of advice** (Nemotron 3.5 Super). Dropped if they carry a number the facts don't have.
+2. **Your channels:** the last day Google has, the week's subscribers, and the bar each channel is chasing.
+3. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
+4. **This week's top ideas**, one long and one Short per channel.
+5. **Coming releases.**
+6. **A ready post for your Telegram channel**, shown whole. It goes out only with `/post N`.
+
+A source that failed, or wasn't read for three hours, is named at the top.
 
 ## 4. Three ways Vidur's code gets called
 
@@ -238,7 +290,7 @@ News and trends older than 30 days are dropped (a setting).
   - that no key or pass is ever printed.
 - **LinkedIn is tested with a "dry run"** that builds the exact request without sending it, then with one real post you approve.
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
-- **Built so far (201 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
+- **Built so far (220 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
   the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack.
   The publish gate is tested when the publisher is built.
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
@@ -248,10 +300,13 @@ News and trends older than 30 days are dropped (a setting).
 
 ## 9. From the laptop to the server
 
-**Done by Claude Code, through SSH, after your yes:**
-1. Copy the plugin folder to the server (your data there is never overwritten).
-2. Enable it in Hermes (first time only), update the timed jobs, restart Hermes' chat link.
-3. A quick live check, then you try it on Telegram.
+**`scripts/deploy.sh`** (run by Claude Code after your yes):
+1. Runs all the tests on the laptop; stops if one fails.
+2. Copies the plugin (with Vidur's code inside) and the timed-job scripts to the server. Your data there is never touched.
+3. Checks that the code loads on the server. With `--restart` it also restarts Hermes' chat link, which waits for a reply in progress.
+
+**`scripts/backup.sh`**: every Sunday at 10:00 the laptop copies the server's data into `private/server-backups/`
+(the newest four are kept) and refreshes `private/vidur.db`. Keys and the YouTube connections are never copied.
 
 **For anyone else, later:** `hermes plugins install <the public repo>`, `hermes plugins enable <name>`, then open the dashboard.
 

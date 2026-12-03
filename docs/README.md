@@ -10,7 +10,8 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 *the test day is next).* ***The core code is built and tested on the laptop** (settings, database, key pool, collectors, outlier score, the brief's facts).*
 ***The laptop half of the content analyst is built too (2 Dec 2026):** the watch list Vidur grows by himself, ideas with ratings,*
 *the rating check on last month, and the script pack for Claude Code ([ideas.md](ideas.md)).*
-*Vidur's own code isn't on the server yet: no plugin, no tab, no timed jobs.*
+***Step 1 runs on the server (3 Dec 2026):** the Vidur plugin, the 7 AM brief, the hourly collect, and posts to your*
+*Telegram channel only on your `/post` ([building.md](building.md), section 3.2). Still to come: the Vidur tab.*
 *He was called Odin until 1 Dec 2026.*
 
 New here? Read the "In simple words" part of [architecture.md](architecture.md) first.
