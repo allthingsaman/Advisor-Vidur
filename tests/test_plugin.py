@@ -79,8 +79,8 @@ class Plugin(PluginHome):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_draft", "vidur_ideas", "vidur_numbers", "vidur_pack",
                                                   "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "brief", "drafts", "idea", "ideas", "pack", "post",
-                                                     "skip", "titlecheck"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "drafts", "hitrate",
+                                                     "idea", "ideas", "pack", "post", "skip", "titlecheck", "week"])
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
         self.assertNotIn("post", " ".join(self.ctx.tools), "there is no posting tool for the AI")
@@ -221,3 +221,28 @@ class PluginIdeas(PluginHome):
         self.assertIn("Alerts: BAND", self.command("alerts"))
         self.assertIn("Alerts chalu", self.command("alerts", "ON"))
         self.assertEqual(self.command("alerts", "off", user="999"), "Only the owner can do that.")
+
+    def test_week_sends_the_plan_as_two_files(self):
+        from vidur import ideas, settings
+        conn = db.connect(self.home / "vidur.db")
+        ideas.make(settings.load(self.home / "vidur.yaml"), conn, None, NOW, use_ai=False, ask_news=False,
+                   week="2027-01-11")                                       # the week Sunday's plan covers
+        conn.close()
+        self.assertEqual(self.command("week", user="999"), "Only the owner can do that.")
+        reply = self.command("week")
+        self.assertTrue(reply.startswith("Vidur · agle hafte ka plan (Mon 11 Jan – Sun 17 Jan) taiyaar."), reply)
+        files = [Path(line[len("MEDIA:"):]) for line in reply.splitlines() if line.startswith("MEDIA:")]
+        self.assertEqual([f.suffix for f in files], [".html", ".md"])
+        self.assertTrue(all(f.exists() and f.parent == self.home / "out" / "week" for f in files))
+        self.assertEqual(self.ctx.posted, ["Hafte ka plan ban raha hai (ek-do minute)..."])
+        self.assertEqual(self.net.calls, [], "the week's ideas were there: no new list, no outside calls")
+
+    def test_audit_comments_and_hitrate(self):
+        self.assertIn("EK FIX:", self.command("audit"))
+        self.assertIn("EK FIX:", self.command("audit", "cooking"))
+        self.assertIn("kaunsa channel hai, samajh nahi aaya. Aise likho: /audit gaming", self.command("audit", "cricket"))
+        self.assertIn("Vidur kabhi reply nahi karta", self.command("comments"))
+        self.assertIn("Aise likho: /comments gaming", self.command("comments", "cricket"))
+        self.assertIn("abhi koi idea liya nahi gaya", self.command("hitrate"))
+        for name in ("audit", "comments", "hitrate"):
+            self.assertEqual(self.command(name, user="999"), "Only the owner can do that.")

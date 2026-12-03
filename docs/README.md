@@ -14,6 +14,8 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 *Telegram channel only on your `/post` ([building.md](building.md), section 3.2). Still to come: the Vidur tab.*
 ***Ideas on Telegram (3 Dec 2026):** `/ideas`, `/idea G12`, "G12 liya" makes the pack, and hot alerts in the brief and at*
 *2 PM and 8 PM when something is hot ([ideas.md](ideas.md), sections 5 to 7).*
+***The weekly plan (3 Dec 2026):** every Saturday at 7 PM a plan file (HTML for the phone, .md for another AI agent), posting*
+*times, `/audit`, `/comments` and `/hitrate` ([ideas.md](ideas.md), sections 11 to 15).*
 *He was called Odin until 1 Dec 2026.*
 
 New here? Read the "In simple words" part of [architecture.md](architecture.md) first.
@@ -22,7 +24,7 @@ New here? Read the "In simple words" part of [architecture.md](architecture.md) 
 |---|---|---|
 | [architecture.md](architecture.md) | **How Vidur works:** what he is (a plugin inside Hermes), what Hermes already does and what Vidur adds, the path of a message, of a timed job and of a post, the configuration page, his parts, safety | everyone |
 | [capabilities.md](capabilities.md) | **What Vidur can do:** his four jobs (content analyst, publisher, business advisor, scout), what to say to him, format advice for Shorts and long videos, the commands, and what he won't do | everyone |
-| [ideas.md](ideas.md) | **How ideas are found and rated:** the watch list, the four parts of a rating, the rating check and its pass mark, the script pack, the twice-a-day collect on a laptop | everyone |
+| [ideas.md](ideas.md) | **How ideas are found and rated:** the watch list, the four parts of a rating, the rating check and its pass mark, the script pack, the title check, the weekly plan, posting times, the audit, comments, the hit rate | everyone |
 | [persona.md](persona.md) | **Who Vidur is and how he talks:** the character, the ten rules, the list of machine-made habits he avoids, examples, the three voices, and the persona file itself | everyone |
 | [building.md](building.md) | **How the code is written:** the plugin, the folder, tools, the `/post` command, skills, the Vidur tab, the database, tests, laptop → server, open-sourcing | developers, curious users |
 | [roadmap.md](roadmap.md) | **What gets built, in order,** with a rough number of chats per step, and ideas for later | everyone |

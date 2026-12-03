@@ -128,6 +128,12 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
          + (" (low confidence)" if facts["fit"]["confidence"] == "low" else ""),
          f"  - Why: {idea['why']}",
          f"  - Fit: {facts['fit']['why']}."]
+    if idea["role"] == "viewers":         # an idea from comments has no rating: the lines above are all zero
+        L[-4:] = [f"- **No rating: viewers asked for it in the comments** ({facts.get('viewers_asked', 0)}). Nothing "
+                  "in the data measured it; check on the web that people still care before writing."]
+    if facts.get("viewer_notes"):
+        L.append(f"- **What viewers asked** (comments, their words summed up): "
+                 + "; ".join(facts["viewer_notes"][:5]) + ". Answer it in the video, and say viewers asked.")
 
     L += ["", "## 2. Length and words"]
     if is_short:

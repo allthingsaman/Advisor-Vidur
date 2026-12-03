@@ -1,3 +1,3 @@
 """Vidur's core: plain Python that runs without Hermes, without internet in tests, and without keys."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"

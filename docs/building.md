@@ -73,7 +73,7 @@ Vidur/
 
 The step 0 trial scripts were quick tests in another language. **They're rewritten** here, not reused as they are.
 
-### 3.1 What exists now (the core, 1 Dec 2026; the content analyst's laptop half, 2 Dec 2026; Telegram ideas and alerts, 3 Dec 2026)
+### 3.1 What exists now (the core, 1 Dec 2026; the content analyst's laptop half, 2 Dec 2026; Telegram ideas and alerts, 3 Dec 2026; the weekly plan, 3 Dec 2026)
 
 | File | What it does |
 |---|---|
@@ -99,13 +99,19 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `scripts/get-pack.sh` | Copies a pack made on the server ("G12 liya") to `private/out/packs/` for Claude Code |
 | `vidur/titles.py` | **The title check:** plain rules, and the niche's title patterns with their counts ([ideas.md](ideas.md), section 8) |
 | `vidur/talk.py` | How you talk on camera, measured from transcripts of your own videos, for the voice card |
+| `vidur/week.py` | **The weekly plan:** looks back at the week, lays out the next 7 days (what to make, when to post) and writes it as two files ([ideas.md](ideas.md), section 11) |
+| `vidur/doc.py` | Writes one document twice: a self-contained HTML page for the phone and a Markdown copy for AI agents. Everything from the data is escaped |
+| `vidur/timing.py` | **When to post:** slots and weekdays against the share of hits, his own uploads first when there are enough (section 12) |
+| `vidur/audit.py` | **The channel audit:** fixed rules in a fixed order over the last 28 days; the first that fails is the one fix (section 13) |
+| `vidur/collect/comments.py`, `vidur/comments.py` | **Comments:** read once a day without names; sorted by the free AI as data; a request asked twice becomes an idea (section 14) |
+| `vidur/hitrate.py` | **Vidur's hit rate:** each idea you took joined to its video, judged on day 7's views (section 15) |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 255 tests with made-up sample data |
+| `tests/` | 289 tests with made-up sample data |
 
 **By hand, from this folder:**
 ```
@@ -124,6 +130,9 @@ python -m vidur alerts      what is hot right now (dry: nothing sent or saved)  
 scripts/get-pack.sh G12     copy the newest G12 pack from the server
 python -m vidur title "gaming: <title> | <thumbnail text>"    the title check
 python -m vidur voice       measure how you talk, from private/voice/transcripts/
+python -m vidur week        the weekly plan for the 7 days from tomorrow, as HTML and Markdown   (--new-ideas)
+python -m vidur timing | audit | comments [channel]    posting times, the audit, viewers' comments   (comments --sort)
+python -m vidur hitrate     did the ideas you took become videos, and did they hit
 python -m unittest          all tests: no internet, no keys, about two seconds
 scripts/laptop-timer.sh install | status | now | remove     the twice-a-day collect on a laptop
 ```
@@ -142,11 +151,12 @@ The collector reads each list, so "Short or long" is never a guess.
 
 | What | Where on the server | What it does |
 |---|---|---|
-| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes five tools, nine commands and two guards (below) |
-| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube connections, locked), `cards/voice-on-camera.md`, `out/packs/` |
-| **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source and labels new titles. No AI, no message |
+| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes five tools, thirteen commands and two guards (below) |
+| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube connections, locked), `cards/voice-on-camera.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans) |
+| **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
 | **The hot alerts** (`scripts/server/vidur_alerts.py`) | Hermes timed job `vidur-alerts`, 2:00 PM and 8:00 PM | Sends what is hot; sends nothing when nothing is ([ideas.md](ideas.md), section 7) |
+| **The weekly plan** (`scripts/server/vidur_week.py`) | Hermes timed job `vidur-week`, Saturday 7:00 PM | Makes next week's ideas, then sends the plan as two files (an HTML and a .md) with a short message ([ideas.md](ideas.md), section 11). The files are copied to `~/.hermes/cache/documents/`, the folder Hermes sends files from; a `MEDIA:<path>` line in the job's output is what makes Hermes send one |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2 ([persona.md](persona.md), section 9) |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
 
@@ -173,8 +183,12 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/pack G12` | Same as saying "G12 liya": the mark, then the pack |
 | `/alerts`, `/alerts off`, `/alerts on` | The hot alerts' state, and the switch |
 | `/titlecheck <title> \| <thumbnail>` | The title check (Hermes owns `/title`) |
+| `/week` | The weekly plan for the 7 days from tomorrow, as two files (it also comes every Saturday at 7 PM) |
+| `/audit`, `/audit gaming` | The last 28 days, ending in one fix |
+| `/comments`, `/comments anime` | What viewers asked for, corrected and asked |
+| `/hitrate` | Did the ideas you took become videos, and did they hit |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 9 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 13 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -288,7 +302,8 @@ Vidur's tab has five parts: **Setup, Connections, You, Posts, Persona** ([archit
 *Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
 `video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),
 `ideas` (every idea with its rating and the facts behind it), `meta` (small saved facts, like the last rating check),
-`marks` (each "liya" with its time and whether it came from a command or the chat), `alerts` (every hot alert sent).
+`marks` (each "liya" with its time and whether it came from a command or the chat), `alerts` (every hot alert sent),
+`comments` (the text of comments on your videos, with likes, date, and the AI's sort; never a name).
 The others arrive with the step that uses them; an existing database is upgraded in place.
 Views are kept about hourly for a video's first 14 days and daily after that, so the file stays small.
 News and trends older than 30 days are dropped (a setting).
@@ -315,9 +330,11 @@ News and trends older than 30 days are dropped (a setting).
   - that no key or pass is ever printed.
 - **LinkedIn is tested with a "dry run"** that builds the exact request without sending it, then with one real post you approve.
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
-- **Built so far (255 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
+- **Built so far (289 tests):** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
   the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack;
-  the ideas on Telegram, the marks, the hot alerts and their replay; the title check and the voice measuring.
+  the ideas on Telegram, the marks, the hot alerts and their replay; the title check and the voice measuring;
+  the weekly plan (its week, the schedule rules, both files, a hostile title escaped), posting times, the audit,
+  comments (no names kept, the AI told they are data) and the hit rate.
   The publish gate is tested when the publisher is built.
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.

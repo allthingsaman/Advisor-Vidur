@@ -3,8 +3,9 @@
 Vidur's four jobs, what to say to him, what comes free with Hermes, and what he won't do.
 How it works inside is in [architecture.md](architecture.md). His character is in [persona.md](persona.md).
 
-*2 Dec 2026. Mostly a plan. Built so far, on the laptop: the core code, and the content analyst's watch list, ideas with ratings,*
-*rating check and script pack ([ideas.md](ideas.md)). When each part arrives is in [roadmap.md](roadmap.md).*
+*2 Dec 2026, updated 3 Dec. Built so far: the core code; the content analyst's watch list, ideas with ratings, rating check and*
+*script pack; ideas, packs, hot alerts and the title check on Telegram; the weekly plan file, the audit, comments and the hit rate*
+*([ideas.md](ideas.md)). The other jobs are still a plan. When each part arrives is in [roadmap.md](roadmap.md).*
 
 ## In simple words
 
@@ -29,6 +30,10 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"G1 ka pack bhejo"* | The full video pack for idea G1 |
 | *"Is topic pe Short banau ya long?"* | Format advice with the reason |
 | `/titlecheck <title> \| <thumbnail>` | Checks the title and thumbnail text against plain rules and what works in the niche (built 3 Dec 2026). Better pairs come from Claude Code in the pack |
+| `/week` | The plan for the next 7 days as a file: what to make each day and when to post it (it also comes every Saturday at 7 PM; built 3 Dec 2026) |
+| `/audit gaming` | The channel's last 28 days, ending in one fix |
+| `/comments` | What viewers asked for, corrected and asked in your comments |
+| `/hitrate` | Did the ideas you took become videos, and did they hit |
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
 | *A voice note with a thought* | A LinkedIn draft built from your own words |
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
@@ -81,7 +86,12 @@ Behind all four: **he learns** from your marks and results, and **everything abo
   - a **Short script**;
   - a description draft;
   - every number with its source.
-- **The weekly content plan,** a **channel audit**, and **comments** turned into ideas and reply drafts.
+- **The weekly plan (built 3 Dec 2026), every Saturday at 7 PM, as a file:** what worked this week, the best times to post
+  (from what worked in your niche and on your channel), and for the coming week, day by day, which video to make and
+  when to post each video and Short, sized to your hours (2 a day per channel; a guide, never a reason to drop a good idea).
+  An HTML to read on the phone and a .md to give another AI agent ([ideas.md](ideas.md), sections 11 and 12).
+- **A channel audit** with one fix per channel, **comments** turned into ideas ("viewers ne maanga"), and **Vidur's hit rate**
+  (sections 13 to 15). Reply drafts for comments are not built: Vidur never replies to a comment.
 
 ### Format advice: what the numbers say about a Shorts-first plan
 **For your goal, Shorts first is the right call:** Shorts are how new viewers find a channel. Three things from the 2026 data to keep in mind:

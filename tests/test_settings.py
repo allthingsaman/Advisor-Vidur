@@ -110,6 +110,13 @@ class ProblemsInPlainWords(unittest.TestCase):
         self.one("must be a time like", hours={"morning_brief": "25:00"})
         self.one("not a known timezone", hours={"timezone": "India"})
 
+    def test_weekly_plan_and_comments(self):
+        self.one("plan.hours_per_day must be a number above 0", plan={"hours_per_day": 0})
+        self.one("plan.hours.short must be the hours", plan={"hours": {"short": "fast"}})
+        self.one("plan.times.long must be a time like", plan={"times": {"long": "7 PM"}})
+        self.one("plan.good_rating must be a number from 0 to 100", plan={"good_rating": 170})
+        self.one("comments.idea_asks must be a whole number", comments={"idea_asks": 0})
+
     def test_owner_and_goals(self):
         self.one("between 80 and 400", owner={"speaking_speed_wpm": 2200})
         self.one("'goals' must be a list", goals="grow")

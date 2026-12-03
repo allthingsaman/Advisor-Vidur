@@ -68,11 +68,12 @@ class CommandLine(Base):
 
         code, text = self.run_cli("collect")
         self.assertEqual(code, 0, text)
-        self.assertEqual([line[:9] for line in text.splitlines()], ["✓ youtube", "✓ news: 2", "✓ trends:", "✓ calenda", "✓ analyti"])
+        self.assertEqual([line[:9] for line in text.splitlines()], ["✓ youtube", "✓ news: 2", "✓ trends:", "✓ calenda", "✓ analyti",
+                                                                   "✓ comment"])
 
         code, text = self.run_cli("status")
         self.assertIn("Database: 3 channels, 26 videos, 26 view readings, 10 news and calendar items.", text)
-        self.assertIn("youtube: 15 points (daily cap 10,000)", text)
+        self.assertIn("youtube: 17 points (daily cap 10,000)", text)
         self.assertIn("✓ youtube: 10 Jan 06:30, 1 min ago. 3 channels, 26 videos, from api", text)
 
     def test_collect_only_and_a_wrong_name(self):

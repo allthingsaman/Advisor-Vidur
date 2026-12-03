@@ -98,6 +98,14 @@ MIGRATIONS = [
         idea_id TEXT, title TEXT, facts TEXT, slot TEXT, sent_at INTEGER NOT NULL);
     CREATE INDEX alerts_by_topic ON alerts (channel, topic, sent_at);
     """,
+    # 6: comments on the owner's own videos (the text only: no names), and what the free AI sorted each into
+    """
+    CREATE TABLE comments (
+        id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, video_id TEXT, text TEXT NOT NULL, likes INTEGER,
+        replies INTEGER, published_at INTEGER, first_seen INTEGER, kind TEXT, topic TEXT, note TEXT,
+        labelled_at INTEGER, idea_id TEXT);
+    CREATE INDEX comments_by_channel ON comments (channel_id, published_at);
+    """,
 ]
 
 

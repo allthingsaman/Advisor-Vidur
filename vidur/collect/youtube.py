@@ -131,8 +131,10 @@ def read_search(payload: dict) -> list[dict]:
 
 # --- the calls -----------------------------------------------------------------------------------
 
-def _api(pool: KeyPool, path: str, **params):
-    """One API call (1 point). Returns the reply, or None for "not found"."""
+def _api(pool: KeyPool, path: str, soft: frozenset = frozenset(), **params):
+    """One API call (1 point). Returns the reply, or None for "not found".
+    `soft`: refusal reasons that are about the thing asked for (like "commentsDisabled"), not about the key: those
+    raise a plain NetError and never rest the key for the day."""
     try:
         key = pool.pick("youtube")
     except NoKey as e:
@@ -149,6 +151,8 @@ def _api(pool: KeyPool, path: str, **params):
         message = err.get("message") or ""
     except (net.NetError, AttributeError):
         reason, message = "", r.text[:120]
+    if reason in soft:
+        raise net.NetError(f"YouTube API {path}: {reason}")
     if r.status in (403, 429) and reason in QUOTA_REASONS:
         pool.block_for_today(key, "today's free YouTube points are used")
         raise OutOfPoints("today's free YouTube points are used")

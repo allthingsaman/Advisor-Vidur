@@ -49,7 +49,7 @@ def _short_why(facts: dict) -> str:
         bits.append(f"aam video {facts['median']}x")
     best = facts.get("best_video")
     if facts.get("best") is not None and best:
-        bits.append(f"best {facts['best']}x ({best['channel']})")
+        bits.append(f"7 din ka best {facts['best']}x ({best['channel']})")
     if facts.get("news_level") is not None:
         bits.append(f"news apne usual se {facts['news_level']}x")
     if facts.get("active"):
@@ -95,9 +95,11 @@ def week_list(settings, conn, now: int | None = None, channel: dict | None = Non
                 example = example or r["id"]
                 hook, topic = _title(r)
                 note = f" · {STATE_NOTE[r['state']]}" if r["state"] in STATE_NOTE else ""
-                line = [f"{r['id']} · {r['rating']}/100 · {r['role']} · {_by(r['deadline'], tz)}{note}",
+                line = [f"{r['id']} · {ideas.rating_text(r)} · {r['role']} · {_by(r['deadline'], tz)}{note}",
                         f"{hook}" + (f" ({topic})" if topic else "")]
-                if channel:
+                if channel and r["role"] == "viewers":
+                    line.append(f"Kyun: {r['why']}")
+                elif channel:
                     parts, facts = json.loads(r["parts"]), json.loads(r["facts"])
                     low = " (kam bharosa)" if facts["fit"]["confidence"] == "low" else ""
                     line += [f"Demand {parts['demand']:.0f} · Timing {parts['timing']:.0f} · Gap {parts['gap']:.0f} · "
@@ -123,7 +125,7 @@ def card(settings, conn, idea_id: str, now: int | None = None) -> str:
     hook, topic = _title(i)
     fit = facts["fit"]
     kind = "long video" if i["kind"] == "long" else "Short"
-    out = [f"{i['id']} · {own['name']} · {kind} · {i['rating']}/100",
+    out = [f"{i['id']} · {own['name']} · {kind} · {ideas.rating_text(i)}",
            hook,
            f"Topic: {label.name_of(conn, ideas.base_of(i['topic']))} · kind of video: {i['angle']} · {i['role']} · "
            f"bharosa: {i['sure']}",
@@ -133,10 +135,17 @@ def card(settings, conn, idea_id: str, now: int | None = None) -> str:
         out.append(f"Tumne liya: {dt.datetime.fromtimestamp(taken, tz):%d %b, %I:%M %p}")
     if i["state"] == "hot":
         out.append("Ye idea ek hot alert se aaya.")
-    out += [_check_short(conn), "", "RATING KE 4 HISSE",
-            f"Demand {parts['demand']:.0f} · Timing {parts['timing']:.0f} · Gap {parts['gap']:.0f} · "
-            f"Fit {fit['points']:.0f}" + (" (kam bharosa)" if fit["confidence"] == "low" else ""),
-            f"Why: {i['why']}", f"Fit: {fit['why']}.", f"Format: best as {facts['format']}. {facts['format_why']}"]
+    if i["role"] == "viewers":
+        out += ["", "COMMENTS SE AAYA (rating nahi: data ne naapa nahi, viewers ne maanga)", i["why"],
+                f"Format: {facts['format_why']}"]
+    else:
+        out += [_check_short(conn), "", "RATING KE 4 HISSE",
+                f"Demand {parts['demand']:.0f} · Timing {parts['timing']:.0f} · Gap {parts['gap']:.0f} · "
+                f"Fit {fit['points']:.0f}" + (" (kam bharosa)" if fit["confidence"] == "low" else ""),
+                f"Why: {i['why']}", f"Fit: {fit['why']}.", f"Format: best as {facts['format']}. {facts['format_why']}"]
+        if facts.get("viewers_asked"):
+            out.append(f"Viewers ne bhi comments mein maanga ({facts['viewers_asked']}): "
+                       + "; ".join((facts.get("viewer_notes") or [])[:3]))
     examples = facts.get("examples") or []
     best = facts.get("best_video")
     if best and all(e["id"] != best["id"] for e in examples):

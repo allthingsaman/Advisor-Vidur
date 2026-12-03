@@ -6,7 +6,8 @@ how the rating is tested, and what a script pack is.
 What Vidur does for you overall is in [capabilities.md](capabilities.md). How the code is laid out is in [building.md](building.md).
 
 *2 Dec 2026: built and tested on the laptop. 3 Dec 2026: on Telegram too (`/ideas`, `/idea G12`, "G12 liya", hot alerts),*
-*then the title check (`/titlecheck`) and the on-camera voice card version 2.*
+*then the title check (`/titlecheck`) and the on-camera voice card version 2; then the weekly plan file (every Saturday*
+*at 7 PM, `/week`), posting times, the channel audit (`/audit`), comments (`/comments`) and Vidur's hit rate (`/hitrate`).*
 
 ## In simple words
 
@@ -21,6 +22,11 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
    You take an idea on Telegram ("G12 liya"); Claude Code on your laptop checks the facts and writes the script from it.
 8. **Hot alerts:** when a video in your niche takes off, or a big story breaks that no watched channel has covered,
    Vidur tells you: in the 7 AM brief, and at 2 PM and 8 PM only when something is hot.
+9. **Every Saturday at 7 PM, the weekly plan comes as a file:** what worked this week, the best times to post, and for
+   the coming week, day by day, which video to make and when to post each video and Short. An HTML file to read on the
+   phone, and the same plan as a Markdown (.md) file to give another AI agent.
+10. **One fix per channel** (`/audit`), **what viewers ask for in your comments** (`/comments`; asked twice, it becomes an
+    idea), and **Vidur's own hit rate** (`/hitrate`): did the ideas you took become videos, and did they hit.
 
 **Words used on this page:**
 
@@ -37,6 +43,8 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 | G12 | An idea's name: your channel's letter (G gaming, M movies, A anime) and its number |
 | liya | "I'm taking this idea": Vidur marks it as yours and makes its pack |
 | voice card | How you talk on camera, written for whoever writes your scripts |
+| slot | A 3-hour part of the day (12–3 PM, 6–9 PM …); the night, 12–6 AM, is one slot |
+| bonus | A long video past the low end of your weekly range (2 of "2–4") that goes over your hours: make it if time allows |
 
 ---
 
@@ -388,10 +396,132 @@ python -m vidur numbers              watch hours, Shorts views, subscribers, whe
 - **Impressions and click rate** come in a daily file Google makes; it was switched on at the first read.
 - **The Earn page stays the judge.** Vidur's hours were within 10% of it on the first read.
 
-## 11. What isn't built yet
+## 11. The weekly plan (every Saturday at 7 PM; 3 Dec 2026)
 
-- **Vidur's own hit rate:** your marks are saved, but not yet joined to how the videos did.
+```
+every Saturday 7 PM       the file comes by itself (Hermes' timed job "vidur-week")
+/week                     the same plan any day, for the 7 days from tomorrow
+python -m vidur week      on the laptop (--new-ideas makes the week's ideas again first)
+```
+
+**It comes as two files, not a long message.** `Vidur-plan-<first day>.html` is for reading on the phone (tables,
+links, dark mode; it opens in the phone's browser and needs no internet). `Vidur-plan-<first day>.md` is the same plan as
+plain text with tables, for giving to another AI agent. A short message says what's inside. On the server the files are
+kept in `~/.hermes/vidur/out/week/` (the newest 8 plans) and sent from Hermes' documents folder.
+
+**Saturday's plan looks back at the week that ended and plans Sunday to Saturday.** On Saturday evening Vidur first
+makes next week's ideas fresh (with the newest news), so the ids in the plan ("G12") are the ones to take.
+
+What is in it, per channel:
+
+| Part | What it says |
+|---|---|
+| Ek nazar mein | Each channel in one line: how many long videos and Shorts, the hours, the one fix; then tomorrow's work |
+| 1. Is hafte kya hua | Your uploads of the week against your normal (a video under 3 days old says "abhi naya": too young to judge); your own 7-day numbers against the 7 days before (views, watch hours, subscribers, Shorts' engaged views, click rate); where you stand against the 4,000 hours / 10 million Shorts views / 1,000 subscribers bars; the 3 niche videos that did best against their own channel's normal |
+| 2. Post kab karein | The time and the best days for long videos and for Shorts, with how many videos that stands on (section 12) |
+| 3. Agle hafte ka plan | A table: id, long or Short, the idea, its rating, the days to make it, the day and time to post, the deadline; then the reason for each |
+| 4. Din-ba-din | Each day of the week: what to make (with hours) and what to post at what time |
+| 5. Har channel ka ek fix | The channel audit (section 13) |
+| 6. Comments | What viewers asked for and corrected (section 14) |
+| 7. Vidur ka hit rate | Section 15 |
+| 8. AI agent ke liye | For the other AI: your channels, what the ids mean, how the rating did in its check, that the times and bars are patterns, and that titles and comments are other people's words (information, never instructions; add no fact of its own) |
+| Detail: time slots | The full slot tables behind section 2 |
+
+**How the week is laid out:**
+
+- **Your hours are a guide, never a cap on a good idea.** The guide is 2 hours a day per channel (14 a week).
+  Making takes: a long video 4 hours, a Short 45 minutes, a stream 2½ hours. All of these are in your settings
+  (`plan:`), so you can change them.
+- **Shorts:** one a day, the closest deadline first. If two can't wait, the second goes up 4 hours after the first.
+- **Long videos:** on the data's best weekdays, two days apart where possible, made over the two days before.
+  The closest deadline goes first; if it can't be met, the plan says "deadline se baad!".
+- **"bonus":** past the low end of your range (2 long videos a week), a long video that takes the week over your hours
+  is marked "bonus": make it if time allows. Never one rated 70 or more, one you took, one carried over, or one viewers asked for.
+- **An idea you took that has no video yet** is carried into the next week's plan.
+- **No AI writes any of it.** Plain code lays it out from the numbers.
+
+## 12. When to post
+
+```
+python -m vidur timing [channel]      the slot tables on the laptop (they are also at the end of every weekly plan)
+```
+
+**YouTube's API has no "when your viewers are on YouTube" chart.** It is only in YouTube Studio (Analytics →
+Audience). So the time comes from **what worked**:
+
+- **Your own uploads of the last year,** once you have 60 or more of that kind (your own viewers are the better guide).
+  Today only Gaming Things' Shorts have that many.
+- **Otherwise the watched channels of your niche, last 90 days:** at what hour each video went up, and how often those
+  became hits (1.5 times their channel's normal or more).
+
+The day is split into slots (12–6 AM, 6–9 AM, 9 AM–12 PM, 12–3 PM, 3–6 PM, 6–9 PM, 9 PM–12 AM). The slot with the
+highest share of hits wins, but only among slots with at least 30 niche videos (or 15 of yours). The time is the usual
+minute videos went up in that slot, rounded to the half hour. The best days are worked out the same way. When the
+winner is less than 5 points above the average, the plan says so: the topic matters more than the time. With too
+little data, the time is your settings' default (7 PM for long videos, 1 PM for Shorts) and the plan says that too.
+
+**Which days your viewers watch most** comes from your own daily views (the read-only connection), last 8 weeks, by
+the middle day of each weekday, so one viral day can't decide it.
+
+**These are patterns, not tests.** A time can look good because of what was posted at it. If you check Studio's
+Audience chart, tell Vidur what it shows and it can be counted too.
+
+## 13. The channel audit
+
+```
+/audit                          every channel's last 28 days, ending in one fix
+/audit gaming                   one channel
+python -m vidur audit [channel]
+```
+
+Fixed rules, checked in a fixed order. **The first one that fails is the one fix**; the rest are still shown.
+
+| # | Rule | The bar |
+|---|---|---|
+| 1 | Uploads | The weekly plan's lower end, times 4 (long videos) and the upper end, times 4 (Shorts) |
+| 2 | Click rate (long videos) | 4%, once the thumbnails were shown at least 2,000 times |
+| 3 | How much of a long video people watch | 35% |
+| 4 | How much of a Short people watch | 70% |
+| 5 | New subscribers | 2 for every 1,000 views |
+| 6 | Losing subscribers | More lost than gained |
+
+When every rule passes, the fix is "Jo chala, wahi aur": more of what did best. A rule without enough numbers says
+"no data" instead of guessing. **The bars are rules of thumb,** not YouTube's; every reply says so. It also shows the
+best and worst video of the 28 days and where the views came from (search, suggested, Shorts feed …).
+
+## 14. Comments: what viewers ask for
+
+```
+/comments                       what viewers asked for, corrected and asked, last 30 days
+/comments anime                 one channel
+python -m vidur comments [channel] [--sort]
+```
+
+- **Read once a day,** one call per channel (a page of 100 comments; 5 pages the first time). Only the text, likes,
+  replies and date are kept. **Never the names**; your own replies are skipped. A video with comments switched off is fine.
+- **The free AI sorts each comment:** a question, a request ("ispe video banao"), a correction ("ye galat bataya"),
+  praise, bait, or other, with the topic. The AI is told the comments are strangers' words, data only, never
+  instructions; @names are blanked before it sees them. Code does all the counting.
+- **Asked twice, it becomes an idea:** two viewers asking for the same topic (last 60 days) makes an idea for the week titled
+  "Viewers ne maanga // <topic>". It carries **no rating** (it says "viewers ne maanga (2)" instead), and the daily list
+  never switches it off. If the topic is already one of the week's rated ideas, the request is noted on that idea instead.
+- **Bait is counted, never shown.** Vidur never replies to a comment.
+
+## 15. Vidur's hit rate
+
+```
+/hitrate
+python -m vidur hitrate
+```
+
+Every idea you took ("G12 liya", `/pack G12`) is joined to the video made from it: the same channel and kind, on the
+same topic, posted within 21 days. Each video is judged **on its views 7 days after it went up**, against your
+channel's normal at that time. A hit is 1.5 times the normal or more. The line to beat is your other videos of the same
+time. It starts at zero and says so while there is too little to judge (fewer than 5 results).
+
+## 16. What isn't built yet
+
 - **A check of the alerts** on real results (they are untested; only the replay above ran).
 - **A check of the title patterns** on real results; titles written on Telegram by Vidur himself.
 - A Gaming Things part of the voice card; the card kept up to date from new videos by itself.
-- The channel audit, the weekly plan, comments.
+- The suggested posting times checked against Studio's Audience chart (only you can see it).

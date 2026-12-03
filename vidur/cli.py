@@ -22,6 +22,12 @@
     python -m vidur numbers             your channels' own numbers: watch hours, Shorts views, subscribers, sources
     python -m vidur voice               how you talk on camera, measured from transcripts of your own videos
     python -m vidur title "gaming: GTA 6 ka leak | MAP LEAK"    check a title and its thumbnail text
+    python -m vidur week                the weekly plan for the 7 days from tomorrow, as an HTML and a Markdown file
+                                        (--new-ideas: make the week's ideas again first)
+    python -m vidur timing [CHANNEL]    when to post, from the data
+    python -m vidur audit [CHANNEL]     each channel's last 28 days against fixed rules, ending in one fix
+    python -m vidur comments [CHANNEL]  what viewers asked, corrected and questioned (--sort: sort new ones first)
+    python -m vidur hitrate             did the ideas you took become videos, and did they hit
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -33,8 +39,8 @@ import datetime as dt
 import sys
 import time
 
-from . import (__version__, alerts, brief, channels, collect, connections, db, ideas, label, pack, paths, ratingcheck,
-               settings as settings_mod, talk, titles, watch)
+from . import (__version__, alerts, audit, brief, cards, channels, collect, comments, connections, db, hitrate, ideas,
+               label, pack, paths, ratingcheck, settings as settings_mod, talk, timing, titles, watch, week)
 from .collect import analytics
 from .keys import KeyPool, scrub
 
@@ -85,6 +91,16 @@ def main(argv: list[str] | None = None, out=None) -> int:
     sub.add_parser("voice", help="how you talk on camera, measured from transcripts of your own videos")
     p = sub.add_parser("title", help="check a title and its thumbnail text against plain rules and the niche")
     p.add_argument("text", nargs="+", help='"[channel:] <title> | <thumbnail text>"')
+    p = sub.add_parser("week", help="the weekly plan for the 7 days from tomorrow (HTML and Markdown files)")
+    p.add_argument("--new-ideas", action="store_true", help="make the week's ideas again first")
+    for name, what in (("timing", "when to post, from the data"),
+                       ("audit", "each channel's last 28 days against fixed rules, ending in one fix"),
+                       ("comments", "what viewers asked, corrected and questioned on your videos")):
+        p = sub.add_parser(name, help=what)
+        p.add_argument("channel", nargs="?", help="one channel only: gaming, movies, anime ...")
+        if name == "comments":
+            p.add_argument("--sort", action="store_true", help="have the free AI sort new comments, then make ideas")
+    sub.add_parser("hitrate", help="did the ideas you took become videos, and did they hit")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -155,6 +171,37 @@ def main(argv: list[str] | None = None, out=None) -> int:
             except ValueError as e:
                 say(str(e).replace("/titlecheck", 'python -m vidur title'))
                 return 2
+            return 0
+        if args.command in ("timing", "audit", "comments"):
+            channel = None
+            if args.channel:
+                channel = cards.which_channel(settings, conn, args.channel)
+                if channel is None:
+                    say(f"'{args.channel}' is not one of your channels: "
+                        + ", ".join(c["niche"] for c in settings.channels("own")))
+                    return 2
+            if args.command == "comments" and args.sort:
+                got = comments.sort_new(settings, conn, pool)
+                made = comments.to_ideas(settings, conn)
+                say(f"{got['sorted']} comments sorted in {got['calls']} AI calls; {got['left']} left."
+                    + (f" Ideas made or noted: {', '.join(made)}." if made else ""))
+                if got["problem"]:
+                    say(f"  ✗ {got['problem']}")
+                return 0 if not got["problem"] else 1
+            module = {"timing": timing, "audit": audit, "comments": comments}[args.command]
+            say(module.text(settings, conn, channel=channel))
+            return 0
+        if args.command == "hitrate":
+            say(hitrate.text(settings, conn))
+            return 0
+        if args.command == "week":
+            got = week.build(settings, conn, pool, home, make_ideas="always" if args.new_ideas else "if missing",
+                             say=say)
+            say(got["caption"])
+            for problem in got["problems"]:
+                say(f"✗ {problem}")
+            say(f"Written: {got['html']}")
+            say(f"         {got['md']}")
             return 0
         if args.command == "voice":
             got, report = talk.run(conn, home)

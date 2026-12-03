@@ -84,10 +84,11 @@ def _ideas(settings, conn, own, now) -> list[str]:
     week = ideas.week_of(now, settings.tz)
     out = []
     for kind in ("long", "short"):
-        r = conn.execute("SELECT id, title, rating FROM ideas WHERE channel = ? AND week = ? AND kind = ? "
+        r = conn.execute("SELECT id, title, rating, role, facts FROM ideas WHERE channel = ? AND week = ? AND kind = ? "
                          "AND state != 'off' ORDER BY rating DESC LIMIT 1", (own["slug"], week, kind)).fetchone()
         if r:
-            out.append(f"{r['id']} · {'long video' if kind == 'long' else 'Short'} · {r['rating']}/100 · {r['title'][:80]}")
+            out.append(f"{r['id']} · {'long video' if kind == 'long' else 'Short'} · {ideas.rating_text(r)} · "
+                       f"{r['title'][:80]}")
     return out
 
 

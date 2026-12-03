@@ -6,7 +6,8 @@ Vidur is a plugin for Hermes Agent, an open-source assistant, plus its own plain
 It has four jobs: content analyst, publisher, business advisor and scout.
 The name comes from Vidura, the counsellor in the Mahabharata who told the king the truth even when he didn't want to hear it.
 
-*Status, 2 Dec 2026: the core and the content analyst's first half are built and tested. The plugin layer is next.*
+*Status, 3 Dec 2026: the core, the Hermes plugin and the content analyst are built and tested: ideas, packs, alerts,
+title checks and a weekly plan file. The business advisor, publisher and scout come next.*
 
 ## What works today
 
@@ -17,12 +18,15 @@ The name comes from Vidura, the counsellor in the Mahabharata who told the king 
 | Ideas with ratings | Rates what to make, from numbers you can see, and says honestly whether the ratings were tested |
 | The rating check | Tests the ratings on a past month, against a pass mark fixed beforehand |
 | Script packs | One brief per idea: the numbers, the headlines with links, your voice card, the task |
+| The weekly plan | A file every week (HTML for the phone, Markdown for another AI agent): what worked, when to post, and what to make and post each day, sized to your hours |
+| Audit, comments, hit rate | One fix per channel; what viewers ask for in the comments (no names kept); whether the ideas you took became videos and hit |
 
 ```
 python -m vidur check        read your settings and say what's wrong
 python -m vidur collect      read every source into the database
 python -m vidur ideas        this week's ideas with ratings
 python -m vidur pack M11     write the brief for one idea
+python -m vidur week         the plan for the next 7 days, as HTML and Markdown
 python -m unittest           all tests: no internet, no keys
 ```
 
@@ -34,7 +38,7 @@ It needs Python 3.11 or newer and one library, PyYAML. Copy `settings/vidur.exam
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | How Vidur works, and why nothing is published without your own command |
 | [docs/capabilities.md](docs/capabilities.md) | What each of the four jobs gives you |
-| [docs/ideas.md](docs/ideas.md) | The watch list, how a rating is made, the rating check, the script pack |
+| [docs/ideas.md](docs/ideas.md) | The watch list, how a rating is made, the rating check, the script pack, the weekly plan, posting times, the audit, comments |
 | [docs/persona.md](docs/persona.md) | Who Vidur is and how he talks |
 | [docs/building.md](docs/building.md) | How the code is laid out and tested |
 | [docs/roadmap.md](docs/roadmap.md) | What gets built, in order |

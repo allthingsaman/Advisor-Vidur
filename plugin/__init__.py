@@ -6,7 +6,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack)
   Commands, code only: /drafts [N], /post N, /skip N, /brief, /ideas [channel], /idea G12, /pack G12,
-                      /alerts [on|off]
+                      /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -18,11 +18,13 @@ import os
 import time
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, titles, voice
+    from .vidur import (alerts, audit, cards, comments, db, hitrate, ideas, keys, marks, pack, paths, report,
+                        settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, titles, voice
+    from vidur import (alerts, audit, cards, comments, db, hitrate, ideas, keys, marks, pack, paths, report,
+                       settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
     from vidur.publish import drafts
 
@@ -133,7 +135,7 @@ def tool_ideas(params):
             if want and r["channel"] != want:
                 continue
             facts = json.loads(r["facts"] or "{}")
-            lines.append(f"{r['id']} · {r['channel']} · {'long' if r['kind'] == 'long' else 'Short'} · {r['rating']}/100 · "
+            lines.append(f"{r['id']} · {r['channel']} · {'long' if r['kind'] == 'long' else 'Short'} · {ideas.rating_text(r)} · "
                          f"{r['role']} · {r['title']} · best as {facts.get('format')} · why: {r['why']}")
         return {"ideas": "\n".join(lines[:40]), "note": "Ids like M11 are what Aman uses. Packs are made on his laptop."}
     finally:
@@ -312,6 +314,37 @@ def cmd_alerts(settings, conn, home, arg):
     return alerts.status(settings, conn)
 
 
+def _channel_or_all(settings, conn, arg, command):
+    """(the channel a word names, or None for all; an error reply or None)."""
+    if not arg:
+        return None, None
+    channel = cards.which_channel(settings, conn, arg)
+    if channel is None:
+        names = ", ".join(c["niche"] for c in settings.channels("own"))
+        return None, f"'{arg}' kaunsa channel hai, samajh nahi aaya. Aise likho: /{command} gaming (ya: {names})."
+    return channel, None
+
+
+def cmd_week(settings, conn, home, arg):
+    _say("Hafte ka plan ban raha hai (ek-do minute)...")
+    pool = keys.KeyPool.from_env(settings, conn)
+    return week.message(week.build(settings, conn, pool, home, say=_say))
+
+
+def cmd_audit(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "audit")
+    return problem or audit.text(settings, conn, channel=channel)
+
+
+def cmd_comments(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "comments")
+    return problem or comments.text(settings, conn, channel=channel)
+
+
+def cmd_hitrate(settings, conn, home, arg):
+    return hitrate.text(settings, conn)
+
+
 _CTX = None
 
 
@@ -342,6 +375,10 @@ COMMANDS = [
     ("alerts", cmd_alerts, "Hot alerts: today's, and /alerts off or /alerts on", "[on|off]"),
     ("titlecheck", cmd_titlecheck, "Check a title and thumbnail text: /titlecheck <title> | <thumbnail>",
      "[title | thumbnail]"),
+    ("week", cmd_week, "The plan for the next 7 days, as a file (it also comes every Saturday at 7 PM)", ""),
+    ("audit", cmd_audit, "Each channel's last 28 days, ending in one fix; /audit gaming for one", "[channel]"),
+    ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
+    ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
 ]
 
 

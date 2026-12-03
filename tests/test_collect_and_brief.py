@@ -30,7 +30,7 @@ class TheCollectRun(World):
         results = self.run_collect()
         self.assertEqual([(r["part"], r["ok"]) for r in results],
                          [("youtube", True), ("news", True), ("trends", True), ("calendar", True),
-                          ("analytics", True)])
+                          ("analytics", True), ("comments", True)])
         self.assertEqual(results[0]["note"], "3 channels, 26 videos, from api")
         self.assertEqual(results[1]["note"], "2 searches, 5 headlines, 5 new")
         logged = {r["part"]: r for r in db.last_runs(self.conn)}
@@ -54,7 +54,7 @@ class TheCollectRun(World):
         results = self.run_collect()
         self.assertEqual([(r["part"], r["ok"]) for r in results],
                          [("youtube", False), ("news", True), ("trends", True), ("calendar", True),
-                          ("analytics", True)])
+                          ("analytics", True), ("comments", True)])
         self.assertIn("failed: RuntimeError: something broke near ***", results[0]["note"])
         self.assertNoSecret(results, "the results")
         self.assertNoSecret([tuple(r) for r in self.conn.execute("SELECT * FROM runs")], "the collect log")
@@ -123,7 +123,8 @@ class TheBrief(World):
         self.assertEqual([a["title"] for a in anime["airing"]],
                          ["The Genius Cook · episode 12", "Chiisana Mise · episode 3", "Way of the Blade · episode 40"])
         self.assertEqual(anime["coming"], [], "a date tied to one niche stays with that niche")
-        self.assertEqual({u["service"]: u["units"] for u in f["limits"]}["youtube"], 15 + 14)
+        self.assertEqual({u["service"]: u["units"] for u in f["limits"]}["youtube"], 15 + 14 + 2 * 2,
+                         "two collects a day apart; each reads both channels' comments (1 point each)")
 
     def test_the_text_is_plain_lines(self):
         self.run_collect(NOW)
@@ -140,7 +141,7 @@ class TheBrief(World):
             "Trending searches that touch this channel: street food festival (2000+)",
             "== Riya Anime (anime) ==",
             "  - The Genius Cook · episode 12 · Sun 10 Jan",
-            "  - youtube: 15 points of 3,000",
+            "  - youtube: 17 points of 3,000",
             "  - groq: 0 calls of 3,000",
         ):
             self.assertIn(line, text.splitlines(), text)

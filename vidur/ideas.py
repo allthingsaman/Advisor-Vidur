@@ -546,11 +546,12 @@ def _letter(conn, settings, own: dict) -> str:
 
 
 def make(settings, conn, pool=None, now: int | None = None, use_ai: bool = True, ask_news: bool = True,
-         news_pause: float = 1.0) -> dict:
-    """This week's ideas for every channel of the owner's, saved in the database.
+         news_pause: float = 1.0, week: str | None = None) -> dict:
+    """This week's ideas for every channel of the owner's, saved in the database. With `week` (a Monday, like
+    "2026-12-07"), the ideas are rated from today's data but saved for that week: Saturday's plan makes next week's.
     Returns {"ideas": n, "problems": [...], "unlabelled": n}."""
     now = int(now if now is not None else time.time())
-    week = week_of(now, settings.tz)
+    week = week or week_of(now, settings.tz)
     lo_s, hi_s = _range(settings.get("content.ideas_per_week.shorts"))
     lo_l, hi_l = _range(settings.get("content.ideas_per_week.long"))
     out = {"ideas": 0, "problems": [], "unlabelled": label.unlabelled(
@@ -574,8 +575,9 @@ def make(settings, conn, pool=None, now: int | None = None, use_ai: bool = True,
         # An idea of this week that no longer makes the list stays in the database (its number is never reused),
         # but is marked so the list shows only the current picks.
         keep = {(i["topic"], i["kind"]) for i in ideas}
+        # Ideas that came from comments ("viewers asked") are not the ratings' picks, so they never drop off this way.
         for r in conn.execute("SELECT id, topic, kind FROM ideas WHERE channel = ? AND week = ? AND state IN "
-                              "('new', 'off')", (own["slug"], week)).fetchall():
+                              "('new', 'off') AND role != 'viewers'", (own["slug"], week)).fetchall():
             conn.execute("UPDATE ideas SET state = ? WHERE id = ?",
                          ("new" if (r["topic"], r["kind"]) in keep else "off", r["id"]))
         conn.commit()
@@ -635,6 +637,16 @@ def save(conn, own: dict, week: str, i: dict, title: str | None, now: int, state
     return f"{letter}{number}"
 
 
+def rating_text(row) -> str:
+    """"74/100"; for an idea that came from comments (it has no rating) "viewers ne maanga (3)"."""
+    facts = row["facts"]
+    facts = json.loads(facts or "{}") if isinstance(facts, str) or facts is None else facts
+    if row["role"] == "viewers":
+        return f"viewers ne maanga ({facts.get('viewers_asked', 0)})"
+    asked = facts.get("viewers_asked")
+    return f"{row['rating']}/100" + (f" · viewers ne bhi maanga ({asked})" if asked else "")
+
+
 def get(conn, idea_id: str) -> dict | None:
     row = conn.execute("SELECT * FROM ideas WHERE upper(id) = upper(?)", (idea_id.strip(),)).fetchone()
     if row is None:
@@ -685,7 +697,7 @@ def text(settings, conn, now: int | None = None) -> str:
                 f = facts["fit"]
                 fit_note = f" ({f['confidence']} confidence)" if f["confidence"] == "low" else ""
                 lines += [
-                    f"{r['id']} · {r['rating']}/100 · {r['role']} · sure: {r['sure']} · by {by:%a %d %b}"
+                    f"{r['id']} · {rating_text(r)} · {r['role']} · sure: {r['sure']} · by {by:%a %d %b}"
                     f" ({facts['deadline_why']})",
                     f"    {r['title']}",
                     f"    Topic: {label.name_of(conn, base_of(r['topic']))} · kind of video: {r['angle']}",

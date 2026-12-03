@@ -337,7 +337,8 @@ and how much of each free limit was used today.
 | 7:00 AM | **Morning brief:** top ideas, deadlines, releases, what's in the post queue | B: with the AI |
 | 8:00, 9:00, 10:00 AM | Clip Scout, tech news, jobs | B |
 | Every 2 hours, 9 AM–9 PM | **Hot check** | C: only when it matters |
-| Sunday 10 AM | **Weekly business review** and next week's plan | B |
+| Saturday 7:00 PM | **The weekly content plan** as two files: what worked, when to post, what to make and post each day (built 3 Dec 2026) | A: script only |
+| Sunday 10 AM | **Weekly business review** | B |
 
 **Rough daily use** *(my estimate)*: NVIDIA 100–250 calls against about 10,000 allowed; Groq under 300 against about 7,000;
 YouTube inside its 100 searches; LinkedIn a handful against 150.

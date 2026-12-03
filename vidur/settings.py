@@ -57,6 +57,18 @@ DEFAULTS = {
         "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
         "max_tokens_per_call": 6000,
     },
+    # The weekly plan (Saturday 7 PM): his hours are a guide, never a cap on a good idea.
+    "plan": {
+        "hours_per_day": 2,           # per channel, every day of the week
+        "hours": {"long": 4, "short": 0.75, "live": 2.5},     # making one, start to finish (his word, 3 Dec 2026)
+        "good_rating": 70,            # an idea at or above this is never marked "bonus", whatever the hours say
+        "times": {"long": "19:00", "short": "13:00"},         # posting times used when the data is too thin
+    },
+    # Comments on his own videos: read once a day with the YouTube key, sorted by the free AI (text only, no names)
+    "comments": {
+        "every_hours": 20,            # a channel's comments are read at most this often
+        "idea_asks": 2,               # this many viewers asking for one topic makes it an idea
+    },
     "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
     "publish": {"telegram_channel": "", "telegram_channel_name": ""},
@@ -250,6 +262,26 @@ def check(data) -> list[str]:
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
+    plan = section("plan")
+
+    def number(v, low=0):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and v > low
+    if not number(plan.get("hours_per_day")):
+        p.append("plan.hours_per_day must be a number above 0, like 2.")
+    for kind in ("long", "short", "live"):
+        if not number((plan.get("hours") or {}).get(kind) if isinstance(plan.get("hours"), dict) else None):
+            p.append(f"plan.hours.{kind} must be the hours one takes to make, like 4 or 0.75.")
+    for kind in ("long", "short"):
+        t = (plan.get("times") or {}).get(kind) if isinstance(plan.get("times"), dict) else None
+        if parse_hhmm(t or "") is None:
+            p.append(f"plan.times.{kind} must be a time like \"19:00\".")
+    if not number(plan.get("good_rating"), -1) or plan["good_rating"] > 100:
+        p.append("plan.good_rating must be a number from 0 to 100.")
+    comments = section("comments")
+    for name in ("every_hours", "idea_asks"):
+        v = comments.get(name)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            p.append(f"comments.{name} must be a whole number, 1 or more.")
     cap = ai.get("max_tokens_per_call")
     if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
         p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")

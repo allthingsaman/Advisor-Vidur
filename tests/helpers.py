@@ -149,6 +149,7 @@ class FakeYouTube:
         self.keys_seen: set[str] = set()
         self.searches: list[dict] = []          # every search asked, as its query
         self.search_results: dict[str, list[tuple[str, str]]] = {}   # search words -> [(video id, channel id)]
+        self.comments: dict[str, list[dict]] = {}   # channel id -> its comments, newest first
         fake_net.on("googleapis.com/youtube/v3/", self._api)
         fake_net.on("youtube.com/feeds/videos.xml", self._feed)
 
@@ -164,6 +165,13 @@ class FakeYouTube:
             {"id": vid, "title": title or f"Video {vid}", "views": views, "published_at": int(NOW - age_days * DAY),
              "status": status, "seconds": seconds, "audio": audio})
         self.channels[cid]["videos"][kind].sort(key=lambda v: -v["published_at"])
+        return self
+
+    def comment(self, cid: str, comment_id: str, text: str, video: str = "own-long-0", age_days: float = 1,
+                likes: int = 0, author: str = "UCviewerviewerviewerview"):
+        self.comments.setdefault(cid, []).append({"id": comment_id, "text": text, "video": video, "likes": likes,
+                                                  "at": int(NOW - age_days * DAY), "author": author})
+        self.comments[cid].sort(key=lambda c: -c["at"])
         return self
 
     def set_views(self, vid: str, views: int):
@@ -211,6 +219,16 @@ class FakeYouTube:
                     "channelId": cid, "channelTitle": self.channels[cid]["name"], "title": title,
                     "publishedAt": iso(NOW - 5 * DAY)}})
             return self._json({"items": items})
+        if path == "commentThreads":
+            found = self.comments.get(q["allThreadsRelatedToChannelId"], [])
+            start, size = int(q.get("pageToken", 0)), int(q.get("maxResults", 20))
+            page = {"items": [{"id": c["id"], "snippet": {"videoId": c["video"], "totalReplyCount": 0, "topLevelComment": {
+                "snippet": {"textOriginal": c["text"], "likeCount": c["likes"], "publishedAt": iso(c["at"]),
+                            "authorDisplayName": "Some Viewer", "authorChannelId": {"value": c["author"]}}}}}
+                for c in found[start: start + size]]}
+            if start + size < len(found):
+                page["nextPageToken"] = str(start + size)
+            return self._json(page)
         if path == "videos":
             wanted = q["id"].split(",")
             assert len(wanted) <= 50, "the API takes 50 ids at most"

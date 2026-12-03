@@ -33,7 +33,7 @@ class Cards(Base):
         self.assertIn("Ek idea poora dekhna: /idea C11 · Lena hai: /pack C11 (ya bolo \"C11 liya\")", text)
         self.assertNotIn("Kyun:", text, "the whole list stays short")
         one = cards.week_list(self.s, self.conn, NOW, channel=self.s.channels("own")[0])
-        self.assertIn("Kyun: 3 channel, 4 video · aam video 2.75x · best 8.0x (Tadka Lab) · 2 of 2 channels ne is hafte banaya", one)
+        self.assertIn("Kyun: 3 channel, 4 video · aam video 2.75x · 7 din ka best 8.0x (Tadka Lab) · 2 of 2 channels ne is hafte banaya", one)
         self.assertIn("Fit 50 (kam bharosa) · best as", one)
 
     def test_which_channel_a_word_means(self):
