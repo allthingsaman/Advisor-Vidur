@@ -19,7 +19,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import audit, cards, channels as channels_mod, comments, hitrate, ideas, timing
+from . import audit, cards, channels as channels_mod, comments, db, hitrate, ideas, timing
 from .collect import analytics
 from .doc import Doc, markdown, page
 from .report import _clean_title, _on_niche, link
@@ -549,6 +549,8 @@ def build(settings, conn, pool, home: Path, now: int | None = None, make_ideas: 
                       "watch_days": timing.watch_days(settings, conn, own, now),
                       "audit": audit.audit(settings, conn, own, now),
                       "comments": comments.summary(settings, conn, own, now)})
+    db.set_meta(conn, "week_plan", saved(days, chans, now))      # the 9 AM report reads today's part of it
+    conn.commit()
     parts = {"channels": chans, "hitrate": hitrate.summary(settings, conn, now), "problems": problems}
     doc = build_doc(settings, conn, now, days, parts)
     keep, documents = folders(home)
@@ -565,6 +567,20 @@ def build(settings, conn, pool, home: Path, now: int | None = None, make_ideas: 
     _tidy(keep)
     return {"html": html_path, "md": md_path, "send": send, "days": days, "week": week, "problems": problems,
             "caption": caption(settings, days, chans, problems), "doc": doc}
+
+
+def saved(days: list[dt.date], chans: list[dict], now: int) -> dict:
+    """The plan as it is kept in the database: for each channel, each idea with its posting day and time and its
+    making days, dates written out (so a later day can find its own part)."""
+    out = {"made_at": now, "days": [d.isoformat() for d in days], "channels": {}}
+    for c in chans:
+        s = c["plan"]
+        out["channels"][c["own"]["slug"]] = [
+            {"id": i["id"], "kind": i["kind"], "hook": i["hook"], "bonus": i["bonus"],
+             "post": [days[i["post"][0]].isoformat(), i["post"][1]],
+             "make": [[days[d].isoformat(), h] for d, h in i["make"]]}
+            for i in s["longs"] + s["shorts"]]
+    return out
 
 
 def caption(settings, days, chans: list[dict], problems: list[str]) -> str:

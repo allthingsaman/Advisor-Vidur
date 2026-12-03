@@ -79,7 +79,7 @@ class Plugin(PluginHome):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_draft", "vidur_ideas", "vidur_numbers", "vidur_pack",
                                                   "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "drafts", "hitrate",
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "daily", "drafts", "hitrate",
                                                      "idea", "ideas", "pack", "post", "skip", "titlecheck", "week"])
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
@@ -244,5 +244,11 @@ class PluginIdeas(PluginHome):
         self.assertIn("Vidur kabhi reply nahi karta", self.command("comments"))
         self.assertIn("Aise likho: /comments gaming", self.command("comments", "cricket"))
         self.assertIn("abhi koi idea liya nahi gaya", self.command("hitrate"))
-        for name in ("audit", "comments", "hitrate"):
+        for name in ("audit", "comments", "hitrate", "daily"):
             self.assertEqual(self.command(name, user="999"), "Only the owner can do that.")
+
+    def test_daily_report(self):
+        reply = self.command("daily")
+        self.assertTrue(reply.startswith("Vidur · roz ka report · "), reply)
+        self.assertIn("Ek fix: ", reply)
+        self.assertEqual(self.net.calls, [], "the command uses no AI: the 9 AM job adds the two lines")

@@ -34,6 +34,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/audit gaming` | The channel's last 28 days, ending in one fix |
 | `/comments` | What viewers asked for, corrected and asked in your comments |
 | `/hitrate` | Did the ideas you took become videos, and did they hit |
+| `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026) |
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
 | *A voice note with a thought* | A LinkedIn draft built from your own words |
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |

@@ -64,6 +64,10 @@ DEFAULTS = {
         "good_rating": 70,            # an idea at or above this is never marked "bonus", whatever the hours say
         "times": {"long": "19:00", "short": "13:00"},         # posting times used when the data is too thin
     },
+    # The 9 AM daily report: yesterday per channel, and the pace to YouTube's bar by this date
+    "daily": {
+        "goal_date": "2027-02-01",    # his goal: monetised before YouTube raises the bar on 1 Feb 2027
+    },
     # Comments on his own videos: read once a day with the YouTube key, sorted by the free AI (text only, no names)
     "comments": {
         "every_hours": 20,            # a channel's comments are read at most this often
@@ -282,6 +286,8 @@ def check(data) -> list[str]:
         v = comments.get(name)
         if not isinstance(v, int) or isinstance(v, bool) or v < 1:
             p.append(f"comments.{name} must be a whole number, 1 or more.")
+    if parse_date(section("daily").get("goal_date")) is None:
+        p.append("daily.goal_date must be a date like 2027-02-01.")
     cap = ai.get("max_tokens_per_call")
     if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
         p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")

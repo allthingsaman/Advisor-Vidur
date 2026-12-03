@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from vidur import channels, ideas, week
+from vidur import channels, db, ideas, week
 
 from .helpers import DAY, OWN, Base, niche_settings, seed_niche, seed_video
 from .test_ideas import topic
@@ -112,6 +112,10 @@ class Document(Base):
         self.assertTrue(planned)
         for idea_id in planned:
             self.assertIn(f"**{idea_id}**", md)
+        saved = db.get_meta(self.conn, "week_plan")
+        self.assertEqual((saved["days"][0], saved["days"][-1]), ("2027-01-10", "2027-01-16"), "kept for the 9 AM report")
+        self.assertEqual(sorted(i["id"] for i in saved["channels"]["riyacooks"]), sorted(planned))
+        self.assertTrue(all(i["post"][0] in saved["days"] for i in saved["channels"]["riyacooks"]))
         self.assertIn("### Sun 10 Jan", md)
         self.assertIn("| Id | Kya | Idea | Rating | Banao | Post | Kab tak |", md)
         self.assertIn("<table>", html)

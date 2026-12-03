@@ -19,6 +19,7 @@ title checks and a weekly plan file. The business advisor, publisher and scout c
 | The rating check | Tests the ratings on a past month, against a pass mark fixed beforehand |
 | Script packs | One brief per idea: the numbers, the headlines with links, your voice card, the task |
 | The weekly plan | A file every week (HTML for the phone, Markdown for another AI agent): what worked, when to post, and what to make and post each day, sized to your hours |
+| The daily report | Every morning: yesterday on each channel, whether it is on pace for YouTube's earning bar by your goal date and what that needs a day, and today's work |
 | Audit, comments, hit rate | One fix per channel; what viewers ask for in the comments (no names kept); whether the ideas you took became videos and hit |
 
 ```

@@ -31,3 +31,14 @@ def hours(minutes) -> str:
     """Watch time in hours, plainly: 29,808 minutes -> "497 hours"."""
     h = (minutes or 0) / 60
     return f"{h:.1f} hours" if h < 10 else f"{plain(h)} hours"
+
+
+def cut(text: str, n: int) -> str:
+    """A title shortened at a word, with "…" when something was left out: never cut in the middle of a word."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= n:
+        return text
+    head = text[: n - 1]
+    if " " in head:
+        head = head[: head.rfind(" ")]
+    return head.rstrip(" |·,:-/") + "…"

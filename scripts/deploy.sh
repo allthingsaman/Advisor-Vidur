@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Send Vidur's code to the server. Tests first; then the plugin (with Vidur's code inside it), the
-# timed-job scripts and the on-camera voice card. The rest of Vidur's data on the server (~/.hermes/vidur/) is never touched.
+# timed-job scripts, the on-camera voice card and the persona. The rest of Vidur's data on the server (~/.hermes/vidur/)
+# is never touched.
 #
 #   scripts/deploy.sh            send, then check the code loads on the server
 #   scripts/deploy.sh --restart  also restart Hermes' chat link (it waits for a reply in progress)
@@ -26,6 +27,18 @@ rsync -a --exclude __pycache__ scripts/server/ "$HOST:.hermes/scripts/"
 if [ -f private/cards/voice-on-camera.md ]; then
   ssh "$HOST" 'mkdir -p .hermes/vidur/cards && chmod 700 .hermes/vidur/cards .hermes/vidur/out 2>/dev/null; true'
   rsync -a --chmod=F600 private/cards/voice-on-camera.md "$HOST:.hermes/vidur/cards/voice-on-camera.md"
+fi
+
+# The persona (SOUL.md) is the block in docs/persona.md section 9. When it differs from the server's, the old one is
+# kept as SOUL.md.before-<date-time>, the new one goes in, and every running chat is told to rebuild its prompt on its
+# next message: Hermes keeps the persona a chat started with, so without this he would have to send /new.
+SOUL="$STAGE/SOUL.md"
+awk '/^## 9\. The persona file/{f=1;next} f&&/^```markdown/{g=1;next} g&&/^```$/{exit} g' docs/persona.md > "$SOUL"
+if [ -s "$SOUL" ] && ! ssh "$HOST" 'cat .hermes/SOUL.md' | cmp -s - "$SOUL"; then
+  ssh "$HOST" 'cp -p .hermes/SOUL.md ".hermes/SOUL.md.before-$(date +%Y%m%d-%H%M)"'
+  rsync -a --chmod=F600 "$SOUL" "$HOST:.hermes/SOUL.md"
+  ssh "$HOST" 'export PATH=$HOME/.local/bin:$PATH; hermes sessions refresh-prompts' | head -1
+  echo "   persona updated: every chat picks it up with its next message"
 fi
 
 echo "3. Check on the server"

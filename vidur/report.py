@@ -149,14 +149,14 @@ def _clean_title(title: str) -> str:
     return re.sub(r"\s*#\w+", "", title or "").strip() or (title or "")
 
 
-def advice(settings, pool, facts: str) -> str:
+def advice(settings, pool, facts: str, system: str = ADVISOR_SYSTEM, label: str = "The brief") -> str:
     """Vidur's two lines on top, or "" when no AI answers or the lines carry a number the facts don't have."""
     if pool is None:
         return ""
     for _ in range(2):
         try:
-            reply = ai.ask("The brief:\n\n" + facts[:5000], settings=settings, pool=pool, role="advisor",
-                           system=ADVISOR_SYSTEM, max_out=3000, temperature=0.5)
+            reply = ai.ask(f"{label}:\n\n" + facts[:5000], settings=settings, pool=pool, role="advisor",
+                           system=system, max_out=3000, temperature=0.5)
         except ai.AIError:
             return ""
         lines = [x.strip() for x in reply.text.strip().splitlines() if x.strip()][:2]

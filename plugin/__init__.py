@@ -5,7 +5,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
 
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack)
-  Commands, code only: /drafts [N], /post N, /skip N, /brief, /ideas [channel], /idea G12, /pack G12,
+  Commands, code only: /drafts [N], /post N, /skip N, /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
@@ -18,12 +18,12 @@ import os
 import time
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, cards, comments, db, hitrate, ideas, keys, marks, pack, paths, report,
+    from .vidur import (alerts, audit, cards, comments, daily, db, hitrate, ideas, keys, marks, pack, paths, report,
                         settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, cards, comments, db, hitrate, ideas, keys, marks, pack, paths, report,
+    from vidur import (alerts, audit, cards, comments, daily, db, hitrate, ideas, keys, marks, pack, paths, report,
                        settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
     from vidur.publish import drafts
@@ -357,6 +357,10 @@ def _say(text: str) -> None:
         pass
 
 
+def cmd_daily(settings, conn, home, arg):
+    return daily.text(settings, conn, use_ai=False)
+
+
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
     return report.morning(settings, conn, pool, home, use_ai=False)
@@ -369,6 +373,7 @@ COMMANDS = [
     ("post", cmd_post, "Post draft N to your Telegram channel", "[N]"),
     ("skip", cmd_skip, "Drop draft N", "[N]"),
     ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
+    ("daily", cmd_daily, "Yesterday on each channel, the pace to monetise by 1 Feb, today's work (also at 9 AM)", ""),
     ("ideas", cmd_ideas, "This week's ideas; /ideas gaming for one channel with reasons", "[channel]"),
     ("idea", cmd_idea, "One idea in full: /idea G12", "[id]"),
     ("pack", cmd_pack, "Take an idea and make its script pack: /pack G12", "[id]"),

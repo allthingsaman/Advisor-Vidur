@@ -16,6 +16,8 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 *2 PM and 8 PM when something is hot ([ideas.md](ideas.md), sections 5 to 7).*
 ***The weekly plan (3 Dec 2026):** every Saturday at 7 PM a plan file (HTML for the phone, .md for another AI agent), posting*
 *times, `/audit`, `/comments` and `/hitrate` ([ideas.md](ideas.md), sections 11 to 15).*
+***The daily report (3 Dec 2026):** every day at 9 AM (and `/daily`): yesterday on each channel, the pace to monetise by*
+*1 Feb 2027, and today's work ([building.md](building.md), section 3.2).*
 *He was called Odin until 1 Dec 2026.*
 
 New here? Read the "In simple words" part of [architecture.md](architecture.md) first.

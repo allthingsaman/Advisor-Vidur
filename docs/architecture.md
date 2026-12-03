@@ -335,6 +335,7 @@ and how much of each free limit was used today.
 | Every hour, 6 AM–9 PM | Collect | A: script only |
 | Every few minutes | Publish any post you scheduled for now | A: script only |
 | 7:00 AM | **Morning brief:** top ideas, deadlines, releases, what's in the post queue | B: with the AI |
+| 9:00 AM | **The daily channel report:** yesterday on each channel, the pace to monetise by 1 Feb 2027, today's plan (built 3 Dec 2026) | A: script only, plus two checked lines of advice |
 | 8:00, 9:00, 10:00 AM | Clip Scout, tech news, jobs | B |
 | Every 2 hours, 9 AM–9 PM | **Hot check** | C: only when it matters |
 | Saturday 7:00 PM | **The weekly content plan** as two files: what worked, when to post, what to make and post each day (built 3 Dec 2026) | A: script only |

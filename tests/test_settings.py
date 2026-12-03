@@ -116,6 +116,7 @@ class ProblemsInPlainWords(unittest.TestCase):
         self.one("plan.times.long must be a time like", plan={"times": {"long": "7 PM"}})
         self.one("plan.good_rating must be a number from 0 to 100", plan={"good_rating": 170})
         self.one("comments.idea_asks must be a whole number", comments={"idea_asks": 0})
+        self.one("daily.goal_date must be a date like 2027-02-01", daily={"goal_date": "1 Feb"})
 
     def test_owner_and_goals(self):
         self.one("between 80 and 400", owner={"speaking_speed_wpm": 2200})
