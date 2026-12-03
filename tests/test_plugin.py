@@ -109,6 +109,14 @@ class Plugin(Base):
         self.assertIn("Which draft?", self.command("skip"))
         self.assertIn("is not a draft number", self.command("skip", "x"))
         self.assertTrue(self.command("brief", platform="cli", user="").startswith("Vidur · subah ka update"))
+        import enum
+
+        class Platform(enum.Enum):
+            TELEGRAM = "telegram"
+        self.assertEqual(self.ctx.commands["skip"]("1", source=SimpleNamespace(user_id="999", platform=Platform.TELEGRAM)),
+                         "Only the owner can do that.", "Hermes may pass the platform as an enum")
+        self.assertIn("Which draft?", self.ctx.commands["post"]("", source=None))
+        self.assertIn("Which draft?", self.ctx.commands["post"]("", source=SimpleNamespace(platform="oneshot")))
 
     def test_a_voice_note_in_urdu_letters_is_heard_again_as_hindi(self):
         note = self.home / "note.ogg"

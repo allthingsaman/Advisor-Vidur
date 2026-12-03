@@ -174,14 +174,25 @@ TOOLS = [
 
 # --- commands (code only; the AI is not involved) -------------------------------------------------------------
 
+# Chat apps, where anyone could write to the bot: there only the owner's own account counts.
+# Anything else (Hermes' command line on the server, the dashboard) can only be reached by the owner.
+CHAT_PLATFORMS = frozenset("""telegram discord whatsapp slack signal matrix email sms teams google_chat qqbot irc
+mattermost line wechat""".split())
+
+
+def _platform(source) -> str:
+    value = getattr(source, "platform", "") if source is not None else ""
+    value = getattr(value, "value", value)              # an enum in some Hermes versions
+    return str(value or "").lower().rsplit(".", 1)[-1]
+
+
 def _from_owner(source) -> bool:
-    if source is None:                  # the server's own command line
+    platform = _platform(source)
+    if platform not in CHAT_PLATFORMS:
         return True
-    user = str(getattr(source, "user_id", "") or "")
-    platform = str(getattr(source, "platform", "") or "").lower()
-    if platform in ("cli", "local", "tui", ""):
-        return True
-    return user in _owner_ids()
+    ok = str(getattr(source, "user_id", "") or "") in _owner_ids()
+    log.info("vidur: command from %s, owner=%s", platform, ok)
+    return ok
 
 
 def _command(fn, needs_owner: bool = True):
