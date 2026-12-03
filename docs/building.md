@@ -168,8 +168,11 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/pack G12` | Same as saying "G12 liya": the mark, then the pack |
 | `/alerts`, `/alerts off`, `/alerts on` | The hot alerts' state, and the switch |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* These commands work when typed, but aren't
-in Telegram's "/" menu: it holds 60 entries and Hermes' own commands fill it first.
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 8 sit at the top of Telegram's "/" menu**
+(his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
+lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
+written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
+`/idea`, `/pack`, `/post` and `/skip` only ask which one.
 
 **The two guards:**
 - **No terminal, files, code, browser or sending messages for the AI.** Those tool groups are switched off for Telegram,
@@ -178,6 +181,7 @@ in Telegram's "/" menu: it holds 60 entries and Hermes' own commands fill it fir
 
 **Other settings changed on 3 Dec:** a message sent while Vidur is replying now waits its turn (`busy_input_mode: queue`)
 instead of cancelling the reply. Backups of every changed file sit next to it on the server (`*.before-step1`).
+On 3 Dec evening the menu priority above was added to `~/.hermes/config.yaml` (backup `config.yaml.before-menu`).
 
 ### 3.3 The morning brief
 

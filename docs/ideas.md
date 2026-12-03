@@ -261,8 +261,8 @@ reached does it make one here with `python -m vidur pack G12`. The voice card re
 - **The AI understands plain words too:** "G12 liya", "G12 le raha hoon", "G12 banaunga", "G12 ka pack".
   It is told never to write the script itself.
 - **Every reply fits in one Telegram message** (the longest, the whole week's list, was about 3,900 letters).
-- **The commands work when typed, but aren't in Telegram's "/" menu.** That menu holds 60 entries, and Hermes'
-  own commands fill it first.
+- **Vidur's 8 commands sit at the top of Telegram's "/" menu** (brief, ideas, idea, pack, alerts, drafts, post, skip).
+  Tapped from the menu without a value, `/idea`, `/pack`, `/post` and `/skip` only ask which one; nothing happens.
 
 ## 7. Hot alerts (3 Dec 2026)
 

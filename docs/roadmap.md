@@ -23,7 +23,8 @@
 
 **Your tests (3 Dec):** `/brief`, `/drafts`, `/post` (went out to @atgamingthings) and a voice note worked. **Still to do:** send `/new` once on Telegram (your chat started before persona v2, and Hermes keeps the persona a chat started with); a friend messages the bot. The message format gets reworked together later.
 **Step 2b, for you to test:** `/ideas`, `/idea G12`, "G12 liya", then "Vidur pack G12 ka script likho" in a laptop Claude Code chat; `/alerts off` and `/alerts on`; the first alert (8 PM, if anything is hot) and the brief's "ABHI HOT" part.
-**Next chat:** "Vidur step 2c: the on-camera voice card and title checks" (content first; the scripts sound like you, and each idea gets titles checked against what works). The other choice: "Vidur step 1b: the Vidur tab".
+Since 3 Dec evening Vidur's 8 commands sit at the top of Telegram's "/" menu (your wish).
+**Next chat (your choice, 3 Dec):** "Vidur step 2c: the on-camera voice card and title checks" (content first; the scripts sound like you, and each idea gets titles checked against what works). After it: "Vidur step 1b: the Vidur tab".
 
 ---
 

@@ -319,14 +319,16 @@ def cmd_brief(settings, conn, home, arg):
     return report.morning(settings, conn, pool, home, use_ai=False)
 
 
+# Every hint is written as optional ("[N]", never "<N>"): Hermes leaves a command whose hint starts with "<" out of
+# Telegram's "/" menu. Sent without a value, each command only asks which one, so tapping it in the menu is safe.
 COMMANDS = [
     ("drafts", cmd_drafts, "Drafts waiting for you; /drafts N shows one exactly as it will go out", "[N]"),
-    ("post", cmd_post, "Post draft N to your Telegram channel", "<N>"),
-    ("skip", cmd_skip, "Drop draft N", "<N>"),
+    ("post", cmd_post, "Post draft N to your Telegram channel", "[N]"),
+    ("skip", cmd_skip, "Drop draft N", "[N]"),
     ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
     ("ideas", cmd_ideas, "This week's ideas; /ideas gaming for one channel with reasons", "[channel]"),
-    ("idea", cmd_idea, "One idea in full: /idea G12", "<id>"),
-    ("pack", cmd_pack, "Take an idea and make its script pack: /pack G12", "<id>"),
+    ("idea", cmd_idea, "One idea in full: /idea G12", "[id]"),
+    ("pack", cmd_pack, "Take an idea and make its script pack: /pack G12", "[id]"),
     ("alerts", cmd_alerts, "Hot alerts: today's, and /alerts off or /alerts on", "[on|off]"),
 ]
 

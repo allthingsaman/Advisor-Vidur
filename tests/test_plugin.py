@@ -27,7 +27,7 @@ def load_plugin():
 
 class Ctx:
     def __init__(self):
-        self.tools, self.commands, self.hooks = {}, {}, {}
+        self.tools, self.commands, self.hooks, self.hints = {}, {}, {}, {}
         self.posted = []
 
     def post_message(self, text):
@@ -38,6 +38,7 @@ class Ctx:
 
     def register_command(self, name, handler, description="", args_hint=""):
         self.commands[name] = handler
+        self.hints[name] = args_hint
 
     def register_hook(self, name, callback):
         self.hooks[name] = callback
@@ -128,6 +129,23 @@ class Plugin(PluginHome):
                          "Only the owner can do that.", "Hermes may pass the platform as an enum")
         self.assertIn("Which draft?", self.ctx.commands["post"]("", source=None))
         self.assertIn("Which draft?", self.ctx.commands["post"]("", source=SimpleNamespace(platform="oneshot")))
+
+    def test_every_command_can_sit_in_telegrams_menu_and_alone_only_asks_which(self):
+        for name, hint in self.ctx.hints.items():
+            self.assertFalse(hint.strip().startswith("<"), f"/{name}: Hermes leaves a '<…>' hint out of the menu")
+        self.tool("vidur_draft", text="Aaj ka post")
+        self.command("drafts", "1")
+        conn = db.connect(self.home / "vidur.db")
+        self.addCleanup(conn.close)
+        before = conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone()
+        self.assertIn("Which draft?", self.command("post"))
+        self.assertIn("Which draft?", self.command("skip"))
+        self.assertIn("Kaunsa idea?", self.command("pack"))
+        self.assertIn("Kaunsa idea?", self.command("idea"))
+        self.assertEqual(conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone(), before,
+                         "a tap on /post or /skip in the menu changes nothing")
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
+        self.assertEqual(self.net.calls, [], "nothing was sent anywhere")
 
     def test_a_voice_note_in_urdu_letters_is_heard_again_as_hindi(self):
         note = self.home / "note.ogg"
