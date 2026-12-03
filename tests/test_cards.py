@@ -87,3 +87,5 @@ class Cards(Base):
                      f"Vidur pack {self.long_id} ka script likho", "Claude Code use khud le aayega"):
             self.assertIn(part, text)
         self.assertIn("pehle bhi liya tha", cards.pack_reply(self.s, got, again=True))
+        self.assertIn(f"pichhle 7 din ki 40 headlines mili; sabse nayi {pack.NEWS_SHOWN} pack mein hain",
+                      cards.pack_reply(self.s, {**got, "headlines": 40}), "many headlines: say how many went in")

@@ -12,6 +12,8 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 *the rating check on last month, and the script pack for Claude Code ([ideas.md](ideas.md)).*
 ***Step 1 runs on the server (3 Dec 2026):** the Vidur plugin, the 7 AM brief, the hourly collect, and posts to your*
 *Telegram channel only on your `/post` ([building.md](building.md), section 3.2). Still to come: the Vidur tab.*
+***Ideas on Telegram (3 Dec 2026):** `/ideas`, `/idea G12`, "G12 liya" makes the pack, and hot alerts in the brief and at*
+*2 PM and 8 PM when something is hot ([ideas.md](ideas.md), sections 5 to 7).*
 *He was called Odin until 1 Dec 2026.*
 
 New here? Read the "In simple words" part of [architecture.md](architecture.md) first.

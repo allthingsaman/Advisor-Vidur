@@ -5,7 +5,7 @@ how the rating is tested, and what a script pack is.
 
 What Vidur does for you overall is in [capabilities.md](capabilities.md). How the code is laid out is in [building.md](building.md).
 
-*2 Dec 2026. Built and tested on the laptop. It runs by hand (`python -m vidur …`) until the plugin puts it on Telegram.*
+*2 Dec 2026: built and tested on the laptop. 3 Dec 2026: on Telegram too (`/ideas`, `/idea G12`, "G12 liya", hot alerts).*
 
 ## In simple words
 
@@ -17,7 +17,9 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 5. **You get a list per channel each week:** 7 Shorts and 2–4 long videos, on your 3:1 rule.
 6. **The rating is tested on last month** against a pass mark that was fixed before the test ran. Every list says how the test went.
 7. **For any idea, Vidur writes a script pack:** the numbers, the headlines with their links, your voice card and the task.
-   Claude Code on your laptop checks the facts and writes the script from it.
+   You take an idea on Telegram ("G12 liya"); Claude Code on your laptop checks the facts and writes the script from it.
+8. **Hot alerts:** when a video in your niche takes off, or a big story breaks that no watched channel has covered,
+   Vidur tells you: in the 7 AM brief, and at 2 PM and 8 PM only when something is hot.
 
 **Words used on this page:**
 
@@ -31,6 +33,8 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 | hit | A video, or a topic's videos, at 1.5 times the usual or more |
 | core / explore | Your 3:1 rule: core is what the niche is already proving; explore is the experiment |
 | script pack | One file with everything about one idea, written for Claude Code |
+| G12 | An idea's name: your channel's letter (G gaming, M movies, A anime) and its number |
+| liya | "I'm taking this idea": Vidur marks it as yours and makes its pack |
 
 ---
 
@@ -234,9 +238,69 @@ The pack tells Claude Code that everything quoted from news sites and other chan
 **Using it:** the command ends by printing one line to say in a Claude Code chat, like
 *"Vidur pack M12 ka script likho: …"*. The script lands in your `Scripts/<channel>/` folder.
 
+**Taken on Telegram (3 Dec 2026):** "G12 liya" or `/pack G12` makes the pack **on the server**, in
+`~/.hermes/vidur/out/packs/`. It isn't sent as a file on Telegram. In the laptop chat, Claude Code first runs
+`scripts/get-pack.sh G12`, which copies the newest G12 pack to `private/out/packs/`. Only if the server can't be
+reached does it make one here with `python -m vidur pack G12`. The voice card reaches the server with every deploy.
+
 ---
 
-## 6. Keeping the data fresh
+## 6. Ideas on Telegram (3 Dec 2026)
+
+| You send | You get |
+|---|---|
+| `/ideas` | This week's ideas for all three channels, two lines each: the name (G12), the working title, the rating |
+| `/ideas gaming` | One channel only (gaming, movies, anime, or its letter), each with Demand, Timing, Gap, Fit and a "Kyun:" line |
+| `/idea G12` | One idea in full: the 4 parts of its rating, the videos that did well on the topic (with links), the last 2 days' news (with "Khabar padho" links) |
+| "G12 liya" or `/pack G12` | The idea is marked as yours and its pack is made (about half a minute). The reply ends with the line to say in Claude Code |
+| `/alerts` | Whether alerts are on, and what was sent lately |
+| `/alerts off`, `/alerts on` | Stop or start the 2 PM and 8 PM alerts and the brief's hot part |
+
+- **A mark is kept.** Taking an idea twice says "pehle bhi liya tha". A new week's list keeps your taken ideas as taken.
+  Every mark is saved with its time, ready for Vidur's hit rate later.
+- **The AI understands plain words too:** "G12 liya", "G12 le raha hoon", "G12 banaunga", "G12 ka pack".
+  It is told never to write the script itself.
+- **Every reply fits in one Telegram message** (the longest, the whole week's list, was about 3,900 letters).
+- **The commands work when typed, but aren't in Telegram's "/" menu.** That menu holds 60 entries, and Hermes'
+  own commands fill it first.
+
+## 7. Hot alerts (3 Dec 2026)
+
+**Two kinds:**
+
+| Kind | When it fires |
+|---|---|
+| Taking off | A watched channel's video on a topic is under 48 hours old and at 3 times that channel's usual or more. The topic has a Gap of 50 or more, fits the niche, and you haven't posted on it in 7 days |
+| Big news | A story in your niche from the last 24 hours, carried by 5 or more news outlets, that no watched channel and none of your channels has covered since it broke |
+
+**When:** in the 7 AM brief (as "ABHI HOT", after the advice), and at **2 PM and 8 PM, only when something is hot**.
+An empty slot sends nothing. At most 3 items a message. The same topic isn't sent again for 7 days.
+
+**Each alert becomes an idea** (state "hot", a 2-day deadline), so "G25 liya" works on it like on any other.
+A news-only idea gets Demand 40 and Gap 100, and low trust: a story is news, not proof that people will watch.
+
+**Settings** (`alerts:` in `vidur.yaml`): `max_items 3`, `repeat_days 7`, `rising_hours 48`, `rising_times 3.0`,
+`gap_min 50`, `news_hours 24`, `news_outlets 5`, and `kinds` to switch one kind off.
+
+**The replay.** Before the first alert went out, the rules were run on the past days with a pass mark fixed in the
+code beforehand: a kind of alert stays on only if it would have sent **3 items a day or fewer** on average.
+
+| Kind | Items in the replay | A day | Result |
+|---|---|---|---|
+| Taking off | 2 | 1.2 | Pass |
+| Big news | 2 | 1.2 | Pass |
+
+The replay could cover only 1.7 days (the server's history starts on 1 Dec 2026, 10:47 PM), so it is a sanity check,
+not proof. `python -m vidur alerts --replay 7` runs it again; nothing is sent or saved. Every alert message says the
+alerts are new and untested, until enough marks and results exist to check them properly.
+
+**What the free AI does here:** it only names a story's topic (like "One Piece"), so it can be matched to what the
+channels made. If it can't be asked, news alerts are skipped without a word (`python -m vidur alerts` shows why);
+taking-off alerts still work.
+
+---
+
+## 8. Keeping the data fresh
 
 **Since 3 Dec 2026 the server collects every hour** (6:40 AM to 9:40 PM), labels new titles, and works out the week's
 ideas before the 7 AM brief. The laptop's own twice-a-day collect is switched off, so the YouTube allowance isn't spent twice.
@@ -250,7 +314,7 @@ scripts/backup.sh now          copy the server's data down now (also refreshes p
 
 `scripts/laptop-timer.sh install` still exists, for running Vidur on a laptop alone.
 
-## 7. Your own channels' numbers (the read-only connection, 2 Dec 2026)
+## 9. Your own channels' numbers (the read-only connection, 2 Dec 2026)
 
 ```
 python -m vidur connect youtube      sign in once per channel (a fresh, empty browser window each time)
@@ -267,10 +331,9 @@ python -m vidur numbers              watch hours, Shorts views, subscribers, whe
 - **Impressions and click rate** come in a daily file Google makes; it was switched on at the first read.
 - **The Earn page stays the judge.** Vidur's hours were within 10% of it on the first read.
 
-## 8. What isn't built yet
+## 10. What isn't built yet
 
-- Ideas, packs and alerts **on Telegram** (the plugin step).
-- **Hot alerts** for news that no watched channel has covered yet.
-- Your **marks** ("G12 liya") and Vidur's own hit rate.
+- **Vidur's own hit rate:** your marks are saved, but not yet joined to how the videos did.
+- **A check of the alerts** on real results (they are untested; only the replay above ran).
 - Titles and thumbnail checks, the channel audit, the weekly plan, comments.
 - A fuller **on-camera voice card** made from more of your own videos.

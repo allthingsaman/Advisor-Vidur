@@ -67,7 +67,9 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 
 ### What you get
 - **The morning brief (7 AM):** top ideas per channel, today's deadlines, and what's releasing soon.
-- **Hot alerts:** something in your niche is taking off and there's a Hindi gap, with a deadline.
+- **Hot alerts (built 3 Dec 2026):** a video in your niche taking off with a Hindi gap, or big news no channel has covered yet,
+  with a 2-day deadline. In the 7 AM brief, and at 2 PM and 8 PM only when something is hot ([ideas.md](ideas.md), section 7).
+- **Ideas on Telegram (built 3 Dec 2026):** `/ideas`, `/idea G12`, and "G12 liya" to take one: Vidur saves your mark and makes its pack.
 - **Viral finder:** videos that beat their own channel's normal by a wide margin, and what they have in common.
 - **Idea cards:** the idea, why now, the data, the **Hindi gap**, core or explore (your 3:1 rule), the deadline,
   **the format**, and how sure Vidur is.

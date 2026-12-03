@@ -21,6 +21,7 @@ DAY = 86400
 VOICE_CARD = "cards/voice-on-camera.md"
 OWN_SHARE = 0.2            # a fifth of a long video's time is left for the owner's own opinion slots
 SHORT_SECONDS = (30, 55)
+NEWS_SHOWN = 14           # the newest headlines written into a pack
 LONG_MINUTES = {"long": (8, 12), "shorts": (6, 9)}     # by the channel's lean: a watch-hours channel goes longer
 
 
@@ -217,7 +218,7 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
     if headlines:
         outlets = len({h["publisher"] or h["title"] for h in headlines})
         L += [f"{len(headlines)} headlines from {outlets} outlets. A headline is a claim by that outlet, not a fact.", ""]
-        for h in headlines[:14]:
+        for h in headlines[:NEWS_SHOWN]:
             when = dt.datetime.fromtimestamp(h["published_at"], tz).strftime("%d %b") if h["published_at"] else "no date"
             L.append(f"- {when} · {_cell(h['publisher']) or 'unknown outlet'} · {_cell(h['title'])} · {h['url']}")
     else:

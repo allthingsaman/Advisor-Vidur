@@ -8,7 +8,7 @@ import datetime as dt
 import json
 import time
 
-from . import ideas, label, marks
+from . import ideas, label, marks, pack
 from .report import _clean_title, link
 from .words import plain
 
@@ -173,7 +173,9 @@ def pack_reply(settings, got: dict, again: bool = False) -> str:
     if found:
         out.append(f"Is hafte YouTube pe: is topic pe {found['on_topic']} video mile, unme {found['hindi']} Hindi "
                    "ya Hinglish mein.")
-    out.append(f"News: pichhle 7 din ki {got['headlines']} headlines pack mein hain (links ke saath).")
+    n = got["headlines"]
+    out.append(f"News: pichhle 7 din ki {n} headlines mili; sabse nayi {min(n, pack.NEWS_SHOWN)} pack mein hain (links ke "
+               "saath)." if n > pack.NEWS_SHOWN else f"News: pichhle 7 din ki {n} headlines pack mein hain (links ke saath).")
     if got.get("problems"):
         out.append("Dhyan do: " + "; ".join(got["problems"])[:200])
     examples = (facts.get("examples") or [])[:3]
