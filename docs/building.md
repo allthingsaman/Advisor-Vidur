@@ -156,7 +156,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
 | **The hot alerts** (`scripts/server/vidur_alerts.py`) | Hermes timed job `vidur-alerts`, 2:00 PM and 8:00 PM | Sends what is hot; sends nothing when nothing is ([ideas.md](ideas.md), section 7) |
-| **The weekly plan** (`scripts/server/vidur_week.py`) | Hermes timed job `vidur-week`, Saturday 7:00 PM | Makes next week's ideas, then sends the plan as two files (an HTML and a .md) with a short message ([ideas.md](ideas.md), section 11). The files are copied to `~/.hermes/cache/documents/`, the folder Hermes sends files from; a `MEDIA:<path>` line in the job's output is what makes Hermes send one |
+| **The weekly plan** (`scripts/server/vidur_week.py`) | Hermes timed job `vidur-week`, Saturday 7:00 PM | Makes next week's ideas, then sends the plan as two files (an HTML and a .md) with a short message ([ideas.md](ideas.md), section 11). The files are copied to `~/.hermes/cache/documents/`, the folder Hermes sends files from; a `MEDIA:<path>` line in the job's output is what makes Hermes send one. Job id `bf5579845a3d`, made on 3 Dec 2026 with `--no-wrap-response`, so the message has no "Cronjob Response" header; first run Sat 5 Dec |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2 ([persona.md](persona.md), section 9) |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
 
@@ -202,6 +202,7 @@ written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out o
 **Other settings changed on 3 Dec:** a message sent while Vidur is replying now waits its turn (`busy_input_mode: queue`)
 instead of cancelling the reply. Backups of every changed file sit next to it on the server (`*.before-step1`).
 On 3 Dec evening the menu priority above was added to `~/.hermes/config.yaml` (backup `config.yaml.before-menu`).
+On 3 Dec night (step 2d) `/week`, `/audit`, `/comments` and `/hitrate` were added to it (backup `config.yaml.before-2d`), and the order was checked against Telegram's own copy of the menu.
 
 ### 3.3 The morning brief
 
