@@ -7,6 +7,8 @@ He was called Odin until 1 Dec 2026. He is standalone: never mix him with PostKa
 The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply here too.
 
 ## At the start of every chat here
+0. **Read `VISION.md` first:** Aman's end vision for Vidur, his goals, the lines that don't move, and when to call him out
+   (section 7: if a request moves away from the vision, say so plainly and once before doing it; then he decides).
 1. Read `docs/README.md`, then the pages that fit the task:
    - `docs/architecture.md`: what Vidur is, the path of a message and of a post, his parts.
    - `docs/building.md`: the folder layout, tools, the `/post` command, tests, how code reaches the server.
@@ -27,7 +29,7 @@ The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply
 - Keys: `~/Desktop/Vishwakarma/MyApiKeys.env`. Never print, copy into chat or commit a key. Test with scripts that show status only.
 - Never run `sudo`, on the laptop or the server: give the owner one checked command block.
 - The core code must run and be tested on the laptop without Hermes, without internet and without keys.
-- Local only, never to GitHub: `discussion.md`, `step0/`, `step0-trial-report.md`, `step1-keys.md`, `private/`,
+- Local only, never to GitHub: `VISION.md`, `discussion.md`, `step0/`, `step0-trial-report.md`, `step1-keys.md`, `private/`,
   `docs/install.md`, `docs/setup.md`, `docs/youtube-skills-review.md`, and any other creator's name.
 - Say "install" for Hermes (it isn't ours). "Deploy" or "send to the server" is for Vidur's own code.
 - Simple, everyday words. Update the docs, `../HANDOVER.md` and the memory note when something changes.
