@@ -29,7 +29,7 @@ Since 3 Dec evening Vidur's commands sit at the top of Telegram's "/" menu (your
 **Step 2c, for you to test:** `/titlecheck` with a title of yours; read the new voice card (`private/cards/voice-on-camera.md`) and say what's wrong; the next script you ask for.
 **Open question:** three early ALL THINGS videos (Jan–Feb 2022) end with "main tha gaurav from all things", so they were left out of the voice card. Are they yours?
 **Step 2d, for you to test:** the first Saturday 7 PM file (open the HTML on the phone; give the .md to your other AI agent); `/week`, `/audit`, `/comments`, `/hitrate`; compare the suggested times with Studio's Audience chart; say if 4 hours a long video and 45 minutes a Short are right.
-**Version 1 = everything on this page, by Sun 6 Dec 2026** (your word, 3 Dec night: build it all first, polish after). Order: the 9 AM daily report (built 3 Dec), the five weekly-plan fixes, the rest of step 3, step 4, step 5, step 6, step 1b (the tab), then the GitHub release as "Vidur Assistant". Left in step 2: a Gaming Things source for the voice card.
+**Version 1 = everything on this page, by Sun 6 Dec 2026** (your word, 3 Dec night: build it all first, polish after). Order: the 9 AM daily report (built 3 Dec), the five weekly-plan fixes (built 3 Dec, Vidur 0.7.2), the rest of step 3, step 4, step 5, step 6, step 1b (the tab), then the GitHub release as "Vidur Assistant". Left in step 2: a Gaming Things source for the voice card.
 
 **The daily report, for you to test:** the first 9 AM report (Fri 4 Dec); `/daily`; do yesterday's views look right next to Studio?
 
