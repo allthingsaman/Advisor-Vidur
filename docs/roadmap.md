@@ -20,7 +20,7 @@
 | **Step 1 on the server:** the Vidur plugin (four tools, `/brief`, `/drafts`, `/post`, `/skip`), the guard (no terminal, files, code or browser for the chat), persona v2 ("tum"), the 7 AM brief laid out by code, the hourly collect, posts to your Telegram channel only on `/post`, the configuration page as a service, a weekly backup to the laptop ([building.md](building.md), section 3.2) | 3 Dec 2026 |
 | **The laptop half of step 2 (content analyst):** the watch list Vidur grows (36 Hindi-speaking creators found, 12 per channel), a free AI labelling about 4,100 video titles, ideas with ratings made by code, the rating check on November (**failed** its pass mark: better than random by 14 points, but "copy last week's biggest topic" did 5 points better; 132 topics tested), the script pack for Claude Code, and a twice-a-day collect on the laptop. 183 tests ([ideas.md](ideas.md)) | 2 Dec 2026 |
 
-**Waiting for you:** try `/brief`, `/drafts` and one `/post` on Telegram; ask a friend to message the bot.
+**Your tests (3 Dec):** `/brief`, `/drafts`, `/post` (went out to @atgamingthings) and a voice note worked. **Still to do:** send `/new` once on Telegram (your chat started before persona v2, and Hermes keeps the persona a chat started with); a friend messages the bot. The message format gets reworked together later.
 **Next chat:** "Vidur step 1b: the Vidur tab" (Setup, Connections, You, Persona on the configuration page).
 
 ---
