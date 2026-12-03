@@ -131,6 +131,7 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
     L += ["", "## 2. Length and words"]
     if is_short:
         lo, hi = SHORT_SECONDS
+        length = f"Short, {lo} se {hi} second (about {round(lo * wpm / 60)} se {round(hi * wpm / 60)} words)"
         L += [f"- A Short of {lo} to {hi} seconds: **{round(lo * wpm / 60)} to {round(hi * wpm / 60)} words** at his "
               f"{wpm} words a minute.",
               "- The hook is the first sentence and holds the reason to stay. No greeting."]
@@ -140,6 +141,7 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
     else:
         lo, hi = LONG_MINUTES[own["lean"]]
         written = lambda m: round(m * wpm * (1 - OWN_SHARE) / 10) * 10   # noqa: E731
+        length = f"long video, {lo} se {hi} minute (about {written(lo):,} se {written(hi):,} words, opinion slots alag)"
         L += [f"- A long video of {lo} to {hi} minutes. He speaks {wpm} words a minute.",
               f"- About a fifth of the time is his own opinion slots, so write **{written(lo):,} to {written(hi):,} "
               "words** and mark the slots.",
@@ -277,5 +279,6 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
     path.write_text("\n".join(L) + "\n", encoding="utf-8")
     conn.execute("UPDATE ideas SET state = 'packed', updated_at = ? WHERE id = ? AND state = 'new'", (now, idea["id"]))
     conn.commit()
-    return {"path": path, "problems": problems, "target": target,
+    return {"path": path, "problems": problems, "target": target, "idea": idea, "own": own, "name": name,
+            "length": length, "found": found, "headlines": len(headlines),
             "ask": f"Vidur pack {idea['id']} ka script likho: {path}"}

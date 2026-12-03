@@ -529,6 +529,11 @@ def working_titles(settings, pool, ideas: list[dict]) -> dict[int, str]:
     return out
 
 
+def letters(conn) -> dict[str, str]:
+    """Each of the owner's channels (by slug) -> the letter its idea ids start with (M, G, A ...)."""
+    return db.get_meta(conn, "idea_letters", {}) or {}
+
+
 def _letter(conn, settings, own: dict) -> str:
     letters = db.get_meta(conn, "idea_letters", {}) or {}
     if own["slug"] not in letters:
@@ -561,51 +566,10 @@ def make(settings, conn, pool=None, now: int | None = None, use_ai: bool = True,
         n_long = max(lo_l, min(hi_l, sum(t["parts"]["demand"] >= 55 for t in topics)))
         chosen = [(t, "long") for t in pick(topics, n_long, "long", own)] + \
                  [(t, "short") for t in pick(topics, hi_s, "short", own)]
-        ideas = []
-        for t, kind in chosen:
-            advice, advice_why = format_advice(t, own)
-            angle = best_angle(t, kind)
-            until, until_why = deadline(t, now)
-            examples = sorted([v for v in t["videos"] if v["score"] is not None], key=lambda v: -v["score"])[:3] \
-                or sorted(t["videos"], key=lambda v: -v["views"])[:3]
-            best = t.get("best_video")
-            ideas.append({
-                "topic": t["topic"], "name": t["name"], "topic_name": label.name_of(conn, base_of(t["topic"])),
-                "kind": kind, "angle": angle, "rating": t["rating"],
-                "parts": t["parts"], "sure": sureness(t), "role": "core" if t["core"] else "explore",
-                "deadline": until, "why": why_line(t), "headlines": t["headlines"], "examples": examples,
-                "facts": {"format": advice, "format_why": advice_why, "deadline_why": until_why, "fit": t["fit"],
-                          "outlets": t["outlets"], "news_level": t["news_level"], "headlines": t["headlines"],
-                          "release": t["release"],
-                          "release_days": t["release_days"], "channels": t["channels"], "videos": len(t["videos"]),
-                          "median": t["median"], "hits": t["hits"], "covered_7d": t["covered_7d"],
-                          "best": t.get("best"), "best_video": best and {k: best[k] for k in (
-                              "id", "title", "channel", "kind", "views", "age_days", "preferred")},
-                          "demand_usual": t["demand_usual"], "demand_best": t["demand_best"],
-                          "active": t["active"],
-                          "examples": [{k: v[k] for k in ("id", "title", "channel", "kind", "angle", "views", "score",
-                                                           "age_days")} for v in examples]}})
+        ideas = [record(conn, t, kind, own, now) for t, kind in chosen]
         titles = working_titles(settings, pool, ideas) if use_ai else {}
-        letter = _letter(conn, settings, own)
         for n, i in enumerate(ideas, 1):
-            title = titles.get(n) or f"{i['name']}: {i['angle']}"
-            known = conn.execute("SELECT id, title FROM ideas WHERE channel = ? AND week = ? AND topic = ? AND kind = ?",
-                                 (own["slug"], week, i["topic"], i["kind"])).fetchone()
-            if known:
-                conn.execute(
-                    "UPDATE ideas SET angle = ?, title = ?, why = ?, rating = ?, parts = ?, sure = ?, role = ?, "
-                    "deadline = ?, facts = ?, updated_at = ? WHERE id = ?",
-                    (i["angle"], titles.get(n) or known["title"], i["why"], i["rating"], json.dumps(i["parts"]),
-                     i["sure"], i["role"], i["deadline"], json.dumps(i["facts"], ensure_ascii=False), now, known["id"]))
-            else:
-                number = db.get_meta(conn, f"idea_number:{letter}", FIRST_NUMBER)
-                db.set_meta(conn, f"idea_number:{letter}", number + 1)
-                conn.execute(
-                    "INSERT INTO ideas (id, channel, week, topic, kind, angle, title, why, rating, parts, sure, role, "
-                    "deadline, facts, made_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (f"{letter}{number}", own["slug"], week, i["topic"], i["kind"], i["angle"], title, i["why"],
-                     i["rating"], json.dumps(i["parts"]), i["sure"], i["role"], i["deadline"],
-                     json.dumps(i["facts"], ensure_ascii=False), now, now))
+            save(conn, own, week, i, titles.get(n), now)
             out["ideas"] += 1
         # An idea of this week that no longer makes the list stays in the database (its number is never reused),
         # but is marked so the list shows only the current picks.
@@ -616,6 +580,59 @@ def make(settings, conn, pool=None, now: int | None = None, use_ai: bool = True,
                          ("new" if (r["topic"], r["kind"]) in keep else "off", r["id"]))
         conn.commit()
     return out
+
+
+def record(conn, t: dict, kind: str, own: dict, now: int) -> dict:
+    """One rated topic as an idea of one kind (long or short), with the facts behind it."""
+    advice, advice_why = format_advice(t, own)
+    angle = best_angle(t, kind)
+    until, until_why = deadline(t, now)
+    examples = sorted([v for v in t["videos"] if v["score"] is not None], key=lambda v: -v["score"])[:3] \
+        or sorted(t["videos"], key=lambda v: -v["views"])[:3]
+    best = t.get("best_video")
+    return {
+        "topic": t["topic"], "name": t["name"], "topic_name": label.name_of(conn, base_of(t["topic"])),
+        "kind": kind, "angle": angle, "rating": t["rating"],
+        "parts": t["parts"], "sure": sureness(t), "role": "core" if t["core"] else "explore",
+        "deadline": until, "why": why_line(t), "headlines": t["headlines"], "examples": examples,
+        "facts": {"format": advice, "format_why": advice_why, "deadline_why": until_why, "fit": t["fit"],
+                  "outlets": t["outlets"], "news_level": t["news_level"], "headlines": t["headlines"],
+                  "release": t["release"],
+                  "release_days": t["release_days"], "channels": t["channels"], "videos": len(t["videos"]),
+                  "median": t["median"], "hits": t["hits"], "covered_7d": t["covered_7d"],
+                  "best": t.get("best"), "best_video": best and {k: best[k] for k in (
+                      "id", "title", "channel", "kind", "views", "age_days", "preferred")},
+                  "demand_usual": t["demand_usual"], "demand_best": t["demand_best"],
+                  "active": t["active"],
+                  "examples": [{k: v[k] for k in ("id", "title", "channel", "kind", "angle", "views", "score",
+                                                   "age_days")} for v in examples]}}
+
+
+def save(conn, own: dict, week: str, i: dict, title: str | None, now: int, state: str | None = None) -> str:
+    """Save one idea (or bring an existing one up to date) and return its id. A new idea gets the next number
+    of its channel's letter; a number is never reused. `state` is set only on a new idea, or on one that had
+    dropped off the list."""
+    known = conn.execute("SELECT id, title, state FROM ideas WHERE channel = ? AND week = ? AND topic = ? AND kind = ?",
+                         (own["slug"], week, i["topic"], i["kind"])).fetchone()
+    if known:
+        conn.execute(
+            "UPDATE ideas SET angle = ?, title = ?, why = ?, rating = ?, parts = ?, sure = ?, role = ?, "
+            "deadline = ?, facts = ?, updated_at = ? WHERE id = ?",
+            (i["angle"], title or known["title"], i["why"], i["rating"], json.dumps(i["parts"]),
+             i["sure"], i["role"], i["deadline"], json.dumps(i["facts"], ensure_ascii=False), now, known["id"]))
+        if state and known["state"] == "off":
+            conn.execute("UPDATE ideas SET state = ? WHERE id = ?", (state, known["id"]))
+        return known["id"]
+    letter = _letter(conn, None, own)
+    number = db.get_meta(conn, f"idea_number:{letter}", FIRST_NUMBER)
+    db.set_meta(conn, f"idea_number:{letter}", number + 1)
+    conn.execute(
+        "INSERT INTO ideas (id, channel, week, topic, kind, angle, title, why, rating, parts, sure, role, "
+        "deadline, facts, state, made_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (f"{letter}{number}", own["slug"], week, i["topic"], i["kind"], i["angle"],
+         title or f"{i['name']}: {i['angle']}", i["why"], i["rating"], json.dumps(i["parts"]), i["sure"], i["role"],
+         i["deadline"], json.dumps(i["facts"], ensure_ascii=False), state or "new", now, now))
+    return f"{letter}{number}"
 
 
 def get(conn, idea_id: str) -> dict | None:

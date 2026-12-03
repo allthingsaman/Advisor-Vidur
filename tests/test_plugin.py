@@ -28,6 +28,10 @@ def load_plugin():
 class Ctx:
     def __init__(self):
         self.tools, self.commands, self.hooks = {}, {}, {}
+        self.posted = []
+
+    def post_message(self, text):
+        self.posted.append(text)
 
     def register_tool(self, name, toolset, handler, schema):
         self.tools[name] = (toolset, handler, schema)
@@ -39,7 +43,9 @@ class Ctx:
         self.hooks[name] = callback
 
 
-class Plugin(Base):
+class PluginHome(Base):
+    """A pretend Hermes home folder with the plugin registered."""
+
     def setUp(self):
         super().setUp()
         self.home = Path(tempfile.mkdtemp())
@@ -66,10 +72,15 @@ class Plugin(Base):
     def command(self, name, arg="", user="111", platform="telegram"):
         return self.ctx.commands[name](arg, source=SimpleNamespace(user_id=user, platform=platform))
 
+
+class Plugin(PluginHome):
     def test_what_hermes_gets(self):
-        self.assertEqual(sorted(self.ctx.tools), ["vidur_draft", "vidur_ideas", "vidur_numbers", "vidur_today"])
+        self.assertEqual(sorted(self.ctx.tools), ["vidur_draft", "vidur_ideas", "vidur_numbers", "vidur_pack",
+                                                  "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["brief", "drafts", "post", "skip"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "brief", "drafts", "idea", "ideas", "pack", "post",
+                                                     "skip"])
+        self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
         self.assertNotIn("post", " ".join(self.ctx.tools), "there is no posting tool for the AI")
 
@@ -131,3 +142,63 @@ class Plugin(Base):
         self.assertIsNone(fix(user_message="تو صحیح", platform="telegram"), "typed Urdu letters, no audio: left alone")
         self.assertTrue(voice.came_out_urdu("تو صحیح سے کام [User sent audio: /x.ogg]"))
         self.assertFalse(voice.came_out_urdu("हाई विदुर [User sent audio: /x.ogg]"))
+
+
+class PluginIdeas(PluginHome):
+    """The idea commands and the pack tool, on a home folder with a small niche and this week's ideas."""
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        self.enterContext(mock.patch("time.time", return_value=float(NOW)))   # the commands' "this week"
+        self.enterContext(mock.patch("time.sleep"))                         # no real waits between news calls
+        from vidur import ideas, settings
+        from .helpers import W1, W2, W3
+        from .test_ideas import topic
+        (self.home / "vidur.yaml").write_text(
+            "content:\n  channels:\n    - name: Riya Cooks\n      youtube: %s\n      niche: cooking\n"
+            "      watch:\n        - {name: Tadka Lab, youtube: %s}\n        - {name: Desi Rasoi, youtube: %s}\n"
+            "        - {name: Chef Rohan, youtube: %s}\n" % (OWN, W1, W2, W3))
+        conn = db.connect(self.home / "vidur.db")
+        topic(conn, "paneer tikka", (3000, 2500, 300), (5, 6, 8))
+        s = settings.load(self.home / "vidur.yaml")
+        ideas.make(s, conn, None, NOW, use_ai=False, ask_news=False)
+        self.idea = conn.execute("SELECT id FROM ideas WHERE kind = 'long'").fetchone()[0]
+        conn.close()
+
+    def test_ideas_and_one_idea(self):
+        self.assertIn("RIYA COOKS (cooking", self.command("ideas"))
+        self.assertIn("Kyun:", self.command("ideas", "cooking"))
+        self.assertIn("kaunsa channel hai, samajh nahi aaya", self.command("ideas", "cricket"))
+        self.assertIn("RATING KE 4 HISSE", self.command("idea", self.idea))
+        self.assertIn("naam ka koi idea nahi hai", self.command("idea", "Z99"))
+        self.assertIn("Kaunsa idea?", self.command("idea"))
+        self.assertEqual(self.command("ideas", user="999"), "Only the owner can do that.")
+        self.assertIn("RATING KE 4 HISSE", self.tool("vidur_ideas", idea_id=self.idea)["idea"])
+
+    def test_pack_marks_the_idea_and_says_what_to_tell_claude_code(self):
+        from vidur import net
+        from .helpers import rss
+        self.net.on("news.google.com/rss/search", lambda call: net.Response(200, rss([("Paneer news", "Mint", NOW)])))
+        self.assertEqual(self.command("pack", self.idea, user="999"), "Only the owner can do that.")
+        self.assertIn("naam ka koi idea nahi hai", self.command("pack", "Z99"))
+        reply = self.command("pack", self.idea.lower())
+        self.assertTrue(reply.startswith(f"Pack {self.idea} taiyaar:"), reply)
+        self.assertIn(f"Vidur pack {self.idea} ka script likho", reply)
+        self.assertEqual(self.ctx.posted, [f"{self.idea} ka pack ban raha hai (lagbhag aadha minute)..."])
+        self.assertTrue((self.home / "out" / "packs").is_dir())
+        got = self.tool("vidur_pack", idea_id=self.idea)
+        self.assertIn("pehle bhi liya tha", got["reply"])
+        self.assertIn("Do not write the script", got["tell_aman"])
+        conn = db.connect(self.home / "vidur.db")
+        self.assertEqual([r[0] for r in conn.execute("SELECT via FROM marks ORDER BY id")], ["command", "chat"])
+        self.assertEqual(conn.execute("SELECT state FROM ideas WHERE id = ?", (self.idea,)).fetchone()[0], "taken")
+        conn.close()
+        self.assertFalse(self.tool("vidur_pack", idea_id="Z99")["ok"])
+
+    def test_alerts_on_and_off(self):
+        self.assertIn("Alerts: chalu", self.command("alerts"))
+        self.assertIn("Alerts band", self.command("alerts", "off"))
+        self.assertIn("Alerts: BAND", self.command("alerts"))
+        self.assertIn("Alerts chalu", self.command("alerts", "ON"))
+        self.assertEqual(self.command("alerts", "off", user="999"), "Only the owner can do that.")

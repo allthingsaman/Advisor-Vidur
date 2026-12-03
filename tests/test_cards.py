@@ -1,0 +1,89 @@
+"""Ideas on Telegram: the week's list, one channel's list, one idea's card, the "liya" mark and the pack reply."""
+import shutil
+import tempfile
+from pathlib import Path
+
+from vidur import cards, channels, ideas, marks, net, pack
+
+from .helpers import NOW, W1, Base, FakeYouTube, niche_settings, pool, rss, seed_niche
+from .test_ideas import topic
+from .test_pack import HEADLINES
+
+
+class Cards(Base):
+    def setUp(self):
+        super().setUp()
+        seed_niche(self.conn)
+        self.s = niche_settings(fit={"confidence": "low", "why": "its views are on Instagram"})
+        topic(self.conn, "paneer tikka", (3000, 2500, 300), (5, 6, 8))
+        topic(self.conn, "paneer tikka", (8000,), (5,), kind="short", angle="funny")
+        topic(self.conn, "dal makhani", (1500, 1400), (4, 9))
+        channels.tidy(self.s, self.conn)
+        ideas.make(self.s, self.conn, None, NOW, use_ai=False, ask_news=False)
+        self.long_id = self.conn.execute("SELECT id FROM ideas WHERE kind = 'long' AND topic = 'paneer tikka'").fetchone()[0]
+
+    def test_the_weeks_list(self):
+        text = cards.week_list(self.s, self.conn, NOW)
+        lines = text.split("\n")
+        self.assertEqual(lines[0], "Vidur · is hafte ke ideas · 04 Jan wala hafta")
+        self.assertIn("Ratings abhi test nahi hue", lines[1])
+        self.assertIn("RIYA COOKS (cooking · Shorts pe zor)", text)
+        self.assertIn(f"\n{self.long_id} · ", text)
+        self.assertIn("Paneer Tikka: guide", text, "without an AI title, the plain one")
+        self.assertIn("Ek idea poora dekhna: /idea C11 · Lena hai: /pack C11 (ya bolo \"C11 liya\")", text)
+        self.assertNotIn("Kyun:", text, "the whole list stays short")
+        one = cards.week_list(self.s, self.conn, NOW, channel=self.s.channels("own")[0])
+        self.assertIn("Kyun: 3 channel, 4 video · aam video 2.75x · best 8.0x (Tadka Lab) · 2 of 2 channels ne is hafte banaya", one)
+        self.assertIn("Fit 50 (kam bharosa) · best as", one)
+
+    def test_which_channel_a_word_means(self):
+        own = self.s.channels("own")[0]
+        for word in ("cooking", "riyacooks", "C", "riya", "Riya Cooks"):
+            self.assertEqual(cards.which_channel(self.s, self.conn, word), own, word)
+        self.assertIsNone(cards.which_channel(self.s, self.conn, "gaming"))
+        self.assertIsNone(cards.which_channel(self.s, self.conn, ""))
+
+    def test_one_ideas_card(self):
+        text = cards.card(self.s, self.conn, self.long_id.lower(), NOW)
+        self.assertTrue(text.startswith(f"{self.long_id} · Riya Cooks · long video · "))
+        for part in ("Topic: Paneer Tikka · kind of video: guide", "RATING KE 4 HISSE", "Why: ", "Fit: ",
+                     "IS TOPIC PE JO CHALA", "Tadka Lab · 3,000 views · unke normal se 3.0x",
+                     f"Lena hai: /pack {self.long_id}"):
+            self.assertIn(part, text)
+        self.assertRegex(text, r"https://youtu\.be/paneertikka-long-0-5")
+        with self.assertRaises(ValueError):
+            cards.card(self.s, self.conn, "Z99", NOW)
+
+    def test_taking_an_idea_is_marked_once_and_remembered(self):
+        got = marks.take(self.conn, self.long_id, via="command", now=NOW)
+        self.assertEqual((got["state"], got["again"]), ("taken", False))
+        self.assertEqual(marks.take(self.conn, self.long_id, via="chat", now=NOW + 60)["again"], True)
+        self.assertEqual(marks.taken_at(self.conn, self.long_id), NOW)
+        self.assertEqual([tuple(r) for r in self.conn.execute("SELECT idea_id, mark, via FROM marks")],
+                         [(self.long_id, "taken", "command"), (self.long_id, "taken", "chat")])
+        self.assertIn("Tumne liya: 10 Jan, 06:30 AM", cards.card(self.s, self.conn, self.long_id, NOW))
+        self.assertIn("tumne liya", cards.week_list(self.s, self.conn, NOW))
+        ideas.make(self.s, self.conn, None, NOW + 60, use_ai=False, ask_news=False)
+        self.assertEqual(ideas.get(self.conn, self.long_id)["state"], "taken", "a new list keeps the mark")
+        with self.assertRaises(ValueError):
+            marks.take(self.conn, "Z99", via="chat")
+
+    def test_the_pack_reply(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(home))
+        self.net.on("news.google.com/rss/search", lambda call: net.Response(200, rss(HEADLINES)))
+        yt = FakeYouTube(self.net)
+        yt.channel(W1, "Tadka Lab")
+        yt.video(W1, "s1", views=70000, title="Paneer Tikka kaise banaye")
+        yt.video(W1, "s2", views=90000, title="Paneer Tikka Recipe")
+        yt.search_results["Paneer Tikka"] = [("s1", W1), ("s2", W1)]
+        got = pack.make(self.s, self.conn, pool(self.conn), self.long_id, home, NOW, news_pause=0)
+        text = cards.pack_reply(self.s, got)
+        lines = text.split("\n")
+        self.assertEqual(lines[0], f"Pack {self.long_id} taiyaar: Paneer Tikka: guide")
+        self.assertEqual(lines[1], "Riya Cooks · long video, 6 se 9 minute (about 960 se 1,440 words, opinion slots alag)")
+        for part in ("Is hafte YouTube pe: is topic pe 2 video mile, unme 1 Hindi ya Hinglish mein.",
+                     "News: pichhle 7 din ki 3 headlines pack mein hain", "IS TOPIC PE SABSE ACHHE CHALE",
+                     f"Vidur pack {self.long_id} ka script likho", "Claude Code use khud le aayega"):
+            self.assertIn(part, text)
+        self.assertIn("pehle bhi liya tha", cards.pack_reply(self.s, got, again=True))

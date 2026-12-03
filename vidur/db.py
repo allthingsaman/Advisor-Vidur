@@ -88,6 +88,16 @@ MIGRATIONS = [
         state TEXT NOT NULL DEFAULT 'new', shown_hash TEXT, shown_at INTEGER, posted_at INTEGER, post_ref TEXT,
         error TEXT, created_at INTEGER NOT NULL);
     """,
+    # 5: the owner's marks on ideas ("G12 liya"), and every hot alert that went out
+    """
+    CREATE TABLE marks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, idea_id TEXT NOT NULL, mark TEXT NOT NULL, via TEXT, at INTEGER NOT NULL);
+    CREATE INDEX marks_by_idea ON marks (idea_id, at);
+    CREATE TABLE alerts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, channel TEXT NOT NULL, topic TEXT NOT NULL,
+        idea_id TEXT, title TEXT, facts TEXT, slot TEXT, sent_at INTEGER NOT NULL);
+    CREATE INDEX alerts_by_topic ON alerts (channel, topic, sent_at);
+    """,
 ]
 
 

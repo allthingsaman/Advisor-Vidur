@@ -3,8 +3,10 @@
 Everything real lives in Vidur's own code (the `vidur` package next to this file). Data lives in
 ~/.hermes/vidur/, outside the plugin, so updating the plugin never touches it.
 
-  Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post)
-  Commands, code only: /drafts [N], /post N, /skip N, /brief
+  Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
+                      vidur_pack ("G12 liya": marks the idea taken and makes its script pack)
+  Commands, code only: /drafts [N], /post N, /skip N, /brief, /ideas [channel], /idea G12, /pack G12,
+                      /alerts [on|off]
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -16,11 +18,11 @@ import os
 import time
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import db, ideas, keys, paths, report, settings as settings_mod, voice
+    from .vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, voice
     from .vidur.collect import analytics
     from .vidur.publish import drafts
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import db, ideas, keys, paths, report, settings as settings_mod, voice
+    from vidur import alerts, cards, db, ideas, keys, marks, pack, paths, report, settings as settings_mod, voice
     from vidur.collect import analytics
     from vidur.publish import drafts
 
@@ -118,6 +120,9 @@ def tool_today(params):
 def tool_ideas(params):
     home, settings, conn = _open()
     try:
+        if (params.get("idea_id") or "").strip():
+            return {"idea": cards.card(settings, conn, params["idea_id"]),
+                    "note": "Show it as it is. Packs: vidur_pack, when Aman takes the idea."}
         now = int(time.time())
         week = ideas.week_of(now, settings.tz)
         want = (params.get("channel") or "").strip()
@@ -156,6 +161,24 @@ def tool_draft(params):
                          f"and posts it himself with /post {did}. You cannot post it."}
 
 
+def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
+    """Mark the idea taken, make its pack on the server, and return the reply for Telegram."""
+    taken = marks.take(conn, idea_id, via)
+    pool = keys.KeyPool.from_env(settings, conn)
+    got = pack.make(settings, conn, pool, taken["id"], home)
+    return cards.pack_reply(settings, got, again=taken["again"])
+
+
+def tool_pack(params):
+    home, settings, conn = _open()
+    try:
+        reply = make_pack(settings, conn, home, str(params.get("idea_id") or ""), via="chat")
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is. The pack is made and saved; the full "
+                                        "script is written on his laptop by Claude Code. Do not write the script."}
+
+
 TOOLS = [
     ("vidur_today", tool_today, "Today's facts from Vidur's own data: Aman's channels' numbers, what is taking off in "
      "each niche (with links), this week's top ideas, coming releases. Use it for 'aaj ka update', 'kya chal raha hai'.",
@@ -163,7 +186,12 @@ TOOLS = [
     ("vidur_ideas", tool_ideas, "This week's video ideas with ratings for Aman's channels (ids like M11, G15, A12). "
      "Use it when he asks for ideas, or about one idea id.",
      {"channel": {"type": "string", "enum": ["allthings", "gamingthings", "animethings"],
-                  "description": "Optional: one channel only"}}),
+                  "description": "Optional: one channel only"},
+      "idea_id": {"type": "string", "description": "Optional: one idea's full card, for an id like G12"}}),
+    ("vidur_pack", tool_pack, "Aman takes an idea: use it when he says 'G12 liya', 'G12 le raha hoon', 'G12 banaunga', "
+     "'G12 ka pack' or 'G12 ka script'. Marks the idea as taken and makes its script pack (about half a minute). "
+     "Do not write the script yourself: Claude Code writes it on his laptop from the pack.",
+     {"idea_id": {"type": "string", "description": "The idea's id, like G12, M15 or A11"}}),
     ("vidur_numbers", tool_numbers, "Aman's own channels' private numbers, read-only: watch hours, Shorts views, "
      "subscribers gained and lost, where viewers come from, most watched videos.", {}),
     ("vidur_draft", tool_draft, "Save a post for Aman's Telegram channel as a draft. It is NOT posted: only Aman's "
@@ -232,6 +260,60 @@ def cmd_skip(settings, conn, home, arg):
     return drafts.skip(conn, arg)
 
 
+def cmd_ideas(settings, conn, home, arg):
+    channel = None
+    if arg:
+        channel = cards.which_channel(settings, conn, arg)
+        if channel is None:
+            names = ", ".join(c["niche"] for c in settings.channels("own"))
+            return f"'{arg}' kaunsa channel hai, samajh nahi aaya. Aise likho: /ideas gaming (ya: {names})."
+    return cards.week_list(settings, conn, channel=channel)
+
+
+def cmd_idea(settings, conn, home, arg):
+    if not arg:
+        return "Kaunsa idea? /idea G12 (list: /ideas)."
+    try:
+        return cards.card(settings, conn, arg)
+    except ValueError as e:
+        return str(e)
+
+
+def cmd_pack(settings, conn, home, arg):
+    if not arg:
+        return "Kaunsa idea? /pack G12 (list: /ideas)."
+    if ideas.get(conn, arg) is None:
+        return f"'{arg}' naam ka koi idea nahi hai. List: /ideas"
+    _say(f"{arg.upper()} ka pack ban raha hai (lagbhag aadha minute)...")
+    try:
+        return make_pack(settings, conn, home, arg, via="command")
+    except ValueError as e:
+        return str(e)
+
+
+def cmd_alerts(settings, conn, home, arg):
+    word = arg.lower()
+    if word in ("off", "band", "stop"):
+        alerts.switch(conn, False)
+        return "Alerts band. Wapas chalu karna: /alerts on (subah ka brief aata rahega)."
+    if word in ("on", "chalu", "start"):
+        alerts.switch(conn, True)
+        return "Alerts chalu: subah 7 baje brief ke saath, dopahar 2 aur shaam 8 baje, sirf jab kuch hot ho."
+    return alerts.status(settings, conn)
+
+
+_CTX = None
+
+
+def _say(text: str) -> None:
+    """A quick 'working on it' line in the chat while a slow command runs. Never stops the command."""
+    try:
+        if _CTX is not None and hasattr(_CTX, "post_message"):
+            _CTX.post_message(text)
+    except Exception:
+        pass
+
+
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
     return report.morning(settings, conn, pool, home, use_ai=False)
@@ -242,14 +324,23 @@ COMMANDS = [
     ("post", cmd_post, "Post draft N to your Telegram channel", "<N>"),
     ("skip", cmd_skip, "Drop draft N", "<N>"),
     ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
+    ("ideas", cmd_ideas, "This week's ideas; /ideas gaming for one channel with reasons", "[channel]"),
+    ("idea", cmd_idea, "One idea in full: /idea G12", "<id>"),
+    ("pack", cmd_pack, "Take an idea and make its script pack: /pack G12", "<id>"),
+    ("alerts", cmd_alerts, "Hot alerts: today's, and /alerts off or /alerts on", "[on|off]"),
 ]
 
 
+REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"]}
+
+
 def register(ctx):
+    global _CTX
+    _CTX = ctx
     for name, fn, description, props in TOOLS:
         ctx.register_tool(name=name, toolset="vidur", handler=_tool(fn), schema={
             "name": name, "description": description,
-            "parameters": {"type": "object", "properties": props, "required": ["text"] if name == "vidur_draft" else []}})
+            "parameters": {"type": "object", "properties": props, "required": REQUIRED.get(name, [])}})
     for name, fn, description, hint in COMMANDS:
         ctx.register_command(name, _command(fn), description=description, args_hint=hint)
     ctx.register_hook("pre_tool_call", guard)

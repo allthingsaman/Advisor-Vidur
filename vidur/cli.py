@@ -15,6 +15,7 @@
     python -m vidur ideas               this week's ideas with ratings (--new: work them out again first)
     python -m vidur check-ratings       test the ratings on a past month (--month 2026-11 --tune 2026-10)
     python -m vidur pack G12            write the script pack for one idea, for Claude Code
+    python -m vidur alerts              what is hot right now (nothing sent); --replay 4 tests the rules on past days
     python -m vidur connect youtube     sign in to your channels on Google's page (read-only), one after another
     python -m vidur connect status      which of your channels are connected
     python -m vidur connect remove CHANNEL    disconnect one channel (its short name)
@@ -30,7 +31,7 @@ import datetime as dt
 import sys
 import time
 
-from . import (__version__, brief, channels, collect, connections, db, ideas, label, pack, paths, ratingcheck,
+from . import (__version__, alerts, brief, channels, collect, connections, db, ideas, label, pack, paths, ratingcheck,
                settings as settings_mod, watch)
 from .collect import analytics
 from .keys import KeyPool, scrub
@@ -77,6 +78,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("pack", help="write the script pack for one idea, for Claude Code")
     p.add_argument("idea", help="the idea's id, like G12")
     p.add_argument("--no-search", action="store_true", help="skip the one YouTube search")
+    p = sub.add_parser("alerts", help="what is hot right now (nothing is sent or saved); --replay tests the rules")
+    p.add_argument("--replay", type=int, metavar="DAYS", help="run the rules on the past DAYS days' slots instead")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -128,6 +131,18 @@ def main(argv: list[str] | None = None, out=None) -> int:
                     say(f"Note: {got['unlabelled']} recent videos have no label yet and were not used. "
                         "Run: python -m vidur label")
             say(ideas.text(settings, conn))
+            return 0
+        if args.command == "alerts":
+            if args.replay:
+                say(alerts.replay_text(alerts.replay(settings, conn, pool, days=args.replay)))
+                return 0
+            found, problems = alerts.find(settings, conn, pool, int(time.time()))
+            say(f"Hot right now ({len(found)}; nothing is sent or saved; alerts are "
+                f"{'OFF' if alerts.is_off(conn) else 'on'}):")
+            for n, c in enumerate(found, 1):
+                say(f"\n{n}. " + "\n".join(alerts.item_lines(settings, conn, c, None)))
+            for problem in problems:
+                say(f"✗ {problem}")
             return 0
         if args.command == "check-ratings":
             return _check_ratings(say, args, settings, conn, home)

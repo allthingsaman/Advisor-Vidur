@@ -38,6 +38,17 @@ DEFAULTS = {
         "best_share": 0.5,            # inside Demand: how much the week's single best video counts, next to the usual one
     },
     "brief": {"days": 7, "outlier_score": 1.5, "per_section": 5, "releases_days_ahead": 21},
+    # Hot alerts (in the 7 AM brief, and at 2 PM and 8 PM when something is hot; the times are Hermes' timed jobs)
+    "alerts": {
+        "max_items": 3,               # items in one message, at most
+        "repeat_days": 7,             # the same topic is never alerted twice in this many days
+        "rising_hours": 48,           # "taking off": a watched video younger than this ...
+        "rising_times": 3.0,          # ... already at this many times its channel's usual
+        "gap_min": 50,                # ... on a topic with this much room left (Gap, 0 to 100)
+        "news_hours": 24,             # "news nobody covered": a story from the last this-many hours ...
+        "news_outlets": 5,            # ... written by at least this many outlets
+        "kinds": {"rising": True, "news": True},
+    },
     "ai": {
         "writer": {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "medium"},
         "checker": {"service": "gemini", "model": "gemini-3.5-flash"},

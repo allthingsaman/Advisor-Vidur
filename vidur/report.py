@@ -167,8 +167,8 @@ def advice(settings, pool, facts: str) -> str:
 
 
 def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai: bool = True,
-            make_draft: bool = True) -> str:
-    """The whole brief as one Telegram message."""
+            make_draft: bool = True, hot: list[str] | None = None) -> str:
+    """The whole brief as one Telegram message. `hot`: the morning's hot alerts (text blocks), shown on top."""
     now = int(now if now is not None else time.time())
     today = dt.datetime.fromtimestamp(now, settings.tz)
     own_channels = settings.channels("own")
@@ -221,8 +221,13 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
                           f"Post karna hai: /post {did}    Chhodna hai: /skip {did}")
 
     # The draft is never cut: anything that has to go to fit Telegram's limit comes off the facts.
-    room = LIMIT - (len(draft_part) + 2 if draft_part else 0)
-    text = "\n\n".join(x for x in (head, tip, facts) if x).strip()
+    hot_part = ""
+    if hot:
+        hot_part = "\n\n".join(["ABHI HOT (alerts naye hain, abhi test nahi hue)"]
+                                + [f"{n}. {b}" for n, b in enumerate(hot, 1)])
+    # The hot alerts are never cut either, and don't take the facts' room: a longer brief goes as two parts.
+    room = LIMIT - (len(draft_part) + 2 if draft_part else 0) + (len(hot_part) + 2 if hot_part else 0)
+    text = "\n\n".join(x for x in (head, tip, hot_part, facts) if x).strip()
     if len(text) > room:
         text = text[: room - 60].rsplit("\n\n", 1)[0] + "\n\n(Baaki: chat mein \"aaj ka update\" pucho.)"
     if draft_part:
