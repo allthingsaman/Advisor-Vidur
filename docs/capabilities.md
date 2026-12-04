@@ -291,7 +291,9 @@ code with any of them, and runs without them.*
 ## Setup, settings and learning
 
 - **The first meeting:** he asks what to call you, your language, what you want help with, your channels, goals and hours.
-- **Changing anything:** by message, or on the **Vidur tab** of the configuration page.
+- **Changing anything:** by message, or on the **Vidur tab** of the configuration page (built 4 Dec 2026): Setup shows
+  what is ready and what is missing and runs live tests; Connections signs in to LinkedIn; You holds the settings file
+  (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
 - **Keys and connections** (the Telegram token, AI keys, LinkedIn) are entered on the configuration page, never in chat.
 - **Learning (built 4 Dec 2026):** the AI itself doesn't get smarter; what grows is **what Vidur knows about you**,
   kept in his database, all of it shown by `/learned` and in the Sunday review:

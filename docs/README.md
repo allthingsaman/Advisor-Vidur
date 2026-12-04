@@ -11,7 +11,7 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 ***The laptop half of the content analyst is built too (2 Dec 2026):** the watch list Vidur grows by himself, ideas with ratings,*
 *the rating check on last month, and the script pack for Claude Code ([ideas.md](ideas.md)).*
 ***Step 1 runs on the server (3 Dec 2026):** the Vidur plugin, the 7 AM brief, the hourly collect, and posts to your*
-*Telegram channel only on your `/post` ([building.md](building.md), section 3.2). Still to come: the Vidur tab.*
+*Telegram channel only on your `/post` ([building.md](building.md), section 3.2). The Vidur tab came on 4 Dec 2026 (Vidur 0.12.0; [building.md](building.md), section 5).*
 ***Ideas on Telegram (3 Dec 2026):** `/ideas`, `/idea G12`, "G12 liya" makes the pack, and hot alerts in the brief and at*
 *2 PM and 8 PM when something is hot ([ideas.md](ideas.md), sections 5 to 7).*
 ***The weekly plan (3 Dec 2026):** every Saturday at 7 PM a plan file (HTML for the phone, .md for another AI agent), posting*

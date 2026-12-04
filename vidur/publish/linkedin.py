@@ -75,9 +75,9 @@ def reminder(conn, now: int) -> str | None:
     if left is None:
         return None
     if left < 0:
-        return "LinkedIn ka pass khatam ho gaya: scripts/connect-linkedin.sh se dobara sign in karo (2 minute)."
+        return "LinkedIn ka pass khatam ho gaya: Vidur tab → Connections (ya scripts/connect-linkedin.sh) se dobara sign in karo (2 minute)."
     if left <= REMIND_DAYS:
-        return f"LinkedIn ka pass {left} din mein khatam hoga: scripts/connect-linkedin.sh se dobara sign in karo."
+        return f"LinkedIn ka pass {left} din mein khatam hoga: Vidur tab → Connections (ya scripts/connect-linkedin.sh) se dobara sign in karo."
     return None
 
 
@@ -108,6 +108,36 @@ def connect(settings, conn, home: Path | None, ask=input, say=print, now: int | 
     say("   " + auth_url(cid, state))
     say(f"2. The browser then goes to {REDIRECT} and shows an error page. That is expected.")
     code = code_from(ask("3. Copy the whole address from the browser's bar and paste it here: "), state)
+    return _finish(conn, home, code, cid, secret, now)
+
+
+# The same sign-in in two steps, for the Vidur tab: start() gives LinkedIn's page address and keeps its check value
+# for SIGN_IN_MINUTES; finish() takes the address the browser landed on.
+SIGN_IN_MINUTES = 15
+
+
+def start(settings, conn, now: int | None = None, environ: dict | None = None) -> str:
+    cid, _ = app(settings, environ)
+    state = secrets.token_urlsafe(16)
+    db.set_meta(conn, "linkedin_sign_in", {"state": state, "at": int(now or time.time())})
+    conn.commit()
+    return auth_url(cid, state)
+
+
+def finish(settings, conn, home: Path | None, pasted: str, now: int | None = None, environ: dict | None = None) -> dict:
+    now = int(now or time.time())
+    begun = db.get_meta(conn, "linkedin_sign_in") or {}
+    if not begun.get("state") or now - int(begun.get("at") or 0) > SIGN_IN_MINUTES * 60:
+        raise LinkedInError(f"Start the sign-in again (it waits {SIGN_IN_MINUTES} minutes for the address).")
+    code = code_from(pasted, begun["state"])
+    cid, secret = app(settings, environ)
+    got = _finish(conn, home, code, cid, secret, now)
+    db.set_meta(conn, "linkedin_sign_in", None)
+    conn.commit()
+    return got
+
+
+def _finish(conn, home: Path | None, code: str, cid: str, secret: str, now: int | None) -> dict:
     r = net.request("POST", TOKEN, {"Content-Type": "application/x-www-form-urlencoded"}, urllib.parse.urlencode(
         {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT, "client_id": cid,
          "client_secret": secret}).encode())
@@ -129,6 +159,15 @@ def connect(settings, conn, home: Path | None, ask=input, say=print, now: int | 
     db.set_meta(conn, "linkedin_account", a)
     conn.commit()
     return a
+
+
+def check(conn, home: Path | None, now: int | None = None) -> str:
+    """A live test of the pass: asks LinkedIn who it belongs to (reads nothing else). Returns the name."""
+    token, _ = _token(conn, home, int(now or time.time()))
+    me = net.get(USERINFO, {"Authorization": f"Bearer {token}"})
+    if me.status != 200:
+        raise LinkedInError(f"LinkedIn refused the pass (HTTP {me.status}): sign in again.")
+    return me.json().get("name") or "your profile"
 
 
 def remove(conn, home: Path | None) -> bool:
@@ -178,9 +217,9 @@ def _token(conn, home: Path | None, now: int) -> tuple[str, str]:
     a = account(conn)
     token = connections.store(home).get(KEY)
     if not a or not token:
-        raise LinkedInError("LinkedIn isn't connected yet: run scripts/connect-linkedin.sh on the laptop.")
+        raise LinkedInError("LinkedIn isn't connected yet: Vidur tab → Connections, or scripts/connect-linkedin.sh on the laptop.")
     if a["expires_at"] <= now:
-        raise LinkedInError("The LinkedIn pass ran out: sign in again with scripts/connect-linkedin.sh")
+        raise LinkedInError("The LinkedIn pass ran out: sign in again on the Vidur tab (Connections) or with scripts/connect-linkedin.sh")
     keys.hide(token)
     return token, f"urn:li:person:{a['sub']}"
 

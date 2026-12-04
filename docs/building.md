@@ -7,9 +7,9 @@ For what Vidur is and how a message flows, read [architecture.md](architecture.m
 
 *3 Dec 2026 (second version: Vidur is built as a Hermes plugin).*
 ***Built and running on the server: the plugin, the morning brief, the hourly collect, channel drafts with `/post`,
-LinkedIn drafts with a picture and timed posts, the scout's daily lists, learning and hand-offs** (section 3.2; LinkedIn from 4 Dec 2026,
-Vidur 0.9.0; the scout from 4 Dec 2026, Vidur 0.10.0; learning and hand-offs from 4 Dec 2026, Vidur 0.11.0).*
-*Still a plan: the Vidur tab on the configuration page.*
+LinkedIn drafts with a picture and timed posts, the scout's daily lists, learning and hand-offs, and the Vidur tab** (section 3.2; LinkedIn from 4 Dec 2026,
+Vidur 0.9.0; the scout from 4 Dec 2026, Vidur 0.10.0; learning and hand-offs from 4 Dec 2026, Vidur 0.11.0; the tab
+from 4 Dec 2026, Vidur 0.12.0, section 5).*
 
 ## In simple words
 
@@ -64,7 +64,8 @@ Vidur/
     learn.py                 ← his rules, his picks, what was learned (built 4 Dec 2026)
     setup.py
   skills/                    ← content, publish, business, scout, setup, learn (one SKILL.md each)
-  dashboard/                 ← the Vidur tab: manifest.json, the page, and its small API
+  plugin/dashboard/          ← the Vidur tab (built 4 Dec 2026): manifest.json, dist/index.js (the page), dist/style.css,
+                               plugin_api.py (its small API); the code behind it is vidur/tab.py
   persona/SOUL.md            ← the public version has no personal details
   settings/vidur.example.yaml
   scripts/                   ← install and send-to-server scripts; tiny scripts for script-only jobs
@@ -334,15 +335,34 @@ description: Daily Clip Scout list, tech news, job matches, and any custom watch
 
 ## 5. The Vidur tab
 
-Hermes' dashboard lets a plugin add a tab with its own small API, behind the dashboard's own access control.
-Vidur's tab has five parts: **Setup, Connections, You, Posts, Persona** ([architecture.md](architecture.md), section 7).
+*Built 4 Dec 2026 (Vidur 0.12.0).*
 
-- It's designed with **DesignKaro**, so it looks made by a person.
-- It reads and writes the same settings file and database as the chat does, so both always agree.
-- **Connecting LinkedIn** works already without the tab (4 Dec 2026): `scripts/connect-linkedin.sh` runs the sign-in on
-  the server. You open LinkedIn's page, press Allow, and paste back the address the browser lands on
-  (`https://localhost/vidur/?code=…`, an error page, which is expected). The pass is stored in a locked file and never
-  shown. The tab will show how many days it has left.
+Hermes' configuration page lets a plugin add a tab with its own small API, behind the page's own sign-in (a call
+without the page's session token gets HTTP 401). Vidur's tab has five parts ([architecture.md](architecture.md), section 7):
+
+| Part | What it shows | What it may change |
+|---|---|---|
+| **Setup** | A checklist: the settings file, the persona, the Telegram bot, the free AI keys, the YouTube key, your YouTube connections, LinkedIn, the hourly collect, Vidur's timed jobs (with last and next run). Each item says what to do when it isn't ready | Nothing. **Run live tests** makes one small call each: Telegram's getMe, one tiny AI answer, one YouTube point, LinkedIn's "who is this pass for". Nothing is sent or posted |
+| **Connections** | LinkedIn (name, days left), your YouTube and Instagram connections (read-only), the Telegram channel `/post` uses | LinkedIn only: sign in (open LinkedIn's page, then paste the address the browser lands on; the address works once, within 15 minutes) and sign out (with a confirm). YouTube and Instagram are connected with their commands, as before |
+| **You** | About you, goals, your channels, watches, cards | The settings file: **Check** reads it the way Vidur does; **Save** checks first, keeps the old file as `vidur.yaml.before-tab-<time>`, and keeps it locked (600). Goals and watches still change by message |
+| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` on Telegram publishes (VISION, the lines that don't move): the tab has no post button and its API no posting route |
+| **Persona** | The persona file (`~/.hermes/SOUL.md`), when it changed, how many backups | The text: Save keeps the old one as `SOUL.md.before-tab-<time>` and runs `hermes sessions refresh-prompts`, so open chats use it from their next message |
+
+- **Where the code is:** the page is plain JavaScript (`plugin/dashboard/dist/index.js`, no build step) on the page's own
+  components; its look comes from the page's theme (`dist/style.css` uses only its colour tokens). The API
+  (`plugin/dashboard/plugin_api.py`) only calls `vidur/tab.py`, which returns plain data and is tested on the laptop
+  (`tests/test_tab.py`, the API with a stand-in for its web library). Keys and passes never reach the page: only names and states.
+- **Designed with DesignKaro**, inside Hermes' own look (its buttons, badges, colours and fonts). Every state is a word and
+  a shape, not a colour alone; every part has a loading, an empty and an error state with Retry; an editor with unsaved
+  changes says so and asks before you leave. Checked in Chrome on desktop and phone, and clicked through.
+- **Deploying:** `scripts/deploy.sh` sends the tab inside the plugin and restarts the configuration page (the service
+  `hermes-dashboard`) when the code changed, because the page loads the tab's API only when it starts. That page is
+  separate from the chat link, so Telegram is not touched. **A persona saved on the tab is kept:** the tab leaves the
+  mark `~/.hermes/vidur/persona-from-tab`, and deploy then doesn't replace the persona (it says so); bring the text into
+  `docs/persona.md`, or run `scripts/deploy.sh --persona` to replace it.
+- **Opening it:** `ssh -L 9119:localhost:9119 vidur`, then `http://localhost:9119/vidur` (or the left menu: plugin tabs
+  sit in their own group below Hermes' pages). `?part=connections` (or you, posts, persona) opens a part directly.
+- **Signing in to LinkedIn without the tab** still works: `scripts/connect-linkedin.sh` (same steps in the terminal).
 
 ---
 

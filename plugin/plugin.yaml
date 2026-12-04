@@ -1,6 +1,6 @@
 name: vidur
-version: "0.11.0"
-description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, the 9 AM daily report, the weekly plan file (Saturday 7 PM), channel audits, viewers' comments, hit rate, numbers and the morning brief from Vidur's own data; LinkedIn drafts in his voice with a picture card; drafts that only the owner's /post publishes (now or at a time); the scout's daily lists (Clip Scout, tech news, jobs, keyword watches); his rules and what Vidur learned; hand-offs to his other tools; no terminal, files, code or browser for the chat."
+version: "0.12.0"
+description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, the 9 AM daily report, the weekly plan file (Saturday 7 PM), channel audits, viewers' comments, hit rate, numbers and the morning brief from Vidur's own data; LinkedIn drafts in his voice with a picture card; drafts that only the owner's /post publishes (now or at a time); the scout's daily lists (Clip Scout, tech news, jobs, keyword watches); his rules and what Vidur learned; hand-offs to his other tools; the Vidur tab on the configuration page (setup, connections, settings, the post queue, the persona); no terminal, files, code or browser for the chat."
 provides_tools:
   - vidur_today
   - vidur_ideas

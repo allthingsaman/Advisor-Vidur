@@ -7,7 +7,7 @@ What Vidur can do for you is in [capabilities.md](capabilities.md). His characte
 How the code is written is in [building.md](building.md).
 
 *1 Dec 2026 (second version: renamed from Odin, with the publisher, the business advisor and the configuration page).*
-*The core code is built (roadmap step 1). The plugin, the tab and the timed jobs are still a plan.*
+*Built and running: the core code, the plugin, the timed jobs, and the Vidur tab (4 Dec 2026, Vidur 0.12.0).*
 
 ## In simple words
 
@@ -231,18 +231,18 @@ The same `/post` flow will cover it. Threads and Bluesky are free, if you ever w
 | **API Keys** | Hermes | Add or change AI keys |
 | **Channels** | Hermes | **The Telegram bot token**, your allowed user number, test, restart |
 | **Config, Cron, Skills, Logs, System** | Hermes | Models and backups, timed jobs, skills on/off, logs, update, backup |
-| **Vidur → Setup** | Vidur | A first-run checklist: what's connected, what's missing, a test for each |
-| **Vidur → Connections** | Vidur | **LinkedIn: connect**, days left on the pass, reconnect. X later |
-| **Vidur → You** | Vidur | Your profile, channels, goals, hours, watches, LinkedIn topics |
-| **Vidur → Posts** | Vidur | The queue: drafts, scheduled, posted. Approve here too, if you like |
-| **Vidur → Persona** | Vidur | His name, what he calls you, tone, the full persona text |
+| **Vidur → Setup** | Vidur | A first-run checklist: what's ready, what's missing and where to add it, Vidur's timed jobs; live tests (one small call each, nothing sent) |
+| **Vidur → Connections** | Vidur | **LinkedIn: sign in**, days left on the pass, sign out; YouTube and Instagram shown read-only. X later |
+| **Vidur → You** | Vidur | Your channels, goals, hours, watches and cards; **the settings file**, checked before a save, the old one kept |
+| **Vidur → Posts** | Vidur | The queue: waiting, timed, posted (with results), skipped. **Only looked at:** `/post` on Telegram publishes |
+| **Vidur → Persona** | Vidur | The full persona text (who he is, what he calls you, his tone and rules), with a backup before each save |
 
 **How you open it:** the page is **private by default**. It listens only inside the server.
 You open it through the SSH link with one command on your laptop, then go to `http://localhost:9119` in your browser.
 No password page sits on the open internet.
 
 **For someone who installs Vidur from GitHub later:** install Hermes, install the Vidur plugin with one command,
-open the dashboard, and the Vidur tab walks them through everything, the Telegram token included.
+open the dashboard, and the Vidur tab's Setup checklist shows what is missing and where it goes (the Telegram token on Hermes' Channels page, keys on its Keys page).
 
 *A public address with a password is possible later. Hermes' own docs warn against putting it straight on the internet.*
 
@@ -254,7 +254,7 @@ open the dashboard, and the Vidur tab walks them through everything, the Telegra
 [persona.md](persona.md): the character, the ten rules, the ban list, the examples, and the `SOUL.md` file.
 
 ### 8.2 Settings (`vidur.yaml`)
-One plain file with everything about you. Change it **by message** or on the **Vidur tab** (both come with the plugin; until then it's edited by hand).
+One plain file with everything about you. Change it **by message** or on the **Vidur tab** (You → Settings file: checked before it is saved, the old one kept).
 A full example with every setting explained: `settings/vidur.example.yaml`.
 
 ```yaml
