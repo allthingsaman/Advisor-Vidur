@@ -171,24 +171,33 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
 ## 6. The path of a post: Vidur drafts, you publish
 
 ```
- Something real happened: you shipped a version, a video did well, you sent a voice note with a thought
+ Something real: your work log (git commit lines from the laptop), a GitHub release, a video that beat your normal,
+ or your own words (/linkedin ClipKaro ne 160 clips nikaale)
     │
     ▼
- Vidur writes draft #7 in your LinkedIn voice  ──►  the code check for AI-sounding lines  ──►  rewrite if needed
+ The free AI writes draft #7 in your LinkedIn voice, about ONE numbered material line
     │
     ▼
- Telegram: "Draft #7 (LinkedIn)" + the full text         ← sent by code, exactly as it will be posted
+ The code check (AI-sounding words, dashes, emoji, hashtags, links, length, numbers and names not in the material)
+ + the checker AI's fact check  ──►  one rewrite if anything failed; what is still wrong shows as "Check before posting"
     │
-    ├─ You: "doosri line hatao, number add karo"  ──►  Vidur edits, sends #7 again
+    ▼
+ A picture card drawn by code (big line, small line, your name)
+    │
+    ▼
+ Telegram: "Draft #7 (LinkedIn, your profile)" + the full text + the picture   ← sent by code, exactly as it will go out
+    │
+    ├─ You: a screenshot, then /photo 7            ──►  your picture in place of the card
     ├─ You: /skip 7                               ──►  dropped
+    ├─ You: /linkedin <what to change>            ──►  a new draft (a draft is never edited)
     └─ You: /post 7        (or  /post 7 5pm)
                 │
                 ▼
           CODE, not the AI: checks it's you, takes draft #7 exactly as shown,
-          posts it through LinkedIn's official API (now, or at 5 pm)
+          posts it through LinkedIn's official API (now, or at 5 pm: the timed job vidur-publish, every 5 minutes)
                 │
                 ▼
-          "Posted. Link: …"   and two days later: "Numbers bhejo, ya screenshot."
+          "Posted. Link: …"   and 2 to 7 days later the morning brief: "numbers bhejo: /result 7 …"
 ```
 
 **Why `/post` is a command and not something the AI does:**
@@ -274,13 +283,10 @@ releases:                                           # dates you want in the brie
   - {title: "Avengers: Doomsday", date: 2026-12-18, niche: movies}
 limits:
   youtube: {units_per_day: 3000}                    # Vidur's own daily cap on the YouTube key
+linkedin:                                           # built 4 Dec 2026
+  name: Aman Upadhyay                               # the name on the picture card
+  work_folder: ~/Desktop/Vishwakarma                # laptop only: its git projects feed the work log
 # Planned, for later steps:
-linkedin:
-  language: english
-  topics: ["what I'm building", "AI tools for creators", "lessons from running channels"]
-  posts_per_week: 3
-  sources: {work_log: true, github: [<your public repos>], voice_notes: true}
-  image: [screenshot, card, ai]                     # tried in this order
 clip_scout: {categories: {podcasts: 3, mysteries: 5}, time: "08:00"}
 watches:
   tech_news: {topics: [...], time: "09:00", items: 7}

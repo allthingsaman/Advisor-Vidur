@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +15,17 @@ from vidur.publish import drafts
 from .helpers import NOW, OWN, Base, fake_groq, seed_niche
 
 ROOT = Path(__file__).resolve().parent.parent
+# Names Hermes v0.23.5 already uses (its commands and their aliases, read from hermes_cli/commands.py on 4 Dec 2026).
+# scripts/deploy.sh checks the real list on the server too.
+HERMES_OWN = frozenset("""agents approvals approve autoprune battery bg blueprint bp branch browser btw bundles busy clear
+codex-runtime codex_runtime commands compact compose compress config context copy cron ctx curator debug deny diff
+discard egress exit export fast focus footer fork gateway generate-pet goal handoff hatch hb heartbeat help history
+image import indicator init insights journey kanban learn learning login loop memory memory-graph moa model new
+palette paste pause personality pet plan platform platforms plugins proactive profile prompt q queue quit reasoning
+redraw refine reload reload-mcp reload-skills reload_mcp reload_skills reset restart resume retry review rewind
+rollback s save sb sessions set-home sethome skills skin snap snapshot start status statusbar steer stop subgoal
+subscription suggest suggestions tasks timestamps title tools toolsets topic topup ts undo update upgrade usage v
+verbose version voice wake whoami worktree yolo""".split())
 
 
 def load_plugin():
@@ -49,8 +61,10 @@ class PluginHome(Base):
 
     def setUp(self):
         super().setUp()
-        self.home = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: shutil.rmtree(self.home))
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(root))
+        self.home = root / ".hermes" / "vidur"             # laid out like the server: Hermes' folder around Vidur's
+        self.home.mkdir(parents=True)
         (self.home / "vidur.yaml").write_text(
             "content:\n  channels:\n    - {name: Riya Cooks, youtube: %s, niche: cooking}\n"
             "publish: {telegram_channel: \"@riyacooks\", telegram_channel_name: Riya}\n" % OWN)
@@ -77,11 +91,13 @@ class PluginHome(Base):
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_business", "vidur_draft", "vidur_goal", "vidur_ideas",
-                                                  "vidur_numbers", "vidur_pack", "vidur_today"])
+                                                  "vidur_linkedin", "vidur_numbers", "vidur_pack", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "daily", "drafts", "goal",
-                                                     "goals", "hitrate", "idea", "ideas", "monetise", "pack", "post",
-                                                     "review", "score", "skip", "titlecheck", "week"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "daily", "drafts", "goals",
+                                                     "hitrate", "idea", "ideas", "linkedin", "monetise", "pack",
+                                                     "photo", "post", "result", "score", "skip", "target",
+                                                     "titlecheck", "week", "weekreview"])
+        self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
         self.assertNotIn("post", " ".join(self.ctx.tools), "there is no posting tool for the AI")
@@ -144,9 +160,38 @@ class Plugin(PluginHome):
         self.assertIn("Kaunsa idea?", self.command("pack"))
         self.assertIn("Kaunsa idea?", self.command("idea"))
         self.assertIn("Kaunsa title?", self.command("titlecheck"))
+        self.assertIn("Kis draft pe?", self.command("photo"))
+        self.assertIn("Aise bhejo: /result", self.command("result"))
         self.assertEqual(conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone(), before,
                          "a tap on /post or /skip in the menu changes nothing")
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
+        self.assertEqual(self.net.calls, [], "nothing was sent anywhere")
+
+    def test_linkedin_drafts_take_a_screenshot_a_time_and_results(self):
+        conn = db.connect(self.home / "vidur.db")
+        self.addCleanup(conn.close)
+        n = drafts.add(conn, "Mera LinkedIn post", made_by="vidur", target="linkedin")
+        t = drafts.add(conn, "Telegram post", made_by="vidur")
+        self.assertIn("koi photo nahi mili", self.command("photo", str(n)))
+        self.assertIn("Telegram ke liye hai", self.command("photo", str(t)))
+        photos = self.home.parent / "cache" / "images"
+        photos.mkdir(parents=True)
+        (photos / "img_old.jpg").write_bytes(b"old")
+        os.utime(photos / "img_old.jpg", (time.time() - 7200, time.time() - 7200))
+        (photos / "img_new.png").write_bytes(b"new")
+        reply = self.command("photo", str(n))
+        self.assertTrue(reply.startswith("Picture badal di."))
+        kept = Path(drafts.get(conn, n)["image"])
+        self.assertEqual((kept.parent, kept.read_bytes()), (self.home / "out" / "linkedin", b"new"),
+                         "the newest photo, copied where Hermes' clean-up can't reach it")
+        self.assertIn(f"\nMEDIA:{self.home.parent / 'cache' / 'documents' / kept.name}", reply)
+        reply = self.command("post", f"{n} 5pm")
+        self.assertIn(f"Draft #{n} goes out on", reply)
+        self.assertEqual(drafts.get(conn, n)["state"], "scheduled")
+        self.assertIn("goes out", self.command("drafts"))
+        conn.execute("UPDATE drafts SET state = 'posted', posted_at = ? WHERE id = ?", (int(time.time()), n))
+        conn.commit()
+        self.assertIn("Saved for draft", self.command("result", f"{n} 900 views 12 likes"))
         self.assertEqual(self.net.calls, [], "nothing was sent anywhere")
 
     def test_a_voice_note_in_urdu_letters_is_heard_again_as_hindi(self):
@@ -234,7 +279,9 @@ class PluginIdeas(PluginHome):
         self.assertTrue(reply.startswith("Vidur · agle hafte ka plan (Mon 11 Jan – Sun 17 Jan) taiyaar."), reply)
         files = [Path(line[len("MEDIA:"):]) for line in reply.splitlines() if line.startswith("MEDIA:")]
         self.assertEqual([f.suffix for f in files], [".html", ".md"])
-        self.assertTrue(all(f.exists() and f.parent == self.home / "out" / "week" for f in files))
+        self.assertTrue(all(f.exists() and f.parent == self.home.parent / "cache" / "documents" for f in files),
+                        "on the server the files are sent from Hermes' documents folder")
+        self.assertTrue(all((self.home / "out" / "week" / f.name).exists() for f in files))
         self.assertEqual(self.ctx.posted, ["Hafte ka plan ban raha hai (ek-do minute)..."])
         self.assertEqual(self.net.calls, [], "the week's ideas were there: no new list, no outside calls")
 

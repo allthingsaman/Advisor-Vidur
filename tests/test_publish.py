@@ -90,7 +90,7 @@ class Drafts(Base):
         self.assertIn("bot is not a member", str(e.exception))
         self.assertNotIn(TOKEN, str(e.exception))
         self.assertEqual(drafts.get(self.conn, a)["state"], "failed")
-        self.assertIn(f"#{a} · morning brief · Ek · last try failed", drafts.queue(self.conn))
+        self.assertIn(f"#{a} · Telegram · morning brief · Ek · last try failed", drafts.queue(self.conn))
         self.assertEqual(drafts.skip(self.conn, b), f"Dropped draft #{b}.")
         with self.assertRaises(drafts.DraftError):
             self.post(b)

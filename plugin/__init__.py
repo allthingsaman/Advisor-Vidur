@@ -4,11 +4,13 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
 ~/.hermes/vidur/, outside the plugin, so updating the plugin never touches it.
 
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
+                      vidur_linkedin (writes a LinkedIn draft in his voice; cannot post),
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
                       vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal)
-  Commands, code only: /drafts [N], /post N, /skip N, /brief, /daily, /ideas [channel], /idea G12, /pack G12,
+  Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
+                      /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
-                      /score, /monetise, /goals, /goal, /review
+                      /score, /monetise, /goals, /target, /weekreview
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -17,18 +19,20 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import time
+from pathlib import Path
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
     from .vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
                         paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
-    from .vidur.publish import drafts
+    from .vidur.publish import drafts, writer
 except ImportError:                     # the tests: Vidur's code from the repository
     from vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
                        paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
-    from vidur.publish import drafts
+    from vidur.publish import drafts, writer
 
 
 def analytics_text(settings, conn, home) -> str:
@@ -165,6 +169,20 @@ def tool_draft(params):
                          f"and posts it himself with /post {did}. You cannot post it."}
 
 
+def tool_linkedin(params):
+    home, settings, conn = _open()
+    try:
+        pool = keys.KeyPool.from_env(settings, conn)
+        got = writer.write(settings, conn, pool, home, str(params.get("about") or "").strip() or None)
+    finally:
+        conn.close()
+    return {"draft": got["id"], "posted": False, "text": got["text"], "check_before_posting": got["checks"],
+            "tell_aman": f"LinkedIn draft #{got['id']} is saved, not posted. Show him the text exactly as it is and "
+                         f"the checks. He sees it with its picture with /drafts {got['id']}, swaps the picture with "
+                         f"/photo {got['id']}, and posts it himself with /post {got['id']} (or /post {got['id']} 5pm). "
+                         "You cannot post it or change it; a change is a new draft."}
+
+
 def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
     """Mark the idea taken, make its pack on the server, and return the reply for Telegram."""
     taken = marks.take(conn, idea_id, via)
@@ -221,6 +239,11 @@ TOOLS = [
     ("vidur_draft", tool_draft, "Save a post for Aman's Telegram channel as a draft. It is NOT posted: only Aman's "
      "/post command posts. Use it when he asks you to write something for his channel.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
+    ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for Aman's own profile, in his voice, from his real "
+     "work (his project work log, GitHub releases, his best videos), with a picture. It is only saved as a draft: "
+     "only Aman's /post command posts. Use it for 'LinkedIn ke liye kuch likho' or 'ClipKaro pe LinkedIn post "
+     "banao'. Takes about a minute. Never write the LinkedIn post yourself.",
+     {"about": {"type": "string", "description": "Optional: what it should be about, in Aman's words"}}),
     ("vidur_business", tool_business, "Aman's business numbers: the scoreboard (last 7 days per channel, Instagram, "
      "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
      "at this pace, what 1 Feb 2027 needs a day). Use it for 'hisaab do', 'goals kahan hain', 'monetise kab hoga'.",
@@ -272,18 +295,68 @@ def _command(fn, needs_owner: bool = True):
     return handler
 
 
+def _shown(settings, conn, home, draft_id) -> str:
+    """The draft exactly as it will go out (this records that he has seen it), with its picture."""
+    d = drafts.get(conn, draft_id)
+    drafts.show(conn, d["id"])
+    d = drafts.get(conn, d["id"])
+    return drafts.framed(d, settings.get("publish.telegram_channel_name") or "", settings.tz) + drafts.media_line(home, d)
+
+
 def cmd_drafts(settings, conn, home, arg):
     if arg:
-        d = drafts.get(conn, arg)
-        drafts.show(conn, d["id"])
-        return drafts.framed(drafts.get(conn, d["id"]), settings.get("publish.telegram_channel_name") or "")
-    return drafts.queue(conn)
+        return _shown(settings, conn, home, arg)
+    return drafts.queue(conn, tz=settings.tz)
 
 
 def cmd_post(settings, conn, home, arg):
     if not arg:
-        return "Which draft? /post N (see /drafts)."
-    return drafts.post(conn, settings, arg)
+        return "Which draft? /post N (see /drafts). LinkedIn at a time: /post N 5pm"
+    draft_id, _, when = arg.partition(" ")
+    return drafts.post(conn, settings, draft_id, when=when.strip() or None, home=home)
+
+
+def cmd_linkedin(settings, conn, home, arg):
+    _say("LinkedIn ka draft ban raha hai (lagbhag ek minute)...")
+    pool = keys.KeyPool.from_env(settings, conn)
+    got = writer.write(settings, conn, pool, home, arg or None)
+    return _shown(settings, conn, home, got["id"])
+
+
+# Where Hermes keeps the photos sent to the bot (the newer folder, and the older one some installs still use).
+IMAGE_DIRS = ("cache/images", "image_cache")
+IMAGE_MINUTES = 60
+
+
+def newest_image(hermes: Path, now: float, minutes: int = IMAGE_MINUTES) -> Path | None:
+    found = [f for d in IMAGE_DIRS if (hermes / d).is_dir() for f in (hermes / d).iterdir()
+             if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
+             and now - f.stat().st_mtime <= minutes * 60]
+    return max(found, key=lambda f: f.stat().st_mtime) if found else None
+
+
+def cmd_image(settings, conn, home, arg):
+    if not arg:
+        return "Kis draft pe? Pehle screenshot bhejo, phir: /photo N"
+    d = drafts.get(conn, arg)
+    if (d.get("target") or "telegram") != "linkedin":
+        return f"Draft #{d['id']} Telegram ke liye hai; picture sirf LinkedIn drafts pe lagti hai."
+    shot = newest_image(Path(home).parent, time.time())
+    if shot is None:
+        return (f"Pichhle {IMAGE_MINUTES} minute mein koi photo nahi mili. Screenshot photo ki tarah bhejo, phir "
+                f"/photo {d['id']}")
+    keep = Path(home) / "out" / "linkedin" / f"shot-{d['id']}-{int(time.time())}{shot.suffix.lower()}"
+    keep.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(shot, keep)                  # Hermes clears its own cache; the draft keeps its copy
+    drafts.attach(conn, d["id"], str(keep))
+    return "Picture badal di.\n\n" + _shown(settings, conn, home, d["id"])
+
+
+def cmd_result(settings, conn, home, arg):
+    draft_id, _, rest = arg.partition(" ")
+    if not draft_id or not rest.strip():
+        return "Aise bhejo: /result 7 1200 views 35 likes 4 comments (LinkedIn post ke neeche jo numbers dikhte hain)"
+    return drafts.record_result(conn, draft_id, rest)
 
 
 def cmd_skip(settings, conn, home, arg):
@@ -422,8 +495,12 @@ def cmd_brief(settings, conn, home, arg):
 # Telegram's "/" menu. Sent without a value, each command only asks which one, so tapping it in the menu is safe.
 COMMANDS = [
     ("drafts", cmd_drafts, "Drafts waiting for you; /drafts N shows one exactly as it will go out", "[N]"),
-    ("post", cmd_post, "Post draft N to your Telegram channel", "[N]"),
+    ("post", cmd_post, "Post draft N (Telegram channel or LinkedIn); /post N 5pm posts it at 5 PM", "[N] [time]"),
     ("skip", cmd_skip, "Drop draft N", "[N]"),
+    ("linkedin", cmd_linkedin, "Write a LinkedIn draft in your voice, with a picture; /linkedin <about what>",
+     "[about]"),
+    ("photo", cmd_image, "Put the screenshot you just sent on LinkedIn draft N", "[N]"),
+    ("result", cmd_result, "A LinkedIn post's numbers: /result N 1200 views 35 likes 4 comments", "[N numbers]"),
     ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
     ("daily", cmd_daily, "Yesterday on each channel, the pace to monetise by 1 Feb, today's work (also at 9 AM)", ""),
     ("ideas", cmd_ideas, "This week's ideas; /ideas gaming for one channel with reasons", "[channel]"),
@@ -439,8 +516,8 @@ COMMANDS = [
     ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
     ("monetise", cmd_monetise, "Both YouTube bars per channel, the date at this pace, what 1 Feb needs", "[channel]"),
     ("goals", cmd_goals, "This week's goals and how far along they are", ""),
-    ("goal", cmd_goal, "Set a goal: /goal gaming: 5 shorts a week · /goal drop N", "[goal]"),
-    ("review", cmd_review, "The business review of the week that ended (also every Sunday at 10 AM)", ""),
+    ("target", cmd_goal, "Set a goal: /target gaming: 5 shorts a week · /target drop N", "[goal]"),
+    ("weekreview", cmd_review, "The business review of the week that ended (also every Sunday at 10 AM)", ""),
 ]
 
 

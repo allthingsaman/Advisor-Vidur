@@ -10,6 +10,7 @@ The server replaces lines with the same names and keeps everything else (mode 60
 """
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -63,7 +64,8 @@ def main(argv: list[str]) -> int:
         return 0
     host = os.environ.get("VIDUR_HOST", "vidur")
     payload = "\n".join(f"{n}={src[n]}" for n in names) + "\n"
-    r = subprocess.run(["ssh", host, "python3", "-c", REMOTE], input=payload, text=True)
+    # ssh hands the server's shell one line, so the code is quoted as one word (unquoted, its lines broke apart)
+    r = subprocess.run(["ssh", host, "python3 -c " + shlex.quote(REMOTE)], input=payload, text=True)
     return r.returncode
 
 

@@ -36,6 +36,12 @@
     python -m vidur goal "gaming: 5 shorts a week"   set a goal (goal drop N removes one)
     python -m vidur review              the Sunday business review of the week that ended (--no-ai)
     python -m vidur connect instagram CHANNEL   sign in one Instagram account, read-only (paste the address back)
+    python -m vidur connect linkedin    sign in to LinkedIn so /post can post on your profile (paste the address back)
+    python -m vidur worklog scan        add your projects' git commit lines of the last 7 days to the work log
+    python -m vidur worklog add "ClipKaro: round logos for every brand"    add one note by hand
+    python -m vidur worklog show        the work log of the last 14 days
+    python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
+    python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -49,7 +55,8 @@ import time
 
 from . import (__version__, alerts, audit, brief, cards, channels, collect, comments, connections, daily, db, goals,
                hitrate, ideas, instagram, label, monetise, pack, paths, ratingcheck, review, scoreboard,
-               settings as settings_mod, talk, timing, titles, watch, week)
+               settings as settings_mod, talk, timing, titles, watch, week, worklog)
+from .publish import drafts, linkedin, writer
 from .collect import analytics
 from .keys import KeyPool, scrub
 
@@ -85,9 +92,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("--tune", help="the month the weights are tuned on (default: the month before that)")
     p.add_argument("--no-news", action="store_true", help="don't ask the news about each topic")
     p = sub.add_parser("connect", help="read-only connections to your own YouTube channels")
-    p.add_argument("action", choices=("youtube", "instagram", "status", "remove"))
+    p.add_argument("action", choices=("youtube", "instagram", "linkedin", "status", "remove"))
     p.add_argument("channel", nargs="?", help="for instagram and remove: the channel's short name")
     p.add_argument("--instagram", action="store_true", help="for remove: the channel's Instagram account")
+    p.add_argument("--linkedin", action="store_true", help="for remove: your LinkedIn sign-in")
     p.add_argument("--once", action="store_true", help="for youtube: one sign-in only")
     p.add_argument("--minutes", type=float, default=5, help="for youtube: how long to wait for each sign-in")
     p.add_argument("--same-browser", action="store_true",
@@ -122,6 +130,14 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if name == "comments":
             p.add_argument("--sort", action="store_true", help="have the free AI sort new comments, then make ideas")
     sub.add_parser("hitrate", help="did the ideas you took become videos, and did they hit")
+    p = sub.add_parser("worklog", help="the work log LinkedIn drafts are written from: scan, add, show")
+    p.add_argument("action", choices=("scan", "add", "show"))
+    p.add_argument("text", nargs="*", help='for add: "Project: what you did"')
+    p.add_argument("--days", type=int, default=7, help="for scan: how many days of git history (default 7)")
+    p.add_argument("--folder", help="for scan: the folder of git projects (default: linkedin.work_folder)")
+    p = sub.add_parser("linkedin", help="write a LinkedIn draft in your voice (it is only saved; /post publishes it)")
+    p.add_argument("about", nargs="*", help="what it should be about, in your words (optional)")
+    sub.add_parser("publish-due", help="post the drafts whose time has come")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -215,6 +231,23 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if args.command == "hitrate":
             say(hitrate.text(settings, conn))
             return 0
+        if args.command == "worklog":
+            return _worklog(say, args, settings, home)
+        if args.command == "linkedin":
+            try:
+                got = writer.write(settings, conn, pool, home, " ".join(args.about).strip() or None)
+            except drafts.DraftError as e:
+                say(f"✗ {e}")
+                return 1
+            say(drafts.framed(drafts.get(conn, got["id"]), tz=settings.tz))
+            say(f"From: {got['from'] or '?'}")
+            say(f"Written by: {got['by']}")
+            say(f"Picture: {got['image'] or 'none (no Python here can draw it)'}")
+            return 0
+        if args.command == "publish-due":
+            for line in drafts.publish_due(settings, conn, home):
+                say(line)
+            return 0
         if args.command == "daily":
             say(daily.text(settings, conn, None if args.no_ai else pool, use_ai=not args.no_ai))
             return 0
@@ -289,6 +322,38 @@ def main(argv: list[str] | None = None, out=None) -> int:
     return 2
 
 
+def _worklog(say, args, settings, home) -> int:
+    today = dt.datetime.now(settings.tz).date()
+    if args.action == "add":
+        text = " ".join(args.text).strip()
+        if not text:
+            say('Say what you did: python -m vidur worklog add "ClipKaro: round logos for every brand"')
+            return 2
+        e = worklog.add(home, text, today)
+        say(f"✓ Added to {e['day']} · {e['project']}: {e['lines'][0]}")
+        return 0
+    if args.action == "scan":
+        folder = args.folder or settings.get("linkedin.work_folder")
+        if not folder:
+            say("Which folder holds your git projects? Set linkedin.work_folder in the settings, or give --folder.")
+            return 2
+        found = worklog.scan(folder, args.days)
+        before = sum(len(e["lines"]) for e in worklog.read(home))
+        path = worklog.write(home, worklog.merge(worklog.read(home), found))
+        after = sum(len(e["lines"]) for e in worklog.read(home))
+        say(f"✓ {len({e['project'] for e in found})} project(s) with commits in the last {args.days} days; "
+            f"{after - before} new line(s). Work log: {path}")
+        return 0
+    entries = worklog.recent(home, today, 14)
+    if not entries:
+        say("The work log has nothing from the last 14 days. python -m vidur worklog scan (or add) fills it.")
+    for e in entries:
+        say(f"{e['day']} · {e['project']}")
+        for line in e["lines"]:
+            say(f"  - {line}")
+    return 0
+
+
 def _connect(say, args, settings, conn, home) -> int:
     def show() -> list[dict]:
         rows = connections.status(settings, conn, home)
@@ -306,7 +371,24 @@ def _connect(say, args, settings, conn, home) -> int:
         say("Read-only Instagram connections:")
         for line in instagram.status_lines(settings, conn):
             say(line)
+        a, left = linkedin.account(conn), linkedin.days_left(conn, int(time.time()))
+        say("LinkedIn (posting on your profile, only through /post):")
+        say(f"  ✓ {a.get('name') or 'connected'}: the pass has {left} day(s) left" if a and left >= 0 else
+            "  ✗ the pass ran out: scripts/connect-linkedin.sh" if a else "  · not connected")
         return 0
+    if args.action == "linkedin":
+        try:
+            got = linkedin.connect(settings, conn, home, say=say)
+        except linkedin.LinkedInError as e:
+            say(f"✗ {e}")
+            return 1
+        say(f"✓ Connected: {got.get('name') or 'your profile'}. The pass lasts "
+            f"{(got['expires_at'] - got['since']) // 86400} days; Vidur reminds you 10 days before it runs out.")
+        return 0
+    if args.action == "remove" and args.linkedin:
+        ok = linkedin.remove(conn, home)
+        say("Disconnected LinkedIn; its pass is deleted here." if ok else "LinkedIn is not connected.")
+        return 0 if ok else 2
     if args.action == "instagram":
         channel = cards.which_channel(settings, conn, args.channel or "")
         if channel is None:

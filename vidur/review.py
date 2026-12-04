@@ -1,4 +1,4 @@
-"""The Sunday business review (every Sunday at 10 AM, and /review any day): the week that ended (Sunday to Saturday,
+"""The Sunday business review (every Sunday at 10 AM, and /weekreview any day): the week that ended (Sunday to Saturday,
 the week the Saturday plan was for). Goals hit and missed, the plan against what went up, each channel's week,
 Instagram, the pace to monetise, Vidur's own hit rate, and the one decision waiting on him.
 
@@ -59,7 +59,7 @@ def plan_vs_done(settings, conn, start: dt.date, end: dt.date) -> list[str]:
 
 def facts_text(settings, conn, now: int) -> tuple[str, dict]:
     start, end = last_week(now, settings.tz)
-    # The scoreboard's "last 7 full days" on a Sunday are exactly this week; on another day /review still shows the
+    # The scoreboard's "last 7 full days" on a Sunday are exactly this week; on another day /weekreview still shows the
     # finished week, and the channel block says which 7 days it covers.
     board_now = int(dt.datetime.combine(end + dt.timedelta(days=1), dt.time(12), settings.tz).timestamp())
     lines = [f"Vidur · hafte ka business review · {_day(start)} – {_day(end)}"]
@@ -98,6 +98,6 @@ def text(settings, conn, pool=None, now: int | None = None, use_ai: bool = True)
     body, _ = facts_text(settings, conn, now)
     head, _, rest = body.partition("\n")
     top = report.advice(settings, pool, body, system=REVIEW_SYSTEM, label="The weekly review") if use_ai else ""
-    note = "Poora plan: Saturday wali file (/week). Goals badlo: /goal. Har din: /daily. Tracker: /monetise."
+    note = "Poora plan: Saturday wali file (/week). Goals badlo: /target. Har din: /daily. Tracker: /monetise."
     out = head + ("\n\n" + top if top else "") + "\n" + rest + "\n\n" + note
     return out[:report.LIMIT]

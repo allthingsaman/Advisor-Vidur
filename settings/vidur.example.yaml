@@ -91,3 +91,9 @@ limits:                      # per key, per day. A key that reaches its cap rest
 
 keys:
   file: ""                   # a file with NAME=value lines, if your keys are not in Hermes' own .env
+
+# LinkedIn, your own profile (optional). "name" goes on the picture card under each post. "work_folder" is a folder on
+# your laptop whose git projects feed the work log Vidur writes posts from (scripts/worklog.sh sync).
+linkedin:
+  name: Your Name
+  work_folder: ~/Projects

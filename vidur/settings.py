@@ -1,7 +1,7 @@
 """Vidur's settings: one YAML file with everything about the owner.
 
 load() reads the file, fills in the defaults and says in plain words what is wrong.
-Sections this step doesn't use yet (linkedin, clip_scout, watches) are kept as they are.
+Sections this step doesn't use yet (clip_scout, watches) are kept as they are.
 """
 from __future__ import annotations
 
@@ -81,6 +81,10 @@ DEFAULTS = {
     "business": {"github_user": ""},
     # Read-only Instagram (Meta's "Instagram API with Instagram Login"): the API version Vidur asks for
     "instagram": {"api_version": "v25.0"},
+    # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
+    # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
+    "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
+                 "card_colours": None, "work_folder": ""},
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")

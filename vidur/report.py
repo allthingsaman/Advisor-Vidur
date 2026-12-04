@@ -13,7 +13,7 @@ import time
 
 from . import ai, channels as channels_mod, db, ideas, label
 from .collect import analytics
-from .publish import drafts
+from .publish import drafts, linkedin
 from .score import outliers, stories
 from .words import hours, plain
 
@@ -167,6 +167,16 @@ def advice(settings, pool, facts: str, system: str = ADVISOR_SYSTEM, label: str 
     return ""
 
 
+def linkedin_lines(conn, now: int) -> list[str]:
+    """The LinkedIn pass running out, and posts whose numbers he hasn't sent yet (2 to 7 days after)."""
+    out = [x for x in (linkedin.reminder(conn, now),) if x]
+    for d in drafts.asking_results(conn, now)[:2]:
+        days = int((now - d["posted_at"]) // 86400)
+        out.append(f"LinkedIn post #{d['id']} ({days} din purana) ke numbers bhejo, jaise: "
+                   f"/result {d['id']} 1200 views 35 likes 4 comments")
+    return out
+
+
 def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai: bool = True,
             make_draft: bool = True, hot: list[str] | None = None) -> str:
     """The whole brief as one Telegram message. `hot`: the morning's hot alerts (text blocks), shown on top."""
@@ -206,6 +216,7 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     warn = _warnings(conn, now)
     if warn:
         head += "\nDhyan do: " + "; ".join(warn) + "."
+    head += "".join("\n" + x for x in linkedin_lines(conn, now))
     body = build(3)
     if len("\n".join(body)) > LIMIT - 900:
         body = build(2)

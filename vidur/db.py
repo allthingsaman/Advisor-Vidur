@@ -123,6 +123,14 @@ MIGRATIONS = [
         avg_watch_s REAL, read_at INTEGER);
     CREATE INDEX ig_media_by_account ON ig_media (account, posted_at);
     """,
+    # 9: LinkedIn drafts: a picture, a time to post it, what it was made from, the code check's notes, his results
+    """
+    ALTER TABLE drafts ADD COLUMN image TEXT;
+    ALTER TABLE drafts ADD COLUMN scheduled_at INTEGER;
+    ALTER TABLE drafts ADD COLUMN source TEXT;
+    ALTER TABLE drafts ADD COLUMN checks TEXT;
+    ALTER TABLE drafts ADD COLUMN results TEXT;
+    """,
 ]
 
 

@@ -15,7 +15,7 @@ Vidur lives on your Telegram. He has four jobs:
 |---|---|---|
 | **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | Steps 1–2 |
 | **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 (built 3 Dec 2026; Instagram waits for your sign-in) |
-| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post` | Step 4 |
+| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post` | Built 4 Dec 2026 (step 4) |
 | **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | Step 5 |
 
 Behind all four: **he learns** from your marks and results, and **everything about you is a setting**.
@@ -40,8 +40,8 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
 | *"Is hafte ka hisaab do"*, `/score` | The scoreboard: the last 7 days per channel, Instagram, GitHub; and your goals (built 3 Dec 2026) |
 | `/monetise` | Both YouTube bars per channel, the date you get there at this pace, what 1 Feb needs a day (built 3 Dec 2026) |
-| `/goals`, `/goal gaming: 5 shorts a week` | This week's goals (Sunday to Saturday) and how far along; set or drop one (built 3 Dec 2026) |
-| `/review` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
+| `/goals`, `/target gaming: 5 shorts a week` | This week's goals (Sunday to Saturday) and how far along; set or drop one (built 3 Dec 2026) |
+| `/weekreview` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
 | *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
 | *"Aaj ke clips dikhao"* | Today's Clip Scout list |
 | *"Roz 9 baje top 5 tech news bhejo"* | Makes a new watch and starts it after your okay |
@@ -150,35 +150,49 @@ Vidur's advice is as good as the data he has. **For a decision that costs real m
 
 **The goal:** grow your LinkedIn audience as a builder, with posts that sound like you.
 
-### How it works
-1. **Vidur starts from something real:**
-   - **what you built in your `Vishwakarma` projects** (the work feed, below);
-   - what you shipped publicly (he reads your public GitHub releases);
-   - a result (a video that beat your normal, a number);
-   - a mistake and what it taught you;
-   - **a voice note** where you talk through a thought. This gives the most "you" posts, because the content is your words.
-2. **He writes a draft** in your LinkedIn voice, and a code check sends back anything that sounds generated.
-3. **You get "Draft #7" on Telegram,** exactly as it would be posted.
-4. **You change it by talking** (*"doosri line hatao"*), drop it (`/skip 7`), or publish it (`/post 7`, or `/post 7 5pm`).
-5. **Two days later** he asks for the numbers or a screenshot, and learns what works for you.
+### How it works (built 4 Dec 2026)
+1. **You ask:** `/linkedin`, `/linkedin ClipKaro ne 160 clips nikaale` (your own words come first), or in the chat
+   *"LinkedIn ke liye kuch likho"*.
+2. **Vidur starts from something real,** a numbered list of material gathered by code:
+   - **what you built in your `Vishwakarma` projects** (the work log, below), one line per project;
+   - what you shipped publicly (your public GitHub releases of the last 3 weeks);
+   - a video of yours that beat your normal 3 times or more.
+   The post must be about one of those lines. Your profile card is only background, never the topic.
+3. **The free AI writes the draft** in your LinkedIn voice (the voice card), and two checks read it:
+   - **a code check** for what sounds generated: the ban list (*thrilled, journey, game-changer, Introducing…, not just X
+     but Y …*), long dashes, emoji at a line start, more than 3 hashtags, more than 5 list lines, a link in the post, a
+     length outside 900–2,000 characters, **a number or a person's name that isn't in your material**;
+   - **a fact check by a second free AI** (the checker): any claim your material doesn't back up (a story, a feature,
+     a thank-you).
+   A draft that fails is written once more with the problems named. What is still wrong shows under the draft as
+   **"Check before posting"**. Where a fact is missing he leaves a gap like `[number?]` or `[what was hard?]` for you.
+4. **You get "Draft #7" on Telegram** exactly as it would be posted, with its picture and its character count.
+5. **You post it** (`/post 7`), **time it** (`/post 7 5pm`, `/post 7 kal 10am`), or drop it (`/skip 7`). A draft is
+   never edited: for a different one, ask again (`/linkedin <what to change>`).
+6. **Two to seven days later** the morning brief asks for its numbers (`/result 7 1200 views 35 likes 4 comments`).
+   They are kept with the post, for step 6 to learn what works for you.
 
 ### Who he writes as
 You're a software engineer who builds his own AI tools and runs channels. Vidur keeps a **private profile card** made from
 your LinkedIn profile and resume, so posts fit your real experience.
 
-### The work feed: from your laptop to Vidur
+### The work log: from your laptop to Vidur
 Vidur lives on the server and can't see your laptop. So:
-- when a piece of work is finished in a Karo project, a **three-line note** goes into one work log on the laptop: what was built, why it matters, one number;
-- a small sync sends new notes to Vidur over the SSH link;
-- Vidur picks the notes worth a post, and asks you one question when he needs your opinion.
+- `scripts/worklog.sh sync` reads the last 7 days of **git commit lines** of every project in your `Vishwakarma` folder
+  (merges and "wip" left out, a long line cut to its first sentence) into one file, `private/worklog.md`, and sends only
+  that file to the server. Your code never leaves the laptop. `scripts/worklog.sh install` does it every day at 21:00;
+- a note by hand: `python3 -m vidur worklog add "ClipKaro: round logos for every brand"`;
+- Vidur reads the last 14 days of it for each draft.
 
 ### The image
-Every post gets an image. In this order, because posts with real pictures reach more people and generated art is the fastest way to look AI-made:
-1. **A real screenshot or photo** you send, or one from the project.
-2. **A clean card drawn by code:** a number, a before/after, a small diagram, in your colours. The text is always spelled right.
-3. **An AI-generated picture,** when the first two don't fit. Your Cloudflare key can make these for free (to be tested).
+Every post gets an image, because posts with real pictures reach more people and generated art is the fastest way to
+look AI-made:
+1. **A clean card drawn by code** comes with every draft: a big line, a small line and your name, 1200 x 1200, dark
+   with an amber bar. The text is always spelled right, because nothing generates it as a picture.
+2. **A real screenshot is better:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
+   last hour and keeps his own copy.
 
-You see the image with the draft, and can swap it before `/post`.
+An AI-generated picture is not built (it would look AI-made, the thing we avoid).
 
 ### What he follows (from 2026 studies of millions of posts)
 - **2–4 posts a week.** More than about 7 a week lowers the reach of each one.
@@ -263,8 +277,8 @@ The exact file each tool takes is fixed in step 6, by reading what that tool exp
 
 | Command | What it does |
 |---|---|
-| `/post 7`, `/skip 7`, `/queue` | Publish, drop, or list drafts (Vidur's) |
-| `/connect` | How to open the configuration page; LinkedIn status (Vidur's) |
+| `/post 7`, `/post 7 5pm`, `/skip 7`, `/drafts` | Publish now or at a time, drop, or list drafts (Vidur's) |
+| `/linkedin`, `/photo 7`, `/result 7 …` | A LinkedIn draft, your screenshot on it, its numbers (Vidur's) |
 | `/approve`, `/deny` | Allow or refuse a risky action |
 | `/memory pending` | What Vidur wants to remember; then approve or reject |
 | `/voice on`, `/voice off` | Voice replies |

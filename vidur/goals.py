@@ -144,7 +144,7 @@ def text(settings, conn, now: int | None = None) -> str:
     lines = [f"Vidur · goals · is hafta ({_day(start)} – {_day(end)}), "
              + ("aaj aakhri din" if left == 0 else f"{left} din aur")]
     if not rows:
-        lines += ["", "Koi goal nahi. Aise rakho: /goal gaming: 7 shorts a week"]
+        lines += ["", "Koi goal nahi. Aise rakho: /target gaming: 7 shorts a week"]
     for r in rows:
         g = r["goal"]
         if r["done"] is None:
@@ -156,14 +156,14 @@ def text(settings, conn, now: int | None = None) -> str:
         lines.append(f"{g['n']}. {r['name']} — {state}")
     if any(g.get("default") for g in (r["goal"] for r in rows)):
         lines += ["", "Ye goals Vidur ne tumhare plan se rakhe hain (7 Shorts + 2 long har channel). Badalne ke liye: "
-                      "/goal gaming: 5 shorts a week · hatane ke liye: /goal drop 3"]
+                      "/target gaming: 5 shorts a week · hatane ke liye: /target drop 3"]
     else:
-        lines += ["", "Naya goal: /goal gaming: 7 shorts a week · hatana: /goal drop N"]
+        lines += ["", "Naya goal: /target gaming: 7 shorts a week · hatana: /target drop N"]
     return "\n".join(lines)
 
 
 def command(settings, conn, arg: str, now: int | None = None) -> str:
-    """/goal <words> adds one, /goal drop N removes one, /goal alone shows them."""
+    """/target <words> adds one, /target drop N removes one, /target alone shows them."""
     arg = " ".join((arg or "").split())
     if not arg:
         return text(settings, conn, now)
