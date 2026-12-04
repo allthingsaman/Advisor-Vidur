@@ -146,6 +146,14 @@ MIGRATIONS = [
         channel TEXT, category TEXT, at INTEGER NOT NULL);
     CREATE INDEX picks_by_watch ON picks (watch, at);
     """,
+    # 12: the Instagram auto-DM on one post (4 Dec 2026): each comment seen, and whether its private message went
+    """
+    CREATE TABLE autodm_sent (
+        comment_id TEXT PRIMARY KEY, media_id TEXT, user_id TEXT, username TEXT, text TEXT, commented_at INTEGER,
+        sent_at INTEGER, ok INTEGER, error TEXT, public_reply_id TEXT, state TEXT NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX autodm_by_media ON autodm_sent (media_id, state);
+    """,
 ]
 
 

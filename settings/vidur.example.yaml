@@ -97,3 +97,17 @@ keys:
 linkedin:
   name: Your Name
   work_folder: ~/Projects
+
+# Instagram auto-DM on one post (optional). Everyone who comments on the post gets this exact DM once, by Instagram's
+# own "private reply" (within 7 days of the comment; no follow needed, it lands in their message requests if they don't
+# follow you). Your own comments are skipped. Switch it with /autodm on and /autodm off on Telegram; it stops by itself
+# at "until", and never runs longer than 7 days after you switch it on. Needs the account signed in with the comment and
+# message permissions (scripts/connect-instagram.sh <channel>) and "Allow access to messages" on in Instagram.
+instagram:
+  autodm:
+    account: ""              # the channel whose Instagram posted it, like gaming
+    post: ""                 # the post's link, like https://www.instagram.com/reel/ABC123/
+    message: ""              # the exact DM text, with the link
+    public_reply: ""         # optional: a public reply under each comment, like "Sent! Check your DMs"
+    until: ""                # optional: when it stops, your time, like "2026-12-11 09:00"
+    on: false                # leave false: /autodm on switches it on

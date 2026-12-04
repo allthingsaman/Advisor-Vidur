@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Sign in one Instagram account (read-only) for one of your channels. The sign-in runs ON THE SERVER, so the pass is
+# Sign in one Instagram account for one of your channels (reading, plus the comment and message permissions
+# the auto-DM uses only when you switch it on with /autodm on). The sign-in runs ON THE SERVER, so the pass is
 # kept only there (in ~/.hermes/vidur/connections.json, locked) and never on this computer or on screen.
 #
 #   scripts/connect-instagram.sh gaming        the Instagram account of Gaming Things

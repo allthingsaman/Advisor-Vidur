@@ -159,7 +159,9 @@ class Instagram(Base):
         self.assertNotIn("LONG-tok", json.dumps(instagram.accounts(self.conn)))
         self.assertFalse(any("tok" in x or "app-secret" in x for x in said), "no pass or secret on screen")
         auth = next(x for x in said if "oauth/authorize" in x)
-        self.assertIn("scope=instagram_business_basic%2Cinstagram_business_manage_insights", auth, "read only")
+        self.assertIn("scope=instagram_business_basic%2Cinstagram_business_manage_insights%2C"
+                      "instagram_business_manage_comments%2Cinstagram_business_manage_messages", auth,
+                      "reading, plus the comments and messages the auto-DM needs")
         token_call = self.net.calls[0]
         self.assertIn(b"code=CODE1", token_call["body"])
         with self.assertRaises(instagram.InstagramError):

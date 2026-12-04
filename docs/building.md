@@ -115,7 +115,8 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/goals.py` | **Goals (step 3):** weekly targets counted by code, Sunday to Saturday (uploads per channel and kind, posts per place); anything else kept as words. Until you set any: 7 Shorts and 2 long videos a week per channel |
 | `vidur/monetise.py` | **The monetisation tracker:** both bars per channel, the date at this pace (worked out day by day, old days leaving the bar's window), and what 1 Feb 2027 needs a day |
 | `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
-| `vidur/instagram.py` | **Read-only Instagram** (Meta's "Instagram API with Instagram Login"): the sign-in (the address is pasted back; it runs on the server), the 60-day pass renewed by itself, and a daily read of followers, views, reach and each recent post |
+| `vidur/instagram.py` | **Instagram** (Meta's "Instagram API with Instagram Login"): the sign-in (the address is pasted back; it runs on the server; since 4 Dec 2026 it also asks for the comment and message permissions the auto-DM needs), the 60-day pass renewed by itself, and a daily read of followers, views, reach and each recent post |
+| `vidur/autodm.py` | **The Instagram auto-DM on one post** (4 Dec 2026): finds the post, reads its comments, sends his exact DM once per commenter by private reply, the switch, `/autodm`'s text and the brief's line (section 3.5) |
 | `vidur/review.py` | **The Sunday business review:** goals hit and missed, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, and the one decision (the free AI's two lines, number-checked) |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
@@ -176,7 +177,7 @@ The collector reads each list, so "Short or long" is never a guess.
 
 | What | Where on the server | What it does |
 |---|---|---|
-| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes ten tools, twenty-nine commands and two guards (below) |
+| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes ten tools, thirty commands and two guards (below) |
 | **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube, Instagram and LinkedIn passes, locked), `cards/` (the on-camera voice card, the LinkedIn voice card, the profile card; all locked), `worklog.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans), `out/linkedin/` (picture cards and your screenshots), `venv/` (a small Python with Pillow that draws the picture cards: Hermes' own Python has none) |
 | **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
@@ -185,8 +186,9 @@ The collector reads each list, so "Short or long" is never a guess.
 | **The daily report** (`scripts/server/vidur_daily.py`) | Hermes timed job `vidur-daily`, 9:00 AM (job id `513893b65a7f`, made 3 Dec 2026 with `--no-wrap-response`) | Yesterday on each channel, whether it is on pace for YouTube's bar by 1 Feb 2027 and what is needed a day, and today's part of the weekly plan (the plan is saved in the database each time it is made). Laid out by code; the free AI adds two lines of advice on top, dropped when they carry a number the report doesn't have |
 | **The business review** (`scripts/server/vidur_review.py`) | Hermes timed job `vidur-review`, Sunday 10:00 AM (made 3 Dec 2026 with `--no-wrap-response`; first run Sun 6 Dec) | The week that ended, Sunday to Saturday: goals, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, the one decision. Laid out by code; the decision line is the free AI's, dropped when it carries a number the review doesn't have |
 | **Timed posts** (`scripts/server/vidur_publish.py`) | Hermes timed job `vidur-publish`, every 5 minutes (from 4 Dec 2026) | Posts each draft you timed with `/post N 5pm` when its time comes, checked once more against the text you saw. Sends a message only when it posted something or a post failed; a failed one is not tried again |
+| **The Instagram auto-DM** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (to be made when the auto-DM is first deployed, with `--no-wrap-response`) | Off unless you switched it on with `/autodm on`. Sends your exact DM to each new commenter on the one post you named (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
 | **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points) |
-| **The persona file** | `~/.hermes/SOUL.md` | Version 2.1 ([persona.md](persona.md), section 9). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
+| **The persona file** | `~/.hermes/SOUL.md` | Version 2.3 ([persona.md](persona.md), section 9; 2.3 is the auto-DM's publish rule, sent with it). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
 
 **The tools the AI gets** (and nothing that can post):
@@ -236,9 +238,10 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
+| `/autodm`, `/autodm on`, `/autodm off` | The Instagram auto-DM on one post: how it is going (sent, failed, skipped, the last errors), and your switch (section 3.5) |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 29 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 30 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -275,6 +278,7 @@ Step 5 (4 Dec) put `/clips`, `/news` and `/jobs` after `/daily`, and `/watches` 
 `config.yaml` this time: only the menu list changed, and the old list is the one above without those four; the timed
 jobs' file backup is `cron/jobs.json.before-scout-<date-time>`, the settings' is `vidur/vidur.yaml.before-scout-<date-time>`).
 Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end (backup `config.yaml.before-step6`).
+The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`.
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.
@@ -294,7 +298,8 @@ numbers in plain words ("about 78 lakh"). In order:
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
-you haven't sent (`/result N …`). Under it (from 4 Dec 2026): Accept / Reject for each hot idea, a button per top idea,
+you haven't sent (`/result N …`). And one line for the Instagram auto-DM when it sent or failed anything in the last
+24 hours ("Instagram auto-DM: 212 sent, 3 failed (on until Fri 11 Dec 9 AM)."). Under it (from 4 Dec 2026): Accept / Reject for each hot idea, a button per top idea,
 and Post / Skip for the channel draft (section 3.4).
 
 ### 3.4 Buttons on Telegram
@@ -339,6 +344,38 @@ with its time in `marks` (like "taken"), so later learning can use it.
   `/post` code: only exactly the text you saw, never twice. The AI still has no publish tool and can't press a button.
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.
+
+### 3.5 The Instagram auto-DM on one post
+
+*Built 4 Dec 2026, his wish: "when they comment … anything in the post, I want you to send a DM … this same exact
+message you have to send to everyone". His yes to loosen the vision line on 4 Dec 2026 (VISION.md section 6).*
+
+- **What it does:** everyone who comments on the one post he names (any text, a reply under a comment too) gets his
+  exact DM text once. Plain code, no AI: the AI can't start it, change the text or send anything.
+- **How:** Instagram's official "private reply" (`POST /<his IG id>/messages` with `recipient: {comment_id}`), through
+  the same "Instagram API with Instagram Login" Vidur already reads with. One private reply per comment, within 7 days
+  of the comment. **No follow is needed**: if the person doesn't follow him, the DM lands in their message requests.
+  The password is never used or kept; only the account's pass, in the locked store, as for reading.
+- **Each person once per post:** by their Instagram id (or @name when Instagram gives no id). His own comments and
+  replies are skipped, so are comments older than 7 days. A comment whose DM failed is tried once more, then left.
+- **Optional public reply** under each comment (`public_reply`), only when he sets its text.
+- **Settings:** `instagram.autodm` in `vidur.yaml`: `account` (the channel word, like `gaming`), `post` (the post's
+  link; Vidur finds its id among the account's posts and keeps it), `message`, `public_reply`, `until` (his time),
+  `on`, `pace_seconds` (8: seconds between two DMs) and `max_per_run` (150).
+- **The switch:** `/autodm on` (refused, with what is missing, until account, post and message are set), `/autodm off`
+  (stops at once), `/autodm` (how it is going). The switch is kept in the database, so stopping is one message.
+  `on: true` in the file also starts it (counted from the first run); his `/autodm off` beats the file. It stops by
+  itself at `until`, and never runs longer than 7 days after it was switched on.
+- **Pace:** the timed job runs every 5 minutes; a run sends one DM every 8 seconds and stops after about 4 minutes (at
+  most about 450 an hour, under Instagram's 750 private replies an hour). A lock file keeps two runs from overlapping.
+- **When Instagram refuses:** no permission or a bad pass stops the run and tells him once a day how to fix it (sign in
+  again with `scripts/connect-instagram.sh <channel>`; Instagram → Settings → Messages and story replies → Message
+  controls → Connected tools → Allow access to messages). Nothing is marked, so the same comments are tried once it
+  is fixed. Instagram's own limit stops the run quietly; the next run carries on.
+- **Needs** the two extra permissions `instagram_business_manage_comments` and `instagram_business_manage_messages`
+  (added to the sign-in on 4 Dec 2026). An account signed in before then signs in once more to get them.
+- Code: `vidur/autodm.py`, the switch in `plugin/__init__.py` (`/autodm`), the job `scripts/server/vidur_autodm.py`.
+  Each comment seen is a row in `autodm_sent` (database layout 12). Tested without internet: `tests/test_autodm.py`.
 
 ## 4. Three ways Vidur's code gets called
 

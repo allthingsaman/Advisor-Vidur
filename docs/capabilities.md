@@ -51,6 +51,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"Ye AI jaisa laga"*, `/rule linkedin: 'journey' mat likho` | Saves what was wrong as a rule (in the chat it asks for your yes first; built 4 Dec 2026) |
 | `/clip 3` | Clip Scout's video 3 as a ready line for ClipKaro, remembered as your pick (built 4 Dec 2026) |
 | `/learned` | What Vidur has learned about you: your rules, the ideas you take, the clips you pick, your LinkedIn results |
+| `/autodm on`, `/autodm off`, `/autodm` | The Instagram auto-DM on one post: everyone who comments gets your exact DM (like the Oracle guide's link), once; how it is going (built 4 Dec 2026) |
 
 ---
 
@@ -132,7 +133,8 @@ For every idea Vidur says **Short, long or both, and why**. Once a month he chec
   your GitHub projects (stars, releases); LinkedIn numbers you send.
 - **Your private numbers (your yes, 2 Dec 2026):** read-only connections to your **3 YouTube channels** and your
   **2 Instagram accounts**. They add how many people click, how long they watch, where viewers come from, and how the
-  same clip does on Reels and on Shorts. Vidur can only read through them, never post.
+  same clip does on Reels and on Shorts. Vidur reads through them and never posts. The one thing he sends on Instagram
+  is the auto-DM you switch on for one post, with your exact text (Job 3).
 - **The monetisation tracker:** subscribers and watch hours against the bar, and the pace needed to get there.
 - **Goals:** you set a few (for example *"ALL THINGS: 2 long videos a week"*, *"LinkedIn: 3 posts a week"*).
   Vidur tracks them and tells you plainly where you're behind.
@@ -211,7 +213,8 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - **You approve every post.** LinkedIn's rules forbid automated posting, and the design makes it impossible anyway.
 - **LinkedIn doesn't let a personal app read results.** So you send Vidur the numbers or a screenshot.
 - **You reconnect LinkedIn every 60 days** (2 minutes; Vidur reminds you).
-- **No auto-comments, no auto-likes, no hidden browser.** All three can get an account restricted.
+- **No auto-comments, no auto-likes, no hidden browser.** All three can get an account restricted. (The Instagram
+  auto-DM is different: your own text, through Instagram's official private reply, only on the post you switch on.)
 - **A blunt expectation:** no study promises a follower count. Growth on LinkedIn is slow and steady; reach per post has fallen for most creators since 2024.
 
 ### Your Telegram channel (built 3 Dec 2026)
@@ -220,6 +223,19 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **He cannot post it.**
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
   **`/skip 3`** drops it. `/post` refuses a draft you haven't seen, or one that changed after you saw it.
+
+### Instagram auto-DM on one post (built 4 Dec 2026)
+- **Your wish:** for a post like the Oracle free server reel, everyone who comments (any text: "guide", "link pls" …)
+  gets the same DM from you with the guide's link, while you sleep.
+- **You write the text, you name the post, you switch it on:** `instagram.autodm` in your settings (the Vidur tab →
+  You → Settings file), then `/autodm on`. `/autodm off` stops it at once; `/autodm` shows how many got it.
+- **Each person gets it once** per post, however often they comment. Your own comments are skipped.
+- **They don't need to follow you.** It uses Instagram's own "private reply" to a comment: allowed once per comment,
+  within 7 days of it. If they don't follow you, it lands in their message requests, which they open to see it.
+  A public reply under each comment ("Sent! Check your DMs") is optional.
+- **It stops by itself** at the end time you set, and never runs longer than 7 days after you switch it on.
+- **Plain code, no AI:** the AI can't start it, change your text or message anyone.
+- The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
 
 ### Later
 - **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
@@ -341,8 +357,8 @@ code with any of them, and runs without them.*
 
 | He won't | Why |
 |---|---|
-| Publish anything without your `/post` | Your name is on it. It's also LinkedIn's rule |
-| Comment, like or message as you | Automated engagement gets accounts restricted |
+| Publish anything without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. The one job that sends by itself is the Instagram auto-DM, and only after your `/autodm on`, with your exact text, on the one post you named |
+| Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per comment, at a steady pace |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
 | Apply for a job or contact anyone | Your yes first |
 | Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the read-only connections you make) |

@@ -32,14 +32,14 @@ import time
 from pathlib import Path
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+    from .vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
                         learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                         week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+    from vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                        week)
     from vidur.collect import analytics
@@ -645,6 +645,25 @@ def cmd_learned(settings, conn, home, arg):
     return learn.text(settings, conn)
 
 
+def cmd_autodm(settings, conn, home, arg):
+    """The Instagram auto-DM on one post: how it is going, or /autodm on · /autodm off (his switch; code only)."""
+    word = (arg or "").strip().lower()
+    now = int(time.time())
+    if word == "on":
+        missing = autodm.problems(settings)
+        if missing:
+            return "The auto-DM can't start yet. It needs, in vidur.yaml:\n" + "\n".join(f"- {m}" for m in missing)
+        autodm.switch(settings, conn, True, now)
+        return "Switched on: every new commenter on the post gets your DM within about 5 minutes.\n\n" + \
+            autodm.status(settings, conn, now)
+    if word == "off":
+        autodm.switch(settings, conn, False, now)
+        return "Switched off: no more DMs go out.\n\n" + autodm.status(settings, conn, now)
+    if word:
+        return "Use /autodm to see how it is going, /autodm on to start it, or /autodm off to stop it."
+    return autodm.status(settings, conn, now)
+
+
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
     found: dict = {}
@@ -688,6 +707,7 @@ COMMANDS = [
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
     ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: never use the word 'journey' · /rule drop N", "[place: rule]"),
     ("learned", cmd_learned, "What Vidur has learned about you: your rules, ideas, clips, LinkedIn results", ""),
+    ("autodm", cmd_autodm, "Instagram auto-DM on one post: how it is going; /autodm on · /autodm off", "[on|off]"),
 ]
 
 

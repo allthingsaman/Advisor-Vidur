@@ -98,11 +98,11 @@ class Plugin(PluginHome):
                                                   "vidur_learn", "vidur_linkedin", "vidur_numbers", "vidur_pack",
                                                   "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "clip", "clips", "comments", "daily",
-                                                     "drafts", "goals", "hitrate", "idea", "ideas", "jobs", "learned",
-                                                     "linkedin", "monetise", "news", "pack", "photo", "post", "result",
-                                                     "rule", "score", "skip", "target", "titlecheck", "watches",
-                                                     "week", "weekreview"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "autodm", "brief", "clip", "clips", "comments",
+                                                     "daily", "drafts", "goals", "hitrate", "idea", "ideas", "jobs",
+                                                     "learned", "linkedin", "monetise", "news", "pack", "photo", "post",
+                                                     "result", "rule", "score", "skip", "target", "titlecheck",
+                                                     "watches", "week", "weekreview"])
         self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
@@ -343,6 +343,23 @@ class PluginIdeas(PluginHome):
         self.assertIn("Rules: 2 on", self.tool("vidur_learn", action="learned")["learned"])
         self.assertEqual(self.command("rule", "x", user="999"), "Only the owner can do that.")
         self.assertEqual(self.net.calls, [], "no AI and no internet")
+
+
+class PluginAutoDM(PluginHome):
+    def test_autodm_is_his_switch(self):
+        self.assertEqual(self.command("autodm", "on", user="999"), "Only the owner can do that.")
+        self.assertIn("Vidur · Instagram auto-DM · OFF", self.command("autodm"))
+        self.assertIn("The auto-DM can't start yet", self.command("autodm", "on"))
+        with open(self.home / "vidur.yaml", "a") as f:
+            f.write("instagram:\n  autodm: {account: cooking, post: \"https://www.instagram.com/reel/ORACLE1/\", "
+                    "message: \"Here is the guide: https://example.com/g\"}\n")
+        got = self.command("autodm", "on")
+        self.assertIn("Switched on", got)
+        self.assertIn("Vidur · Instagram auto-DM · ON", got)
+        self.assertIn('The DM: "Here is the guide: https://example.com/g"', got)
+        self.assertIn("Switched off", self.command("autodm", "off"))
+        self.assertIn("/autodm on to start it", self.command("autodm", "maybe"))
+        self.assertEqual(self.net.calls, [], "the switch itself sends nothing")
 
 
 class PluginButtons(PluginIdeas):

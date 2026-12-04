@@ -399,7 +399,7 @@ def _connect(say, args, settings, conn, home) -> int:
     if args.action == "status":
         say(f"Read-only YouTube connections (kept in {connections.store(home).name}):")
         show()
-        say("Read-only Instagram connections:")
+        say("Instagram connections (reading; DMs only through the auto-DM you switch on):")
         for line in instagram.status_lines(settings, conn):
             say(line)
         a, left = linkedin.account(conn), linkedin.days_left(conn, int(time.time()))

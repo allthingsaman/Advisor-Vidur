@@ -79,8 +79,11 @@ DEFAULTS = {
     "keys": {"file": ""},
     # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
     "business": {"github_user": ""},
-    # Read-only Instagram (Meta's "Instagram API with Instagram Login"): the API version Vidur asks for
-    "instagram": {"api_version": "v25.0"},
+    # Instagram (Meta's "Instagram API with Instagram Login"): the API version Vidur asks for. Vidur reads the numbers;
+    # the only thing he sends is the auto-DM on the one post Aman names (his text, switched on with /autodm on).
+    "instagram": {"api_version": "v25.0",
+                  "autodm": {"account": "", "post": "", "message": "", "public_reply": "", "until": "", "on": False,
+                             "pace_seconds": 8, "max_per_run": 150}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
@@ -329,6 +332,36 @@ def check(data) -> list[str]:
     cap = ai.get("max_tokens_per_call")
     if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
         p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")
+    p += _check_autodm(section("instagram").get("autodm") or {})
+    return p
+
+
+def _check_autodm(a) -> list[str]:
+    """The Instagram auto-DM's settings (instagram.autodm)."""
+    if not isinstance(a, dict):
+        return ["instagram.autodm must be a section with its own lines under it."]
+    p = []
+    for name in ("account", "post", "message", "public_reply", "until"):
+        if a.get(name) is not None and not isinstance(a.get(name), str):
+            p.append(f"instagram.autodm.{name} must be text, in quotes.")
+    if len(str(a.get("message") or "")) > 1000:
+        p.append("instagram.autodm.message must be 1000 characters or fewer.")
+    if len(str(a.get("public_reply") or "")) > 300:
+        p.append("instagram.autodm.public_reply must be 300 characters or fewer.")
+    if a.get("on") not in (True, False, None):         # a missing account, post or text is told by /autodm, not here,
+        p.append("instagram.autodm.on must be true or false.")   # so a half-filled block never stops the rest of Vidur
+    until = str(a.get("until") or "").strip()
+    if until:
+        try:
+            dt.datetime.fromisoformat(until)
+        except ValueError:
+            p.append(f"instagram.autodm.until '{until}' must be a time like \"2026-12-11 09:00\".")
+    pace = a.get("pace_seconds", 8)
+    if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
+        p.append("instagram.autodm.pace_seconds must be a number from 0 to 120.")
+    most = a.get("max_per_run", 150)
+    if not isinstance(most, int) or isinstance(most, bool) or not 1 <= most <= 1000:
+        p.append("instagram.autodm.max_per_run must be a whole number from 1 to 1000.")
     return p
 
 

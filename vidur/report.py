@@ -11,7 +11,7 @@ import datetime as dt
 import re
 import time
 
-from . import ai, channels as channels_mod, db, ideas, label
+from . import ai, autodm, channels as channels_mod, db, ideas, label
 from .collect import analytics
 from .publish import drafts, linkedin
 from .score import outliers, stories
@@ -226,6 +226,9 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     if warn:
         head += "\nNote: " + "; ".join(warn) + "."
     head += "".join("\n" + x for x in linkedin_lines(conn, now))
+    dm = autodm.brief_line(settings, conn, now)
+    if dm:
+        head += "\n" + dm
     body = build(3)
     if len("\n".join(body)) > LIMIT - 900:
         body = build(2)

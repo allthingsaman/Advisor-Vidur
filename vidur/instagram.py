@@ -1,5 +1,6 @@
-"""Read-only Instagram: his accounts' followers, reach and views, and each recent post's numbers, through Meta's
-"Instagram API with Instagram Login". Vidur can only read through it, never post, comment or message.
+"""Instagram: his accounts' followers, reach and views, and each recent post's numbers, through Meta's
+"Instagram API with Instagram Login". Vidur reads through it. The one thing he sends is the auto-DM on the one post
+Aman names, with Aman's exact text, while Aman has it switched on (vidur/autodm.py, his yes of 4 Dec 2026).
 
 What he does once (docs/setup.md): make each account a Professional account (Creator), make a Meta app with the
 Instagram product, add each account as an Instagram tester and accept the invite in the Instagram app, put the app's
@@ -28,7 +29,10 @@ from .words import cut, plain
 AUTH = "https://www.instagram.com/oauth/authorize"
 TOKEN = "https://api.instagram.com/oauth/access_token"
 GRAPH = "https://graph.instagram.com"
-SCOPES = "instagram_business_basic,instagram_business_manage_insights"     # read only
+# Reading, plus the comments and messages the auto-DM needs (vidur/autodm.py). An account signed in before 4 Dec 2026
+# has only the first two: it signs in again once with scripts/connect-instagram.sh to get the other two.
+SCOPES = ("instagram_business_basic,instagram_business_manage_insights,instagram_business_manage_comments,"
+          "instagram_business_manage_messages")
 REDIRECT = "https://localhost/vidur/"
 APP_ID, APP_SECRET = "INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"
 DAY = 86400
