@@ -51,7 +51,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"Ye AI jaisa laga"*, `/rule linkedin: 'journey' mat likho` | Saves what was wrong as a rule (in the chat it asks for your yes first; built 4 Dec 2026) |
 | `/clip 3` | Clip Scout's video 3 as a ready line for ClipKaro, remembered as your pick (built 4 Dec 2026) |
 | `/learned` | What Vidur has learned about you: your rules, the ideas you take, the clips you pick, your LinkedIn results |
-| `/autodm on`, `/autodm off`, `/autodm` | The Instagram auto-DM on one post: everyone who comments gets your exact DM (like the Oracle guide's link), once; how it is going (built 4 Dec 2026) |
+| `/autodm oracle on`, `/autodm oracle off`, `/autodm oracle`, `/autodm` | The Instagram auto-DMs, each with a name and one post: everyone who comments gets your exact DM (like the Oracle guide's link), once; how each is going. "Oracle auto DM off" in the chat stops one too (built 4 Dec 2026, names in 0.16.0) |
 
 ---
 
@@ -224,17 +224,20 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
   **`/skip 3`** drops it. `/post` refuses a draft you haven't seen, or one that changed after you saw it.
 
-### Instagram auto-DM on one post (built 4 Dec 2026)
+### Instagram auto-DMs, one post each (built 4 Dec 2026; names in 0.16.0)
 - **Your wish:** for a post like the Oracle free server reel, everyone who comments (any text: "guide", "link pls" …)
   gets the same DM from you with the guide's link, while you sleep.
-- **You write the text, you name the post, you switch it on:** `instagram.autodm` in your settings (the Vidur tab →
-  You → Settings file), then `/autodm on`. `/autodm off` stops it at once; `/autodm` shows how many got it.
+- **You write the text, you name the post, you switch it on:** each auto-DM has a name, like `oracle`, under
+  `instagram.autodm.oracle` in your settings (the Vidur tab → You → Settings file). `/autodm oracle on` starts it.
+  `/autodm oracle off`, or "Oracle auto DM off" in the chat, stops it at once. `/autodm` shows them all and how many
+  got each. `/autodm off` without a name only asks which one, so a second auto-DM is never stopped by mistake.
 - **Each person gets it once** per post, however often they comment. Your own comments are skipped.
 - **They don't need to follow you.** It uses Instagram's own "private reply" to a comment: allowed once per comment,
   within 7 days of it. If they don't follow you, it lands in their message requests, which they open to see it.
   A public reply under each comment ("Sent! Check your DMs") is optional.
-- **It stops by itself** at the end time you set, and never runs longer than 7 days after you switch it on.
-- **Plain code, no AI:** the AI can't start it, change your text or message anyone.
+- **It stops by itself** after its `days` (2 for oracle) or at the end time you set, and never runs longer than 7 days
+  after you switch it on.
+- **Plain code, no AI:** the AI can't start one, change your text or message anyone. It can only stop one when you ask.
 - The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
 
 ### Later
@@ -357,11 +360,11 @@ code with any of them, and runs without them.*
 
 | He won't | Why |
 |---|---|
-| Publish anything without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. The one job that sends by itself is the Instagram auto-DM, and only after your `/autodm on`, with your exact text, on the one post you named |
+| Publish anything without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. The one job that sends by itself is an Instagram auto-DM, and only after your `/autodm NAME on`, with your exact text, on the one post you named |
 | Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per comment, at a steady pace |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
 | Apply for a job or contact anyone | Your yes first |
-| Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the read-only connections you make) |
+| Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the connections you make) |
 | Read Indeed, or X's feed | Blocked, or paid |
 | Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |
 | Handle passwords or private details in chat | The free AI services may keep what they're sent |

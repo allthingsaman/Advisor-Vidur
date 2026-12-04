@@ -79,11 +79,12 @@ DEFAULTS = {
     "keys": {"file": ""},
     # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
     "business": {"github_user": ""},
-    # Instagram (Meta's "Instagram API with Instagram Login"): the API version Vidur asks for. Vidur reads the numbers;
-    # the only thing he sends is the auto-DM on the one post Aman names (his text, switched on with /autodm on).
-    "instagram": {"api_version": "v25.0",
-                  "autodm": {"account": "", "post": "", "message": "", "public_reply": "", "until": "", "on": False,
-                             "pace_seconds": 8, "max_per_run": 150}},
+    # Instagram (Meta's "Instagram API with Unified Login"): the Login URL copied from Meta's dashboard (the sign-in
+    # starts from it), and the API version (empty: the one in the Login URL, else v25.0). Vidur reads the numbers; the
+    # only thing he sends is an auto-DM Aman set up and switched on (his text; /autodm NAME on). Each auto-DM has a
+    # name (like oracle) and its own lines: account, post, message, public_reply, days, until, pace_seconds,
+    # max_per_run (vidur/autodm.py fills the ones left out).
+    "instagram": {"api_version": "", "login_url": "", "autodm": {}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
@@ -332,36 +333,53 @@ def check(data) -> list[str]:
     cap = ai.get("max_tokens_per_call")
     if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
         p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")
-    p += _check_autodm(section("instagram").get("autodm") or {})
+    ig = section("instagram")
+    for key in ("login_url", "api_version"):
+        if ig.get(key) is not None and not isinstance(ig.get(key), str):
+            p.append(f"instagram.{key} must be text, in quotes.")
+    p += _check_autodm(ig.get("autodm") or {})
     return p
 
 
 def _check_autodm(a) -> list[str]:
-    """The Instagram auto-DM's settings (instagram.autodm)."""
+    """The Instagram auto-DMs' settings (instagram.autodm): one section per auto-DM, under its name."""
     if not isinstance(a, dict):
-        return ["instagram.autodm must be a section with its own lines under it."]
-    p = []
-    for name in ("account", "post", "message", "public_reply", "until"):
-        if a.get(name) is not None and not isinstance(a.get(name), str):
-            p.append(f"instagram.autodm.{name} must be text, in quotes.")
-    if len(str(a.get("message") or "")) > 1000:
-        p.append("instagram.autodm.message must be 1000 characters or fewer.")
-    if len(str(a.get("public_reply") or "")) > 300:
-        p.append("instagram.autodm.public_reply must be 300 characters or fewer.")
-    if a.get("on") not in (True, False, None):         # a missing account, post or text is told by /autodm, not here,
-        p.append("instagram.autodm.on must be true or false.")   # so a half-filled block never stops the rest of Vidur
-    until = str(a.get("until") or "").strip()
-    if until:
-        try:
-            dt.datetime.fromisoformat(until)
-        except ValueError:
-            p.append(f"instagram.autodm.until '{until}' must be a time like \"2026-12-11 09:00\".")
-    pace = a.get("pace_seconds", 8)
-    if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
-        p.append("instagram.autodm.pace_seconds must be a number from 0 to 120.")
-    most = a.get("max_per_run", 150)
-    if not isinstance(most, int) or isinstance(most, bool) or not 1 <= most <= 1000:
-        p.append("instagram.autodm.max_per_run must be a whole number from 1 to 1000.")
+        return ["instagram.autodm must be a section with one section per auto-DM under it (like oracle:)."]
+    p, seen = [], set()
+    for name, job in a.items():
+        where = f"instagram.autodm.{name}"
+        if not re.fullmatch(r"[A-Za-z0-9-]+", str(name)):
+            p.append(f"{where}: an auto-DM's name may have only letters, digits and dashes, like oracle.")
+            continue
+        if str(name).lower() in seen:
+            p.append(f"{where}: two auto-DMs have this name.")
+        seen.add(str(name).lower())
+        if not isinstance(job, dict):
+            p.append(f"{where} must be a section with its own lines under it (account, post, message …).")
+            continue
+        for key in ("account", "post", "message", "public_reply", "until"):
+            if job.get(key) is not None and not isinstance(job.get(key), str):
+                p.append(f"{where}.{key} must be text, in quotes.")
+        if len(str(job.get("message") or "")) > 1000:      # a missing account, post or text is told by /autodm, not
+            p.append(f"{where}.message must be 1000 characters or fewer.")   # here, so a half-filled block never
+        if len(str(job.get("public_reply") or "")) > 300:                    # stops the rest of Vidur
+            p.append(f"{where}.public_reply must be 300 characters or fewer.")
+        until = str(job.get("until") or "").strip()
+        if until:
+            try:
+                dt.datetime.fromisoformat(until)
+            except ValueError:
+                p.append(f"{where}.until '{until}' must be a time like \"2026-12-11 09:00\".")
+        days = job.get("days", 2)
+        if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 7:
+            p.append(f"{where}.days must be a number above 0 and at most 7 (it stops that many days after you switch "
+                     "it on).")
+        pace = job.get("pace_seconds", 8)
+        if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
+            p.append(f"{where}.pace_seconds must be a number from 0 to 120.")
+        most = job.get("max_per_run", 150)
+        if not isinstance(most, int) or isinstance(most, bool) or not 1 <= most <= 1000:
+            p.append(f"{where}.max_per_run must be a whole number from 1 to 1000.")
     return p
 
 

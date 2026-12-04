@@ -94,9 +94,9 @@ class PluginHome(Base):
 
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
-        self.assertEqual(sorted(self.ctx.tools), ["vidur_business", "vidur_draft", "vidur_goal", "vidur_ideas",
-                                                  "vidur_learn", "vidur_linkedin", "vidur_numbers", "vidur_pack",
-                                                  "vidur_scout", "vidur_today"])
+        self.assertEqual(sorted(self.ctx.tools), ["vidur_autodm_stop", "vidur_business", "vidur_draft", "vidur_goal",
+                                                  "vidur_ideas", "vidur_learn", "vidur_linkedin", "vidur_numbers",
+                                                  "vidur_pack", "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
         self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "autodm", "brief", "clip", "clips", "comments",
                                                      "daily", "drafts", "goals", "hitrate", "idea", "ideas", "jobs",
@@ -346,20 +346,49 @@ class PluginIdeas(PluginHome):
 
 
 class PluginAutoDM(PluginHome):
-    def test_autodm_is_his_switch(self):
-        self.assertEqual(self.command("autodm", "on", user="999"), "Only the owner can do that.")
-        self.assertIn("Vidur · Instagram auto-DM · OFF", self.command("autodm"))
-        self.assertIn("The auto-DM can't start yet", self.command("autodm", "on"))
+    def add_jobs(self):
         with open(self.home / "vidur.yaml", "a") as f:
-            f.write("instagram:\n  autodm: {account: cooking, post: \"https://www.instagram.com/reel/ORACLE1/\", "
-                    "message: \"Here is the guide: https://example.com/g\"}\n")
-        got = self.command("autodm", "on")
-        self.assertIn("Switched on", got)
-        self.assertIn("Vidur · Instagram auto-DM · ON", got)
+            f.write("instagram:\n  autodm:\n"
+                    "    oracle: {account: cooking, post: \"https://www.instagram.com/reel/ORACLE1/\", "
+                    "message: \"Here is the guide: https://example.com/g\"}\n"
+                    "    linux: {account: cooking, post: \"https://www.instagram.com/reel/LINUX22/\"}\n")
+
+    def test_autodm_is_his_switch_by_name(self):
+        self.assertEqual(self.command("autodm", "oracle on", user="999"), "Only the owner can do that.")
+        self.assertIn("none set up yet", self.command("autodm"))
+        self.assertIn("No auto-DM called 'oracle'", self.command("autodm", "oracle on"))
+        self.add_jobs()
+        self.assertIn("Vidur · Instagram auto-DM 'linux' · OFF", self.command("autodm"))
+        self.assertIn("can't start yet", self.command("autodm", "linux on"))
+        self.assertIn("instagram.autodm.linux.message", self.command("autodm", "linux on"))
+        got = self.command("autodm", "Oracle on")
+        self.assertIn("Switched on 'oracle'", got)
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", got)
         self.assertIn('The DM: "Here is the guide: https://example.com/g"', got)
-        self.assertIn("Switched off", self.command("autodm", "off"))
-        self.assertIn("/autodm on to start it", self.command("autodm", "maybe"))
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", self.command("autodm", "oracle"))
+        ask = self.command("autodm", "off")
+        self.assertTrue(ask.startswith("Which one? /autodm oracle off · /autodm linux off"), ask)
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", self.command("autodm", "oracle"), "never guesses")
+        self.assertTrue(self.command("autodm", "on").startswith("Which one? /autodm oracle on"))
+        self.assertIn("Switched off 'oracle'", self.command("autodm", "off oracle"))
+        self.assertIn("No auto-DM called 'netflix'", self.command("autodm", "netflix off"))
+        self.assertIn("/autodm oracle on or /autodm oracle off", self.command("autodm", "oracle maybe now"))
         self.assertEqual(self.net.calls, [], "the switch itself sends nothing")
+
+    def test_the_ai_can_only_stop_an_auto_dm(self):
+        self.add_jobs()
+        self.command("autodm", "oracle on")
+        props = self.ctx.tools["vidur_autodm_stop"][2]["parameters"]["properties"]
+        self.assertEqual(list(props), ["name"], "a name only: no on, no text, no post")
+        stop = self.ctx.tools["vidur_autodm_stop"][1]
+        got = json.loads(stop({"name": "Oracle auto DM off"}))
+        self.assertIn("Switched off 'oracle'", got["reply"])
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · OFF", self.command("autodm", "oracle"))
+        self.assertTrue(json.loads(stop({"name": ""}))["reply"].startswith("Which one?"))
+        self.assertTrue(json.loads(stop({}))["reply"].startswith("Which one?"))
+        self.command("autodm", "oracle on")
+        self.assertEqual(json.loads(stop({"name": "all"}))["reply"], "Switched off: 'oracle'. No more DMs go out.")
+        self.assertEqual(self.net.calls, [])
 
 
 class PluginButtons(PluginIdeas):

@@ -279,8 +279,8 @@
             })
           }) : h(Empty, null, "No channel of yours in the settings yet. Add one under You → Settings file.")),
         h(Section, {
-          id: "vd-instagram", title: "Instagram (read-only)",
-          intro: "Followers and reach for each channel's Instagram account, read once a day. Connect with scripts/connect-instagram.sh."
+          id: "vd-instagram", title: "Instagram",
+          intro: "Followers and reach for each channel's Instagram account, read once a day. An auto-DM sends only when you switch it on with /autodm NAME on. Connect with scripts/connect-instagram.sh."
         },
           d.instagram.length ? h(Table, {
             label: "Instagram connections", head: ["Channel", "Account", "Since", "Last read"],

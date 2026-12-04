@@ -2,6 +2,7 @@
 Sunday review."""
 import datetime as dt
 import json
+import urllib.parse
 
 from vidur import db, goals, instagram, monetise, review, scoreboard
 from vidur.collect import github
@@ -131,43 +132,101 @@ class Board(Base):
         self.assertNotIn("copy", text, "forks of other people's projects are not his")
 
 
+LOGIN = ("https://www.facebook.com/v26.0/dialog/oauth?client_id=123&display=page&extras=%7B%22setup%22%3A1%7D"
+         "&redirect_uri=https%3A%2F%2Fexample.org%2Fvidur%2F&response_type=code&config_id=999&state=dashboard")
+
+
 class Instagram(Base):
     def setUp(self):
         super().setUp()
         self.s = niche_settings()
+        self.s.data["instagram"]["login_url"] = LOGIN
         self.env = {"INSTAGRAM_APP_ID": "123", "INSTAGRAM_APP_SECRET": "app-secret-xyz"}
+        self.net.on("graph.facebook.com/v26.0/oauth/access_token", body={"access_token": "SUAT-tok"})
+        self.net.on("graph.facebook.com/v26.0/me/assigned_instagram_accounts",
+                    body={"data": [{"id": "77", "username": "riya.cooks"}]})
+        self.net.on("graph.facebook.com/v26.0/77?", body={"id": "77", "username": "riya.cooks", "followers_count": 900,
+                                                         "media_count": 40})
 
-    def sign_in(self):
-        said = []
+    def sign_in(self, answers=()):
+        said, more = [], list(answers)
 
         def ask(prompt):
-            url = next(x for x in said if "instagram.com/oauth/authorize" in x).strip()
-            state = dict(p.split("=", 1) for p in url.split("?", 1)[1].split("&"))["state"]
-            return f"https://localhost/vidur/?code=CODE1&state={state}#_"
-        self.net.on("api.instagram.com/oauth/access_token", body={"access_token": "SHORT-tok", "user_id": 77})
-        self.net.on("graph.instagram.com/access_token", body={"access_token": "LONG-tok", "expires_in": 5184000})
-        self.net.on("graph.instagram.com/v25.0/me", body={"user_id": "77", "username": "riya.cooks",
-                                                          "followers_count": 900, "account_type": "MEDIA_CREATOR"})
+            said.append(prompt)
+            if "paste it here" not in prompt:
+                return more.pop(0)
+            url = next(x for x in said if "dialog/oauth" in x).strip()
+            state = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["state"][0]
+            return f"https://example.org/vidur/?code=CODE1&state={state}#_"
         got = instagram.connect(self.s, self.conn, None, "riyacooks", ask=ask, say=said.append, now=NOW,
                                 environ=self.env)
         return got, said
 
-    def test_sign_in_keeps_the_pass_only_in_the_store(self):
+    def test_sign_in_starts_from_his_login_url_and_keeps_the_pass_only_in_the_store(self):
         got, said = self.sign_in()
-        self.assertEqual(got["username"], "riya.cooks")
-        self.assertEqual(self.passes.data, {"instagram:riyacooks": "LONG-tok"})
-        self.assertNotIn("LONG-tok", json.dumps(instagram.accounts(self.conn)))
+        self.assertEqual(got, {"user_id": "77", "username": "riya.cooks", "since": NOW, "read_at": None,
+                               "login": "unified"})
+        self.assertEqual(self.passes.data, {"instagram:riyacooks": "SUAT-tok"})
+        self.assertNotIn("SUAT-tok", json.dumps(instagram.accounts(self.conn)))
         self.assertFalse(any("tok" in x or "app-secret" in x for x in said), "no pass or secret on screen")
-        auth = next(x for x in said if "oauth/authorize" in x)
-        self.assertIn("scope=instagram_business_basic%2Cinstagram_business_manage_insights%2C"
-                      "instagram_business_manage_comments%2Cinstagram_business_manage_messages", auth,
-                      "reading, plus the comments and messages the auto-DM needs")
+        auth = next(x for x in said if "dialog/oauth" in x).strip()
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(auth).query)
+        self.assertNotEqual(q["state"], ["dashboard"], "Vidur's own check value replaces the dashboard's")
+        self.assertEqual((q["config_id"], q["client_id"], q["extras"], q["display"], q["response_type"]),
+                         (["999"], ["123"], ['{"setup":1}'], ["page"], ["code"]), "every other part kept as Meta gave it")
+        self.assertTrue(auth.startswith("https://www.facebook.com/v26.0/dialog/oauth?"))
+        self.assertTrue(any("https://example.org/vidur/ and may show a 'not found' page" in x for x in said))
         token_call = self.net.calls[0]
-        self.assertIn(b"code=CODE1", token_call["body"])
+        self.assertTrue(token_call["url"].startswith("https://graph.facebook.com/v26.0/oauth/access_token?"),
+                        "the version comes from his Login URL")
+        self.assertEqual({k: token_call["query"][k] for k in ("client_id", "redirect_uri", "code")},
+                         {"client_id": "123", "redirect_uri": "https://example.org/vidur/", "code": "CODE1"})
+        self.assertFalse(any("graph.instagram.com" in u or "api.instagram.com" in u for u in self.net.urls()))
         with self.assertRaises(instagram.InstagramError):
-            instagram.code_from("https://localhost/vidur/?code=X&state=wrong", "right")
+            instagram.code_from("https://example.org/vidur/?code=X&state=wrong", "right")
         with self.assertRaises(instagram.InstagramError):
-            instagram.code_from("https://localhost/vidur/?error=access_denied&state=right", "right")
+            instagram.code_from("https://example.org/vidur/?error=access_denied&state=right", "right")
+
+    def test_the_account_is_found_through_pages_when_not_assigned(self):
+        self.net.on("me/assigned_instagram_accounts", status=400, body={"error": {"message": "Unknown path"}})
+        self.net.on("me/accounts", body={"data": [{"id": "P1"}, {"id": "P2", "instagram_business_account":
+                                                                 {"id": "77", "username": "riya.cooks"}}]})
+        got, _ = self.sign_in()
+        self.assertEqual(got["user_id"], "77")
+
+    def test_a_refused_code_shows_metas_reason_without_the_secret(self):
+        self.net.on("graph.facebook.com/v26.0/oauth/access_token", status=400, body={"error": {
+            "message": "Error validating verification code. Please make sure your redirect_uri is identical"}})
+        with self.assertRaises(instagram.InstagramError) as e:
+            self.sign_in()
+        self.assertIn("HTTP 400: Error validating verification code", str(e.exception))
+        self.assertNotIn("app-secret", str(e.exception))
+
+    def test_several_accounts_ask_which_one(self):
+        self.net.on("me/assigned_instagram_accounts", body={"data": [{"id": "66", "username": "other.page"},
+                                                                     {"id": "77", "username": "riya.cooks"}]})
+        got, said = self.sign_in(answers=["@Riya.Cooks"])
+        self.assertEqual(got["user_id"], "77")
+        self.assertTrue(any("2 Instagram accounts: @other.page, @riya.cooks" in x for x in said))
+        with self.assertRaises(instagram.InstagramError):
+            self.sign_in(answers=["nobody"])
+
+    def test_a_missing_login_url_or_redirect_says_where_to_get_it(self):
+        self.s.data["instagram"]["login_url"] = ""
+        with self.assertRaises(instagram.InstagramError) as e:
+            self.sign_in()
+        self.assertIn("API setup with Unified login", str(e.exception))
+        self.s.data["instagram"]["login_url"] = "https://www.facebook.com/v26.0/dialog/oauth?client_id=123&config_id=9"
+        with self.assertRaises(instagram.InstagramError) as e:
+            self.sign_in()
+        self.assertIn("save a Redirect URL", str(e.exception))
+        self.assertEqual(self.net.calls, [])
+
+    def test_the_version_set_wins_then_the_login_urls_then_the_default(self):
+        self.assertEqual(instagram.version(self.s), "v26.0")
+        self.s.data["instagram"]["api_version"] = "v27.0"
+        self.assertEqual(instagram.version(self.s), "v27.0")
+        self.assertEqual(instagram.version(niche_settings()), "v25.0")
 
     def test_collect_reads_days_and_posts_once_a_day(self):
         self.sign_in()
@@ -185,13 +244,32 @@ class Instagram(Base):
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM ig_daily WHERE views = 500").fetchone()[0], 28)
         row = self.conn.execute("SELECT views, avg_watch_s, kind FROM ig_media WHERE id = 'm1'").fetchone()
         self.assertEqual(tuple(row), (4200, 6.5, "reel"))
-        self.assertTrue(all("access_token=LONG-tok" in u for u in self.net.urls("/77/")))
+        self.assertTrue(all("access_token=SUAT-tok" in u for u in self.net.urls("/77")))
+        self.assertTrue(all(u.startswith("https://graph.facebook.com/v26.0/") for u in self.net.urls("/77")))
         calls = len(self.net.calls)
         self.assertEqual(instagram.collect(self.s, self.conn, None, NOW + 3600)["accounts"], 0, "read once a day")
         self.assertEqual(len(self.net.calls), calls)
         text = scoreboard.text(self.s, self.conn, NOW)
         self.assertIn("- Riya Cooks (@riya.cooks): 3,500 views (+0%), reach 2,100; followers 900; 1 post.", text)
         self.assertIn("Best: \"Paneer reel\" · 4,200 views · https://www.instagram.com/reel/m1/", text)
+
+    def test_no_insights_permission_keeps_followers_and_posts_and_says_how_to_fix_it(self):
+        self.sign_in()
+        refused = {"error": {"message": "(#10) Application does not have permission for this action", "code": 10}}
+        self.net.on("/insights", status=403, body=refused)
+        self.net.on("/77/media", body={"data": [
+            {"id": "m1", "caption": "Paneer reel", "media_product_type": "REELS", "like_count": 40,
+             "comments_count": 6, "permalink": "https://www.instagram.com/reel/m1/",
+             "timestamp": "2027-01-07T10:00:00+0000"}]})
+        got = instagram.collect(self.s, self.conn, None, NOW)
+        self.assertEqual((got["accounts"], got["posts"]), (1, 1))
+        self.assertEqual(len(got["problems"]), 1)
+        self.assertIn("Add instagram_manage_insights to the login configuration", got["problems"][0])
+        self.assertEqual(len(self.net.urls("/insights")), 1, "asked once, not once per day and metric")
+        row = self.conn.execute("SELECT likes, comments FROM ig_media WHERE id = 'm1'").fetchone()
+        self.assertEqual(tuple(row), (40, 6))
+        self.assertEqual(self.conn.execute("SELECT followers FROM ig_daily WHERE followers IS NOT NULL").fetchone()[0],
+                         900)
 
     def test_a_refused_metric_set_is_asked_one_by_one(self):
         self.sign_in()
@@ -200,7 +278,7 @@ class Instagram(Base):
             from vidur import net
             m = call["query"]["metric"]
             if "," in m or m == "accounts_engaged":
-                return net.Response(400, json.dumps({"error": {"message": "invalid metric"}}).encode())
+                return net.Response(400, json.dumps({"error": {"message": "invalid metric", "code": 100}}).encode())
             return net.Response(200, json.dumps({"data": [{"name": m, "total_value": {"value": 7}}]}).encode())
         self.net.on("/77/insights", answer)
         self.net.on("/77/media", body={"data": []})
@@ -208,12 +286,8 @@ class Instagram(Base):
         row = self.conn.execute("SELECT views, reach, engaged FROM ig_daily WHERE views IS NOT NULL LIMIT 1").fetchone()
         self.assertEqual(tuple(row), (7, 7, None))
 
-    def test_the_pass_is_renewed_when_twenty_days_old(self):
+    def test_remove_deletes_the_pass(self):
         self.sign_in()
-        self.net.on("refresh_access_token", body={"access_token": "NEW-tok", "expires_in": 5184000})
-        self.assertFalse(instagram.renew(self.s, self.conn, None, "riyacooks", NOW + 5 * DAY))
-        self.assertTrue(instagram.renew(self.s, self.conn, None, "riyacooks", NOW + 21 * DAY))
-        self.assertEqual(self.passes.data["instagram:riyacooks"], "NEW-tok")
         self.assertEqual(instagram.remove(self.s, self.conn, None, "riyacooks"), "riya.cooks")
         self.assertEqual(self.passes.data, {})
 

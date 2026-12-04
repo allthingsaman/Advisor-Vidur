@@ -1,7 +1,7 @@
 """The Vidur tab on Hermes' configuration page: what its five parts show, and the few things it may change.
 
   Setup        a checklist of what is set up and what is missing, and live tests (Telegram, AI, YouTube, LinkedIn)
-  Connections  LinkedIn (sign in, days left, sign out); YouTube and Instagram (read-only, shown as they are)
+  Connections  LinkedIn (sign in, days left, sign out); YouTube and Instagram (shown as they are)
   You          his channels, goals, hours, watches and cards; the settings file, checked before it is saved
   Posts        the drafts: waiting, timed, posted, skipped. Only looked at here: /post on Telegram publishes
   Persona      the persona file (SOUL.md), with a backup before every change

@@ -154,6 +154,11 @@ MIGRATIONS = [
         tries INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX autodm_by_media ON autodm_sent (media_id, state);
     """,
+    # 13: auto-DMs have names (4 Dec 2026, "Oracle auto DM off"): which one each comment was seen by
+    """
+    ALTER TABLE autodm_sent ADD COLUMN job TEXT;
+    CREATE INDEX autodm_by_job ON autodm_sent (job, state);
+    """,
 ]
 
 

@@ -8,13 +8,15 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
                       vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal),
                       vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for, hands a
-                      clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned)
+                      clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned),
+                      vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off; never on)
   Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
                       /score, /monetise, /goals, /target, /weekreview,
                       /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them),
-                      /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned)
+                      /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned),
+                      /autodm [name] [on|off] (the Instagram auto-DMs; only he switches one on)
   Buttons (code only): Le liya / Chhodo on an idea, a button per idea or draft under a list, Post (with a second
                       tap) / Skip on a draft, a number per Clip Scout video. Only the owner's taps count;
                       each does what its command does (vidur/buttons.py).
@@ -292,6 +294,16 @@ def tool_scout(params):
         conn.close()
 
 
+def tool_autodm_stop(params):
+    home, settings, conn = _open()
+    try:
+        reply = autodm.stop(settings, conn, str(params.get("name") or ""))
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is. You can only stop an auto-DM: switching "
+                                        "one on is his own /autodm NAME on."}
+
+
 def tool_learn(params):
     home, settings, conn = _open()
     try:
@@ -374,6 +386,11 @@ TOOLS = [
       "rule": {"type": "string", "description": "For add: the lesson in his words. For confirm or drop: the rule's number"},
       "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "all"],
                 "description": "For add: where it applies"}}),
+    ("vidur_autodm_stop", tool_autodm_stop, "Stop one of Aman's named Instagram auto-DMs when he asks, like 'Oracle "
+     "auto DM off', 'stop the oracle auto-DM' or 'oracle auto DM band karo'. It can only stop an auto-DM: it never "
+     "starts one or sends anything. name = the auto-DM's name (like oracle), or 'all' to stop every one. If he named "
+     "none, call it with an empty name: it lists them and asks which.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle; 'all' for every one"}}),
 ]
 
 
@@ -646,22 +663,24 @@ def cmd_learned(settings, conn, home, arg):
 
 
 def cmd_autodm(settings, conn, home, arg):
-    """The Instagram auto-DM on one post: how it is going, or /autodm on · /autodm off (his switch; code only)."""
-    word = (arg or "").strip().lower()
+    """The Instagram auto-DMs, by name: how they are going, or /autodm NAME on · /autodm NAME off (his switch; code
+    only). On or off without a name never guesses, even when there is only one."""
     now = int(time.time())
-    if word == "on":
-        missing = autodm.problems(settings)
-        if missing:
-            return "The auto-DM can't start yet. It needs, in vidur.yaml:\n" + "\n".join(f"- {m}" for m in missing)
-        autodm.switch(settings, conn, True, now)
-        return "Switched on: every new commenter on the post gets your DM within about 5 minutes.\n\n" + \
-            autodm.status(settings, conn, now)
-    if word == "off":
-        autodm.switch(settings, conn, False, now)
-        return "Switched off: no more DMs go out.\n\n" + autodm.status(settings, conn, now)
-    if word:
-        return "Use /autodm to see how it is going, /autodm on to start it, or /autodm off to stop it."
-    return autodm.status(settings, conn, now)
+    words = (arg or "").strip().lower().split()
+    action = next((w for w in words if w in ("on", "off")), None)
+    rest = [w for w in words if w not in ("on", "off")]
+    if len(words) - len(rest) > 1 or len(rest) > 1:
+        return "Use /autodm to see them, /autodm oracle to see one, /autodm oracle on or /autodm oracle off."
+    if not rest:
+        return autodm.which_one(settings, conn, action) if action else autodm.overview(settings, conn, now)
+    if action == "off":
+        return autodm.stop(settings, conn, rest[0], now)
+    name = autodm.find(settings, rest[0])
+    if name is None:
+        if action == "on" and rest[0] == "all":
+            return "Switch each auto-DM on by its name: " + autodm.which_one(settings, conn, "on")
+        return autodm.unknown(settings, conn, rest[0])
+    return autodm.start(settings, conn, name, now) if action == "on" else autodm.status(settings, conn, name, now)
 
 
 def cmd_brief(settings, conn, home, arg):
@@ -707,7 +726,8 @@ COMMANDS = [
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
     ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: never use the word 'journey' · /rule drop N", "[place: rule]"),
     ("learned", cmd_learned, "What Vidur has learned about you: your rules, ideas, clips, LinkedIn results", ""),
-    ("autodm", cmd_autodm, "Instagram auto-DM on one post: how it is going; /autodm on · /autodm off", "[on|off]"),
+    ("autodm", cmd_autodm, "Instagram auto-DMs: how they are going; /autodm oracle on · /autodm oracle off",
+     "[name] [on|off]"),
 ]
 
 

@@ -35,7 +35,7 @@
     python -m vidur goals               this week's goals and how far along they are
     python -m vidur goal "gaming: 5 shorts a week"   set a goal (goal drop N removes one)
     python -m vidur review              the Sunday business review of the week that ended (--no-ai)
-    python -m vidur connect instagram CHANNEL   sign in one Instagram account, read-only (paste the address back)
+    python -m vidur connect instagram CHANNEL   sign in one Instagram account (paste the address back)
     python -m vidur connect linkedin    sign in to LinkedIn so /post can post on your profile (paste the address back)
     python -m vidur worklog scan        add your projects' git commit lines of the last 7 days to the work log
     python -m vidur worklog add "ClipKaro: round logos for every brand"    add one note by hand
@@ -431,7 +431,8 @@ def _connect(say, args, settings, conn, home) -> int:
         except instagram.InstagramError as e:
             say(f"✗ {e}")
             return 1
-        say(f"✓ Connected: @{got['username']} for {channel['name']} (read-only). The hourly collect reads it once a day.")
+        say(f"✓ Connected: @{got['username']} for {channel['name']}. The hourly collect reads its numbers once a day; "
+            "an auto-DM sends only when you switch it on (/autodm NAME on).")
         return 0
     if args.action == "remove" and args.instagram:
         channel = cards.which_channel(settings, conn, args.channel or "")
