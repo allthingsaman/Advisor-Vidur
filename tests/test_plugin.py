@@ -94,7 +94,7 @@ class PluginHome(Base):
 
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
-        self.assertEqual(sorted(self.ctx.tools), ["vidur_autodm_stop", "vidur_business", "vidur_draft", "vidur_goal",
+        self.assertEqual(sorted(self.ctx.tools), ["vidur_autodm_status", "vidur_autodm_stop", "vidur_business", "vidur_draft", "vidur_goal",
                                                   "vidur_ideas", "vidur_learn", "vidur_linkedin", "vidur_numbers",
                                                   "vidur_pack", "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
@@ -388,6 +388,23 @@ class PluginAutoDM(PluginHome):
         self.assertTrue(json.loads(stop({}))["reply"].startswith("Which one?"))
         self.command("autodm", "oracle on")
         self.assertEqual(json.loads(stop({"name": "all"}))["reply"], "Switched off: 'oracle'. No more DMs go out.")
+        self.assertEqual(self.net.calls, [])
+
+    def test_the_ai_can_see_how_an_auto_dm_is_going_and_change_nothing(self):
+        self.add_jobs()
+        look = self.ctx.tools["vidur_autodm_status"][1]
+        self.assertEqual(list(self.ctx.tools["vidur_autodm_status"][2]["parameters"]["properties"]), ["name"])
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · OFF", json.loads(look({"name": "oracle"}))["reply"])
+        self.command("autodm", "oracle on")
+        got = json.loads(look({"name": "Oracle auto DM"}))["reply"]
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", got)
+        self.assertIn("Sent: 0 · failed: 0", got)
+        self.assertIn("DMs in the last hour (all auto-DMs): 0 of 20 allowed.", got)
+        both = json.loads(look({}))["reply"]
+        self.assertIn("'oracle'", both)
+        self.assertIn("'linux'", both)
+        self.assertIn("No auto-DM called 'netflix'", json.loads(look({"name": "netflix"}))["reply"])
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", self.command("autodm", "oracle"), "still on")
         self.assertEqual(self.net.calls, [])
 
 

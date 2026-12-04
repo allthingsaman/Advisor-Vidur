@@ -9,6 +9,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal),
                       vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for, hands a
                       clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned),
+                      vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off; never on)
   Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
@@ -294,6 +295,23 @@ def tool_scout(params):
         conn.close()
 
 
+def tool_autodm_status(params):
+    home, settings, conn = _open()
+    try:
+        word = str(params.get("name") or "").strip()
+        name = autodm.find(settings, word) if word else None
+        if name:
+            reply = autodm.status(settings, conn, name)
+        elif not word or word.lower() in ("all", "every", "everything"):
+            reply = autodm.overview(settings, conn)
+        else:
+            reply = autodm.unknown(settings, conn, word)
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Answer his question from this, with its numbers and times as they are. It only "
+                                        "reads: it can't start, stop or send anything."}
+
+
 def tool_autodm_stop(params):
     home, settings, conn = _open()
     try:
@@ -386,6 +404,11 @@ TOOLS = [
       "rule": {"type": "string", "description": "For add: the lesson in his words. For confirm or drop: the rule's number"},
       "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "all"],
                 "description": "For add: where it applies"}}),
+    ("vidur_autodm_status", tool_autodm_status, "See how Aman's Instagram auto-DMs are going: on or off, how many got "
+     "the DM, failed or were skipped, whether Instagram's limit paused it and until when, the DMs sent in the last hour, "
+     "and the last stop with its reason. Read-only. Use it whenever he asks if an auto-DM is working, how many got the "
+     "DM, or why it stopped. name = one auto-DM (like oracle), or empty for all of them.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle; empty for all"}}),
     ("vidur_autodm_stop", tool_autodm_stop, "Stop one of Aman's named Instagram auto-DMs when he asks, like 'Oracle "
      "auto DM off', 'stop the oracle auto-DM' or 'oracle auto DM band karo'. It can only stop an auto-DM: it never "
      "starts one or sends anything. name = the auto-DM's name (like oracle), or 'all' to stop every one. If he named "

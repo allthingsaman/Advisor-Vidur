@@ -17,6 +17,7 @@ its "until", and never later than 7 days after it was switched on. A run sends a
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import time
 import urllib.parse
@@ -32,7 +33,12 @@ RUN_SECONDS = 220              # a run stops sending after this long (the job ru
 MAX_TRIES = 2                  # a comment whose message failed is tried at most this many times
 PAGES = 20                     # pages of posts or comments read at most (50 a page)
 JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "days": 2, "until": "",
-                "pace_seconds": 8, "max_per_run": 150}
+                "pace_seconds": 20, "max_per_run": 150, "max_per_hour": 20}
+# Instagram's limit (5 Dec 2026: Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes,
+# far below the 750 an hour its pages name). After it, Vidur makes no calls at all for a while, longer each time it
+# comes back, and sends fewer DMs an hour for the next hours.
+PAUSE_STEPS = (15, 30, 60, 120)    # minutes of no calls after the 1st, 2nd, 3rd, 4th+ limit in STOPS_HOURS
+STOPS_HOURS = 6                    # a limit this recent halves the DMs allowed an hour (twice at most)
 SIGN_IN = ("check that the login configuration has instagram_manage_comments and instagram_manage_messages, sign in "
            "again with scripts/connect-instagram.sh {account}, and check Instagram → Settings → Messages and story "
            "replies → Message controls → Connected tools → Allow access to messages")
@@ -47,9 +53,10 @@ NOISE = {"auto", "dm", "auto-dm", "autodm", "dms", "off", "on", "stop", "the", "
 class Stop(Exception):
     """An answer that stops the auto-DM's turn: no permission, a bad pass, a bad setting, or Instagram's limit."""
 
-    def __init__(self, kind: str, text: str):
+    def __init__(self, kind: str, text: str, wait: int = 0):
         super().__init__(text)
         self.kind = kind
+        self.wait = wait               # minutes Meta's answer said to wait (0: it didn't say)
 
 
 # --- the settings and the switch -----------------------------------------------------------------------------
@@ -186,14 +193,73 @@ def _call(method: str, url: str, token: str, form: dict | None = None, payload: 
     err = (body.get("error") or {}) if isinstance(body, dict) else {}
     code, sub = err.get("code"), err.get("error_subcode")
     text = keys.scrub(f"Instagram said HTTP {r.status}: {err.get('message') or 'no reason given'}"
-                      + (f" (code {code})" if code else ""))[:300]
+                      + (f" (code {code}" + (f", subcode {sub}" if sub else "") + ")" if code else ""))[:300]
     if r.status == 429 or code in (4, 17, 32, 613, 80002) or sub in (2207051, 2534040):   # 750 private replies/hour
-        raise Stop("rate", text + ". Instagram's limit: the next run tries again")
+        raise Stop("rate", text, wait=_wait_minutes(r.headers))
     if code in (102, 190) or r.status == 401:
         raise Stop("signin", text)
     if (code == 10 and sub not in (2018278, 2534022)) or code == 3 or (isinstance(code, int) and 200 <= code <= 299):
         raise Stop("permission", text)
     raise instagram.InstagramError(text)
+
+
+def _wait_minutes(headers) -> int:
+    """The longest wait Meta's usage headers name (estimated_time_to_regain_access, in minutes), or 0."""
+    most = 0
+    for key in ("x-business-use-case-usage", "x-app-usage"):
+        try:
+            data = json.loads((headers or {}).get(key) or "null")
+        except ValueError:
+            continue
+        found = [data] if isinstance(data, dict) else []
+        for v in (data.values() if isinstance(data, dict) else []):
+            found += [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict)]
+        for x in found:
+            try:
+                most = max(most, int(x.get("estimated_time_to_regain_access") or 0))
+            except (TypeError, ValueError):
+                pass
+    return most
+
+
+# --- Instagram's limit: the pause and the hourly budget --------------------------------------------------------
+
+def pause_state(conn) -> dict:
+    """{"until", "stops": [times of recent limits], "why"} (one for all auto-DMs: the limit is the app's)."""
+    got = db.get_meta(conn, "autodm_pause") or {}
+    return got if isinstance(got, dict) else {}
+
+
+def _recent_stops(conn, now: int) -> list[int]:
+    return [int(t) for t in pause_state(conn).get("stops") or [] if now - int(t) < STOPS_HOURS * 3600]
+
+
+def pause(conn, now: int, wait: int, why: str) -> int:
+    """No calls until the returned time: Meta's own wait, or 15, 30, 60, 120 minutes as the limit comes back."""
+    stops = _recent_stops(conn, now) + [now]
+    minutes = max(int(wait or 0), PAUSE_STEPS[min(len(stops), len(PAUSE_STEPS)) - 1])
+    until = now + minutes * 60
+    db.set_meta(conn, "autodm_pause", {"until": until, "stops": stops, "why": cut(why, 300)})
+    conn.commit()
+    return until
+
+
+def paused_until(conn, now: int) -> int | None:
+    until = int(pause_state(conn).get("until") or 0)
+    return until if until > now else None
+
+
+def hour_budget(job: dict, conn, now: int) -> int:
+    """DMs allowed in an hour: max_per_hour, halved for each limit in the last STOPS_HOURS (twice at most; never below 3,
+    unless max_per_hour itself is lower)."""
+    most = int(job.get("max_per_hour") or JOB_DEFAULTS["max_per_hour"])
+    return max(min(3, most), most >> min(len(_recent_stops(conn, now)), 2))
+
+
+def sent_last_hour(conn, now: int) -> int:
+    """DMs sent in the last hour by every auto-DM (the limit is the app's, not one auto-DM's)."""
+    return conn.execute("SELECT COUNT(*) FROM autodm_sent WHERE state = 'sent' AND sent_at > ?",
+                        (now - 3600,)).fetchone()[0]
 
 
 def _pages(url: str, token: str):
@@ -313,6 +379,12 @@ def run(settings, conn, home, now: int | None = None, sleep=time.sleep, clock=ti
     if not ready:
         out["note"] = out["note"] or ("nothing on" if not out["jobs"] else "")
         return out
+    until = paused_until(conn, now)
+    if until:                                          # Instagram's limit: no calls at all until the pause ends
+        for name, _job in ready:
+            out["jobs"][name] = _blank(f"paused until {when(until, settings.tz)} (Instagram's limit)")
+        out["note"] = "paused"
+        return out
     lock = _lock(home)
     if lock is False:
         out["note"] = "another run is working"
@@ -325,7 +397,11 @@ def run(settings, conn, home, now: int | None = None, sleep=time.sleep, clock=ti
                 continue
             got = _run(settings, conn, home, now, sleep, clock, start, name, job)
             out["jobs"][name] = got
-            if got["stopped"] and got["stopped"]["kind"] == "rate":   # Instagram's limit counts for the whole account
+            if got["stopped"] and got["stopped"]["kind"] == "rate":   # Instagram's limit counts for the whole app
+                end = pause(conn, now, got["stopped"].get("wait", 0), got["stopped"]["text"])
+                got["stopped"]["until"] = end
+                got["stopped"]["text"] += (f". Vidur makes no calls until {when(end, settings.tz)}, then carries on by "
+                                           f"itself, with at most {hour_budget(job, conn, now)} DMs an hour for now")
                 break
         return out
     finally:
@@ -353,13 +429,17 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict) -
     message = str(job["message"]).strip()
     public = str(job.get("public_reply") or "").strip()
     pace = max(0.0, float(job.get("pace_seconds") or 0))
-    most = int(job.get("max_per_run") or 1)
+    room = hour_budget(job, conn, now) - sent_last_hour(conn, now)
+    if room <= 0:                                      # this hour's DMs are used: no calls until there is room again
+        got["note"] = "this hour's DMs are used; more within the hour"
+        return got
+    most = min(int(job.get("max_per_run") or 1), room)
     try:
         slug, info, token = account(settings, conn, home, job, name)
         mid = media_id(settings, conn, token, job, name, info["user_id"])
         all_comments = comments(settings, mid, token)
     except Stop as e:
-        got["stopped"] = {"kind": e.kind, "text": _explain(e, word)}
+        got["stopped"] = {"kind": e.kind, "text": "Reading the post's comments: " + _explain(e, word), "wait": e.wait}
         return got
     except (instagram.InstagramError, net.NetError) as e:
         got["stopped"] = {"kind": "read", "text": f"Reading the post's comments failed: {keys.scrub(e)}"[:300]}
@@ -399,7 +479,7 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict) -
         try:
             _call("POST", url, token, payload={"recipient": {"comment_id": cm["id"]}, "message": {"text": message}})
         except Stop as e:                              # nothing is marked: the comment is tried again next time
-            got["stopped"] = {"kind": e.kind, "text": _explain(e, word)}
+            got["stopped"] = {"kind": e.kind, "text": "Sending a DM: " + _explain(e, word), "wait": e.wait}
             return got
         except (instagram.InstagramError, net.NetError) as e:
             _record(conn, cm, mid, name, "failed", now, keys.scrub(e)[:300], tried=True)
@@ -498,9 +578,16 @@ def status(settings, conn, name: str, now: int | None = None) -> str:
                           "NULL ORDER BY sent_at DESC LIMIT 3", (name,)).fetchall()
     if errors:
         out += ["", "Last errors:"] + [f"- @{r['username'] or '?'}: {cut(r['error'], 150)}" for r in errors]
+    if s.get("on") and not missing:
+        until = paused_until(conn, now)
+        if until:
+            out += ["", f"Paused by Instagram's limit until {when(until, settings.tz)}: no calls until then, then it "
+                        "carries on by itself."]
+        out.append(f"DMs in the last hour (all auto-DMs): {sent_last_hour(conn, now)} of "
+                   f"{hour_budget(job, conn, now)} allowed.")
     told = last_stop(conn, name)
     if told and s.get("on"):
-        out += ["", f"Last stop: {cut(told.get('text') or '', 300)}"]
+        out += ["", f"Last stop ({when(int(told.get('at') or now), settings.tz)}): {cut(told.get('text') or '', 400)}"]
     out += ["", _switch_line(name)]
     return "\n".join(out)
 

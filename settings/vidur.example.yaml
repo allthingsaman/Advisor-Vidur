@@ -118,3 +118,4 @@ instagram:
       public_reply: ""       # optional: a public reply under each comment, like "Sent! Check your DMs"
       days: 2                # it stops this many days after you switch it on (at most 7)
       until: ""              # optional: an earlier end, your time, like "2026-12-11 09:00"
+      max_per_hour: 20       # DMs an hour for all auto-DMs together; fewer for a while after Instagram's limit

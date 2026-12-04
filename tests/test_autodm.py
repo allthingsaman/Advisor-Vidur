@@ -100,7 +100,7 @@ class AutoDM(Base):
         self.assertEqual(call["headers"]["Authorization"], "Bearer SUAT-tok")
         self.assertFalse(any("SUAT-tok" in c["url"] for c in self.net.calls), "the pass never goes in an address")
         self.assertFalse(any("/me/" in c["url"] for c in self.net.calls), "the account's own id, never 'me'")
-        self.assertEqual(self.slept, [8], "a steady pace between messages")
+        self.assertEqual(self.slept, [20], "a steady pace between messages")
         why = dict(self.conn.execute("SELECT comment_id, error FROM autodm_sent WHERE state = 'skipped'").fetchall())
         self.assertEqual(why, {"r1": "your own comment", "r2": "already sent to this person", "c3": "older than 7 days"})
         self.assertEqual({r[0] for r in self.conn.execute("SELECT job FROM autodm_sent")}, {"oracle"})
@@ -198,14 +198,58 @@ class AutoDM(Base):
         self.assertIn("@bilal: Instagram said HTTP 400: The user cannot receive this message (code 100)",
                       autodm.status(self.s, self.conn, "oracle", NOW + 600))
 
-    def test_instagrams_limit_ends_the_whole_run_quietly(self):
+    def test_instagrams_limit_pauses_every_auto_dm_with_no_calls_then_carries_on(self):
         self.s = make_settings(linux={"account": "riyacooks", "post": POST2, "message": DM2})
-        self.refuse["c2"] = (400, {"message": "Too many calls", "code": 4})
+        self.refuse["c2"] = (403, {"message": "(#4) Application request limit reached", "code": 4})
         self.switch_on("oracle")
         self.switch_on("linux")
         got = self.go()
-        self.assertEqual(got["jobs"]["oracle"]["stopped"]["kind"], "rate")
-        self.assertNotIn("linux", got["jobs"], "the limit is the account's, so the rest waits for the next run")
+        stop = got["jobs"]["oracle"]["stopped"]
+        self.assertEqual(stop["kind"], "rate")
+        self.assertIn("Sending a DM: Instagram said HTTP 403: (#4) Application request limit reached (code 4)",
+                      stop["text"])
+        self.assertIn("Vidur makes no calls until", stop["text"])
+        self.assertEqual(stop["until"], NOW + 15 * 60, "the first limit: 15 minutes")
+        self.assertNotIn("linux", got["jobs"], "the limit is the app's, so the rest waits too")
+        calls = len(self.net.calls)
+        later = self.go(NOW + 600)
+        self.assertEqual(len(self.net.calls), calls, "during the pause: no calls at all, not even reading comments")
+        self.assertIn("paused until", later["jobs"]["oracle"]["note"])
+        self.assertIn("Paused by Instagram's limit until", autodm.status(self.s, self.conn, "oracle", NOW + 600))
+        del self.refuse["c2"]
+        after = self.go(NOW + 16 * 60)
+        self.assertEqual(after["jobs"]["oracle"]["sent"], 2, "after the pause it carries on by itself")
+
+    def test_metas_own_wait_and_a_limit_that_comes_back_wait_longer_and_send_fewer(self):
+        def limited(call):
+            return net.Response(403, json.dumps({"error": {"message": "limit", "code": 4}}).encode(), {
+                "x-business-use-case-usage": json.dumps({"1441": [{"type": "instagram", "call_count": 100,
+                                                                   "estimated_time_to_regain_access": 45}]})})
+        self.net.on(f"{GRAPH}/77/messages", limited)
+        self.switch_on()
+        job = autodm.jobs(self.s)["oracle"]
+        self.assertEqual(autodm.hour_budget(job, self.conn, NOW), 20)
+        self.assertEqual(self.oracle(self.go())["stopped"]["until"], NOW + 45 * 60, "Meta said 45 minutes")
+        self.assertEqual(autodm.hour_budget(job, self.conn, NOW), 10, "one recent limit halves the hourly DMs")
+        self.net.on(f"{GRAPH}/77/messages", lambda call: self.json({"error": {"message": "limit", "code": 4}}, 403))
+        self.assertEqual(self.oracle(self.go(NOW + 46 * 60))["stopped"]["until"], NOW + 46 * 60 + 30 * 60,
+                         "the second limit: 30 minutes")
+        self.assertEqual(autodm.hour_budget(job, self.conn, NOW + 46 * 60), 5)
+        self.assertEqual(autodm.hour_budget(job, self.conn, NOW + 7 * 3600), 20, "back to normal after 6 quiet hours")
+
+    def test_the_hourly_budget_counts_every_auto_dm_and_makes_no_calls_when_used(self):
+        self.s = make_settings({"max_per_hour": 1})
+        self.switch_on()
+        got = self.oracle(self.go())
+        self.assertEqual((got["sent"], self.sent_to), (1, ["c2"]))
+        calls = len(self.net.calls)
+        got = self.oracle(self.go(NOW + 300))
+        self.assertEqual((got["sent"], got["note"]), (0, "this hour's DMs are used; more within the hour"))
+        self.assertEqual(len(self.net.calls), calls, "no reading when no DM may go")
+        self.assertIn("DMs in the last hour (all auto-DMs): 1 of 1 allowed.",
+                      autodm.status(self.s, self.conn, "oracle", NOW + 300))
+        self.assertEqual(self.oracle(self.go(NOW + 3601))["sent"], 1, "the next hour has room again")
+        self.assertEqual(self.sent_to, ["c2", "c1"])
 
     def test_off_or_not_set_up_sends_nothing(self):
         self.assertEqual(self.go(), {"jobs": {}, "note": "nothing on"}, "off until he switches it on")

@@ -371,16 +371,25 @@ suppose I have to put more auto DM, so there should not be a problem."*
   set), `/autodm oracle off` (also `/autodm off oracle`), `/autodm oracle` (how it is going), `/autodm` (all of them),
   `/autodm all off`. `/autodm on` or `/autodm off` without a name only asks which one, even when there is one. The
   switch is kept in the database. It stops by itself at the earliest of `days`, `until` and 7 days after switch-on.
-- **"Oracle auto DM off" in the chat:** the AI's one auto-DM tool, `vidur_autodm_stop`, can only switch a named
+- **"Oracle auto DM off" in the chat:** the AI's stop tool, `vidur_autodm_stop`, can only switch a named
   auto-DM off ("all" stops every one; no name asks which). Starting stays his `/autodm NAME on`. A run that is going
   checks the switch before every DM, so his off works at once.
-- **Pace:** the timed job runs every 5 minutes; a run sends one DM every 8 seconds and stops after about 4 minutes (at
-  most about 450 an hour, under Instagram's 750 private replies an hour). One lock file for all auto-DMs keeps two
-  runs from overlapping; the auto-DMs that are on share the run's time.
+- **Pace (changed 5 Dec 2026, 0.16.1):** the timed job runs every 5 minutes; a DM every 20 seconds, at most
+  `max_per_hour` (20) DMs an hour for all auto-DMs together. Meta's pages name 750 private replies an hour, but on the
+  first night Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes, and every run
+  after it was refused too. So: **after a limit Vidur makes no calls at all** (not even reading comments) for Meta's own
+  wait (`estimated_time_to_regain_access` in its usage headers) or 15, 30, 60, 120 minutes as the limit comes back
+  within 6 hours, and each limit in the last 6 hours halves the hourly DMs (twice at most; never below 3). It reads
+  comments only when a DM may go. One lock file for all auto-DMs keeps two runs from overlapping.
 - **When Instagram refuses:** no permission or a bad pass stops that auto-DM's run and tells him once a day how to fix
   it (sign in again with `scripts/connect-instagram.sh <channel>`; Instagram → Settings → Messages and story replies →
   Message controls → Connected tools → Allow access to messages). Nothing is marked, so the same comments are tried
-  once it is fixed. Instagram's own limit stops the whole run quietly; the next run carries on.
+  once it is fixed. Instagram's limit pauses every auto-DM (above); he is told only when a pause is an hour or longer,
+  at most once a day. The stop text says which call was refused (reading the comments or sending a DM), with Meta's
+  code and subcode.
+- **Asking how it is going:** the chat AI's read-only tool `vidur_autodm_status` (0.16.1, his ask after the AI said it
+  had no way to check) gives the same text as `/autodm oracle`: on or off, sent, failed, skipped, a pause and until
+  when, the DMs in the last hour, and the last stop with its time.
 - **Needs** `instagram_manage_comments` and `instagram_manage_messages` in the login configuration (Meta's default
   Unified-login configuration has both).
 - Code: `vidur/autodm.py`, the switch and the stop tool in `plugin/__init__.py`, the job

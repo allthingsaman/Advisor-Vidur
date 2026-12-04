@@ -237,7 +237,10 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
   A public reply under each comment ("Sent! Check your DMs") is optional.
 - **It stops by itself** after its `days` (2 for oracle) or at the end time you set, and never runs longer than 7 days
   after you switch it on.
-- **Plain code, no AI:** the AI can't start one, change your text or message anyone. It can only stop one when you ask.
+- **Plain code, no AI:** the AI can't start one, change your text or message anyone. It can only stop one when you ask,
+  and tell you how one is going ("Is the oracle auto-DM working?": sent, failed, a pause and until when).
+- **Instagram's limit:** if Instagram says "too many", Vidur waits (15 minutes, longer if it comes back) and then carries
+  on by itself, with fewer DMs an hour for a while. You hear about it only if a pause is an hour or longer.
 - The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
 
 ### Later

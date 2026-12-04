@@ -83,7 +83,7 @@ DEFAULTS = {
     # starts from it), and the API version (empty: the one in the Login URL, else v25.0). Vidur reads the numbers; the
     # only thing he sends is an auto-DM Aman set up and switched on (his text; /autodm NAME on). Each auto-DM has a
     # name (like oracle) and its own lines: account, post, message, public_reply, days, until, pace_seconds,
-    # max_per_run (vidur/autodm.py fills the ones left out).
+    # max_per_run, max_per_hour (vidur/autodm.py fills the ones left out).
     "instagram": {"api_version": "", "login_url": "", "autodm": {}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
@@ -374,12 +374,15 @@ def _check_autodm(a) -> list[str]:
         if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 7:
             p.append(f"{where}.days must be a number above 0 and at most 7 (it stops that many days after you switch "
                      "it on).")
-        pace = job.get("pace_seconds", 8)
+        pace = job.get("pace_seconds", 20)
         if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
             p.append(f"{where}.pace_seconds must be a number from 0 to 120.")
         most = job.get("max_per_run", 150)
         if not isinstance(most, int) or isinstance(most, bool) or not 1 <= most <= 1000:
             p.append(f"{where}.max_per_run must be a whole number from 1 to 1000.")
+        hourly = job.get("max_per_hour", 20)
+        if not isinstance(hourly, int) or isinstance(hourly, bool) or not 1 <= hourly <= 750:
+            p.append(f"{where}.max_per_hour must be a whole number from 1 to 750 (DMs an hour, for all auto-DMs).")
     return p
 
 
