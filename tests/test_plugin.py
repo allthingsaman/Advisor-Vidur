@@ -123,7 +123,7 @@ class Plugin(PluginHome):
         self.assertEqual(guard(tool_name="tool_call", args=Unreadable())["action"], "block", "when in doubt, block")
 
     def test_tools_answer_and_the_draft_tool_cannot_post(self):
-        self.assertTrue(self.tool("vidur_today")["brief"].startswith("Vidur · subah ka update"))
+        self.assertTrue(self.tool("vidur_today")["brief"].startswith("Vidur · morning update"))
         self.assertIn("Ratings: UNTESTED", self.tool("vidur_ideas")["ideas"])
         self.assertIn("Not connected", self.tool("vidur_numbers")["numbers"])
         got = self.tool("vidur_draft", text="Aaj ka post")
@@ -143,7 +143,7 @@ class Plugin(PluginHome):
         self.assertIn("No drafts are waiting", self.command("drafts"))
         self.assertIn("Which draft?", self.command("skip"))
         self.assertIn("is not a draft number", self.command("skip", "x"))
-        self.assertTrue(self.command("brief", platform="cli", user="").startswith("Vidur · subah ka update"))
+        self.assertTrue(self.command("brief", platform="cli", user="").startswith("Vidur · morning update"))
         import enum
 
         class Platform(enum.Enum):
@@ -163,12 +163,12 @@ class Plugin(PluginHome):
         before = conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone()
         self.assertIn("Which draft?", self.command("post"))
         self.assertIn("Which draft?", self.command("skip"))
-        self.assertIn("Kaunsa idea?", self.command("pack"))
-        self.assertIn("Kaunsa idea?", self.command("idea"))
-        self.assertIn("Kaunsa title?", self.command("titlecheck"))
-        self.assertIn("Kis draft pe?", self.command("photo"))
-        self.assertIn("Aise bhejo: /result", self.command("result"))
-        self.assertIn("Kaunsa video?", self.command("clip"))
+        self.assertIn("Which idea?", self.command("pack"))
+        self.assertIn("Which idea?", self.command("idea"))
+        self.assertIn("Which title?", self.command("titlecheck"))
+        self.assertIn("Which draft?", self.command("photo"))
+        self.assertIn("Send it like this: /result", self.command("result"))
+        self.assertIn("Which video?", self.command("clip"))
         self.assertEqual(conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone(), before,
                          "a tap on /post or /skip in the menu changes nothing")
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
@@ -179,15 +179,15 @@ class Plugin(PluginHome):
         self.addCleanup(conn.close)
         n = drafts.add(conn, "Mera LinkedIn post", made_by="vidur", target="linkedin")
         t = drafts.add(conn, "Telegram post", made_by="vidur")
-        self.assertIn("koi photo nahi mili", self.command("photo", str(n)))
-        self.assertIn("Telegram ke liye hai", self.command("photo", str(t)))
+        self.assertIn("No photo came in the last", self.command("photo", str(n)))
+        self.assertIn("is for Telegram", self.command("photo", str(t)))
         photos = self.home.parent / "cache" / "images"
         photos.mkdir(parents=True)
         (photos / "img_old.jpg").write_bytes(b"old")
         os.utime(photos / "img_old.jpg", (time.time() - 7200, time.time() - 7200))
         (photos / "img_new.png").write_bytes(b"new")
         reply = self.command("photo", str(n))
-        self.assertTrue(reply.startswith("Picture badal di."))
+        self.assertTrue(reply.startswith("Picture changed."))
         kept = Path(drafts.get(conn, n)["image"])
         self.assertEqual((kept.parent, kept.read_bytes()), (self.home / "out" / "linkedin", b"new"),
                          "the newest photo, copied where Hermes' clean-up can't reach it")
@@ -209,9 +209,14 @@ class Plugin(PluginHome):
         fix = self.ctx.hooks["pre_llm_call"]
         got = fix(user_message=f'"تو صحیح سے کام کر رہے ہیں" [User sent audio: {note}]', platform="telegram")
         self.assertIn("The same note transcribed as Hindi: \"तो सही\"", got["context"])
+        self.assertIn("reply in Roman Hinglish", got["context"])
         self.assertIn(b'name="language"\r\n\r\nhi', self.net.calls[0]["body"])
-        self.assertIsNone(fix(user_message=f'"Hi Vidur" [User sent audio: {note}]', platform="telegram"))
-        self.assertIsNone(fix(user_message="تو صحیح", platform="telegram"), "typed Urdu letters, no audio: left alone")
+        english = fix(user_message=f'"Hi Vidur, how are the channels doing" [User sent audio: {note}]', platform="telegram")
+        self.assertNotIn("transcribed", english["context"])
+        self.assertIn("reply only in plain English", english["context"])
+        self.assertNotIn("transcribed", fix(user_message="تو صحیح", platform="telegram")["context"],
+                         "typed Urdu letters, no audio: not heard again")
+        self.assertEqual(len(self.net.calls), 1)
         self.assertTrue(voice.came_out_urdu("تو صحیح سے کام [User sent audio: /x.ogg]"))
         self.assertFalse(voice.came_out_urdu("हाई विदुर [User sent audio: /x.ogg]"))
 
@@ -240,27 +245,27 @@ class PluginIdeas(PluginHome):
 
     def test_ideas_and_one_idea(self):
         self.assertIn("RIYA COOKS (cooking", self.command("ideas"))
-        self.assertIn("Kyun:", self.command("ideas", "cooking"))
-        self.assertIn("kaunsa channel hai, samajh nahi aaya", self.command("ideas", "cricket"))
-        self.assertIn("RATING KE 4 HISSE", self.command("idea", self.idea))
-        self.assertIn("naam ka koi idea nahi hai", self.command("idea", "Z99"))
-        self.assertIn("Kaunsa idea?", self.command("idea"))
+        self.assertIn("Why:", self.command("ideas", "cooking"))
+        self.assertIn("I don't know which channel 'cricket' is", self.command("ideas", "cricket"))
+        self.assertIn("THE 4 PARTS OF THE RATING", self.command("idea", self.idea))
+        self.assertIn("There is no idea called 'Z99'", self.command("idea", "Z99"))
+        self.assertIn("Which idea?", self.command("idea"))
         self.assertEqual(self.command("ideas", user="999"), "Only the owner can do that.")
-        self.assertIn("RATING KE 4 HISSE", self.tool("vidur_ideas", idea_id=self.idea)["idea"])
+        self.assertIn("THE 4 PARTS OF THE RATING", self.tool("vidur_ideas", idea_id=self.idea)["idea"])
 
     def test_pack_marks_the_idea_and_says_what_to_tell_claude_code(self):
         from vidur import net
         from .helpers import rss
         self.net.on("news.google.com/rss/search", lambda call: net.Response(200, rss([("Paneer news", "Mint", NOW)])))
         self.assertEqual(self.command("pack", self.idea, user="999"), "Only the owner can do that.")
-        self.assertIn("naam ka koi idea nahi hai", self.command("pack", "Z99"))
+        self.assertIn("There is no idea called 'Z99'", self.command("pack", "Z99"))
         reply = self.command("pack", self.idea.lower())
-        self.assertTrue(reply.startswith(f"Pack {self.idea} taiyaar:"), reply)
-        self.assertIn(f"Vidur pack {self.idea} ka script likho", reply)
-        self.assertEqual(self.ctx.posted, [f"{self.idea} ka pack ban raha hai (lagbhag aadha minute)..."])
+        self.assertTrue(reply.startswith(f"Pack {self.idea} ready:"), reply)
+        self.assertIn(f"Write the script for Vidur pack {self.idea}", reply)
+        self.assertEqual(self.ctx.posted, [f"Making the pack for {self.idea} (about half a minute)..."])
         self.assertTrue((self.home / "out" / "packs").is_dir())
         got = self.tool("vidur_pack", idea_id=self.idea)
-        self.assertIn("pehle bhi liya tha", got["reply"])
+        self.assertIn("You accepted this idea before", got["reply"])
         self.assertIn("Do not write the script", got["tell_aman"])
         conn = db.connect(self.home / "vidur.db")
         self.assertEqual([r[0] for r in conn.execute("SELECT via FROM marks ORDER BY id")], ["command", "chat"])
@@ -269,10 +274,11 @@ class PluginIdeas(PluginHome):
         self.assertFalse(self.tool("vidur_pack", idea_id="Z99")["ok"])
 
     def test_alerts_on_and_off(self):
-        self.assertIn("Alerts: chalu", self.command("alerts"))
-        self.assertIn("Alerts band", self.command("alerts", "off"))
-        self.assertIn("Alerts: BAND", self.command("alerts"))
-        self.assertIn("Alerts chalu", self.command("alerts", "ON"))
+        self.assertIn("Alerts: on", self.command("alerts"))
+        self.assertIn("Alerts off", self.command("alerts", "off"))
+        self.assertIn("Alerts: OFF", self.command("alerts"))
+        self.assertIn("Alerts on", self.command("alerts", "ON"))
+        self.assertIn("Alerts off", self.command("alerts", "band"), "the Hindi word still works")
         self.assertEqual(self.command("alerts", "off", user="999"), "Only the owner can do that.")
 
     def test_week_sends_the_plan_as_two_files(self):
@@ -283,34 +289,34 @@ class PluginIdeas(PluginHome):
         conn.close()
         self.assertEqual(self.command("week", user="999"), "Only the owner can do that.")
         reply = self.command("week")
-        self.assertTrue(reply.startswith("Vidur · agle hafte ka plan (Mon 11 Jan – Sun 17 Jan) taiyaar."), reply)
+        self.assertTrue(reply.startswith("Vidur · next week's plan (Mon 11 Jan – Sun 17 Jan) is ready."), reply)
         files = [Path(line[len("MEDIA:"):]) for line in reply.splitlines() if line.startswith("MEDIA:")]
         self.assertEqual([f.suffix for f in files], [".html", ".md"])
         self.assertTrue(all(f.exists() and f.parent == self.home.parent / "cache" / "documents" for f in files),
                         "on the server the files are sent from Hermes' documents folder")
         self.assertTrue(all((self.home / "out" / "week" / f.name).exists() for f in files))
-        self.assertEqual(self.ctx.posted, ["Hafte ka plan ban raha hai (ek-do minute)..."])
+        self.assertEqual(self.ctx.posted, ["Making the week's plan (a minute or two)..."])
         self.assertEqual(self.net.calls, [], "the week's ideas were there: no new list, no outside calls")
 
     def test_audit_comments_and_hitrate(self):
-        self.assertIn("EK FIX:", self.command("audit"))
-        self.assertIn("EK FIX:", self.command("audit", "cooking"))
-        self.assertIn("kaunsa channel hai, samajh nahi aaya. Aise likho: /audit gaming", self.command("audit", "cricket"))
-        self.assertIn("Vidur kabhi reply nahi karta", self.command("comments"))
-        self.assertIn("Aise likho: /comments gaming", self.command("comments", "cricket"))
-        self.assertIn("abhi koi idea liya nahi gaya", self.command("hitrate"))
+        self.assertIn("ONE FIX:", self.command("audit"))
+        self.assertIn("ONE FIX:", self.command("audit", "cooking"))
+        self.assertIn("I don't know which channel 'cricket' is. Write it like this: /audit gaming", self.command("audit", "cricket"))
+        self.assertIn("Vidur never replies", self.command("comments"))
+        self.assertIn("Write it like this: /comments gaming", self.command("comments", "cricket"))
+        self.assertIn("no idea accepted yet", self.command("hitrate"))
         for name in ("audit", "comments", "hitrate", "daily"):
             self.assertEqual(self.command(name, user="999"), "Only the owner can do that.")
 
     def test_daily_report(self):
         reply = self.command("daily")
-        self.assertTrue(reply.startswith("Vidur · roz ka report · "), reply)
-        self.assertIn("Ek fix: ", reply)
+        self.assertTrue(reply.startswith("Vidur · daily report · "), reply)
+        self.assertIn("One fix: ", reply)
         self.assertEqual(self.net.calls, [], "the command uses no AI: the 9 AM job adds the two lines")
 
     def test_the_scout_watches(self):
-        self.assertIn("clips · Clip Scout · roz 08:00 · chalu", self.command("watches"))
-        self.assertIn("pehle batao", self.command("jobs"))
+        self.assertIn("clips · Clip Scout · daily at 08:00 · on", self.command("watches"))
+        self.assertIn("tell me first", self.command("jobs"))
         self.assertEqual(self.net.calls, [], "jobs without roles looks nowhere")
         self.net.on("hn.algolia.com", body={"hits": [{"objectID": "1", "title": "GTA 6 trailer 3 is out",
                                                       "points": 900, "created_at_i": int(time.time()) - 3600}]})
@@ -320,21 +326,21 @@ class PluginIdeas(PluginHome):
         got = self.tool("vidur_scout", action="add", about="GTA 6", time="9pm")
         self.assertEqual((got["watch"], got["on"]), ("W1", False), "a watch asked for by message waits for his yes")
         self.assertIn("Vidur · W1 GTA 6", got["sample_list"])
-        self.assertIn("Roz 21:00 baje", got["tell_aman"])
-        self.assertIn('clarify tool', got["tell_aman"], "the yes is asked with Hermes' Haan / Nahi buttons")
+        self.assertIn("every day at 21:00?", got["tell_aman"])
+        self.assertIn('two choices, "Yes" and "No"', got["tell_aman"], "the yes is asked with Hermes' Yes / No buttons")
         self.assertIn("W1: on, daily at 21:00", self.tool("vidur_scout", action="on", watch="W1")["result"])
         self.assertIn("can only be switched off", self.tool("vidur_scout", action="drop", watch="news")["result"])
         self.assertEqual(self.command("clips", user="999"), "Only the owner can do that.")
 
     def test_rules_and_what_was_learned(self):
-        got = self.tool("vidur_learn", action="add", rule="'journey' word mat likho", place="linkedin")
+        got = self.tool("vidur_learn", action="add", rule="never use the word 'journey'", place="linkedin")
         self.assertFalse(got["on"], "a rule saved in the chat waits for his yes")
-        self.assertIn('"Pakka?", with exactly two choices, "Haan" and "Nahi"', got["tell_aman"])
+        self.assertIn('"Save this rule?", with exactly two choices, "Yes" and "No"', got["tell_aman"])
         self.assertIn(f"/rule on {got['rule']}", self.command("rule"))
         self.assertIn("is on", self.tool("vidur_learn", action="confirm", rule=str(got["rule"]))["result"])
-        self.assertIn("Rule 2 rakh liya [Clip Scout]", self.command("rule", "clips: cricket mat bhejo"))
-        self.assertIn("Rules: 2 chalu", self.command("learned"))
-        self.assertIn("Rules: 2 chalu", self.tool("vidur_learn", action="learned")["learned"])
+        self.assertIn("Rule 2 saved [Clip Scout]", self.command("rule", "clips: no cricket videos"))
+        self.assertIn("Rules: 2 on", self.command("learned"))
+        self.assertIn("Rules: 2 on", self.tool("vidur_learn", action="learned")["learned"])
         self.assertEqual(self.command("rule", "x", user="999"), "Only the owner can do that.")
         self.assertEqual(self.net.calls, [], "no AI and no internet")
 
@@ -356,8 +362,8 @@ class PluginButtons(PluginIdeas):
         self.assertIsNone(self.command("idea", self.idea, chat="111"), "Hermes sends nothing more")
         method, body = self.sent[0]
         self.assertEqual((method, body["chat_id"], body["parse_mode"]), ("sendMessage", "111", "HTML"))
-        self.assertIn("RATING KE 4 HISSE", body["text"])
-        self.assertEqual([b["text"] for b in body["reply_markup"]["inline_keyboard"][0]], ["✅ Le liya", "✖ Chhodo"])
+        self.assertIn("THE 4 PARTS OF THE RATING", body["text"])
+        self.assertEqual([b["text"] for b in body["reply_markup"]["inline_keyboard"][0]], ["✅ Accept", "✖ Reject"])
         self.assertIsNone(self.command("ideas", chat="111"))
         self.assertEqual(self.sent[1][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], f"vd:io:{self.idea}")
         self.tool("vidur_draft", text="Aaj ka post")
@@ -365,19 +371,19 @@ class PluginButtons(PluginIdeas):
         self.assertEqual(self.sent[2][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "vd:dp:1")
         self.assertIsNone(self.command("drafts", chat="111"))
         self.assertIsNone(self.command("brief", chat="111"))
-        self.assertTrue(self.sent[-1][1]["text"].startswith("Vidur · subah ka update"))
+        self.assertTrue(self.sent[-1][1]["text"].startswith("Vidur · morning update"))
         self.assertIn(f"vd:io:{self.idea}", json.dumps(self.sent[-1][1]["reply_markup"]), "the top ideas open")
         self.assertEqual(self.command("post", "9", chat="111"), "There is no draft #9. See /drafts.",
                          "commands without buttons answer the old way")
 
     def test_elsewhere_or_when_telegram_fails_the_same_text_goes_the_old_way(self):
-        self.assertIn("RATING KE 4 HISSE", self.command("idea", self.idea), "no chat known: plain text")
-        self.assertIn("RATING KE 4 HISSE", self.command("idea", self.idea, platform="cli", chat="1"))
+        self.assertIn("THE 4 PARTS OF THE RATING", self.command("idea", self.idea), "no chat known: plain text")
+        self.assertIn("THE 4 PARTS OF THE RATING", self.command("idea", self.idea, platform="cli", chat="1"))
         self.assertEqual(self.sent, [])
         self.net.on("api.telegram.org", lambda call: __import__("vidur").net.Response(502, b"{}"))
         reply = self.command("idea", self.idea, chat="111")
-        self.assertIn("RATING KE 4 HISSE", reply)
-        self.assertIn(f"Lena hai: /pack {self.idea}", reply, "the text still says the command")
+        self.assertIn("THE 4 PARTS OF THE RATING", reply)
+        self.assertIn(f"To accept it: /pack {self.idea}", reply, "the text still says the command")
 
     def test_a_tap_reaches_vidur_only_through_his_own_button_prefix(self):
         import asyncio
@@ -397,7 +403,7 @@ class PluginButtons(PluginIdeas):
                                  for k, v in old.items()])
         self.ctx.telegram(SimpleNamespace(add_handler=added.append), object())
         self.assertEqual(added[0].pattern, r"^vd:", "Hermes' own buttons are left alone")
-        button = SimpleNamespace(text="✖ Chhodo", callback_data=f"vd:is:{self.idea}")
+        button = SimpleNamespace(text="✖ Reject", callback_data=f"vd:is:{self.idea}")
         message = SimpleNamespace(chat_id=111, message_id=9,
                                   reply_markup=SimpleNamespace(inline_keyboard=[[button]]))
 
@@ -409,7 +415,7 @@ class PluginButtons(PluginIdeas):
                 await asyncio.gather(*list(self.plugin._TASKS))
             asyncio.run(run())
         tap(999)
-        self.assertEqual(self.sent[0][1]["text"], "Ye button sirf owner ke liye hai.")
+        self.assertEqual(self.sent[0][1]["text"], "This button is only for the owner.")
         conn = db.connect(self.home / "vidur.db")
         self.addCleanup(conn.close)
         self.assertEqual(conn.execute("SELECT state FROM ideas WHERE id = ?", (self.idea,)).fetchone()[0], "new")

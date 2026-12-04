@@ -16,4 +16,4 @@ try:
     pool = keys.KeyPool.from_env(settings, conn)
     print(daily.text(settings, conn, pool))
 except Exception as e:                                   # he still hears that it failed, and what to do
-    print(f"Vidur: aaj ka report nahi ban paya ({keys.scrub(e)}). Telegram pe /daily bhej ke dobara try karo.")
+    print(f"Vidur: today's report could not be made ({keys.scrub(e)}). Send /daily on Telegram to try again.")

@@ -2,15 +2,16 @@
 presses a button, and no tool of the AI's can.
 
 Buttons are in five places, and nowhere else:
-  an idea card (/idea G12, a hot alert, a card opened from a list)   ✅ Le liya · ✖ Chhodo
+  an idea card (/idea G12, a hot alert, a card opened from a list)   ✅ Accept · ✖ Reject
   a list of ideas (/ideas, the morning brief's top ideas)            one button per idea, which opens its card
   a draft card (/drafts 7, /linkedin, /photo, the brief's draft)     📤 Post #7 (then a second tap) · ✖ Skip #7
   the drafts list (/drafts)                                          one button per draft, which opens its card
   the Clip Scout list (the morning list, /clips)                     one button per number, the same as /clip N
-(The fifth, the "pakka?" questions in chat, are Hermes' own clarify buttons: the AI asks with its clarify tool.)
+(The fifth, the "are you sure?" questions in chat, are Hermes' own clarify buttons: the AI asks with its clarify tool.)
 
-Every button does what its command does, through the same code: "Le liya" is /pack, "Post" is /post after a second
-tap ("Haan, abhi post karo"), "Skip" is /skip, a number is /clip N. The commands stay as they are.
+Every button does what its command does, through the same code: "Accept" is /pack, "Post" is /post after a second
+tap ("Yes, post now"), "Skip" is /skip, a number is /clip N. The commands stay as they are. Labels and notes are in
+English (his word, 4 Dec 2026).
 
 A button carries "vd:<what>:<value>" (Telegram allows 64 bytes), so a card still works after a restart. Only the
 owner's taps count. Hermes can't put buttons under a command's reply or a timed job's message, so Vidur sends these
@@ -71,14 +72,14 @@ def grid(buttons: list, per_row: int) -> Keys:
 
 
 def idea_row(i: dict, named: bool = False) -> list:
-    """✅ Le liya · ✖ Chhodo for one idea; only Le liya for one he skipped; nothing for one he took. `named` puts the
-    id in the labels, for a message with more than one idea."""
+    """✅ Accept · ✖ Reject for one idea; only Accept for one he rejected; nothing for one he accepted. `named` puts
+    the id in the labels, for a message with more than one idea."""
     if i["state"] in (marks.TAKEN, "packed"):
         return []
     n = i["id"]
-    row = [(f"✅ {n} le liya" if named else "✅ Le liya", f"vd:it:{n}")]
+    row = [(f"✅ Accept {n}" if named else "✅ Accept", f"vd:it:{n}")]
     if i["state"] != marks.SKIPPED:
-        row.append((f"✖ {n} chhodo" if named else "✖ Chhodo", f"vd:is:{n}"))
+        row.append((f"✖ Reject {n}" if named else "✖ Reject", f"vd:is:{n}"))
     return row
 
 
@@ -112,7 +113,7 @@ def draft_row(d: dict) -> list:
 
 def confirm_row(d: dict) -> list:
     n = d["id"]
-    return [(f"✅ Haan, #{n} abhi post karo", f"vd:dy:{n}"), ("Ruko", f"vd:dn:{n}")]
+    return [(f"✅ Yes, post #{n} now", f"vd:dy:{n}"), ("Cancel", f"vd:dn:{n}")]
 
 
 def queue_keys(ids: list) -> Keys:
@@ -131,7 +132,7 @@ def clip_keys(conn) -> Keys:
 # --- the cards -----------------------------------------------------------------------------------------------------
 
 def idea_card(settings, conn, idea_id: str) -> Card:
-    """One idea in full, with Le liya and Chhodo. Raises ValueError for an unknown id."""
+    """One idea in full, with Accept and Reject. Raises ValueError for an unknown id."""
     text = cards.card(settings, conn, idea_id)
     row = idea_row(ideas.get(conn, idea_id))
     return Card(text, [row] if row else [])
@@ -167,7 +168,7 @@ def clips_card(conn, text: str) -> Card:
 
 
 def brief_card(conn, text: str, found: dict, hot: list | None = None) -> Card:
-    """The morning brief: Le liya / Chhodo for each hot idea, a button per top idea, and the channel draft's
+    """The morning brief: Accept / Reject for each hot idea, a button per top idea, and the channel draft's
     Post / Skip."""
     hot = [x for x in (hot or []) if x]
     rows = idea_keys(conn, hot, named=True)
@@ -322,67 +323,66 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
     now = int(now if now is not None else time.time())
     m = DATA.fullmatch(data or "")
     if not m:
-        return Reply("Ye button purana hai. Command se karo.", alert=True)
+        return Reply("This button is old. Use the command instead.", alert=True)
     what, value, extra = m.group(1), m.group(2) or "", m.group(3) or ""
     if data == OK:
-        return Reply("Ye ho chuka hai.")
+        return Reply("Already done.")
     if what == "wait":
-        return Reply("Ho raha hai, thoda ruko…")
+        return Reply("Working on it, one moment…")
 
     if what in ("it", "is", "io"):                       # an idea: take it, skip it, open it
         i = _idea(conn, value)
         if i is None:
-            return Reply(f"'{value}' naam ka koi idea nahi mila. List: /ideas", alert=True)
+            return Reply(f"There is no idea called '{value}'. List: /ideas", alert=True)
         n = i["id"]
         if what == "io":
             row = idea_row(i)
             return Reply(send=[Card(cards.card(settings, conn, n), [row] if row else [])])
         if i["state"] in (marks.TAKEN, "packed"):
-            return Reply(f"{n} tum pehle hi le chuke ho. Pack dobara chahiye to: /pack {n}", alert=True,
-                         row=[(f"✅ {n} liya", OK)])
+            return Reply(f"You already accepted {n}. For a fresh pack: /pack {n}", alert=True,
+                         row=[(f"✅ {n} accepted", OK)])
         if what == "it":
-            return Reply(f"{n} ka pack ban raha hai (lagbhag aadha minute)…",
-                         row=[(f"⏳ {n} · pack ban raha hai…", f"{WAIT}:{n}")], job=("take", n))
+            return Reply(f"Making the pack for {n} (about half a minute)…",
+                         row=[(f"⏳ {n} · making the pack…", f"{WAIT}:{n}")], job=("take", n))
         marks.skip(conn, n, via="button", now=now)
-        return Reply(f"{n} chhoda: week plan aur subah ke top ideas se hat gaya. Mann badle to: /pack {n}",
-                     row=[(f"✖ {n} chhoda", OK)])
+        return Reply(f"{n} rejected: it is out of the week's plan and the morning's top ideas. Changed your mind? "
+                     f"/pack {n}", row=[(f"✖ {n} rejected", OK)])
 
     if what == "ic":                                    # one channel's ideas
         own = next((c for c in settings.channels("own") if c["slug"] == value), None)
         if own is None:
-            return Reply("Ye channel ab settings mein nahi hai. List: /ideas", alert=True)
+            return Reply("That channel is no longer in the settings. List: /ideas", alert=True)
         return Reply(send=[ideas_card(settings, conn, own)])
 
     if what in ("dp", "dy", "dn", "ds", "do"):          # a draft
         d = _draft(conn, value)
         if d is None:
-            return Reply(f"Draft #{value} nahi mila. List: /drafts", alert=True)
+            return Reply(f"There is no draft #{value}. List: /drafts", alert=True)
         n = d["id"]
         if what == "do":
             return Reply(send=[draft_card(settings, conn, home, n)])
         if d["state"] == "posted":
-            return Reply(f"Draft #{n} pehle hi post ho chuka hai.", alert=True, row=[(f"📤 #{n} post ho chuka", OK)])
+            return Reply(f"Draft #{n} is already posted.", alert=True, row=[(f"📤 #{n} already posted", OK)])
         if d["state"] == "skipped":
-            return Reply(f"Draft #{n} skip ho chuka hai; ab post nahi hoga.", alert=True,
-                         row=[(f"✖ #{n} skip hua", OK)])
-        where = "LinkedIn pe" if d.get("target") == "linkedin" else "Telegram channel pe"
+            return Reply(f"Draft #{n} was skipped, so it can't be posted now.", alert=True,
+                         row=[(f"✖ #{n} skipped", OK)])
+        where = "your LinkedIn" if d.get("target") == "linkedin" else "your Telegram channel"
         if what == "dp":
-            return Reply(f"#{n} {where} jayega. Pakka? Neeche ek aur tap.", row=confirm_row(d))
+            return Reply(f"#{n} goes to {where}. Sure? Tap once more below.", row=confirm_row(d))
         if what == "dn":
-            return Reply("Theek hai, nahi gaya.", row=draft_row(d))
+            return Reply("OK, not posted.", row=draft_row(d))
         if what == "ds":
             drafts.skip(conn, n)
-            return Reply(f"Draft #{n} skip ho gaya.", row=[(f"✖ #{n} skip hua", OK)])
-        return Reply(f"#{n} post ho raha hai…", row=[(f"⏳ #{n} post ho raha hai…", f"{WAIT}:d{n}")],
-                     job=("post", n))
+            return Reply(f"Draft #{n} skipped.", row=[(f"✖ #{n} skipped", OK)])
+        return Reply(f"Posting #{n}…", row=[(f"⏳ #{n} posting…", f"{WAIT}:d{n}")], job=("post", n))
 
     if what == "cc":                                    # a Clip Scout video for ClipKaro
         last = db.get_meta(conn, "watch_last:clips") or {}
         if not value.isdigit() or not extra or int(value) != int(last.get("at") or 0):
-            return Reply("Ye Clip Scout list purani hai. Nayi list: /clips", alert=True)
+            return Reply("This Clip Scout list is old. New list: /clips", alert=True)
         return Reply(button=(f"✓ {extra}", OK), send=[Card(watches.clip(settings, conn, extra, now))])
 
-    return Reply("Ye button purana hai. Command se karo.", alert=True)
+    return Reply("This button is old. Use the command instead.", alert=True)
 
 
 def finish(settings, conn, home, job: tuple) -> Reply:
@@ -393,13 +393,13 @@ def finish(settings, conn, home, job: tuple) -> Reply:
             text = cards.take(settings, conn, home, value, via="button")
         except ValueError as e:
             return Reply(row=[], send=[Card(str(e))])
-        return Reply(row=[(f"✅ {value} liya · pack taiyaar", OK)], send=[Card(text)])
+        return Reply(row=[(f"✅ {value} accepted · pack ready", OK)], send=[Card(text)])
     try:
         text = drafts.post(conn, settings, value, home=home)
     except drafts.DraftError as e:
         row = draft_row(drafts.get(conn, value))
         return Reply(row=row, send=[Card(str(e))])
-    return Reply(row=[(f"📤 #{value} post ho gaya", OK)], send=[Card(text)])
+    return Reply(row=[(f"📤 #{value} posted", OK)], send=[Card(text)])
 
 
 def swap(rows: Keys, data: str, new_row: list | None) -> Keys:
@@ -466,13 +466,13 @@ def handle(open_vidur, owner: bool, chat: str, message_id, query_id: str, data: 
     try:
         tok = telegram.token(settings)
         if not owner:
-            _answer(tok, query_id, "Ye button sirf owner ke liye hai.")
+            _answer(tok, query_id, "This button is only for the owner.")
             return
         with _LOCK:
             busy = key in _BUSY
             _BUSY.add(key)
         if busy:
-            _answer(tok, query_id, "Ho raha hai, thoda ruko…")
+            _answer(tok, query_id, "Working on it, one moment…")
             return
         try:
             try:
@@ -489,7 +489,7 @@ def handle(open_vidur, owner: bool, chat: str, message_id, query_id: str, data: 
                     r2 = finish(settings, conn, home, r.job)
                 except Exception as e:
                     log.warning("vidur: tap work failed: %s", e)
-                    r2 = Reply(row=[], send=[Card(keys.scrub(f"Ye nahi hua: {type(e).__name__}: {e}")[:300])])
+                    r2 = Reply(row=[], send=[Card(keys.scrub(f"That didn't work: {type(e).__name__}: {e}")[:300])])
                 done = swap(after, target, r2.row)
                 _edit(tok, chat, message_id, after, done)
                 _send_all(tok, chat, r2.send)

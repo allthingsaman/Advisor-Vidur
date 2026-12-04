@@ -177,8 +177,9 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
     now = int(now or time.time())
     items = material(settings, conn, home, now, about)
     if not items:
-        raise drafts.DraftError("Abhi koi material nahi: work log khaali hai, haal ki koi GitHub release nahi, koi video "
-                                "normal se upar nahi. Kisi cheez ke baare mein likhwao: /linkedin <kya banaya, ek line>")
+        raise drafts.DraftError("No material yet: the work log is empty, there is no recent GitHub release, and no "
+                                "video is above its normal. Give me something to write about: "
+                                "/linkedin <what you built, in one line>")
     voice, profile = _card(home, VOICE, VOICE_SKIP), _card(home, PROFILE)
     old = _old_posts(conn)
     rules, hint = learn.block(conn, "linkedin"), learn.linkedin_hint(conn)     # what he taught Vidur (step 6)
@@ -218,7 +219,7 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
                                         system=WRITER_SYSTEM.replace("<OWNER>", owner))
         except ai.AIError as e:
             if attempt == 0:
-                raise drafts.DraftError(f"Draft nahi ban paya: {e}") from None
+                raise drafts.DraftError(f"The draft could not be written: {e}") from None
             break
         if not isinstance(answer, dict) or not str(answer.get("post") or "").strip():
             if attempt == 0:

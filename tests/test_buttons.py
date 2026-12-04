@@ -62,17 +62,17 @@ class Tg(Base):
 
 
 class WhereButtonsAre(Tg):
-    def test_an_idea_card_has_le_liya_and_chhodo_and_one_he_took_has_none(self):
+    def test_an_idea_card_has_accept_and_reject_and_one_he_took_has_none(self):
         card = buttons.idea_card(self.s, self.conn, self.idea)
-        self.assertIn("RATING KE 4 HISSE", card.text)
-        self.assertEqual(card.keys, [[("✅ Le liya", f"vd:it:{self.idea}"), ("✖ Chhodo", f"vd:is:{self.idea}")]])
+        self.assertIn("THE 4 PARTS OF THE RATING", card.text)
+        self.assertEqual(card.keys, [[("✅ Accept", f"vd:it:{self.idea}"), ("✖ Reject", f"vd:is:{self.idea}")]])
         marks.skip(self.conn, self.idea, via="test")
-        self.assertEqual(buttons.idea_card(self.s, self.conn, self.idea).keys, [[("✅ Le liya", f"vd:it:{self.idea}")]],
+        self.assertEqual(buttons.idea_card(self.s, self.conn, self.idea).keys, [[("✅ Accept", f"vd:it:{self.idea}")]],
                          "a skipped idea can still be taken")
         marks.take(self.conn, self.idea, via="test")
         self.assertEqual(buttons.idea_card(self.s, self.conn, self.idea).keys, [])
         named = buttons.idea_keys(self.conn, self.ids[:3])
-        self.assertEqual(named[0][0][0], f"✅ {self.ids[1]} le liya", "more than one idea: the id is on the button")
+        self.assertEqual(named[0][0][0], f"✅ Accept {self.ids[1]}", "more than one idea: the id is on the button")
 
     def test_lists_open_cards_and_every_button_fits_telegram(self):
         card = buttons.ideas_card(self.s, self.conn)
@@ -105,8 +105,8 @@ class WhereButtonsAre(Tg):
         text = report.morning(self.s, self.conn, None, self.home, NOW, use_ai=False, found=found)
         self.assertTrue(found["ideas"] and all(x in text for x in found["ideas"]))
         card = buttons.brief_card(self.conn, text, found, hot=[self.ids[-1]])
-        self.assertEqual(card.keys[0], [(f"✅ {self.ids[-1]} le liya", f"vd:it:{self.ids[-1]}"),
-                                        (f"✖ {self.ids[-1]} chhodo", f"vd:is:{self.ids[-1]}")])
+        self.assertEqual(card.keys[0], [(f"✅ Accept {self.ids[-1]}", f"vd:it:{self.ids[-1]}"),
+                                        (f"✖ Reject {self.ids[-1]}", f"vd:is:{self.ids[-1]}")])
         self.assertNotIn(f"vd:io:{self.ids[-1]}", str(card.keys), "a hot idea isn't opened twice")
         self.assertEqual(buttons.clip_keys(self.conn), [], "no Clip Scout list yet")
         db.set_meta(self.conn, "watch_last:clips", {"at": NOW, "text": "list", "items": [
@@ -118,35 +118,35 @@ class WhereButtonsAre(Tg):
 
 
 class Taps(Tg):
-    def test_le_liya_makes_the_pack_after_answering_the_tap(self):
+    def test_accept_makes_the_pack_after_answering_the_tap(self):
         self.net.on("news.google.com/rss/search", lambda call: net.Response(200, rss([("Paneer news", "Mint", NOW)])))
         r = self.tap(f"vd:it:{self.idea}")
-        self.assertEqual(r.toast, f"{self.idea} ka pack ban raha hai (lagbhag aadha minute)…")
-        self.assertEqual(r.row, [(f"⏳ {self.idea} · pack ban raha hai…", f"vd:wait:{self.idea}")])
+        self.assertEqual(r.toast, f"Making the pack for {self.idea} (about half a minute)…")
+        self.assertEqual(r.row, [(f"⏳ {self.idea} · making the pack…", f"vd:wait:{self.idea}")])
         self.assertEqual(r.job, ("take", self.idea))
         self.assertIsNone(marks.taken_at(self.conn, self.idea), "nothing is taken before the slow part")
         done = buttons.finish(self.s, self.conn, self.home, r.job)
-        self.assertEqual(done.row, [(f"✅ {self.idea} liya · pack taiyaar", buttons.OK)])
-        self.assertTrue(done.send[0].text.startswith(f"Pack {self.idea} taiyaar:"))
+        self.assertEqual(done.row, [(f"✅ {self.idea} accepted · pack ready", buttons.OK)])
+        self.assertTrue(done.send[0].text.startswith(f"Pack {self.idea} ready:"))
         self.assertEqual(self.conn.execute("SELECT mark, via FROM marks").fetchall()[0][:], ("taken", "button"))
         again = self.tap(f"vd:it:{self.idea}")
         self.assertIsNone(again.job, "a second tap on an old card doesn't make the pack again")
         self.assertIn(f"/pack {self.idea}", again.toast)
         self.assertIsNone(self.tap(f"vd:is:{self.idea}").job)
-        self.assertEqual(ideas.get(self.conn, self.idea)["state"], "taken", "Chhodo doesn't undo an idea he took")
+        self.assertEqual(ideas.get(self.conn, self.idea)["state"], "taken", "Reject doesn't undo an idea he took")
 
-    def test_chhodo_takes_the_idea_out_of_the_plan_and_the_brief(self):
+    def test_reject_takes_the_idea_out_of_the_plan_and_the_brief(self):
         before = report._ideas(self.s, self.conn, self.s.channels("own")[0], NOW)
         self.assertTrue(before[0].startswith(self.idea))
         r = self.tap(f"vd:is:{self.idea}")
-        self.assertEqual(r.row, [(f"✖ {self.idea} chhoda", buttons.OK)])
+        self.assertEqual(r.row, [(f"✖ {self.idea} rejected", buttons.OK)])
         self.assertEqual(ideas.get(self.conn, self.idea)["state"], "skipped")
         self.assertEqual(self.conn.execute("SELECT mark, via FROM marks").fetchone()[:], ("skipped", "button"))
         after = report._ideas(self.s, self.conn, self.s.channels("own")[0], NOW)
         self.assertFalse(any(x.startswith(self.idea + " ") for x in after), "the next best steps up in the brief")
         self.assertIn(f"{self.idea} · ", cards.week_list(self.s, self.conn), "/ideas still lists it…")
-        self.assertIn("tumne chhoda", cards.week_list(self.s, self.conn), "…marked")
-        self.assertIn("Tumne chhoda:", cards.card(self.s, self.conn, self.idea))
+        self.assertIn("you rejected", cards.week_list(self.s, self.conn), "…marked")
+        self.assertIn("You rejected it:", cards.card(self.s, self.conn, self.idea))
         planned = week.items(self.s, self.conn, self.s.channels("own")[0], ideas.week_of(NOW, self.s.tz), NOW, [])
         self.assertNotIn(self.idea, [i["id"] for i in planned])
         ideas.make(self.s, self.conn, None, NOW + 3600, use_ai=False, ask_news=False)
@@ -156,28 +156,28 @@ class Taps(Tg):
     def test_opening_cards_and_lists(self):
         r = self.tap(f"vd:io:{self.idea}")
         self.assertIsNone(r.row, "the list keeps its buttons")
-        self.assertIn("RATING KE 4 HISSE", r.send[0].text)
-        self.assertEqual(r.send[0].keys[0][0], ("✅ Le liya", f"vd:it:{self.idea}"))
-        self.assertIn("Kyun:", self.tap("vd:ic:riyacooks").send[0].text)
+        self.assertIn("THE 4 PARTS OF THE RATING", r.send[0].text)
+        self.assertEqual(r.send[0].keys[0][0], ("✅ Accept", f"vd:it:{self.idea}"))
+        self.assertIn("Why:", self.tap("vd:ic:riyacooks").send[0].text)
         self.assertTrue(self.tap("vd:ic:nobody").alert)
-        self.assertIn("koi idea nahi mila", self.tap("vd:io:Z99").toast)
+        self.assertIn("There is no idea called 'Z99'", self.tap("vd:io:Z99").toast)
 
-    def test_a_post_needs_two_taps_and_ruko_undoes_the_first(self):
+    def test_a_post_needs_two_taps_and_cancel_undoes_the_first(self):
         d = drafts.add(self.conn, "Aaj ka post", made_by="vidur")
         buttons.draft_card(self.s, self.conn, self.home, d)
         first = self.tap("vd:dp:1")
-        self.assertEqual(first.row, [("✅ Haan, #1 abhi post karo", "vd:dy:1"), ("Ruko", "vd:dn:1")])
-        self.assertIn("Telegram channel pe jayega. Pakka?", first.toast)
+        self.assertEqual(first.row, [("✅ Yes, post #1 now", "vd:dy:1"), ("Cancel", "vd:dn:1")])
+        self.assertIn("#1 goes to your Telegram channel. Sure?", first.toast)
         self.assertEqual(drafts.get(self.conn, d)["state"], "shown", "the first tap posts nothing")
         self.assertEqual(self.tap("vd:dn:1").row, [("📤 Post #1", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")])
         yes = self.tap("vd:dy:1")
         self.assertEqual((yes.job, yes.row[0][1]), (("post", 1), "vd:wait:d1"))
         self.assertEqual(self.sent, [], "nothing goes out before the slow part")
         done = buttons.finish(self.s, self.conn, self.home, yes.job)
-        self.assertEqual(done.row, [("📤 #1 post ho gaya", buttons.OK)])
+        self.assertEqual(done.row, [("📤 #1 posted", buttons.OK)])
         self.assertEqual(done.send[0].text, "Posted draft #1. https://t.me/riyacooks/41")
         self.assertEqual(self.sent[0][1]["chat_id"], "@riyacooks", "posted through the same code as /post")
-        self.assertEqual(self.tap("vd:dp:1").row, [("📤 #1 post ho chuka", buttons.OK)])
+        self.assertEqual(self.tap("vd:dp:1").row, [("📤 #1 already posted", buttons.OK)])
 
     def test_a_post_that_fails_or_changed_isnt_posted(self):
         d = drafts.add(self.conn, "Aaj ka post", made_by="vidur")
@@ -191,10 +191,10 @@ class Taps(Tg):
     def test_skip_and_open_a_draft(self):
         d = drafts.add(self.conn, "Aaj ka post", made_by="vidur")
         self.assertIn("exactly as it will go out", self.tap("vd:do:1").send[0].text)
-        self.assertEqual(self.tap("vd:ds:1").row, [("✖ #1 skip hua", buttons.OK)])
+        self.assertEqual(self.tap("vd:ds:1").row, [("✖ #1 skipped", buttons.OK)])
         self.assertEqual(drafts.get(self.conn, d)["state"], "skipped")
         self.assertTrue(self.tap("vd:dy:1").alert, "a skipped draft can't be posted from an old card")
-        self.assertIn("nahi mila", self.tap("vd:dp:99").toast)
+        self.assertIn("There is no draft #99", self.tap("vd:dp:99").toast)
 
     def test_a_clip_number_is_clip_n_and_an_old_list_is_caught(self):
         db.set_meta(self.conn, "watch_last:clips", {"at": NOW, "text": "list", "items": [
@@ -204,11 +204,11 @@ class Taps(Tg):
         self.assertEqual(r.button, ("✓ 1", buttons.OK))
         self.assertIn("https://youtu.be/abc", r.send[0].text)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM picks").fetchone()[0], 1, "remembered like /clip 1")
-        self.assertIn("purani hai", self.tap(f"vd:cc:{NOW - 86400}:1").toast)
+        self.assertIn("list is old", self.tap(f"vd:cc:{NOW - 86400}:1").toast)
 
     def test_old_or_odd_buttons(self):
-        self.assertEqual(self.tap(buttons.OK).toast, "Ye ho chuka hai.")
-        self.assertIn("ruko", self.tap("vd:wait:G1").toast)
+        self.assertEqual(self.tap(buttons.OK).toast, "Already done.")
+        self.assertIn("one moment", self.tap("vd:wait:G1").toast)
         for data in ("vd:zz:1", "nonsense", "vd:it:'; DROP TABLE ideas", ""):
             self.assertTrue(self.tap(data).alert, data)
 
@@ -233,12 +233,12 @@ class Sending(Tg):
         self.assertTrue(all(len(p) <= 50 for p in buttons.chunks("y" * 120, 50)))
 
     def test_a_card_goes_with_its_buttons_under_the_last_part(self):
-        card = buttons.Card("\n\n".join(["z" * 3400, "end " * 50]), [[("✅ Le liya", "vd:it:G1")]])
+        card = buttons.Card("\n\n".join(["z" * 3400, "end " * 50]), [[("✅ Accept", "vd:it:G1")]])
         ids = buttons.send("9:FAKEFAKEFAKEFAKE", "111", card)
         self.assertEqual(ids, [41, 42])
         self.assertNotIn("reply_markup", self.sent[0][1])
         self.assertEqual(self.sent[1][1]["reply_markup"],
-                         {"inline_keyboard": [[{"text": "✅ Le liya", "callback_data": "vd:it:G1"}]]})
+                         {"inline_keyboard": [[{"text": "✅ Accept", "callback_data": "vd:it:G1"}]]})
         self.assertEqual((self.sent[1][1]["parse_mode"], self.sent[1][1]["link_preview_options"]),
                          ("HTML", {"is_disabled": True}))
 
@@ -259,7 +259,7 @@ class Sending(Tg):
         plain = buttons.Card("Clip list")
         self.assertEqual(buttons.deliver(self.s, plain, ENV), "Clip list", "no buttons: Hermes sends it as before")
         self.assertEqual(self.sent, [])
-        card = buttons.Card("Hot!", [[("✅ Le liya", "vd:it:G1")]])
+        card = buttons.Card("Hot!", [[("✅ Accept", "vd:it:G1")]])
         self.assertEqual(buttons.deliver(self.s, card, ENV), "", "sent by Vidur: the job prints nothing")
         self.assertEqual(self.sent[0][1]["chat_id"], "111")
         self.assertEqual(buttons.deliver(self.s, card, {"TELEGRAM_BOT_TOKEN": "9:FAKEFAKEFAKEFAKE"}), "Hot!",
@@ -290,7 +290,7 @@ class Handle(Tg):
         rows = [[("📤 Post #1", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")]]
         self.handle("vd:dy:1", rows, owner=False)
         self.assertEqual(self.sent, [("answerCallbackQuery", {"callback_query_id": "q1",
-                                                              "text": "Ye button sirf owner ke liye hai.",
+                                                              "text": "This button is only for the owner.",
                                                               "show_alert": False})])
         self.assertEqual(drafts.get(self.conn, d)["state"], "shown")
         self.sent.clear()
@@ -299,12 +299,12 @@ class Handle(Tg):
         confirm = self.sent[1][1]["reply_markup"]["inline_keyboard"][0]
         self.assertEqual([b["callback_data"] for b in confirm], ["vd:dy:1", "vd:dn:1"])
         self.sent.clear()
-        self.handle("vd:dy:1", [[("✅ Haan, #1 abhi post karo", "vd:dy:1"), ("Ruko", "vd:dn:1")]])
+        self.handle("vd:dy:1", [[("✅ Yes, post #1 now", "vd:dy:1"), ("Cancel", "vd:dn:1")]])
         self.assertEqual(self.methods(), ["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage",
                                           "editMessageReplyMarkup", "sendMessage"])
         self.assertEqual(self.sent[2][1]["chat_id"], "@riyacooks", "the post itself")
         self.assertEqual(self.sent[3][1]["reply_markup"]["inline_keyboard"],
-                         [[{"text": "📤 #1 post ho gaya", "callback_data": "vd:ok"}]])
+                         [[{"text": "📤 #1 posted", "callback_data": "vd:ok"}]])
         self.assertIn("Posted draft #1.", self.sent[4][1]["text"])
         self.assertEqual(self.sent[4][1]["chat_id"], "111", "the result goes to his chat")
 
@@ -312,7 +312,7 @@ class Handle(Tg):
         buttons._BUSY.add(("111", 77, f"vd:it:{self.idea}"))
         self.addCleanup(buttons._BUSY.clear)
         self.handle(f"vd:it:{self.idea}", [])
-        self.assertEqual(self.sent, [("answerCallbackQuery", {"callback_query_id": "q1", "text": "Ho raha hai, thoda ruko…",
+        self.assertEqual(self.sent, [("answerCallbackQuery", {"callback_query_id": "q1", "text": "Working on it, one moment…",
                                                               "show_alert": False})])
         self.assertIsNone(marks.taken_at(self.conn, self.idea))
 
@@ -356,4 +356,4 @@ class SkippedTopicsArentAlerted(Base):
             "role": "core", "deadline": NOW, "why": "", "facts": {}}, "Paneer // Paneer", NOW)
         idea = self.conn.execute("SELECT id FROM ideas").fetchone()[0]
         marks.skip(self.conn, idea, via="button", now=NOW)
-        self.assertEqual(alerts.find(s, self.conn, None, NOW)[0], [], "he said Chhodo to this topic this week")
+        self.assertEqual(alerts.find(s, self.conn, None, NOW)[0], [], "he rejected this topic this week")

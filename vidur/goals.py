@@ -141,24 +141,24 @@ def text(settings, conn, now: int | None = None) -> str:
     today = dt.datetime.fromtimestamp(now, settings.tz).date()
     left = (end - today).days
     rows = check(settings, conn, start, end)
-    lines = [f"Vidur · goals · is hafta ({_day(start)} – {_day(end)}), "
-             + ("aaj aakhri din" if left == 0 else f"{left} din aur")]
+    lines = [f"Vidur · goals · this week ({_day(start)} – {_day(end)}), "
+             + ("last day today" if left == 0 else f"{left} day{'' if left == 1 else 's'} left")]
     if not rows:
-        lines += ["", "Koi goal nahi. Aise rakho: /target gaming: 7 shorts a week"]
+        lines += ["", "No goals. Set one like this: /target gaming: 7 shorts a week"]
     for r in rows:
         g = r["goal"]
         if r["done"] is None:
-            state = "Vidur gin nahi sakta; Sunday review mein khud batana"
+            state = "Vidur can't count this; report it yourself in the Sunday review"
         elif r["met"]:
-            state = f"{r['done']} of {g['count']} · poora"
+            state = f"{r['done']} of {g['count']} · done"
         else:
-            state = f"{r['done']} of {g['count']} · {g['count'] - r['done']} baaki"
+            state = f"{r['done']} of {g['count']} · {g['count'] - r['done']} left"
         lines.append(f"{g['n']}. {r['name']} — {state}")
     if any(g.get("default") for g in (r["goal"] for r in rows)):
-        lines += ["", "Ye goals Vidur ne tumhare plan se rakhe hain (7 Shorts + 2 long har channel). Badalne ke liye: "
-                      "/target gaming: 5 shorts a week · hatane ke liye: /target drop 3"]
+        lines += ["", "Vidur set these goals from your plan (7 Shorts + 2 long per channel). To change one: "
+                      "/target gaming: 5 shorts a week · to remove one: /target drop 3"]
     else:
-        lines += ["", "Naya goal: /target gaming: 7 shorts a week · hatana: /target drop N"]
+        lines += ["", "New goal: /target gaming: 7 shorts a week · remove one: /target drop N"]
     return "\n".join(lines)
 
 
@@ -171,12 +171,12 @@ def command(settings, conn, arg: str, now: int | None = None) -> str:
     if m:
         gone = drop(settings, conn, int(m.group(1)))
         if not gone:
-            return f"Goal {m.group(1)} nahi mila. List: /goals"
-        return f"Hata diya: {name(settings, gone)}.\n\n" + text(settings, conn, now)
+            return f"Goal {m.group(1)} not found. List: /goals"
+        return f"Removed: {name(settings, gone)}.\n\n" + text(settings, conn, now)
     g = add(settings, conn, arg, now)
     if g["kind"]:
-        head = f"Rakh liya: {name(settings, g)}. Vidur har hafte (Sun–Sat) gin ke batayega."
+        head = f"Saved: {name(settings, g)}. Vidur will count it every week (Sun–Sat) and tell you."
     else:
-        head = (f"Rakh liya, shabdon mein: \"{g['text']}\". Ise Vidur gin nahi sakta. Ginti wala goal aise likho: "
-                "gaming: 7 shorts a week (ya: linkedin: 3 posts a week).")
+        head = (f"Saved as words: \"{g['text']}\". Vidur can't count this one. For a goal he can count, write: "
+                "gaming: 7 shorts a week (or: linkedin: 3 posts a week).")
     return head + "\n\n" + text(settings, conn, now)

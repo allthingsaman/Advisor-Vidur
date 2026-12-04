@@ -92,7 +92,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/score/` | `outliers` (views against the channel's own normal, and views per hour), `stories` (many headlines on one event become one story) |
 | `vidur/brief.py` | The facts for the morning brief, as plain lines. No AI |
 | `vidur/channels.py` | One list of every channel Vidur reads: yours, the ones pinned in the settings, the ones he found. Also marks your videos that the settings say to ignore |
-| `vidur/lang.py` | Tells a Hindi or Hinglish title from an English one. Plain code |
+| `vidur/lang.py` | Tells a Hindi or Hinglish title from an English one, and which language his message is in (the language line). Plain code |
 | `vidur/watch.py` | **The watch list Vidur grows by himself:** search, measure, choose, add, drop, and reading a channel's older videos |
 | `vidur/label.py` | The free AI labels each video title with its topic and its kind (review, explained, news …). It only labels |
 | `vidur/ideas.py` | **Ideas with ratings.** Code makes the rating from four parts ([ideas.md](ideas.md)) |
@@ -249,6 +249,20 @@ written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out o
   and a "before a tool runs" guard blocks them anyway, including through Hermes' "call a tool by name" helper.
 - **Voice notes that come out in Urdu letters** are transcribed once more as Hindi, and the AI is handed that text.
 
+**The language line (4 Dec 2026, Vidur 0.14.0):** his rule is "Hinglish only when I ask, or when I write in it;
+otherwise English everywhere". Before each AI reply, the plugin's `pre_llm_call` hook (`before_reply`) adds one line
+to his message, worked out by plain code (`lang.message_lang`, no AI):
+- a message in English: "reply only in plain English, with no Hindi or Hinglish words";
+- a message in Hinglish, or in Hindi letters (a Hindi voice note too): "reply in Roman Hinglish";
+- a timed job (Hermes' cron run): "write the whole message in plain English";
+- in all cases titles and script lines are quoted as they are, and he can ask for another language.
+
+It counts common Hinglish chat words ("batao", "kya", "hafte", "baje" …) against all the words; words that are also
+English ("main", "do", "to", "me") don't count, and a title he pastes in quotes doesn't either. Tested on every message
+he has sent Vidur so far. Every text Vidur's code makes (cards, the brief, alerts, reports, button labels, replies to
+commands) is in English; AI prompts that write for him ask for plain English. What stays in Hinglish is content:
+video and idea titles, and the hooks and lines of his scripts.
+
 **Other settings changed on 3 Dec:** a message sent while Vidur is replying now waits its turn (`busy_input_mode: queue`)
 instead of cancelling the reply. Backups of every changed file sit next to it on the server (`*.before-step1`).
 On 3 Dec evening the menu priority above was added to `~/.hermes/config.yaml` (backup `config.yaml.before-menu`).
@@ -271,7 +285,7 @@ command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on
 Laid out by code, so it always looks the same: numbered items, a blank line between them, a link on every video,
 numbers in plain words ("about 78 lakh"). In order:
 1. **Vidur's two lines of advice** (Nemotron 3.5 Super). Dropped if they carry a number the facts don't have.
-2. **ABHI HOT:** the morning's hot alerts, when there are any (since 3 Dec 2026).
+2. **HOT NOW:** the morning's hot alerts, when there are any (since 3 Dec 2026).
 3. **Your channels:** the last day Google has, the week's subscribers, and the bar each channel is chasing.
 4. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
 5. **This week's top ideas**, one long and one Short per channel.
@@ -280,7 +294,7 @@ numbers in plain words ("about 78 lakh"). In order:
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
-you haven't sent (`/result N …`). Under it (from 4 Dec 2026): Le liya / Chhodo for each hot idea, a button per top idea,
+you haven't sent (`/result N …`). Under it (from 4 Dec 2026): Accept / Reject for each hot idea, a button per top idea,
 and Post / Skip for the channel draft (section 3.4).
 
 ### 3.4 Buttons on Telegram
@@ -289,19 +303,22 @@ and Post / Skip for the channel draft (section 3.4).
 
 | Where | Buttons | A tap does |
 |---|---|---|
-| An idea card: `/idea G12`, each hot alert (2 PM, 8 PM, and inside the 7 AM brief), a card opened from a list | **✅ Le liya · ✖ Chhodo** | Le liya = "G12 liya" (`/pack G12`): the mark, then the pack (half a minute; the button says it is working). Chhodo = a new mark, "skipped" (below) |
+| An idea card: `/idea G12`, each hot alert (2 PM, 8 PM, and inside the 7 AM brief), a card opened from a list | **✅ Accept · ✖ Reject** | Accept = `/pack G12` (or "G12 liya"): the mark, then the pack (half a minute; the button says it is working). Reject = a new mark, "skipped" (below) |
 | A list of ideas: `/ideas gaming`, the brief's top ideas | One button per idea (G12, M15 …) | Opens that idea's card. `/ideas` for all channels has a button per channel instead |
-| A draft card: `/drafts 7`, `/linkedin`, `/photo 7`, the brief's channel draft | **📤 Post #7 · ✖ Skip #7** | Post asks a second tap: **✅ Haan, #7 abhi post karo · Ruko**. Haan = `/post 7` (now; a time still needs `/post 7 5pm`). Skip = `/skip 7` |
+| A draft card: `/drafts 7`, `/linkedin`, `/photo 7`, the brief's channel draft | **📤 Post #7 · ✖ Skip #7** | Post asks a second tap: **✅ Yes, post #7 now · Cancel**. Yes = `/post 7` (now; a time still needs `/post 7 5pm`). Skip = `/skip 7` |
 | The drafts list: `/drafts` | One button per draft | Opens that draft's card |
 | The Clip Scout list: 8 AM, `/clips` | One button per number | = `/clip N`. The button gets a ✓; a tap on an older list says so instead |
-| A "pakka?" in the chat (a watch or a rule saved from chat) | **Haan · Nahi** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
+| A "save this?" question in the chat (a watch or a rule saved from chat) | **Yes · No** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
+
+All button labels and the texts Vidur makes are in English (his word, 4 Dec 2026: "You could use simply yes, accept
+or reject").
 
 No buttons on news, jobs, the daily report, the weekly review, score, monetise, goals, `/alerts`, `/result`, `/photo` (needs
 a picture) or `/linkedin` (needs your words).
 
-**"Chhodo" (the skipped mark):** the idea leaves the week's plan, the brief's top ideas (the next best steps up) and the
-AI's idea list, and that week no hot alert comes on its topic. `/ideas` still lists it, marked "tumne chhoda", and its card
-still has Le liya: "G12 liya" or `/pack G12` takes it as before. An idea you took can't be skipped. Each tap is saved
+**"Reject" (the skipped mark):** the idea leaves the week's plan, the brief's top ideas (the next best steps up) and the
+AI's idea list, and that week no hot alert comes on its topic. `/ideas` still lists it, marked "you rejected", and its card
+still has Accept: `/pack G12` (or "G12 liya") takes it as before. An idea you took can't be skipped. Each tap is saved
 with its time in `marks` (like "taken"), so later learning can use it.
 
 **How it works:**
@@ -312,9 +329,9 @@ with its time in `marks` (like "taken"), so later learning can use it.
   the news, jobs and other lists go through Hermes as before.
 - A tap reaches Vidur through Hermes' official plugin hook (`register_telegram_handler`): Vidur listens only to buttons
   whose data starts with `vd:`, so Hermes' own buttons (approvals, clarify, pickers) work as before. Hermes' code is not changed.
-- Only your Telegram account's taps count (`TELEGRAM_ALLOWED_USERS`); anyone else gets "sirf owner ke liye".
+- Only your Telegram account's taps count (`TELEGRAM_ALLOWED_USERS`); anyone else gets "This button is only for the owner."
 - A tap is answered at once; the work runs in a thread, so the chat keeps working while a pack is made. After a tap the
-  button row says what happened ("✅ G12 liya · pack taiyaar", "✖ G12 chhoda", "📤 #7 post ho gaya"); a longer result
+  button row says what happened ("✅ G12 accepted · pack ready", "✖ G12 rejected", "📤 #7 posted"); a longer result
   (the pack's reply, the ClipKaro line, a card) comes as a new message. A second tap on the same button while it works,
   or on an old card, does nothing twice.
 - A button carries only "vd:<what>:<value>" (at most 64 bytes), so cards keep working after a restart.

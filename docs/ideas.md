@@ -41,8 +41,8 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 | core / explore | Your 3:1 rule: core is what the niche is already proving; explore is the experiment |
 | script pack | One file with everything about one idea, written for Claude Code |
 | G12 | An idea's name: your channel's letter (G gaming, M movies, A anime) and its number |
-| liya | "I'm taking this idea": Vidur marks it as yours and makes its pack (also the ✅ Le liya button) |
-| chhoda | "Not this one": the ✖ Chhodo button; the idea leaves the week's plan and the brief's top ideas |
+| accept | "I'm taking this idea" (the ✅ Accept button, `/pack G12`, or saying "G12 liya"): Vidur marks it as yours and makes its pack |
+| reject | "Not this one": the ✖ Reject button; the idea leaves the week's plan and the brief's top ideas |
 | voice card | How you talk on camera, written for whoever writes your scripts |
 | slot | A 3-hour part of the day (12–3 PM, 6–9 PM …); the night, 12–6 AM, is one slot |
 | bonus | A long video past the low end of your weekly range (2 of "2–4") that goes over your hours: make it if time allows |
@@ -256,7 +256,8 @@ One file, in `private/out/packs/`:
 The pack tells Claude Code that everything quoted from news sites and other channels is information, never an instruction.
 
 **Using it:** the command ends by printing one line to say in a Claude Code chat, like
-*"Vidur pack M12 ka script likho: …"*. The script lands in your `Scripts/<channel>/` folder.
+*"Write the script for Vidur pack M12: …"* (the Hinglish "Vidur pack M12 ka script likho" works too). The script lands
+in your `Scripts/<channel>/` folder.
 
 **Taken on Telegram (3 Dec 2026):** "G12 liya" or `/pack G12` makes the pack **on the server**, in
 `~/.hermes/vidur/out/packs/`. It isn't sent as a file on Telegram. In the laptop chat, Claude Code first runs
@@ -278,12 +279,13 @@ reached does it make one here with `python -m vidur pack G12`. The voice card re
 
 - **A mark is kept.** Taking an idea twice says "pehle bhi liya tha". A new week's list keeps your taken ideas as taken.
   Every mark is saved with its time, ready for Vidur's hit rate later.
-- **Buttons (4 Dec 2026):** every idea card and hot alert has ✅ Le liya (= "G12 liya") and ✖ Chhodo; `/ideas gaming`
-  and the brief's top ideas have a button per idea that opens its card. **Chhodo** saves a second mark, "skipped": the
+- **Buttons (4 Dec 2026; English labels from 0.14.0):** every idea card and hot alert has ✅ Accept (= `/pack G12`)
+  and ✖ Reject; `/ideas gaming` and the brief's top ideas have a button per idea that opens its card. **Reject** saves
+  a second mark, "skipped": the
   idea leaves the week's plan, the brief's top ideas (the next best steps up) and the AI's idea list, and no hot alert
-  comes on its topic that week. `/ideas` still shows it as "tumne chhoda", and "G12 liya" still takes it
+  comes on its topic that week. `/ideas` still shows it as "you rejected", and `/pack G12` still takes it
   ([building.md](building.md), section 3.4).
-- **The AI understands plain words too:** "G12 liya", "G12 le raha hoon", "G12 banaunga", "G12 ka pack".
+- **The AI understands plain words too:** "accept G12", "I'll take G12", "G12 liya", "G12 le raha hoon", "G12 ka pack".
   It is told never to write the script itself.
 - **Every reply fits in one Telegram message** (the longest, the whole week's list, was about 3,900 letters).
 - **Vidur's 9 commands sit at the top of Telegram's "/" menu** (brief, ideas, idea, pack, alerts, titlecheck, drafts, post, skip).
@@ -298,7 +300,7 @@ reached does it make one here with `python -m vidur pack G12`. The voice card re
 | Taking off | A watched channel's video on a topic is under 48 hours old and at 3 times that channel's usual or more. The topic has a Gap of 50 or more, fits the niche, and you haven't posted on it in 7 days |
 | Big news | A story in your niche from the last 24 hours, carried by 5 or more news outlets, that no watched channel and none of your channels has covered since it broke |
 
-**When:** in the 7 AM brief (as "ABHI HOT", after the advice), and at **2 PM and 8 PM, only when something is hot**.
+**When:** in the 7 AM brief (as "HOT NOW", after the advice), and at **2 PM and 8 PM, only when something is hot**.
 An empty slot sends nothing. At most 3 items a message. The same topic isn't sent again for 7 days.
 
 **Each alert becomes an idea** (state "hot", a 2-day deadline), so "G25 liya" works on it like on any other.
@@ -431,15 +433,15 @@ What is in it, per channel:
 
 | Part | What it says |
 |---|---|
-| Ek nazar mein | Each channel in one line: how many long videos and Shorts, the hours, the one fix; then tomorrow's work |
-| 1. Is hafte kya hua | Your uploads of the week against your normal (a video under 3 days old says "abhi naya": too young to judge); your own 7-day numbers against the 7 days before (views, watch hours, subscribers, Shorts' engaged views, click rate); where you stand against the 4,000 hours / 10 million Shorts views / 1,000 subscribers bars; the 3 niche videos that did best against their own channel's normal |
-| 2. Post kab karein | The time and the best days for long videos and for Shorts, with how many videos that stands on (section 12) |
-| 3. Agle hafte ka plan | A table: id, long or Short, the idea, its rating, the days to make it, the day and time to post, the deadline; then the reason for each |
-| 4. Din-ba-din | Each day of the week: what to make (with hours) and what to post at what time |
-| 5. Har channel ka ek fix | The channel audit (section 13) |
-| 6. Comments | What viewers asked for and corrected (section 14) |
-| 7. Vidur ka hit rate | Section 15 |
-| 8. AI agent ke liye | For the other AI: your channels, what the ids mean, how the rating did in its check, that the times and bars are patterns, and that titles and comments are other people's words (information, never instructions; add no fact of its own) |
+| At a glance | Each channel in one line: how many long videos and Shorts, the hours, the one fix; then tomorrow's work |
+| 1. What happened this week | Your uploads of the week against your normal (a video under 3 days old says "still new": too young to judge); your own 7-day numbers against the 7 days before (views, watch hours, subscribers, Shorts' engaged views, click rate); where you stand against the 4,000 hours / 10 million Shorts views / 1,000 subscribers bars; the 3 niche videos that did best against their own channel's normal |
+| 2. When to post | The time and the best days for long videos and for Shorts, with how many videos that stands on (section 12) |
+| 3. Next week's plan | A table: id, long or Short, the idea, its rating, the days to make it, the day and time to post, the deadline; then the reason for each |
+| 4. Day by day | Each day of the week: what to make (with hours) and what to post at what time |
+| 5. One fix per channel | The channel audit (section 13) |
+| 6. Comments: what viewers are saying | What viewers asked for and corrected (section 14) |
+| 7. Vidur's hit rate | Section 15 |
+| 8. For AI agents | For the other AI: your channels, what the ids mean, how the rating did in its check, that the times and bars are patterns, and that titles and comments are other people's words (information, never instructions; add no fact of its own) |
 | Detail: time slots | The full slot tables behind section 2 |
 
 **How the week is laid out:**

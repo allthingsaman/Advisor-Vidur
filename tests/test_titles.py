@@ -29,40 +29,40 @@ class Rules(Base):
         return titles.rules(title, thumb, topic, name)
 
     def test_length(self):
-        self.assertEqual(self.rule("Dal ka sach")[0], (True, "11 akshar: phone pe bhi poora dikhega"))
+        self.assertEqual(self.rule("Dal ka sach")[0], (True, "11 characters: shows in full even on a phone"))
         ok, line = self.rule("Paneer Tikka ghar pe dhaba jaisa kaise banaye")[0]
         self.assertTrue(ok)
-        self.assertIn("phone pe pehle ~40: \"Paneer Tikka ghar pe dhaba jaisa kaise b…\"", line)
+        self.assertIn("a phone shows the first ~40: \"Paneer Tikka ghar pe dhaba jaisa kaise b…\"", line)
         ok, line = self.rule("x" * 61)[0]
         self.assertFalse(ok)
-        self.assertIn("computer pe ~60 ke baad kat jayega", line)
-        self.assertIn("YouTube 100 se lamba", self.rule("x" * 101)[0][1])
+        self.assertIn("a computer cuts it after ~60", line)
+        self.assertIn("YouTube does not accept a title longer than 100", self.rule("x" * 101)[0][1])
 
     def test_the_topic_early_and_a_number_name_or_date(self):
         lines = self.rule("Ghar pe sabse aasaan aur sabse sasta tareeka: Paneer Tikka", topic="paneer tikka",
                           name="Paneer Tikka")
-        self.assertIn((False, "Topic \"Paneer Tikka\" der se aata hai: use shuru ke 40 akshar mein lao"), lines)
-        self.assertIn((True, "Number, naam ya date hai (Paneer Tikka)"), lines)
-        self.assertIn((True, "Number, naam ya date hai (GTA 6)"),
+        self.assertIn((False, "Topic \"Paneer Tikka\" comes late: bring it into the first 40 characters"), lines)
+        self.assertIn((True, "Has a number, name or date (Paneer Tikka)"), lines)
+        self.assertIn((True, "Has a number, name or date (GTA 6)"),
                       self.rule("GTA 6 ka naya leak", topic="gta 6", name="GTA 6"), "the 6 in GTA 6 is the name")
-        self.assertIn((True, "Number, naam ya date hai (number)"), self.rule("Ye 5 galtiyan mat karna"))
-        self.assertIn((True, "Number, naam ya date hai (date)"), self.rule("Jo hua December mein"))
-        self.assertIn((False, "Na number, na naam, na date: inme se ek title ko pakka banata hai"),
+        self.assertIn((True, "Has a number, name or date (number)"), self.rule("Ye 5 galtiyan mat karna"))
+        self.assertIn((True, "Has a number, name or date (date)"), self.rule("Jo hua December mein"))
+        self.assertIn((False, "No number, name or date: any one of them makes a title concrete"),
                       self.rule("Ye dekh ke maza aa gaya"))
 
     def test_vague_words_gaali_and_repeats(self):
         lines = dict((line.split(":")[0], ok) for ok, line in self.rule("SHOCKING sach, chutiya bana diya, sach mein"))
-        self.assertFalse(lines["Dhundhla shabd"])
-        self.assertFalse(lines["Gaali bina stars ke"])
-        self.assertFalse(lines["Ek shabd do baar"])
+        self.assertFalse(lines["Vague word"])
+        self.assertFalse(lines["Swear word without stars"])
+        self.assertFalse(lines["Word used twice"])
         joined = " ".join(line for _, line in self.rule("Critics ne ch***ya bana diya"))
-        self.assertNotIn("Gaali", joined, "stars are fine")
+        self.assertNotIn("Swear word", joined, "stars are fine")
 
     def test_the_thumbnail(self):
         lines = self.rule("Paneer Tikka ka asli tarika", "DHABA STYLE")
-        self.assertIn((True, "Thumbnail 2 shabd"), lines)
-        self.assertIn((True, "Thumbnail title ko dohra nahi raha"), lines)
-        self.assertIn((True, "Thumbnail 4 shabd: chalega, 3 ya kam behtar"), self.rule("Dal", "EK DO TEEN CHAAR"))
+        self.assertIn((True, "Thumbnail: 2 words"), lines)
+        self.assertIn((True, "Thumbnail does not repeat the title"), lines)
+        self.assertIn((True, "Thumbnail: 4 words, fine; 3 or fewer is better"), self.rule("Dal", "EK DO TEEN CHAAR"))
         self.assertFalse(self.rule("Dal", "EK DO TEEN CHAAR PAANCH")[1][0])
         self.assertIn("\"tikka\"", self.rule("Paneer Tikka ka asli tarika", "TIKKA HACK")[-1][1])
 
@@ -91,9 +91,9 @@ class Check(Base):
         self.assertTrue(lang["mine"])
         text = titles.message(self.s, got)
         self.assertIn("Title check · Riya Cooks", text)
-        self.assertIn("- Hinglish ya Hindi title (tumhara jaisa): long 50% of 36 · English title: long 0% of 36", text)
-        self.assertIn("Ye pattern hain, test nahi hue", text)
-        self.assertIn("PANEER TIKKA PE SABSE ACHHE CHALE", text)
+        self.assertIn("- Hinglish or Hindi title (like yours): long 50% of 36 · English title: long 0% of 36", text)
+        self.assertIn("These are patterns, not tested", text)
+        self.assertIn("BEST PERFORMERS ON PANEER TIKKA", text)
         self.assertIn("· 3.0x", text)
         self.assertLess(len(text), 4000, "one Telegram message")
 
@@ -102,7 +102,8 @@ class Check(Base):
         self.assertEqual((got["own"]["name"], got["title"], got["topic"]), ("Riya Cooks", "Dal ki kahani", "dal"))
         with self.assertRaises(ValueError) as e:
             titles.check(self.s, self.conn, "Avengers: Doomsday Review", NOW)
-        self.assertIn("Kaunse channel ka title hai?", str(e.exception), "'Avengers' is not a channel: all of it is the title")
+        self.assertIn("Which channel is this title for?", str(e.exception),
+                      "'Avengers' is not a channel: all of it is the title")
         with self.assertRaises(ValueError):
             titles.check(self.s, self.conn, "cooking:  | DAL", NOW)
 

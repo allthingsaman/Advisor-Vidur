@@ -13,12 +13,12 @@ AT_0810 = NOW + 100 * MIN                  # NOW is 06:30 in India
 
 def judge(system, prompt):
     if "clipping channel" in system:
-        return {"verdicts": [{"id": "pod-1", "score": 9, "why": "Lambi baat-cheet, kai alag pal"},
+        return {"verdicts": [{"id": "pod-1", "score": 9, "why": "Long talk, many standalone moments"},
                              {"id": "pod-2", "score": 3, "why": "TV show"},
-                             {"id": "mys-1", "score": 8, "why": "Ek insaan kahani sunata hai"},
-                             {"id": "open-1", "score": 7, "why": "Debate, tez reactions"}]}
+                             {"id": "mys-1", "score": 8, "why": "One person tells a story"},
+                             {"id": "open-1", "score": 7, "why": "Debate, sharp reactions"}]}
     if "why each tech story matters" in system:
-        return {"lines": [{"n": 1, "why": "Agent banane mein seedha kaam aayega"}]}
+        return {"lines": [{"n": 1, "why": "Directly useful for building your agent"}]}
     return {}
 
 
@@ -54,14 +54,14 @@ class ClipScout(Base):
         text, new = watches.run(self.settings, self.conn, self.pool, None, self.w, NOW)
         self.assertIn("PODCASTS (top 1)", text)
         self.assertIn("https://youtu.be/pod-1", text)
-        self.assertIn("Kyun: Lambi baat-cheet, kai alag pal", text)
-        self.assertIn("subscribers se 50x views", text)                     # 500,000 views on 10,000 subscribers
+        self.assertIn("Why: Long talk, many standalone moments", text)
+        self.assertIn("views 50x the subscriber count", text)                     # 500,000 views on 10,000 subscribers
         self.assertIn("https://youtu.be/mys-1", text)
         self.assertIn("https://youtu.be/open-1", text)
         self.assertEqual(text.count("youtu.be/pod-1"), 1, "a video in two categories comes once")
         for gone in ("pod-2", "song-1", "short-1", "live-1", "own-1", "es-1"):  # AI: 3; song; Short; live; own; Spanish
             self.assertNotIn(f"youtu.be/{gone}", text)
-        self.assertIn("Yaad rahe", text, "the copyright warning comes with the first list")
+        self.assertIn("Remember (I'll say this once)", text, "the copyright warning comes with the first list")
         self.assertEqual(new, 3)
         self.assertEqual(len(self.yt.searches), 4)                          # podcasts, mysteries (2 lengths), open
         for q in self.yt.searches:
@@ -70,8 +70,8 @@ class ClipScout(Base):
 
         again, new = watches.run(self.settings, self.conn, self.pool, None, self.w, NOW + 3600)
         self.assertEqual(new, 0)
-        self.assertIn("Aaj koi naya clip-layak video nahi mila", again)
-        self.assertNotIn("Yaad rahe", again, "the warning comes only once")
+        self.assertIn("No new clippable videos today", again)
+        self.assertNotIn("Remember (I'll say this once)", again, "the warning comes only once")
 
     def test_one_numbering_and_what_he_picked_teaches_the_judge(self):
         from vidur import learn
@@ -100,7 +100,7 @@ class ClipScout(Base):
         self.net.on("api.groq.com", status=500, body="{}")
         text, new = watches.run(self.settings, self.conn, self.pool, None, self.w, NOW)
         self.assertIn("youtu.be/pod-2", text)
-        self.assertIn("AI ki jaanch aaj nahi chali", text)
+        self.assertIn("The AI check did not run today", text)
 
     def test_what_code_leaves_out(self):
         cfg = self.settings.get("scout.clips")
@@ -148,7 +148,7 @@ class News(Base):
         self.assertIn("1. OpenAI releases new agent SDK", first)
         self.assertIn("Hacker News, The Verge", first)
         self.assertIn("450 points", first)
-        self.assertIn("Tumhare liye: Agent banane mein seedha kaam aayega", first)
+        self.assertIn("For you: Directly useful for building your agent", first)
         self.assertNotIn("quiet little story", text)                        # under 100 points
         self.assertNotIn("Two day old", text)
         self.assertEqual(text.count("OpenAI releases"), 1)
@@ -160,14 +160,14 @@ class News(Base):
         self.feeds(extra=[("OpenAI releases a new agent SDK", "Wired", NOW - 3600)])
         text, new = watches.run(self.settings, self.conn, None, None, self.w, NOW + 3600)
         self.assertEqual(new, 0)
-        self.assertIn("Pichhli list ke baad kuch naya nahi", text)
+        self.assertIn("Nothing new since the last list", text)
 
     def test_a_source_that_fails_is_named_and_the_rest_still_come(self):
         self.feeds()
         self.net.on("hn.algolia.com", status=503)
         text, new = watches.run(self.settings, self.conn, None, None, self.w, NOW)
         self.assertIn("Rust 2.0 is out", text)
-        self.assertIn("Dikkat: Hacker News: HTTP 503", text)
+        self.assertIn("Problems: Hacker News: HTTP 503", text)
 
 
 def remotive_job(jid, title, place="Worldwide", days=1, text="", company="Acme"):
@@ -220,23 +220,23 @@ class Jobs(Base):
         self.assertIn("source: Remote OK", text)
         self.assertIn("$50000–$80000", text)
         self.assertIn("Noida, India", text)
-        self.assertIn("Vidur kabhi apply nahi karta", text)
+        self.assertIn("Vidur never applies", text)
         self.assertEqual(new, 6, "5 jobs, one of them on two boards")
 
         again, new = watches.run(self.settings, self.conn, None, None, self.w, NOW + 3600)
         self.assertEqual(new, 0)
-        self.assertIn("koi naya job", again)
+        self.assertIn("No new job has matched", again)
 
     def test_a_board_that_is_down_is_named(self):
         self.boards(remotive_status=500)
         text, new = watches.run(self.settings, self.conn, None, None, self.w, NOW)
-        self.assertIn("Dikkat: Remotive: HTTP 500", text)
+        self.assertIn("Problems: Remotive: HTTP 500", text)
         self.assertIn("Kite", text)
 
     def test_without_roles_it_says_what_to_set_and_looks_nowhere(self):
         s = niche_settings()
         text, new = watches.run(s, self.conn, None, None, watches.get(s, self.conn, "jobs"), NOW)
-        self.assertIn("pehle batao", text)
+        self.assertIn("tell me first", text)
         self.assertEqual(self.net.calls, [])
 
     def test_adzuna_only_with_its_keys_and_the_key_never_shows(self):
@@ -289,14 +289,14 @@ class Watches(Base):
         again = watches.show(self.settings, self.conn, None, None, "news", NOW + 600)
         self.assertEqual(len(self.net.calls), calls, "today's list again, no new look")
         self.assertIn("Big launch today", again)
-        self.assertIn("Ye aaj 06:30 wali list hai", again)
+        self.assertIn("This is today's 06:30 list", again)
         fresh = watches.show(self.settings, self.conn, None, None, "news", NOW + 600, new=True)
-        self.assertIn("Pichhli list ke baad kuch naya nahi", fresh)
+        self.assertIn("Nothing new since the last list", fresh)
         self.assertIn("Big launch today", first)
 
     def test_his_own_keyword_watch(self):
         reply = watches.command(self.settings, self.conn, None, None, "add GTA 6", NOW)
-        self.assertIn("Watch W1 bana di: \"GTA 6\", roz 09:00", reply)
+        self.assertIn("Watch W1 created: \"GTA 6\", daily at 09:00", reply)
         w = watches.get(self.settings, self.conn, "W1")
         self.assertTrue(w["on"])
         self.net.on("hn.algolia.com", body=hn([("GTA 6 trailer 3 is out", 20, NOW - 3600)]))
@@ -308,20 +308,20 @@ class Watches(Base):
         self.assertTrue(any(c["query"].get("query") == "GTA 6" for c in self.net.calls))
         self.assertTrue(any(c["query"].get("hl") == "hi" for c in self.net.calls), "Hindi news too")
         self.assertEqual(self.due(NOW + 155 * MIN), ["clips", "W1"])         # 09:05: clips first, W1 next tick
-        self.assertIn("Hata di: W1", watches.command(self.settings, self.conn, None, None, "drop W1", NOW))
+        self.assertIn("Removed: W1", watches.command(self.settings, self.conn, None, None, "drop W1", NOW))
         self.assertIsNone(watches.get(self.settings, self.conn, "W1"))
 
     def test_changing_a_watch_by_command(self):
         cmd = lambda arg: watches.command(self.settings, self.conn, None, None, arg, NOW)   # noqa: E731
-        self.assertIn("clips · Clip Scout · roz 08:00 · chalu", cmd(""))
-        self.assertIn("ab band", cmd("off clips"))
-        self.assertIn("roz 09:30", cmd("time news 9:30am"))
+        self.assertIn("clips · Clip Scout · daily at 08:00 · on", cmd(""))
+        self.assertIn("is now off", cmd("off clips"))
+        self.assertIn("daily at 09:30", cmd("time news 9:30am"))
         self.assertEqual(watches.get(self.settings, self.conn, "news")["time"], "09:30")
-        self.assertIn("6 baje se raat 10:45", cmd("time news 11:30pm"))
-        self.assertIn("samajh nahi aaya", cmd("time news soon"))
-        self.assertIn("hata nahi sakta", cmd("drop clips"))
-        self.assertIn("roz 21:00", cmd("add IPL auction 9pm"))
-        self.assertIn("koi watch nahi", cmd("W9"))
+        self.assertIn("between 6 AM and 10:45 PM", cmd("time news 11:30pm"))
+        self.assertIn("couldn't read that time", cmd("time news soon"))
+        self.assertIn("Can't remove 'clips'", cmd("drop clips"))
+        self.assertIn("daily at 21:00", cmd("add IPL auction 9pm"))
+        self.assertIn("No watch named 'W9'", cmd("W9"))
         self.assertEqual(self.settings.get("scout.clips.on"), True, "the settings file is never changed")
 
     def test_times_he_might_write(self):

@@ -12,7 +12,7 @@ from . import ideas, keys, label, marks, pack
 from .report import _clean_title, link
 from .words import plain
 
-STATE_NOTE = {"taken": "tumne liya", "packed": "pack bana", "hot": "HOT", "skipped": "tumne chhoda"}
+STATE_NOTE = {"taken": "you accepted", "packed": "pack made", "hot": "HOT", "skipped": "you rejected"}
 # What he may type after /ideas to pick one channel: its niche, its slug, its letter or a word of its name.
 NICHE_WORDS = {"movies": ("movie", "movies", "film", "films"), "gaming": ("game", "games", "gaming"),
                "anime": ("anime",)}
@@ -39,30 +39,30 @@ def _title(r) -> tuple[str, str]:
 
 
 def _by(ts: int, tz) -> str:
-    return f"{dt.datetime.fromtimestamp(ts, tz):%a %d %b} tak"
+    return f"by {dt.datetime.fromtimestamp(ts, tz):%a %d %b}"
 
 
 def _short_why(facts: dict) -> str:
     """The reason in one short line, from the numbers."""
     bits = [f"{facts.get('channels', 0)} channel, {facts.get('videos', 0)} video"]
     if facts.get("median") is not None:
-        bits.append(f"aam video {facts['median']}x")
+        bits.append(f"typical video {facts['median']}x")
     best = facts.get("best_video")
     if facts.get("best") is not None and best:
-        bits.append(f"7 din ka best {facts['best']}x ({best['channel']})")
+        bits.append(f"best of 7 days {facts['best']}x ({best['channel']})")
     if facts.get("news_level") is not None:
-        bits.append(f"news apne usual se {facts['news_level']}x")
+        bits.append(f"news {facts['news_level']}x its usual")
     if facts.get("active"):
-        bits.append(f"{facts.get('covered_7d', 0)} of {facts['active']} channels ne is hafte banaya")
+        bits.append(f"{facts.get('covered_7d', 0)} of {facts['active']} channels made it this week")
     return " · ".join(bits)
 
 
 def _check_short(conn) -> str:
     line = ideas.check_line(conn)
     if line.startswith("Ratings: UNTESTED"):
-        return "Ratings abhi test nahi hue (January mein December ke data pe check hoga): rough order samjho."
+        return "Ratings are not tested yet (the check runs in January on December's data): treat them as a rough order."
     if line.startswith("Ratings: FAILED"):
-        return "Ratings test mein fail hue: rough order samjho."
+        return "Ratings failed their test: treat them as a rough order."
     return line
 
 
@@ -73,7 +73,7 @@ def week_list(settings, conn, now: int | None = None, channel: dict | None = Non
     tz = settings.tz
     week = ideas.week_of(now, tz)
     owns = [channel] if channel else settings.channels("own")
-    head = f"Vidur · is hafte ke ideas · {dt.date.fromisoformat(week):%d %b} wala hafta"
+    head = f"Vidur · this week's ideas · week of {dt.date.fromisoformat(week):%d %b}"
     if channel:
         head += f" · {channel['name']}"
     out = [head, _check_short(conn)]
@@ -81,10 +81,10 @@ def week_list(settings, conn, now: int | None = None, channel: dict | None = Non
     for own in owns:
         rows = conn.execute("SELECT * FROM ideas WHERE channel = ? AND week = ? AND state != 'off' "
                             "ORDER BY kind, rating DESC", (own["slug"], week)).fetchall()
-        lean = "long videos pe zor" if own["lean"] == "long" else "Shorts pe zor"
+        lean = "mostly long videos" if own["lean"] == "long" else "mostly Shorts"
         out += ["", f"{own['name'].upper()} ({own['niche']} · {lean})"]
         if not rows:
-            out.append("Is hafte abhi koi idea nahi bana. Kal subah ke brief ke saath banenge.")
+            out.append("No ideas yet this week. They come with tomorrow morning's brief.")
         for kind, heading in (("long", "Long videos"), ("short", "Shorts")):
             mine = [r for r in rows if r["kind"] == kind]
             if not mine:
@@ -101,18 +101,18 @@ def week_list(settings, conn, now: int | None = None, channel: dict | None = Non
                 line = [f"{r['id']} · {ideas.rating_text(r)} · {r['role']} · {_by(r['deadline'], tz)}{note}",
                         f"{hook}" + (f" ({topic})" if topic else "")]
                 if channel and r["role"] == "viewers":
-                    line.append(f"Kyun: {r['why']}")
+                    line.append(f"Why: {r['why']}")
                 elif channel:
                     parts, facts = json.loads(r["parts"]), json.loads(r["facts"])
-                    low = " (kam bharosa)" if facts["fit"]["confidence"] == "low" else ""
+                    low = " (low confidence)" if facts["fit"]["confidence"] == "low" else ""
                     line += [f"Demand {parts['demand']:.0f} · Timing {parts['timing']:.0f} · Gap {parts['gap']:.0f} · "
                              f"Fit {facts['fit']['points']:.0f}{low} · best as {facts['format']}",
-                             f"Kyun: {_short_why(facts)}"]
+                             f"Why: {_short_why(facts)}"]
                 out += [""] + line
     e = example or "G12"
-    out += ["", f"Ek idea poora dekhna: /idea {e} · Lena hai: /pack {e} (ya bolo \"{e} liya\")"]
+    out += ["", f"One idea in full: /idea {e} · To accept one: /pack {e}"]
     if not channel:
-        out.append("Ek channel, kaaran ke saath: /ideas gaming (ya movies, anime)")
+        out.append("One channel, with the reasons: /ideas gaming (or movies, anime)")
     return "\n".join(out)
 
 
@@ -122,7 +122,7 @@ def card(settings, conn, idea_id: str, now: int | None = None) -> str:
     tz = settings.tz
     i = ideas.get(conn, idea_id)
     if i is None:
-        raise ValueError(f"'{idea_id.strip()}' naam ka koi idea nahi hai. List: /ideas")
+        raise ValueError(f"There is no idea called '{idea_id.strip()}'. List: /ideas")
     own = next((c for c in settings.channels("own") if c["slug"] == i["channel"]), {"name": i["channel"]})
     facts, parts = i["facts"], i["parts"]
     hook, topic = _title(i)
@@ -131,51 +131,51 @@ def card(settings, conn, idea_id: str, now: int | None = None) -> str:
     out = [f"{i['id']} · {own['name']} · {kind} · {ideas.rating_text(i)}",
            hook,
            f"Topic: {label.name_of(conn, ideas.base_of(i['topic']))} · kind of video: {i['angle']} · {i['role']} · "
-           f"bharosa: {i['sure']}",
-           f"Kab tak: {_by(i['deadline'], tz)} ({facts.get('deadline_why', '')})"]
+           f"confidence: {i['sure']}",
+           f"Deadline: {_by(i['deadline'], tz)} ({facts.get('deadline_why', '')})"]
     taken = marks.taken_at(conn, i["id"])
     if taken:
-        out.append(f"Tumne liya: {dt.datetime.fromtimestamp(taken, tz):%d %b, %I:%M %p}")
+        out.append(f"You accepted it: {dt.datetime.fromtimestamp(taken, tz):%d %b, %I:%M %p}")
     skipped = marks.marked_at(conn, i["id"], marks.SKIPPED) if i["state"] == marks.SKIPPED else None
     if skipped:
-        out.append(f"Tumne chhoda: {dt.datetime.fromtimestamp(skipped, tz):%d %b, %I:%M %p} (phir bhi lena ho to: "
+        out.append(f"You rejected it: {dt.datetime.fromtimestamp(skipped, tz):%d %b, %I:%M %p} (to take it anyway: "
                    f"/pack {i['id']})")
     if i["state"] == "hot":
-        out.append("Ye idea ek hot alert se aaya.")
+        out.append("This idea came from a hot alert.")
     if i["role"] == "viewers":
-        out += ["", "COMMENTS SE AAYA (rating nahi: data ne naapa nahi, viewers ne maanga)", i["why"],
+        out += ["", "FROM COMMENTS (no rating: the data didn't measure it, viewers asked for it)", i["why"],
                 f"Format: {facts['format_why']}"]
     else:
-        out += [_check_short(conn), "", "RATING KE 4 HISSE",
+        out += [_check_short(conn), "", "THE 4 PARTS OF THE RATING",
                 f"Demand {parts['demand']:.0f} · Timing {parts['timing']:.0f} · Gap {parts['gap']:.0f} · "
-                f"Fit {fit['points']:.0f}" + (" (kam bharosa)" if fit["confidence"] == "low" else ""),
+                f"Fit {fit['points']:.0f}" + (" (low confidence)" if fit["confidence"] == "low" else ""),
                 f"Why: {i['why']}", f"Fit: {fit['why']}.", f"Format: best as {facts['format']}. {facts['format_why']}"]
         if facts.get("viewers_asked"):
-            out.append(f"Viewers ne bhi comments mein maanga ({facts['viewers_asked']}): "
+            out.append(f"Viewers asked for it in comments too ({facts['viewers_asked']}): "
                        + "; ".join((facts.get("viewer_notes") or [])[:3]))
     examples = facts.get("examples") or []
     best = facts.get("best_video")
     if best and all(e["id"] != best["id"] for e in examples):
         examples = examples + [{**best, "score": facts.get("best"), "best": True}]
     if examples:
-        out += ["", "IS TOPIC PE JO CHALA"]
+        out += ["", "WHAT WORKED ON THIS TOPIC"]
         for n, e in enumerate(examples, 1):
-            times = f" · unke normal se {e['score']}x" if e.get("score") is not None else " · abhi naya hai"
-            tag = " (hafte ka best)" if e.get("best") else ""
+            times = f" · {e['score']}x their normal" if e.get("score") is not None else " · still new"
+            tag = " (best of the week)" if e.get("best") else ""
             out += ["", f"{n}. {_clean_title(e['title'])[:90]}{tag}",
                     f"{e['channel']} · {plain(e['views'], about=True)} views{times}", link(e["id"])]
     heads = (facts.get("headlines") or [])[:3]
     if heads:
-        out += ["", "NEWS (pichhle 2 din; ye un sites ka daava hai, check karna)"]
+        out += ["", "NEWS (last 2 days; these are the sites' claims, check them)"]
         for n, h in enumerate(heads, 1):
             out += ["", f"{n}. {h['title'][:120]}" + (f" · {h['publisher']}" if h.get("publisher") else ""),
-                    f"[Khabar padho]({h['url']})" if h.get("url") else ""]
-    out += ["", f"Lena hai: /pack {i['id']} (ya bolo \"{i['id']} liya\")"]
+                    f"[Read the story]({h['url']})" if h.get("url") else ""]
+    out += ["", f"To accept it: /pack {i['id']}"]
     return "\n".join(x for x in out if x is not None)
 
 
 def take(settings, conn, home, idea_id: str, via: str) -> str:
-    """He takes an idea ("G12 liya", /pack G12, the "Le liya" button): mark it taken, make its pack on the server,
+    """He takes an idea (/pack G12, "G12 liya", the Accept button): mark it taken, make its pack on the server,
     and return the reply for Telegram. Raises ValueError for an unknown id."""
     taken = marks.take(conn, idea_id, via)
     got = pack.make(settings, conn, keys.KeyPool.from_env(settings, conn), taken["id"], home)
@@ -188,27 +188,27 @@ def pack_reply(settings, got: dict, again: bool = False) -> str:
     i = got["idea"]
     facts = i["facts"]
     hook, _ = _title(i)
-    out = [f"Pack {i['id']} taiyaar: {hook}",
+    out = [f"Pack {i['id']} ready: {hook}",
            f"{got['own']['name']} · {got['length']}",
-           f"Kab tak: {_by(i['deadline'], tz)}"]
+           f"Deadline: {_by(i['deadline'], tz)}"]
     if again:
-        out.append("Ye idea tumne pehle bhi liya tha; pack naye numbers se dobara bana.")
+        out.append("You accepted this idea before; the pack was made again with fresh numbers.")
     found = got.get("found")
     if found:
-        out.append(f"Is hafte YouTube pe: is topic pe {found['on_topic']} video mile, unme {found['hindi']} Hindi "
-                   "ya Hinglish mein.")
+        out.append(f"On YouTube this week: {found['on_topic']} videos on this topic, {found['hindi']} of them in Hindi "
+                   "or Hinglish.")
     n = got["headlines"]
-    out.append(f"News: pichhle 7 din ki {n} headlines mili; sabse nayi {min(n, pack.NEWS_SHOWN)} pack mein hain (links ke "
-               "saath)." if n > pack.NEWS_SHOWN else f"News: pichhle 7 din ki {n} headlines pack mein hain (links ke saath).")
+    out.append(f"News: {n} headlines from the last 7 days; the newest {min(n, pack.NEWS_SHOWN)} are in the pack (with "
+               "links)." if n > pack.NEWS_SHOWN else f"News: {n} headlines from the last 7 days are in the pack (with links).")
     if got.get("problems"):
-        out.append("Dhyan do: " + "; ".join(got["problems"])[:200])
+        out.append("Note: " + "; ".join(got["problems"])[:200])
     examples = (facts.get("examples") or [])[:3]
     if examples:
-        out += ["", "IS TOPIC PE SABSE ACHHE CHALE"]
+        out += ["", "BEST ON THIS TOPIC"]
         for n, e in enumerate(examples, 1):
-            times = f" · unke normal se {e['score']}x" if e.get("score") is not None else ""
+            times = f" · {e['score']}x their normal" if e.get("score") is not None else ""
             out += ["", f"{n}. {_clean_title(e['title'])[:90]}", f"{e['channel']} · {plain(e['views'], about=True)} "
                     f"views{times}", link(e["id"])]
-    out += ["", "Script ke liye laptop pe Claude Code mein bolo:", f"Vidur pack {i['id']} ka script likho",
-            "", "(Pack server pe hai; Claude Code use khud le aayega aur facts check karke script likhega.)"]
+    out += ["", "For the script, say this to Claude Code on the laptop:", f"Write the script for Vidur pack {i['id']}",
+            "", "(The pack is on the server; Claude Code fetches it, checks the facts and writes the script.)"]
     return "\n".join(out)

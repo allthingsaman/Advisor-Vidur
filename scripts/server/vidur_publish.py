@@ -18,4 +18,4 @@ try:
     if lines:
         print("Vidur, timed posts:\n" + "\n".join(lines))
 except Exception as e:                                   # he hears that it failed, and what to do
-    print(f"Vidur: timed post nahi ho paya ({keys.scrub(e)}). /drafts dekho, phir /post N se abhi post karo.")
+    print(f"Vidur: a timed post could not go out ({keys.scrub(e)}). See /drafts, then post it now with /post N.")

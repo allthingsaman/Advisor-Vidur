@@ -105,15 +105,16 @@ def _pct(a: int, b: int) -> str:
 
 def line(s: dict) -> str:
     """One line for the weekly plan."""
-    base = (f"Tumhare baaki videos: {s['others_hits']} of {s['others']} hit ({_pct(s['others_hits'], s['others'])})"
-            if s["others"] else "Baaki videos ka abhi koi 7 din ka result nahi")
+    base = (f"Your other videos: {s['others_hits']} of {s['others']} hit ({_pct(s['others_hits'], s['others'])})"
+            if s["others"] else "No 7-day results for your other videos yet")
     if not s["taken"]:
-        return (f"Vidur ka hit rate: abhi koi idea liya nahi gaya (\"G12 liya\" se ginti shuru hoti hai). "
-                f"{base}, pichhle {BASE_DAYS} din mein: ye woh line hai jise Vidur ke ideas ko harana hai.")
-    out = (f"Vidur ka hit rate: {s['taken']} ideas liye, {s['made']} pe video bana, {s['judged']} ka 7 din ka result "
-           f"aaya, unme {s['hits']} hit ({_pct(s['hits'], s['judged'])}). {base}, usi samay mein.")
+        return (f"Vidur's hit rate: no idea accepted yet (counting starts when you accept one: /pack G12 "
+                f"or the Accept button). {base} in the last {BASE_DAYS} days: that is the line Vidur's ideas have to beat.")
+    out = (f"Vidur's hit rate: {s['taken']} idea{'' if s['taken'] == 1 else 's'} accepted, videos made for "
+           f"{s['made']}, 7-day results for {s['judged']}, hits: {s['hits']} ({_pct(s['hits'], s['judged'])}). "
+           f"{base} over the same time.")
     if s["judged"] < ENOUGH:
-        out += f" Abhi data bahut kam hai: kam se kam {ENOUGH} results chahiye."
+        out += f" Too little data so far: at least {ENOUGH} results are needed."
     return out
 
 
@@ -131,17 +132,17 @@ def text(settings, conn, now: int | None = None) -> str:
         if r["state"] == "made":
             v = r["video"]
             if res["state"] == "waiting":
-                verdict = f"7 din {dt.datetime.fromtimestamp(res['due'], tz):%d %b} ko poore honge"
+                verdict = f"7 days complete on {dt.datetime.fromtimestamp(res['due'], tz):%d %b}"
             elif res["state"] == "judged":
-                verdict = (f"{res['times']}x normal · {'HIT' if res['hit'] else 'hit nahi'}"
-                           + ("" if res["exact"] else " (aaj ke views se)"))
+                verdict = (f"{res['times']}x normal · {'HIT' if res['hit'] else 'no hit'}"
+                           + ("" if res["exact"] else " (from today's views)"))
             else:
-                verdict = "channel ka normal abhi nahi bana"
-            out.append(f"- {i['id']} (liya {when}) → \"{(v['title'] or '')[:60]}\" · {verdict}")
+                verdict = "no channel normal yet"
+            out.append(f"- {i['id']} (accepted {when}) → \"{(v['title'] or '')[:60]}\" · {verdict}")
         elif r["state"] == "missed":
-            out.append(f"- {i['id']} (liya {when}) → {WINDOW_DAYS} din mein video nahi aaya")
+            out.append(f"- {i['id']} (accepted {when}) → no video within {WINDOW_DAYS} days")
         else:
-            out.append(f"- {i['id']} (liya {when}) → abhi video nahi aaya")
-    out += ["", f"Hit = 7 din mein apne channel ke normal ka {settings.get('ideas.hit_score')}x ya zyada. Video tab "
-                f"judta hai jab woh {WINDOW_DAYS} din ke andar, usi channel pe, usi topic pe aaye."]
+            out.append(f"- {i['id']} (accepted {when}) → no video yet")
+    out += ["", f"Hit = {settings.get('ideas.hit_score')}x the channel's normal or more after 7 days. A video is "
+                f"linked when it goes up within {WINDOW_DAYS} days, on the same channel and the same topic."]
     return "\n".join(out)

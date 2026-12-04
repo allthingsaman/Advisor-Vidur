@@ -63,7 +63,7 @@ class Hot(Base):
         self.assertEqual((idea["state"], idea["kind"], idea["topic"]), ("hot", "short", "paneer tikka"))
         self.assertEqual(idea["deadline"], NOW + 2 * DAY)
         self.assertEqual(idea["facts"]["deadline_why"], "a video on it is taking off right now")
-        self.assertIn(f"Idea {idea_id} · poora dekhna: /idea {idea_id} · lena hai: /pack {idea_id}", blocks[0])
+        self.assertIn(f"Idea {idea_id} · in full: /idea {idea_id} · to accept: /pack {idea_id}", blocks[0])
         self.assertEqual(alerts.run(self.s, self.conn, None, NOW + 3600)[0], [], "the same topic only once a week")
         row = self.conn.execute("SELECT kind, channel, topic, slot FROM alerts").fetchone()
         self.assertEqual(tuple(row), ("rising", "riyacooks", "paneer tikka", "dopahar"))
@@ -75,23 +75,23 @@ class Hot(Base):
         text = alerts.message(self.s, self.conn, None, NOW, slot="shaam")
         lines = text.split("\n")
         self.assertEqual(lines[0], "Vidur · HOT · Sun 10 Jan, 6 AM")
-        for part in ("1. RIYA COOKS · Paneer Tikka · abhi chal raha hai",
-                     "Tadka Lab ka video 24 ghante mein unke normal se 4.0x (4,000 views), aur abhi badh raha hai",
+        for part in ("1. RIYA COOKS · Paneer Tikka · taking off right now",
+                     "A Tadka Lab video is at 4.0x their normal in 24 hours (4,000 views), and still growing",
                      "Paneer Tikka trick", "https://youtu.be/hot1",
-                     "Hindi gap: 3 active watched channels mein se 1 ne is hafte is pe video banaya",
-                     "Banao: Short · Tue 12 Jan tak", alerts.FOOTER):
+                     "Hindi gap: 1 of 3 active watched channels made a video on it this week",
+                     "Make: Short · by Tue 12 Jan", alerts.FOOTER):
             self.assertIn(part, text)
         self.assertEqual(alerts.message(self.s, self.conn, None, NOW + 600), "", "nothing new is hot: no message")
 
     def test_off_means_off_and_the_status(self):
         alerts.switch(self.conn, False)
         self.assertEqual(alerts.message(self.s, self.conn, None, NOW), "")
-        self.assertIn("Alerts: BAND", alerts.status(self.s, self.conn, NOW))
+        self.assertIn("Alerts: OFF", alerts.status(self.s, self.conn, NOW))
         alerts.switch(self.conn, True)
         alerts.message(self.s, self.conn, None, NOW)
         status = alerts.status(self.s, self.conn, NOW)
-        self.assertIn("Alerts: chalu", status)
-        self.assertIn("Aaj ke alerts (1):", status)
+        self.assertIn("Alerts: on", status)
+        self.assertIn("Today's alerts (1):", status)
         self.assertIn("riyacooks · Paneer Tikka · rising · idea C11", status)
 
     def test_at_most_max_items_strongest_first(self):
@@ -145,10 +145,10 @@ class News(Base):
 
     def test_a_news_alert_becomes_an_idea_that_a_pack_can_be_made_from(self):
         blocks, _ = alerts.run(self.s, self.conn, pool(self.conn), NOW, slot="dopahar")
-        self.assertIn("RIYA COOKS · Delhi Paneer Festival · nayi news, abhi tak kisi watched Hindi channel ka video nahi",
+        self.assertIn("RIYA COOKS · Delhi Paneer Festival · fresh news, no watched Hindi channel has a video on it yet",
                       blocks[0])
-        self.assertIn("5 news sites ne pichhle 24 ghante mein likha:", blocks[0])
-        self.assertIn("[Khabar padho](https://news.example/0)", blocks[0])
+        self.assertIn("5 news sites wrote about it in the last 24 hours:", blocks[0])
+        self.assertIn("[Read the story](https://news.example/0)", blocks[0])
         idea_id = self.conn.execute("SELECT idea_id FROM alerts").fetchone()[0]
         idea = ideas.get(self.conn, idea_id)
         self.assertEqual((idea["kind"], idea["role"], idea["sure"], idea["state"]), ("short", "explore", "low", "hot"))
@@ -198,9 +198,9 @@ class InTheBrief(Base):
         from vidur import report
         seed_niche(self.conn)
         s = niche_settings()
-        long_block = "RIYA COOKS · Paneer Tikka · abhi chal raha hai\n" + "x" * 900
+        long_block = "RIYA COOKS · Paneer Tikka · taking off right now\n" + "x" * 900
         text = report.morning(s, self.conn, None, None, NOW, use_ai=False, make_draft=False,
                               hot=[long_block, long_block, long_block])
-        self.assertIn("ABHI HOT (alerts naye hain, abhi test nahi hue)\n\n1. RIYA COOKS · Paneer Tikka", text)
+        self.assertIn("HOT NOW (alerts are new and not tested yet)\n\n1. RIYA COOKS · Paneer Tikka", text)
         self.assertEqual(text.count("x" * 900), 3, "never cut")
-        self.assertNotIn("ABHI HOT", report.morning(s, self.conn, None, None, NOW, use_ai=False, make_draft=False))
+        self.assertNotIn("HOT NOW", report.morning(s, self.conn, None, None, NOW, use_ai=False, make_draft=False))

@@ -25,16 +25,16 @@ class Cards(Base):
     def test_the_weeks_list(self):
         text = cards.week_list(self.s, self.conn, NOW)
         lines = text.split("\n")
-        self.assertEqual(lines[0], "Vidur · is hafte ke ideas · 04 Jan wala hafta")
-        self.assertIn("Ratings abhi test nahi hue", lines[1])
-        self.assertIn("RIYA COOKS (cooking · Shorts pe zor)", text)
+        self.assertEqual(lines[0], "Vidur · this week's ideas · week of 04 Jan")
+        self.assertIn("Ratings are not tested yet", lines[1])
+        self.assertIn("RIYA COOKS (cooking · mostly Shorts)", text)
         self.assertIn(f"\n{self.long_id} · ", text)
         self.assertIn("Paneer Tikka Guide: Shuru Kaise Karein", text, "without an AI title, the plain one")
-        self.assertIn("Ek idea poora dekhna: /idea C11 · Lena hai: /pack C11 (ya bolo \"C11 liya\")", text)
-        self.assertNotIn("Kyun:", text, "the whole list stays short")
+        self.assertIn("One idea in full: /idea C11 · To accept one: /pack C11", text)
+        self.assertNotIn("Why:", text, "the whole list stays short")
         one = cards.week_list(self.s, self.conn, NOW, channel=self.s.channels("own")[0])
-        self.assertIn("Kyun: 3 channel, 4 video · aam video 2.75x · 7 din ka best 8.0x (Tadka Lab) · 2 of 2 channels ne is hafte banaya", one)
-        self.assertIn("Fit 50 (kam bharosa) · best as", one)
+        self.assertIn("Why: 3 channel, 4 video · typical video 2.75x · best of 7 days 8.0x (Tadka Lab) · 2 of 2 channels made it this week", one)
+        self.assertIn("Fit 50 (low confidence) · best as", one)
 
     def test_which_channel_a_word_means(self):
         own = self.s.channels("own")[0]
@@ -46,9 +46,9 @@ class Cards(Base):
     def test_one_ideas_card(self):
         text = cards.card(self.s, self.conn, self.long_id.lower(), NOW)
         self.assertTrue(text.startswith(f"{self.long_id} · Riya Cooks · long video · "))
-        for part in ("Topic: Paneer Tikka · kind of video: guide", "RATING KE 4 HISSE", "Why: ", "Fit: ",
-                     "IS TOPIC PE JO CHALA", "Tadka Lab · 3,000 views · unke normal se 3.0x",
-                     f"Lena hai: /pack {self.long_id}"):
+        for part in ("Topic: Paneer Tikka · kind of video: guide", "THE 4 PARTS OF THE RATING", "Why: ", "Fit: ",
+                     "WHAT WORKED ON THIS TOPIC", "Tadka Lab · 3,000 views · 3.0x their normal",
+                     f"To accept it: /pack {self.long_id}"):
             self.assertIn(part, text)
         self.assertRegex(text, r"https://youtu\.be/paneertikka-long-0-5")
         with self.assertRaises(ValueError):
@@ -61,8 +61,8 @@ class Cards(Base):
         self.assertEqual(marks.taken_at(self.conn, self.long_id), NOW)
         self.assertEqual([tuple(r) for r in self.conn.execute("SELECT idea_id, mark, via FROM marks")],
                          [(self.long_id, "taken", "command"), (self.long_id, "taken", "chat")])
-        self.assertIn("Tumne liya: 10 Jan, 06:30 AM", cards.card(self.s, self.conn, self.long_id, NOW))
-        self.assertIn("tumne liya", cards.week_list(self.s, self.conn, NOW))
+        self.assertIn("You accepted it: 10 Jan, 06:30 AM", cards.card(self.s, self.conn, self.long_id, NOW))
+        self.assertIn("you accepted", cards.week_list(self.s, self.conn, NOW))
         ideas.make(self.s, self.conn, None, NOW + 60, use_ai=False, ask_news=False)
         self.assertEqual(ideas.get(self.conn, self.long_id)["state"], "taken", "a new list keeps the mark")
         with self.assertRaises(ValueError):
@@ -80,12 +80,12 @@ class Cards(Base):
         got = pack.make(self.s, self.conn, pool(self.conn), self.long_id, home, NOW, news_pause=0)
         text = cards.pack_reply(self.s, got)
         lines = text.split("\n")
-        self.assertEqual(lines[0], f"Pack {self.long_id} taiyaar: Paneer Tikka Guide: Shuru Kaise Karein")
-        self.assertEqual(lines[1], "Riya Cooks · long video, 6 se 9 minute (about 960 se 1,440 words, opinion slots alag)")
-        for part in ("Is hafte YouTube pe: is topic pe 2 video mile, unme 1 Hindi ya Hinglish mein.",
-                     "News: pichhle 7 din ki 3 headlines pack mein hain", "IS TOPIC PE SABSE ACHHE CHALE",
-                     f"Vidur pack {self.long_id} ka script likho", "Claude Code use khud le aayega"):
+        self.assertEqual(lines[0], f"Pack {self.long_id} ready: Paneer Tikka Guide: Shuru Kaise Karein")
+        self.assertEqual(lines[1], "Riya Cooks · long video, 6 to 9 minutes (about 960 to 1,440 words, plus opinion slots)")
+        for part in ("On YouTube this week: 2 videos on this topic, 1 of them in Hindi or Hinglish.",
+                     "News: 3 headlines from the last 7 days are in the pack", "BEST ON THIS TOPIC",
+                     f"Write the script for Vidur pack {self.long_id}", "Claude Code fetches it"):
             self.assertIn(part, text)
-        self.assertIn("pehle bhi liya tha", cards.pack_reply(self.s, got, again=True))
-        self.assertIn(f"pichhle 7 din ki 40 headlines mili; sabse nayi {pack.NEWS_SHOWN} pack mein hain",
+        self.assertIn("You accepted this idea before", cards.pack_reply(self.s, got, again=True))
+        self.assertIn(f"40 headlines from the last 7 days; the newest {pack.NEWS_SHOWN} are in the pack",
                       cards.pack_reply(self.s, {**got, "headlines": 40}), "many headlines: say how many went in")

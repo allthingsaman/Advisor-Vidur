@@ -59,8 +59,8 @@ class SignInAndPost(LinkedInBase):
         self.assertIn(b"code=CODE9", self.net.calls[0]["body"])
         self.assertEqual(linkedin.days_left(self.conn, NOW), 60)
         self.assertIsNone(linkedin.reminder(self.conn, NOW))
-        self.assertIn("10 din mein", linkedin.reminder(self.conn, NOW + 50 * DAY))
-        self.assertIn("khatam ho gaya", linkedin.reminder(self.conn, NOW + 61 * DAY))
+        self.assertIn("runs out in 10 days", linkedin.reminder(self.conn, NOW + 50 * DAY))
+        self.assertIn("has run out", linkedin.reminder(self.conn, NOW + 61 * DAY))
         for bad in ("https://localhost/vidur/?code=X&state=wrong", "https://localhost/vidur/?error=user_cancelled"
                     "&error_description=Cancelled&state=right", "https://localhost/vidur/?state=right"):
             with self.assertRaises(linkedin.LinkedInError):
@@ -175,7 +175,7 @@ class TimedPostsAndResults(LinkedInBase):
         self.assertEqual(drafts.asking_results(self.conn, NOW + DAY), [], "not before 2 days")
         self.assertEqual([d["id"] for d in drafts.asking_results(self.conn, NOW + 3 * DAY)], [n])
         lines = report.linkedin_lines(self.conn, NOW + 3 * DAY)
-        self.assertIn(f"LinkedIn post #{n} (3 din purana) ke numbers bhejo", lines[0])
+        self.assertIn(f"Send the numbers for LinkedIn post #{n} (3 days old)", lines[0])
         self.assertIn("Saved for draft", drafts.record_result(self.conn, n, "1.2k views, 35 likes 4 comments 2 reposts",
                                                               now=NOW + 3 * DAY))
         got = json.loads(drafts.get(self.conn, n)["results"])
@@ -327,5 +327,5 @@ class Writer(LinkedInBase):
         self.addCleanup(lambda: shutil.rmtree(empty))
         with self.assertRaises(drafts.DraftError) as e:
             writer.write(self.s, self.conn, pool(self.conn), empty, now=NOW)
-        self.assertIn("/linkedin <kya banaya", str(e.exception))
+        self.assertIn("/linkedin <what you built", str(e.exception))
         self.assertEqual(self.net.calls, [])

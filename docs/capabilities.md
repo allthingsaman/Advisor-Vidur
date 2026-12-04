@@ -294,10 +294,13 @@ code with any of them, and runs without them.*
 - **Changing anything:** by message, or on the **Vidur tab** of the configuration page (built 4 Dec 2026): Setup shows
   what is ready and what is missing and runs live tests; Connections signs in to LinkedIn; You holds the settings file
   (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
-- **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0): ✅ Le liya / ✖ Chhodo on an idea card and each hot alert; a button
-  per idea under `/ideas` and the brief's top ideas; 📤 Post (with a second tap, "Haan, abhi post karo") / ✖ Skip on a
-  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Haan / Nahi when the chat asks
-  "pakka?". Every command stays. Details: [building.md](building.md), section 3.4.
+- **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
+  and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (with a second tap, "Yes, post
+  #7 now") / ✖ Skip on a draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
+  when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
+- **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
+  everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is
+  in English. Titles and script hooks stay in Hinglish. Details: [building.md](building.md), "The language line".
 - **Keys and connections** (the Telegram token, AI keys, LinkedIn) are entered on the configuration page, never in chat.
 - **Learning (built 4 Dec 2026):** the AI itself doesn't get smarter; what grows is **what Vidur knows about you**,
   kept in his database, all of it shown by `/learned` and in the Sunday review:

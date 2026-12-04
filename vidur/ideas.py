@@ -695,13 +695,13 @@ def save(conn, own: dict, week: str, i: dict, title: str | None, now: int, state
 
 
 def rating_text(row) -> str:
-    """"74/100"; for an idea that came from comments (it has no rating) "viewers ne maanga (3)"."""
+    """"74/100"; for an idea that came from comments (it has no rating) "viewers asked (3)"."""
     facts = row["facts"]
     facts = json.loads(facts or "{}") if isinstance(facts, str) or facts is None else facts
     if row["role"] == "viewers":
-        return f"viewers ne maanga ({facts.get('viewers_asked', 0)})"
+        return f"viewers asked ({facts.get('viewers_asked', 0)})"
     asked = facts.get("viewers_asked")
-    return f"{row['rating']}/100" + (f" · viewers ne bhi maanga ({asked})" if asked else "")
+    return f"{row['rating']}/100" + (f" · viewers asked too ({asked})" if asked else "")
 
 
 def get(conn, idea_id: str) -> dict | None:

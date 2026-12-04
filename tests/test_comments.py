@@ -98,17 +98,17 @@ class Sorting(Base):
         self.assertEqual(len(made), 1)
         idea = ideas.get(self.conn, made[0])
         self.assertEqual((idea["role"], idea["topic"], idea["kind"], idea["title"]),
-                         ("viewers", "one piece", "long", "Viewers ne maanga // One Piece"))
-        self.assertEqual(ideas.rating_text(idea), "viewers ne maanga (2)")
+                         ("viewers", "one piece", "long", "Viewers asked // One Piece"))
+        self.assertEqual(ideas.rating_text(idea), "viewers asked (2)")
         card = cards.card(self.s, self.conn, idea["id"], NOW)
-        self.assertIn("COMMENTS SE AAYA", card)
-        self.assertNotIn("RATING KE 4 HISSE", card, "no made-up rating parts")
+        self.assertIn("FROM COMMENTS", card)
+        self.assertNotIn("THE 4 PARTS OF THE RATING", card, "no made-up rating parts")
         self.assertEqual(comments.to_ideas(self.s, self.conn, NOW), [], "used requests are not counted again")
         text = comments.text(self.s, self.conn, NOW)
         self.assertIn(f"- One Piece · 2 viewers · idea {idea['id']}: One Piece pe video", text)
         self.assertIn("- Itachi ki age galat (video: Naruto ka sach)", text)
         self.assertNotIn("HACKED", text, "bait is counted, never shown")
-        self.assertIn("Vidur kabhi reply nahi karta", text)
+        self.assertIn("Vidur never replies", text)
 
     def test_one_viewer_is_shown_but_makes_no_idea(self):
         self.s.data["comments"]["idea_asks"] = 3
@@ -138,8 +138,8 @@ class ViewerIdeas(Base):
         self.ask(OWN, "core dish 0", "iska part 2")
         (noted,) = comments.to_ideas(self.s, self.conn, NOW)
         row = self.conn.execute("SELECT * FROM ideas WHERE id = ?", (noted,)).fetchone()
-        self.assertIn("viewers ne bhi maanga (1)", ideas.rating_text(row))
-        self.assertIn("Viewers ne bhi comments mein maanga (1): iska part 2", cards.card(self.s, self.conn, noted, NOW))
+        self.assertIn("viewers asked too (1)", ideas.rating_text(row))
+        self.assertIn("Viewers asked for it in comments too (1): iska part 2", cards.card(self.s, self.conn, noted, NOW))
 
     def test_the_daily_list_never_switches_an_idea_from_comments_off(self):
         self.ask(OWN, "momos", "momos pe video", n=2)

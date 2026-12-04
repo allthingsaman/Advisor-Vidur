@@ -15,4 +15,4 @@ pool = keys.KeyPool.from_env(settings, conn)
 try:
     print(week.message(week.build(settings, conn, pool, home, make_ideas="always")))
 except Exception as e:                                   # say so in one line, never a wall of error text
-    print(f"Vidur: is hafte ka plan nahi ban paya ({keys.scrub(e)}). Telegram pe /week bhej ke dobara try karo.")
+    print(f"Vidur: this week's plan could not be made ({keys.scrub(e)}). Send /week on Telegram to try again.")

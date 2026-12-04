@@ -32,14 +32,16 @@ import time
 from pathlib import Path
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, monetise,
-                        paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
+    from .vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
+                        week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, monetise,
-                       paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
+    from vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+                       learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
+                       week)
     from vidur.collect import analytics
     from vidur.publish import drafts, telegram, writer
     from vidur.scout import watches as scout
@@ -94,8 +96,8 @@ def guard(tool_name=None, args=None, **kwargs):
     return None
 
 
-def urdu_fix(user_message=None, platform=None, **kwargs):
-    """A voice note that came out in Urdu letters: hand the AI the same note transcribed as Hindi."""
+def urdu_fix(user_message=None):
+    """A voice note that came out in Urdu letters: the same note transcribed as Hindi, or None."""
     try:
         if not user_message or not voice.came_out_urdu(user_message):
             return None
@@ -105,14 +107,30 @@ def urdu_fix(user_message=None, platform=None, **kwargs):
         home, settings, conn = _open()
         try:
             pool = keys.KeyPool.from_env(settings, conn)
-            hindi = voice.transcribe_hindi(pool, path)
+            return voice.transcribe_hindi(pool, path)
         finally:
             conn.close()
-        if hindi:
-            return {"context": "This voice note came out in Urdu letters. The same note transcribed as Hindi: "
-                               f"\"{hindi}\". Treat this as what Aman said, and reply in Roman Hinglish."}
     except Exception as e:              # never stop a reply because of this
         log.warning("vidur: urdu fix skipped: %s", e)
+    return None
+
+
+def before_reply(user_message=None, platform=None, **kwargs):
+    """Runs before each AI reply. Adds the line that says which language to reply in (the language of his message;
+    English for a timed job), and for a voice note that came out in Urdu letters, the note heard again as Hindi."""
+    try:
+        text = user_message if isinstance(user_message, str) else ""
+        parts = []
+        hindi = urdu_fix(text)
+        if hindi:
+            parts.append(f"This voice note came out in Urdu letters. The same note transcribed as Hindi: \"{hindi}\". "
+                         "Treat this as what Aman said.")
+        rule = lang.reply_rule(text, platform)
+        if rule:
+            parts.append(rule)
+        return {"context": "\n".join(parts)} if parts else None
+    except Exception as e:              # never stop a reply because of this
+        log.warning("vidur: language line skipped: %s", e)
     return None
 
 
@@ -248,8 +266,8 @@ def tool_scout(params):
             sample, _ = scout.run(settings, conn, pool, home, w, now)
             return {"watch": w["id"], "on": False, "sample_list": sample,
                     "tell_aman": f"Watch {w['id']} is made but OFF until he says yes. Show him the sample list exactly "
-                                 f"as it is, then ask with the clarify tool: \"Roz {at} baje aisi list chahiye?\" "
-                                 "with exactly two choices, \"Haan\" and \"Nahi\". Only after Haan, call vidur_scout "
+                                 f"as it is, then ask with the clarify tool: \"Do you want a list like this every day at "
+                                 f"{at}?\" with exactly two choices, \"Yes\" and \"No\". Only after Yes, call vidur_scout "
                                  f"with action 'on' and watch '{w['id']}'. He can also send /watches on {w['id']}."}
         if action in ("on", "off", "time"):
             values = {"on": action == "on"} if action != "time" else {"time": scout.parse_time(params.get("time"))}
@@ -282,8 +300,8 @@ def tool_learn(params):
             r = learn.add_rule(conn, str(params.get("rule") or ""), params.get("place"), via="chat", waiting=True)
             return {"rule": r["id"], "place": r["place"], "text": r["text"], "on": False,
                     "tell_aman": f"Rule {r['id']} is saved but WAITS for his yes. Ask with the clarify tool, the "
-                                 f"rule in one line exactly as saved and then \"Pakka?\", with exactly two choices, "
-                                 f"\"Haan\" and \"Nahi\". Only after Haan call vidur_learn with action 'confirm' and "
+                                 f"rule in one line exactly as saved and then \"Save this rule?\", with exactly two "
+                                 f"choices, \"Yes\" and \"No\". Only after Yes call vidur_learn with action 'confirm' and "
                                  f"rule {r['id']}. He can also send /rule on {r['id']}."}
         if action in ("confirm", "drop"):
             n = int(params.get("rule") or 0) if str(params.get("rule") or "").isdigit() else 0
@@ -302,15 +320,17 @@ def tool_learn(params):
 
 TOOLS = [
     ("vidur_today", tool_today, "Today's facts from Vidur's own data: Aman's channels' numbers, what is taking off in "
-     "each niche (with links), this week's top ideas, coming releases. Use it for 'aaj ka update', 'kya chal raha hai'.",
+     "each niche (with links), this week's top ideas, coming releases. Use it for 'today's update', 'what's going "
+     "on', 'aaj ka update', 'kya chal raha hai'.",
      {}),
     ("vidur_ideas", tool_ideas, "This week's video ideas with ratings for Aman's channels (ids like M11, G15, A12). "
      "Use it when he asks for ideas, or about one idea id.",
      {"channel": {"type": "string", "enum": ["allthings", "gamingthings", "animethings"],
                   "description": "Optional: one channel only"},
       "idea_id": {"type": "string", "description": "Optional: one idea's full card, for an id like G12"}}),
-    ("vidur_pack", tool_pack, "Aman takes an idea: use it when he says 'G12 liya', 'G12 le raha hoon', 'G12 banaunga', "
-     "'G12 ka pack' or 'G12 ka script'. Marks the idea as taken and makes its script pack (about half a minute). "
+    ("vidur_pack", tool_pack, "Aman takes an idea: use it when he says 'accept G12', 'I'll take G12', 'pack for G12', "
+     "'G12 liya', 'G12 le raha hoon', 'G12 banaunga', 'G12 ka pack' or 'G12 ka script'. Marks the idea as taken and "
+     "makes its script pack (about half a minute). "
      "Do not write the script yourself: Claude Code writes it on his laptop from the pack.",
      {"idea_id": {"type": "string", "description": "The idea's id, like G12, M15 or A11"}}),
     ("vidur_numbers", tool_numbers, "Aman's own channels' private numbers, read-only: watch hours, Shorts views, "
@@ -320,12 +340,13 @@ TOOLS = [
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
     ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for Aman's own profile, in his voice, from his real "
      "work (his project work log, GitHub releases, his best videos), with a picture. It is only saved as a draft: "
-     "only Aman's /post command posts. Use it for 'LinkedIn ke liye kuch likho' or 'ClipKaro pe LinkedIn post "
-     "banao'. Takes about a minute. Never write the LinkedIn post yourself.",
+     "only Aman's /post command posts. Use it for 'write something for LinkedIn', 'a LinkedIn post on ClipKaro', "
+     "'LinkedIn ke liye kuch likho'. Takes about a minute. Never write the LinkedIn post yourself.",
      {"about": {"type": "string", "description": "Optional: what it should be about, in Aman's words"}}),
     ("vidur_business", tool_business, "Aman's business numbers: the scoreboard (last 7 days per channel, Instagram, "
      "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
-     "at this pace, what 1 Feb 2027 needs a day). Use it for 'hisaab do', 'goals kahan hain', 'monetise kab hoga'.",
+     "at this pace, what 1 Feb 2027 needs a day). Use it for 'how am I doing', 'where are my goals', 'when will I "
+     "monetise', 'hisaab do', 'monetise kab hoga'.",
      {}),
     ("vidur_goal", tool_goal, "Set or drop one of Aman's weekly goals when he asks. A counted goal is written "
      "'<channel>: <number> <shorts|long videos|streams> a week' or 'linkedin: <number> posts a week'.",
@@ -333,8 +354,8 @@ TOOLS = [
       "drop": {"type": "integer", "description": "Instead: the number of a goal to drop"}}),
     ("vidur_scout", tool_scout, "Aman's daily watches (the scout): Clip Scout (the last day's most-viewed videos that "
      "can be clipped, for his clipping channel), tech news, new jobs that match his skills, and keyword watches he "
-     "asks for. Action 'show' with watch clips, news, jobs or W1 for 'aaj ke clip videos', 'tech news kya hai', 'koi "
-     "naya job?'. Action 'add' when he asks for a daily list on something ('roz 9 baje GTA 6 ki khabar bhejo'): about "
+     "asks for. Action 'show' with watch clips, news, jobs or W1 for 'today's clip videos', 'any tech news', 'any "
+     "new jobs?'. Action 'add' when he asks for a daily list on something ('send me GTA 6 news every day at 9'): about "
      "= the search words, time = when; it stays off until he says yes. Also 'list', 'on', 'off', 'time', 'drop'.",
      {"action": {"type": "string", "enum": ["list", "show", "add", "on", "off", "time", "drop", "pick"]},
       "watch": {"type": "string", "description": "For show, on, off, time, drop: clips, news, jobs, or W1, W2 …"},
@@ -343,8 +364,9 @@ TOOLS = [
       "about": {"type": "string", "description": "For add: the words to search news for, like 'GTA 6'"},
       "name": {"type": "string", "description": "For add: optional short name"},
       "time": {"type": "string", "description": "For add or time: like 9am, 9:30pm or 21:00"}}),
-    ("vidur_learn", tool_learn, "What Vidur has learned about Aman, and his rules. When he corrects Vidur's work ('ye "
-     "AI jaisa laga', 'aisa mat likho', 'aise clips mat bhejo', 'news mein ye mat batao'), save it as a rule with "
+    ("vidur_learn", tool_learn, "What Vidur has learned about Aman, and his rules. When he corrects Vidur's work ('this "
+     "sounds like AI', 'don't write like this', 'don't send clips like these', 'ye AI jaisa laga', 'aisa mat likho'), "
+     "save it as a rule with "
      "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips or all. It waits for his "
      "yes; after his yes call action 'confirm'. Action 'learned' shows what Vidur learned (ideas he takes, clips he "
      "picks, LinkedIn results); 'rules' lists his rules; 'drop' removes one.",
@@ -426,7 +448,7 @@ def cmd_post(settings, conn, home, arg):
 
 
 def cmd_linkedin(settings, conn, home, arg):
-    _say("LinkedIn ka draft ban raha hai (lagbhag ek minute)...")
+    _say("Writing the LinkedIn draft (about a minute)...")
     pool = keys.KeyPool.from_env(settings, conn)
     got = writer.write(settings, conn, pool, home, arg or None)
     return buttons.draft_card(settings, conn, home, got["id"])
@@ -446,27 +468,27 @@ def newest_image(hermes: Path, now: float, minutes: int = IMAGE_MINUTES) -> Path
 
 def cmd_image(settings, conn, home, arg):
     if not arg:
-        return "Kis draft pe? Pehle screenshot bhejo, phir: /photo N"
+        return "Which draft? Send the screenshot first, then: /photo N"
     d = drafts.get(conn, arg)
     if (d.get("target") or "telegram") != "linkedin":
-        return f"Draft #{d['id']} Telegram ke liye hai; picture sirf LinkedIn drafts pe lagti hai."
+        return f"Draft #{d['id']} is for Telegram; a picture goes only on LinkedIn drafts."
     shot = newest_image(Path(home).parent, time.time())
     if shot is None:
-        return (f"Pichhle {IMAGE_MINUTES} minute mein koi photo nahi mili. Screenshot photo ki tarah bhejo, phir "
+        return (f"No photo came in the last {IMAGE_MINUTES} minutes. Send the screenshot as a photo, then "
                 f"/photo {d['id']}")
     keep = Path(home) / "out" / "linkedin" / f"shot-{d['id']}-{int(time.time())}{shot.suffix.lower()}"
     keep.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(shot, keep)                  # Hermes clears its own cache; the draft keeps its copy
     drafts.attach(conn, d["id"], str(keep))
     card = buttons.draft_card(settings, conn, home, d["id"])
-    card.text = "Picture badal di.\n\n" + card.text
+    card.text = "Picture changed.\n\n" + card.text
     return card
 
 
 def cmd_result(settings, conn, home, arg):
     draft_id, _, rest = arg.partition(" ")
     if not draft_id or not rest.strip():
-        return "Aise bhejo: /result 7 1200 views 35 likes 4 comments (LinkedIn post ke neeche jo numbers dikhte hain)"
+        return "Send it like this: /result 7 1200 views 35 likes 4 comments (the numbers under the LinkedIn post)"
     return drafts.record_result(conn, draft_id, rest)
 
 
@@ -482,13 +504,13 @@ def cmd_ideas(settings, conn, home, arg):
         channel = cards.which_channel(settings, conn, arg)
         if channel is None:
             names = ", ".join(c["niche"] for c in settings.channels("own"))
-            return f"'{arg}' kaunsa channel hai, samajh nahi aaya. Aise likho: /ideas gaming (ya: {names})."
+            return f"I don't know which channel '{arg}' is. Write it like this: /ideas gaming (or: {names})."
     return buttons.ideas_card(settings, conn, channel)
 
 
 def cmd_idea(settings, conn, home, arg):
     if not arg:
-        return "Kaunsa idea? /idea G12 (list: /ideas)."
+        return "Which idea? /idea G12 (list: /ideas)."
     try:
         return buttons.idea_card(settings, conn, arg)
     except ValueError as e:
@@ -497,10 +519,10 @@ def cmd_idea(settings, conn, home, arg):
 
 def cmd_pack(settings, conn, home, arg):
     if not arg:
-        return "Kaunsa idea? /pack G12 (list: /ideas)."
+        return "Which idea? /pack G12 (list: /ideas)."
     if ideas.get(conn, arg) is None:
-        return f"'{arg}' naam ka koi idea nahi hai. List: /ideas"
-    _say(f"{arg.upper()} ka pack ban raha hai (lagbhag aadha minute)...")
+        return f"There is no idea called '{arg}'. List: /ideas"
+    _say(f"Making the pack for {arg.upper()} (about half a minute)...")
     try:
         return make_pack(settings, conn, home, arg, via="command")
     except ValueError as e:
@@ -509,8 +531,8 @@ def cmd_pack(settings, conn, home, arg):
 
 def cmd_titlecheck(settings, conn, home, arg):
     if not arg:
-        return ("Kaunsa title? Aise likho: /titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK\n"
-                "(| ke baad thumbnail ka text. Channel batana ho to aage likho: /titlecheck gaming: <title>)")
+        return ("Which title? Write it like this: /titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK\n"
+                "(after | comes the thumbnail text. To name the channel, put it first: /titlecheck gaming: <title>)")
     try:
         return titles.message(settings, titles.check(settings, conn, arg))
     except ValueError as e:
@@ -521,10 +543,10 @@ def cmd_alerts(settings, conn, home, arg):
     word = arg.lower()
     if word in ("off", "band", "stop"):
         alerts.switch(conn, False)
-        return "Alerts band. Wapas chalu karna: /alerts on (subah ka brief aata rahega)."
+        return "Alerts off. To turn them back on: /alerts on (the morning brief keeps coming)."
     if word in ("on", "chalu", "start"):
         alerts.switch(conn, True)
-        return "Alerts chalu: subah 7 baje brief ke saath, dopahar 2 aur shaam 8 baje, sirf jab kuch hot ho."
+        return "Alerts on: 7 AM with the brief, 2 PM and 8 PM, only when something is hot."
     return alerts.status(settings, conn)
 
 
@@ -535,12 +557,12 @@ def _channel_or_all(settings, conn, arg, command):
     channel = cards.which_channel(settings, conn, arg)
     if channel is None:
         names = ", ".join(c["niche"] for c in settings.channels("own"))
-        return None, f"'{arg}' kaunsa channel hai, samajh nahi aaya. Aise likho: /{command} gaming (ya: {names})."
+        return None, f"I don't know which channel '{arg}' is. Write it like this: /{command} gaming (or: {names})."
     return channel, None
 
 
 def cmd_week(settings, conn, home, arg):
-    _say("Hafte ka plan ban raha hai (ek-do minute)...")
+    _say("Making the week's plan (a minute or two)...")
     pool = keys.KeyPool.from_env(settings, conn)
     return week.message(week.build(settings, conn, pool, home, say=_say))
 
@@ -601,7 +623,7 @@ def _scout_list(which):
     def cmd(settings, conn, home, arg):
         now, new = int(time.time()), arg.lower() in ("new", "naya", "nayi", "fresh")
         if which == "clips" and (new or not scout.ran_today(settings, conn, which, now)):
-            _say("Clip Scout dhoond raha hoon, ek minute…")
+            _say("Clip Scout is looking, one minute…")
         text = scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
         return buttons.clips_card(conn, text) if which == "clips" else text
     return cmd
@@ -664,7 +686,7 @@ COMMANDS = [
     ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
      "[W1|on|off|time|add|drop]"),
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
-    ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: 'journey' mat likho · /rule drop N", "[place: rule]"),
+    ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: never use the word 'journey' · /rule drop N", "[place: rule]"),
     ("learned", cmd_learned, "What Vidur has learned about you: your rules, ideas, clips, LinkedIn results", ""),
 ]
 
@@ -715,6 +737,6 @@ def register(ctx):
     for name, fn, description, hint in COMMANDS:
         ctx.register_command(name, _command(fn), description=description, args_hint=hint)
     ctx.register_hook("pre_tool_call", guard)
-    ctx.register_hook("pre_llm_call", urdu_fix)
+    ctx.register_hook("pre_llm_call", before_reply)
     if hasattr(ctx, "register_telegram_handler"):
         ctx.register_telegram_handler(telegram_buttons)

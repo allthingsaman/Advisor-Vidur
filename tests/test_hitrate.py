@@ -22,8 +22,8 @@ class HitRate(Base):
 
     def test_nothing_taken_yet_shows_the_line_to_beat(self):
         line = hitrate.line(hitrate.summary(self.s, self.conn, NOW))
-        self.assertIn("abhi koi idea liya nahi gaya", line)
-        self.assertIn("Tumhare baaki videos: 0 of 6 hit (0%)", line,
+        self.assertIn("no idea accepted yet", line)
+        self.assertIn("Your other videos: 0 of 6 hit (0%)", line,
                       "his videos of the last 90 days that had a normal (5 older videos) when they went up")
 
     def test_a_taken_idea_its_video_and_the_result(self):
@@ -45,15 +45,15 @@ class HitRate(Base):
                          "judged on day 7's views, not today's 5,000")
         self.assertEqual((s["others"], s["others_hits"]), (3, 0), "his other videos since the first idea was taken")
         line = hitrate.line(s)
-        self.assertIn("3 ideas liye, 1 pe video bana, 1 ka 7 din ka result aaya, unme 1 hit (100%)", line)
-        self.assertIn("Abhi data bahut kam hai", line)
+        self.assertIn("3 ideas accepted, videos made for 1, 7-day results for 1, hits: 1 (100%)", line)
+        self.assertIn("Too little data so far", line)
         text = hitrate.text(self.s, self.conn, NOW)
-        self.assertIn(f"- {hit} (liya", text)
+        self.assertIn(f"- {hit} (accepted", text)
         self.assertIn("\"Paneer Tikka dhaba style\" · 2.5x normal · HIT", text)
-        self.assertIn(f"- {missed} (liya", text)
-        self.assertIn("21 din mein video nahi aaya", text)
-        self.assertIn(f"- {fresh} (liya", text)
-        self.assertIn("abhi video nahi aaya", text)
+        self.assertIn(f"- {missed} (accepted", text)
+        self.assertIn("no video within 21 days", text)
+        self.assertIn(f"- {fresh} (accepted", text)
+        self.assertIn("→ no video yet", text)
 
     def test_a_video_on_another_topic_or_kind_is_not_linked(self):
         taken = idea(self.conn, self.own, "paneer tikka")

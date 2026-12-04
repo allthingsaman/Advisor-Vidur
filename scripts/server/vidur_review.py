@@ -17,4 +17,5 @@ try:
     pool = keys.KeyPool.from_env(settings, conn)
     print(review.text(settings, conn, pool))
 except Exception as e:                                   # he still hears that it failed, and what to do
-    print(f"Vidur: is hafte ka review nahi ban paya ({keys.scrub(e)}). Telegram pe /weekreview bhej ke dobara try karo.")
+    print(f"Vidur: this week's review could not be made ({keys.scrub(e)}). Send /weekreview on Telegram to try "
+          "again.")

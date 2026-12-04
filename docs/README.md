@@ -12,8 +12,9 @@ voice notes and a configuration page. Vidur adds the persona, the know-how and t
 *the rating check on last month, and the script pack for Claude Code ([ideas.md](ideas.md)).*
 ***Step 1 runs on the server (3 Dec 2026):** the Vidur plugin, the 7 AM brief, the hourly collect, and posts to your*
 *Telegram channel only on your `/post` ([building.md](building.md), section 3.2). The Vidur tab came on 4 Dec 2026 (Vidur 0.12.0; [building.md](building.md), section 5), and Telegram buttons the same day
-(Vidur 0.13.0; [building.md](building.md), section 3.4).*
-***Ideas on Telegram (3 Dec 2026):** `/ideas`, `/idea G12`, "G12 liya" makes the pack, and hot alerts in the brief and at*
+(Vidur 0.13.0; [building.md](building.md), section 3.4). From Vidur 0.14.0 he answers in the language of your
+message, and everything he sends on his own is in English.*
+***Ideas on Telegram (3 Dec 2026):** `/ideas`, `/idea G12`, `/pack G12` (or the Accept button) makes the pack, and hot alerts in the brief and at*
 *2 PM and 8 PM when something is hot ([ideas.md](ideas.md), sections 5 to 7).*
 ***The weekly plan (3 Dec 2026):** every Saturday at 7 PM a plan file (HTML for the phone, .md for another AI agent), posting*
 *times, `/audit`, `/comments` and `/hitrate` ([ideas.md](ideas.md), sections 11 to 15).*

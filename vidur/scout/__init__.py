@@ -41,8 +41,8 @@ def mark(conn, watch: str, keys: list[str], now: int) -> None:
 
 def ago(seconds: float) -> str:
     h = seconds / 3600
-    return f"{max(1, round(seconds / 60))} min pehle" if h < 1.5 else f"{round(h)} ghante pehle" if h < 48 \
-        else f"{round(h / 24)} din pehle"
+    return f"{max(1, round(seconds / 60))} min ago" if h < 1.5 else f"{round(h)} hours ago" if h < 48 \
+        else f"{round(h / 24)} days ago"
 
 
 def length(seconds: int | None) -> str:

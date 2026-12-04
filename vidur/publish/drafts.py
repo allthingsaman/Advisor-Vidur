@@ -187,7 +187,7 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
         at = parse_when(when, now, settings.tz)
         if at is None:
             raise DraftError(f"'{when}' is not a time I can read. Write it like /post {d['id']} 5pm, /post {d['id']} "
-                             f"17:30 or /post {d['id']} kal 10am.")
+                             f"17:30 or /post {d['id']} tomorrow 10am.")
         conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (at, d["id"]))
         conn.commit()
         return (f"Draft #{d['id']} goes out on {_when(at, settings.tz)} ({WHERE.get(d['target'], d['target'])}). "

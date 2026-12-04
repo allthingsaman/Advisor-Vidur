@@ -247,7 +247,7 @@ def to_idea(settings, conn, pool, c: dict, now: int) -> str:
 
 def _age(days: float) -> str:
     h = round(days * 24)
-    return f"{h} ghante" if h < 48 else f"{round(days)} din"
+    return f"{h} hours" if h < 48 else f"{round(days)} days"
 
 
 def item_lines(settings, conn, c: dict, idea_id: str | None) -> list[str]:
@@ -257,25 +257,25 @@ def item_lines(settings, conn, c: dict, idea_id: str | None) -> list[str]:
     by = dt.datetime.fromtimestamp(idea["deadline"], tz) if idea else None
     if c["kind"] == "rising":
         t, v = c["topic"], c["video"]
-        out = [f"{own['name'].upper()} · {t['name']} · abhi chal raha hai",
-               f"{v['channel']} ka video {_age(v['age_days'])} mein unke normal se {c['strength']:.1f}x "
-               f"({plain(v['views'], about=True)} views), aur abhi badh raha hai",
+        out = [f"{own['name'].upper()} · {t['name']} · taking off right now",
+               f"A {v['channel']} video is at {c['strength']:.1f}x their normal in {_age(v['age_days'])} "
+               f"({plain(v['views'], about=True)} views), and still growing",
                _clean_title(v["title"])[:100], link(v["id"]),
-               f"Hindi gap: {t['active']} active watched channels mein se {t['covered_7d']} ne is hafte "
-               + (f"is tarah ka ({ideas.angle_of(t['topic'])}) video banaya" if ideas.angle_of(t["topic"])
-                  else "is pe video banaya")]
+               f"Hindi gap: {t['covered_7d']} of {t['active']} active watched channels made "
+               + (f"this kind of video ({ideas.angle_of(t['topic'])}) this week" if ideas.angle_of(t["topic"])
+                  else "a video on it this week")]
     else:
         s = c["story"]
-        out = [f"{own['name'].upper()} · {c['name']} · nayi news, abhi tak kisi watched Hindi channel ka video nahi",
-               f"{s['outlets']} news sites ne pichhle {settings.get('alerts.news_hours')} ghante mein likha:",
-               f"\"{s['title'][:140]}\"", f"[Khabar padho]({s['url']})" if s.get("url") else ""]
-    out.append(f"Banao: {'long video' if kind == 'long' else 'Short'}" + (f" · {by:%a %d %b} tak" if by else ""))
+        out = [f"{own['name'].upper()} · {c['name']} · fresh news, no watched Hindi channel has a video on it yet",
+               f"{s['outlets']} news sites wrote about it in the last {settings.get('alerts.news_hours')} hours:",
+               f"\"{s['title'][:140]}\"", f"[Read the story]({s['url']})" if s.get("url") else ""]
+    out.append(f"Make: {'long video' if kind == 'long' else 'Short'}" + (f" · by {by:%a %d %b}" if by else ""))
     if idea_id:
-        out.append(f"Idea {idea_id} · poora dekhna: /idea {idea_id} · lena hai: /pack {idea_id}")
+        out.append(f"Idea {idea_id} · in full: /idea {idea_id} · to accept: /pack {idea_id}")
     return [x for x in out if x]
 
 
-FOOTER = "Alerts naye hain, abhi test nahi hue: inhe ishaara samjho, faisla tumhara. Band karna: /alerts off"
+FOOTER = "Alerts are new and not tested yet: take them as a hint, the call is yours. To turn them off: /alerts off"
 
 
 def run(settings, conn, pool, now: int | None = None, slot: str = "", save: bool = True) -> tuple[list[str], list[dict]]:
@@ -325,18 +325,18 @@ def status(settings, conn, now: int | None = None) -> str:
     tz = settings.tz
     day_start = int(dt.datetime.fromtimestamp(now, tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     rows = conn.execute("SELECT * FROM alerts WHERE sent_at >= ? ORDER BY sent_at", (day_start,)).fetchall()
-    out = [f"Alerts: {'BAND' if is_off(conn) else 'chalu'} · subah 7 baje brief ke saath, dopahar 2 aur shaam 8 baje",
-           f"Ek message mein zyada se zyada {settings.get('alerts.max_items')}; ek topic {settings.get('alerts.repeat_days')}"
-           " din mein ek hi baar; kuch hot na ho to message nahi aata."]
+    out = [f"Alerts: {'OFF' if is_off(conn) else 'on'} · 7 AM with the brief, 2 PM and 8 PM",
+           f"At most {settings.get('alerts.max_items')} in one message; a topic only once in {settings.get('alerts.repeat_days')}"
+           " days; when nothing is hot, no message comes."]
     if rows:
-        out += ["", f"Aaj ke alerts ({len(rows)}):"]
+        out += ["", f"Today's alerts ({len(rows)}):"]
         for n, r in enumerate(rows, 1):
             at = dt.datetime.fromtimestamp(r["sent_at"], tz)
             out.append(f"{n}. {at:%I:%M %p} · {r['channel']} · {label.name_of(conn, r['topic'])} · {r['kind']}"
                        + (f" · idea {r['idea_id']}" if r["idea_id"] else ""))
     else:
-        out += ["", "Aaj abhi tak koi alert nahi gaya."]
-    out += ["", "Band: /alerts off · Chalu: /alerts on"]
+        out += ["", "No alerts sent today so far."]
+    out += ["", "Off: /alerts off · On: /alerts on"]
     return "\n".join(out)
 
 

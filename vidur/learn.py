@@ -46,9 +46,9 @@ def add_rule(conn, text: str, place: str | None = None, via: str = "command", wa
     place = SAY.get(str(place or "").lower(), said_place)
     words = words.strip().strip('"')[:300]
     if len(words) < 3:
-        raise ValueError("Rule kya hai? Aise likho: /rule linkedin: 'journey' word kabhi mat likho")
+        raise ValueError("What is the rule? Write it like this: /rule linkedin: never use the word 'journey'")
     if conn.execute("SELECT COUNT(*) FROM rules").fetchone()[0] >= MAX_RULES:
-        raise ValueError(f"Pehle se {MAX_RULES} rules hain. Koi purana hatao: /rule drop N")
+        raise ValueError(f"You already have {MAX_RULES} rules. Remove an old one: /rule drop N")
     cur = conn.execute("INSERT INTO rules (place, text, state, via, made_at) VALUES (?, ?, ?, ?, ?)",
                        (place, words, "waiting" if waiting else "on", via, int(now or time.time())))
     conn.commit()
@@ -93,13 +93,13 @@ def block(conn, place: str) -> str:
 def rules_text(conn) -> str:
     found = rules(conn, waiting=True)
     if not found:
-        return ("Abhi koi rule nahi. Jab kuch galat lage, bolo: /rule linkedin: 'journey' word kabhi mat likho "
-                "(jagah: linkedin, script, news, clips; na likho to sab jagah jahan Vidur likhta hai).")
-    out = [f"Vidur · tumhare rules ({len(found)})"]
+        return ("No rules yet. When something looks wrong, say: /rule linkedin: never use the word 'journey' "
+                "(places: linkedin, script, news, clips; with no place, it applies everywhere Vidur writes).")
+    out = [f"Vidur · your rules ({len(found)})"]
     for r in found:
-        tail = f" · pakka karo: /rule on {r['id']}" if r["state"] == "waiting" else ""
+        tail = f" · to confirm: /rule on {r['id']}" if r["state"] == "waiting" else ""
         out.append(f"{r['id']}. [{PLACES.get(r['place'], r['place'])}] {r['text']}{tail}")
-    out.append("\nNaya: /rule <jagah>: <baat> · hatao: /rule drop N")
+    out.append("\nNew: /rule <place>: <rule> · remove: /rule drop N")
     return "\n".join(out)
 
 
@@ -113,14 +113,15 @@ def command(conn, arg: str, now: int | None = None) -> str:
         n = int(m.group(2))
         got = drop(conn, n) if m.group(1).lower() in ("drop", "hatao", "remove") else confirm(conn, n)
         if got is None:
-            return f"Rule {n} nahi mila.\n\n" + rules_text(conn)
-        done = "Hata diya" if m.group(1).lower() in ("drop", "hatao", "remove") else "Pakka"
+            return f"Rule {n} not found.\n\n" + rules_text(conn)
+        done = "Removed" if m.group(1).lower() in ("drop", "hatao", "remove") else "Confirmed"
         return f"{done}: {got['text']}\n\n" + rules_text(conn)
     try:
         r = add_rule(conn, arg, now=now)
     except ValueError as e:
         return str(e)
-    return (f"Rule {r['id']} rakh liya [{PLACES[r['place']]}]: {r['text']}\nAgle kaam se lagu.\n\n" + rules_text(conn))
+    return (f"Rule {r['id']} saved [{PLACES[r['place']]}]: {r['text']}\nIt applies from the next piece of work.\n\n"
+            + rules_text(conn))
 
 
 # --- 2. picks -------------------------------------------------------------------------------------------------------
@@ -167,11 +168,11 @@ def taste(settings, conn) -> dict:
         by_channel[name] = by_channel.get(name, 0) + 1
     n = sum(by_kind.values())
     if not n:
-        line = "Ideas: abhi koi idea liya nahi gaya. \"G12 liya\" ya /pack G12 se seekhna shuru hota hai."
+        line = "Ideas: no idea accepted yet. Learning starts when you accept one: /pack G12 or the Accept button."
     elif n < ENOUGH_TAKEN:
-        line = f"Ideas: {n} liye ({_top(by_kind)}). Pasand batane ke liye kam se kam {ENOUGH_TAKEN} chahiye."
+        line = f"Ideas: {n} accepted ({_top(by_kind)}). At least {ENOUGH_TAKEN} are needed to show your taste."
     else:
-        line = f"Ideas: {n} liye. Tum zyada ye lete ho: {_top(by_kind)}. Channel: {_top(by_channel)}."
+        line = f"Ideas: {n} accepted. You mostly take: {_top(by_kind)}. Channel: {_top(by_channel)}."
     return {"taken": n, "by_kind": by_kind, "by_channel": by_channel, "line": line}
 
 
@@ -199,19 +200,19 @@ def linkedin_results(conn) -> list[dict]:
 def linkedin_line(conn) -> str:
     got = [r for r in linkedin_results(conn) if r["views"] is not None]
     if not got:
-        return "LinkedIn: abhi kisi post ke numbers nahi (/result N 1200 views 35 likes)."
+        return "LinkedIn: no post numbers yet (/result N 1200 views 35 likes)."
     best = max(got, key=lambda r: r["views"])
     if len(got) < ENOUGH_POSTS:
-        return (f"LinkedIn: {len(got)} post ke numbers. Sabse achha #{best['id']} ({best['views']:,} views). "
-                f"Pattern ke liye {ENOUGH_POSTS} chahiye.")
+        return (f"LinkedIn: numbers for {len(got)} of your posts. Best: #{best['id']} ({best['views']:,} views). "
+                f"{ENOUGH_POSTS} are needed for a pattern.")
     by: dict[str, list] = {}
     for r in got:
         by.setdefault(r["kind"], []).append(r["views"])
     avg = {k: round(sum(v) / len(v)) for k, v in by.items()}
     top = max(avg, key=avg.get)
-    return (f"LinkedIn: {len(got)} posts. Sabse achha #{best['id']} ({best['views']:,} views, {best['kind']} se, "
-            f"{best['chars']:,} letters). Kis cheez se likhe posts chale (average views): "
-            + ", ".join(f"{k} {v:,}" for k, v in sorted(avg.items(), key=lambda kv: -kv[1])) + f". Sabse achha: {top}.")
+    return (f"LinkedIn: {len(got)} posts. Best: #{best['id']} ({best['views']:,} views, from {best['kind']}, "
+            f"{best['chars']:,} letters). Average views by source: "
+            + ", ".join(f"{k} {v:,}" for k, v in sorted(avg.items(), key=lambda kv: -kv[1])) + f". Best source: {top}.")
 
 
 def linkedin_hint(conn) -> str:
@@ -229,13 +230,13 @@ def linkedin_hint(conn) -> str:
 def clips_line(conn) -> str:
     rows = [dict(r) for r in conn.execute("SELECT channel, category FROM picks WHERE watch = 'clips'")]
     if not rows:
-        return "Clips: abhi koi clip nahi chuna. Clip Scout ki list se /clip 3 likho: ClipKaro ki line milegi."
+        return "Clips: no clip picked yet. Write /clip 3 from the Clip Scout list to get the message for ClipKaro."
     cats, chans = {}, {}
     for r in rows:
         cats[r["category"] or "?"] = cats.get(r["category"] or "?", 0) + 1
         chans[r["channel"] or "?"] = chans.get(r["channel"] or "?", 0) + 1
-    return (f"Clips: {len(rows)} chune. Category: {_top(cats)}. Channel: {_top(chans)} (in channels ke naye videos "
-            "Clip Scout mein upar aate hain).")
+    return (f"Clips: {len(rows)} picked. Category: {_top(cats)}. Channel: {_top(chans)} (new videos from these "
+            "channels go to the top of Clip Scout).")
 
 
 def text(settings, conn, now: int | None = None) -> str:
@@ -243,16 +244,16 @@ def text(settings, conn, now: int | None = None) -> str:
     now = int(now or time.time())
     day = dt.datetime.fromtimestamp(now, settings.tz)
     found = rules(conn)
-    out = [f"Vidur · maine kya seekha · {day:%a %d %b}", "",
-           f"Rules: {len(found)} chalu" + (" (/rule se dekho)" if found else " (/rule se pehla rule do)"),
+    out = [f"Vidur · what I have learned · {day:%a %d %b}", "",
+           f"Rules: {len(found)} on" + (" (see them with /rule)" if found else " (give your first rule with /rule)"),
            taste(settings, conn)["line"], hitrate.line(hitrate.summary(settings, conn, now)), clips_line(conn),
            linkedin_line(conn), "",
-           "AI khud smart nahi hota: jo badhta hai woh hai tumhare baare mein Vidur ki jaankari. Sab yahin dikhta hai, "
-           "aur sab badla ja sakta hai."]
+           "The AI itself doesn't get smarter: what grows is what Vidur knows about you. All of it shows here, and all "
+           "of it can be changed."]
     return "\n".join(out)
 
 
 def review_lines(settings, conn, now: int) -> list[str]:
     """Three short lines for the Sunday review."""
     found = rules(conn)
-    return [f"Rules: {len(found)} chalu (/rule)", taste(settings, conn)["line"], clips_line(conn)]
+    return [f"Rules: {len(found)} on (/rule)", taste(settings, conn)["line"], clips_line(conn)]

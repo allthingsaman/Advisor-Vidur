@@ -35,7 +35,7 @@ def _clock(hour: int) -> str:
     return f"{12 if h % 12 == 0 else h % 12} {'AM' if h < 12 else 'PM'}"
 
 
-SLOT_LABELS = {(0, 6): "12–6 AM (raat)", (6, 9): "6–9 AM", (9, 12): "9 AM–12 PM", (12, 15): "12–3 PM",
+SLOT_LABELS = {(0, 6): "12–6 AM (night)", (6, 9): "6–9 AM", (9, 12): "9 AM–12 PM", (12, 15): "12–3 PM",
                (15, 18): "3–6 PM", (18, 21): "6–9 PM", (21, 24): "9 PM–12 AM"}
 
 
@@ -118,17 +118,17 @@ def advice(settings, conn, own: dict, kind: str, now: int | None = None) -> dict
     out = {"own": mine, "niche": niche, "kind": kind}
     if not slots:
         return {**out, "time": settings.get(f"plan.times.{kind}"), "slot": None, "days": [], "source": "default",
-                "why": (f"Data kam hai ({mine['n']} tumhare, {niche['n']} niche ke {KIND_NAME[kind]}): ye time "
-                        "settings ka default hai, data se nahi.")}
+                "why": (f"Too little data ({mine['n']} of yours, {niche['n']} niche {KIND_NAME[kind]}): this time "
+                        "is the settings default, not from the data.")}
     best = max(slots, key=lambda s: (s["hit_pct"], s["median_x"]))
     days = [d["key"] for d in sorted((d for d in t["days"] if d["n"] >= least),
                                      key=lambda d: (-d["hit_pct"], -d["median_x"]))]
-    whose = "tumhare apne" if source == "own" else "niche ke"
+    whose = "of your own" if source == "own" else "niche"
     gap = best["hit_pct"] - (t["hit_pct"] or 0)
-    why = (f"{whose} {best['n']} {KIND_NAME[kind]} {best['label']} ke beech aaye; unme se {best['hit_pct']}% hit bane "
-           f"(sab milake {t['hit_pct']}%, {t['n']} videos).")
+    why = (f"{best['n']} {whose} {KIND_NAME[kind]} went up in the {best['label']} slot; {best['hit_pct']}% of them "
+           f"became hits ({t['hit_pct']}% overall, {t['n']} videos).")
     if gap < 5:
-        why += " Farak chhota hai: time se zyada topic matter karta hai."
+        why += " The gap is small: the topic matters more than the time."
     return {**out, "time": _round_time(best["minutes"]), "slot": best["label"], "days": days, "source": source,
             "why": why}
 
@@ -167,12 +167,13 @@ def lines(settings, conn, own: dict, now: int | None = None) -> list[str]:
         a = advice(settings, conn, own, kind, now)
         days = ", ".join(WEEKDAYS[d] for d in a["days"][:3])
         out.append(f"  {KIND_NAME[kind].capitalize()}: {time_label(a['time'])}"
-                   + (f" · achhe din: {days}" if days else "") + f" ({a['source']}). {a['why']}")
+                   + (f" · best days: {days}" if days else "") + f" ({a['source']}). {a['why']}")
     return out
 
 
 def text(settings, conn, now: int | None = None, channel: dict | None = None) -> str:
-    out = ["POSTING TIME (data se andaza, test nahi hua; YouTube API mein 'viewers kab online hain' nahi hota)"]
+    out = ["POSTING TIME (estimated from the data, not tested; the YouTube API has no 'when your viewers are online' "
+           "chart)"]
     for own in [channel] if channel else settings.channels("own"):
         out += [""] + lines(settings, conn, own, now)
     return "\n".join(out)

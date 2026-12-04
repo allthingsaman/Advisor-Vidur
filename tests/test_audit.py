@@ -45,7 +45,7 @@ class Audit(Base):
     def test_too_few_uploads_comes_first(self):
         a = audit.audit(self.s, self.conn, self.own, NOW)
         self.assertEqual(a["fix"]["key"], "uploads")
-        self.assertIn("28 din mein 0 long aur 0 Shorts aaye; plan 8 long aur 28 Shorts ka hai", a["checks"][0]["seen"])
+        self.assertIn("in 28 days: 0 long and 0 Shorts; the plan is 8 long and 28 Shorts", a["checks"][0]["seen"])
         self.assertEqual(a["checks"][1]["state"], "no data", "no private numbers yet: said, not guessed")
 
     def test_low_click_rate_is_the_fix_once_uploads_are_fine(self):
@@ -53,7 +53,7 @@ class Audit(Base):
         self.numbers(ctr=2.0)
         a = audit.audit(self.s, self.conn, self.own, NOW)
         self.assertEqual(a["fix"]["key"], "ctr")
-        self.assertIn("2.0% ne click kiya (bar 4.0%)", next(r for r in a["checks"] if r["key"] == "ctr")["seen"])
+        self.assertIn("2.0% clicked (bar 4.0%)", next(r for r in a["checks"] if r["key"] == "ctr")["seen"])
         self.assertEqual(next(r for r in a["checks"] if r["key"] == "uploads")["state"], "ok")
 
     def test_then_how_long_people_stay(self):
@@ -61,7 +61,7 @@ class Audit(Base):
         self.numbers(stay_long=20)
         a = audit.audit(self.s, self.conn, self.own, NOW)
         self.assertEqual(a["fix"]["key"], "stay_long")
-        self.assertIn("aam viewer 20% dekhta hai (4 videos; bar 35%)", a["fix"]["seen"])
+        self.assertIn("the typical viewer watches 20% (4 videos; bar 35%)", a["fix"]["seen"])
 
     def test_losing_subscribers_and_too_few_clicks_to_judge(self):
         self.uploads()
@@ -77,8 +77,8 @@ class Audit(Base):
         self.numbers(gained=20)
         a = audit.audit(self.s, self.conn, self.own, NOW)
         self.assertEqual(a["fix"]["key"], "keep")
-        self.assertIn("Jo sabse achha chala", a["fix"]["fix"])
+        self.assertIn("the topic or format that did best", a["fix"]["fix"])
         text = audit.text(self.s, self.conn, NOW)
-        self.assertIn("EK FIX: Jo chala, wahi aur.", text)
-        self.assertIn("Views kahan se: YouTube search 100%.", text)
-        self.assertIn("rules of thumb hain", text)
+        self.assertIn("ONE FIX: More of what worked.", text)
+        self.assertIn("Where views come from: YouTube search 100%.", text)
+        self.assertIn("These bars are rules of thumb", text)

@@ -19,7 +19,7 @@ class Rules(Base):
         self.assertEqual(learn.parse("linkedin: 'journey' mat likho"), ("linkedin", "'journey' mat likho"))
         self.assertEqual(learn.parse("Khabar: crypto wali mat bhejo"), ("news", "crypto wali mat bhejo"))
         self.assertEqual(learn.parse("Note: lambi lines mat likho"), ("all", "Note: lambi lines mat likho"))
-        self.assertIn("Rule 1 rakh liya [LinkedIn]", learn.command(self.conn, "linkedin: 'journey' mat likho"))
+        self.assertIn("Rule 1 saved [LinkedIn]", learn.command(self.conn, "linkedin: 'journey' mat likho"))
         learn.command(self.conn, "lambi lines mat likho")                      # everywhere he writes
         learn.command(self.conn, "clips: political videos mat bhejo")
         self.assertIn("'journey'", learn.block(self.conn, "linkedin"))
@@ -31,15 +31,15 @@ class Rules(Base):
         listed = learn.command(self.conn, "")
         self.assertIn("1. [LinkedIn] 'journey' mat likho", listed)
         self.assertIn("2. [everywhere] lambi lines mat likho", listed)
-        self.assertIn("Hata diya", learn.command(self.conn, "drop 1"))
+        self.assertIn("Removed", learn.command(self.conn, "drop 1"))
         self.assertEqual(learn.block(self.conn, "linkedin").count("\n- "), 1)
-        self.assertIn("Rule kya hai", learn.command(self.conn, "x"))
+        self.assertIn("What is the rule?", learn.command(self.conn, "x"))
 
     def test_a_rule_the_chat_saved_waits_for_his_yes(self):
         r = learn.add_rule(self.conn, "script: intro chhota rakho", via="chat", waiting=True)
         self.assertEqual(learn.block(self.conn, "script"), "", "not used before his yes")
-        self.assertIn(f"pakka karo: /rule on {r['id']}", learn.rules_text(self.conn))
-        self.assertIn("Pakka", learn.command(self.conn, f"on {r['id']}"))
+        self.assertIn(f"to confirm: /rule on {r['id']}", learn.rules_text(self.conn))
+        self.assertIn("Confirmed", learn.command(self.conn, f"on {r['id']}"))
         self.assertIn("intro chhota", learn.block(self.conn, "script"))
 
 
@@ -50,8 +50,8 @@ class Learned(Base):
 
     def test_with_nothing_yet_it_says_how_learning_starts(self):
         text = learn.text(self.s, self.conn, NOW)
-        for part in ("Rules: 0 chalu", "abhi koi idea liya nahi gaya", "abhi koi clip nahi chuna",
-                     "abhi kisi post ke numbers nahi", "AI khud smart nahi hota"):
+        for part in ("Rules: 0 on", "Ideas: no idea accepted yet", "no clip picked yet",
+                     "no post numbers yet", "The AI itself doesn't get smarter"):
             self.assertIn(part, text)
 
     def test_the_ideas_he_takes_become_his_taste(self):
@@ -62,7 +62,7 @@ class Learned(Base):
             self.conn.execute("INSERT INTO marks (idea_id, mark, via, at) VALUES (?, 'taken', 'chat', ?)", (f"M{n}", NOW))
         t = learn.taste(self.s, self.conn)
         self.assertEqual(t["taken"], 6)
-        self.assertIn("Tum zyada ye lete ho: news Short (4), review long (2)", t["line"])
+        self.assertIn("You mostly take: news Short (4), review long (2)", t["line"])
         self.assertIn("Riya Cooks (6)", t["line"])
 
     def test_linkedin_numbers_teach_the_writer_after_three_posts(self):
@@ -70,12 +70,12 @@ class Learned(Base):
             did = drafts.add(self.conn, f"Post {n} first line\nmore", made_by="vidur", target="linkedin", source=src)
             self.conn.execute("UPDATE drafts SET state = 'posted', posted_at = ?, results = ? WHERE id = ?",
                               (NOW, json.dumps({"views": views}), did))
-        self.assertIn("Pattern ke liye 3 chahiye", learn.linkedin_line(self.conn))
+        self.assertIn("3 are needed for a pattern", learn.linkedin_line(self.conn))
         self.assertEqual(learn.linkedin_hint(self.conn), "")
         did = drafts.add(self.conn, "Post 3 first line", made_by="vidur", target="linkedin", source="Work log, Vidur: z")
         self.conn.execute("UPDATE drafts SET state = 'posted', posted_at = ?, results = ? WHERE id = ?",
                           (NOW, json.dumps({"views": 900}), did))
-        self.assertIn("work log 1,050, GitHub release 300. Sabse achha: work log", learn.linkedin_line(self.conn))
+        self.assertIn("work log 1,050, GitHub release 300. Best source: work log", learn.linkedin_line(self.conn))
         hint = learn.linkedin_hint(self.conn)
         self.assertIn('best: "Post 1 first line" (work log', hint)
         self.assertIn("never mention these numbers", hint)
@@ -83,8 +83,8 @@ class Learned(Base):
     def test_the_sunday_review_says_what_was_learned(self):
         seed_niche(self.conn)
         body, _ = review.facts_text(self.s, self.conn, NOW)
-        self.assertIn("VIDUR NE KYA SEEKHA (/learned)", body)
-        self.assertIn("Rules: 0 chalu", body)
+        self.assertIn("WHAT VIDUR LEARNED (/learned)", body)
+        self.assertIn("Rules: 0 on", body)
 
 
 class ClipHandOff(Base):
@@ -93,14 +93,14 @@ class ClipHandOff(Base):
         self.s = niche_settings()
 
     def test_a_pick_becomes_a_line_for_clipkaro_and_is_remembered(self):
-        self.assertIn("Abhi koi Clip Scout list nahi", watches.clip(self.s, self.conn, "1", NOW))
+        self.assertIn("There is no Clip Scout list yet", watches.clip(self.s, self.conn, "1", NOW))
         db.set_meta(self.conn, "watch_last:clips", {"at": NOW, "text": "old list"})
-        self.assertIn("/clip se pehle ki hai", watches.clip(self.s, self.conn, "1", NOW))
+        self.assertIn("from before /clip existed", watches.clip(self.s, self.conn, "1", NOW))
         db.set_meta(self.conn, "watch_last:clips", LIST)
-        self.assertIn("Kaunsa video?", watches.clip(self.s, self.conn, "", NOW))
-        self.assertIn("mein 5 nahi: 1 se 2 tak", watches.clip(self.s, self.conn, "5", NOW))
+        self.assertIn("Which video?", watches.clip(self.s, self.conn, "", NOW))
+        self.assertIn("has no 5: it runs from 1 to 2", watches.clip(self.s, self.conn, "5", NOW))
         reply = watches.clip(self.s, self.conn, "2 1", NOW)
-        self.assertIn("ClipKaro mein Claude Code chat kholo", reply)
+        self.assertIn("open a Claude Code chat in ~/Desktop/Vishwakarma/ClipKaro", reply)
         self.assertIn("https://youtu.be/mys-1", reply)
         self.assertIn("https://youtu.be/pod-1", reply)
         self.assertLess(reply.index("mys-1"), reply.index("pod-1"), "in the order he gave")
@@ -108,6 +108,6 @@ class ClipHandOff(Base):
         self.assertEqual(learn.picked_channels(self.conn), {"UCtalk", "UCstory"})
         watches.clip(self.s, self.conn, "1", NOW)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM picks").fetchone()[0], 2, "a pick counts once")
-        self.assertIn("Clips: 2 chune", learn.clips_line(self.conn))
+        self.assertIn("Clips: 2 picked", learn.clips_line(self.conn))
         self.s.data["scout"]["clips"]["clipkaro_brand"] = "openfeed"
         self.assertIn("Brand: openfeed", watches.clip(self.s, self.conn, "1", NOW))

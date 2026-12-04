@@ -317,13 +317,14 @@ def board_lines(settings, conn, now: int) -> list[str]:
     got = accounts(conn)
     names = {c["slug"]: c["name"] for c in settings.channels("own")}
     if not got:
-        return ["INSTAGRAM", "Abhi juda nahi (read-only sign-in baaki: scripts/connect-instagram.sh <channel>)."]
-    lines = ["INSTAGRAM (pichhle 7 din)"]
+        return ["INSTAGRAM", "Not connected yet (the read-only sign-in is still to do: "
+                             "scripts/connect-instagram.sh <channel>)."]
+    lines = ["INSTAGRAM (last 7 days)"]
     for slug, info in got.items():
         w = week(settings, conn, slug, now)
         who = f"{names.get(slug, slug)} (@{info.get('username') or '?'})"
         if w is None:
-            lines.append(f"- {who}: abhi padha nahi gaya.")
+            lines.append(f"- {who}: not read yet.")
             continue
         parts = []
         if w["views"] is not None:
@@ -335,11 +336,11 @@ def board_lines(settings, conn, now: int) -> list[str]:
         if w["followers"] is not None:
             c = w["followers_change"]
             parts.append(f"followers {plain(w['followers'])}" + ("" if c is None else f" ({'+' if c >= 0 else ''}{c})"))
-        parts.append(f"{len(w['posts'])} post")
+        parts.append(f"{len(w['posts'])} post{'' if len(w['posts']) == 1 else 's'}")
         lines.append(f"- {who}: " + "; ".join(parts) + ".")
         if w["posts"] and (w["posts"][0]["views"] or w["posts"][0]["reach"]):
             p = w["posts"][0]
-            lines.append(f"  Sabse achha: \"{cut(p['caption'] or p['kind'], 50)}\" · "
+            lines.append(f"  Best: \"{cut(p['caption'] or p['kind'], 50)}\" · "
                          f"{plain(p['views'] or p['reach'])} views · {p['permalink']}")
     return lines
 

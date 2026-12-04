@@ -227,10 +227,10 @@ def find(settings, now: int, already: set[str], environ: dict | None = None) -> 
 
 def text(got: dict, now: int, tz) -> str:
     day = dt.datetime.fromtimestamp(now, tz)
-    out = [f"Vidur · Naye jobs · {day:%a %d %b}"]
+    out = [f"Vidur · New jobs · {day:%a %d %b}"]
     if got.get("unset"):
-        return out[0] + ("\n\nJobs ki watch ke liye pehle batao: tumhare roles (jaise full stack developer), skills, "
-                         "shehar ya remote. Settings mein scout.jobs (roles, skills, places).")
+        return out[0] + ("\n\nFor the jobs watch, tell me first: your roles (like full stack developer), skills, and "
+                         "city or remote. In the settings: scout.jobs (roles, skills, places).")
     for n, j in enumerate(got["jobs"], 1):
         why = ", ".join(j["skills"][:5]) or ", ".join(j["roles"])
         where = "Remote" + (f" ({j['place']})" if j["place"] else "") if j["remote"] else j["place"]
@@ -238,12 +238,12 @@ def text(got: dict, now: int, tz) -> str:
                 f"   {where}" + (f" · {j['salary']}" if j["salary"] else "") + (f" · {ago(now - j['at'])}" if j["at"] else ""),
                 f"   Match: {why} · source: {j['source']}", f"   {j['url']}"]
     if not got["jobs"]:
-        out.append(f"\nPichhli list ke baad koi naya job tumhare roles aur skills se match nahi hua "
-                   f"({got.get('looked', 0)} dekhe).")
+        out.append(f"\nNo new job has matched your roles and skills since the last list "
+                   f"({got.get('looked', 0)} checked).")
     else:
-        out.append("\nApply tum khud karo; Vidur kabhi apply nahi karta.")
+        out.append("\nYou apply yourself; Vidur never applies.")
     if got["problems"]:
-        out.append("Dikkat: " + "; ".join(got["problems"])[:300])
+        out.append("Problems: " + "; ".join(got["problems"])[:300])
     return "\n".join(out)
 
 

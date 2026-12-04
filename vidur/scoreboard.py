@@ -95,33 +95,33 @@ def channel_text(c: dict) -> list[str]:
     own = c["own"]
     lines = [own["name"].upper()]
     if not c.get("id"):
-        return lines + ["Is channel ka data abhi nahi hai."]
+        return lines + ["No data for this channel yet."]
     ups = c["uploads"]
     kinds = {k: sum(1 for u in ups if u["kind"] == k) for k in ("short", "long", "live")}
     made = ", ".join(f"{n} {'Short' if k == 'short' else k}{'s' if n != 1 and k == 'short' else ''}"
-                     for k, n in kinds.items() if n) or "kuch nahi"
+                     for k, n in kinds.items() if n) or "nothing"
     lines.append(f"Upload: {made}.")
     views = (f"{plain(c['views'])} views" if c["views"] is not None
-             else "views gine nahi ja sake (Vidur ke paas poore 7 din ki ginti nahi)")
+             else "views could not be counted (Vidur does not have counts for all 7 days)")
     if c["subs"] is None:
         subs = ""
     elif c["subs"] >= 1000:
-        subs = f" · subscribers {_subs(c['subs'])} (bada count YouTube gol karke dikhata hai)"
+        subs = f" · subscribers {_subs(c['subs'])} (YouTube rounds big counts)"
     else:
         ch = c["subs_change"]
-        subs = f" · subscribers {c['subs']:,}" + ("" if ch is None else f" ({'+' if ch >= 0 else ''}{ch} in 7 din)")
-    lines.append(f"Vidur ki ginti: {views}{subs}.")
+        subs = f" · subscribers {c['subs']:,}" + ("" if ch is None else f" ({'+' if ch >= 0 else ''}{ch} in 7 days)")
+    lines.append(f"Vidur's count: {views}{subs}.")
     g = c.get("google")
     if g:
         n, b = g["now"], g["before"]
         lines.append(f"Google ({g['from'].day} {g['from']:%b}–{g['to'].day} {g['to']:%b}): {plain(n['views'])} views"
                      f"{_change(n['views'], b['views'])}, {n['hours']:.1f} watch hours (long + live)"
                      f"{_change(n['hours'], b['hours'])}, {plain(n['shorts'])} Shorts views{_change(n['shorts'], b['shorts'])}"
-                     f"; subscribers +{n['gained']} -{n['lost']}. Bracket mein: pichhle 7 din se badlav.")
+                     f"; subscribers +{n['gained']} -{n['lost']}. In brackets: change from the 7 days before.")
     if c.get("best"):
-        lines.append("Sabse achha: " + _video(c["best"]))
+        lines.append("Best: " + _video(c["best"]))
     if c.get("worst"):
-        lines.append("Sabse kamzor: " + _video(c["worst"]))
+        lines.append("Weakest: " + _video(c["worst"]))
     return lines
 
 
@@ -131,7 +131,7 @@ def github_text(settings, conn, today: dt.date) -> list[str]:
         return []
     newest = conn.execute("SELECT MAX(day) FROM github_repos").fetchone()[0]
     if not newest:
-        return ["GITHUB", "Abhi padha nahi gaya (agla collect padhega)."]
+        return ["GITHUB", "Not read yet (the next collect will read it)."]
     week_ago = (dt.date.fromisoformat(newest) - dt.timedelta(days=DAYS)).isoformat()
     rows = conn.execute("SELECT repo, stars, forks, release FROM github_repos WHERE day = ? ORDER BY stars DESC, repo",
                         (newest,)).fetchall()
@@ -141,7 +141,7 @@ def github_text(settings, conn, today: dt.date) -> list[str]:
     stars = sum(r["stars"] or 0 for r in rows)
     then = sum(old.values()) if old else None
     lines = ["GITHUB", f"{len(rows)} public repos, {stars} star{'' if stars == 1 else 's'}"
-             + (f" ({'+' if stars - then >= 0 else ''}{stars - then} in 7 din)." if then is not None else ".")]
+             + (f" ({'+' if stars - then >= 0 else ''}{stars - then} in 7 days)." if then is not None else ".")]
     for r in rows[:5]:
         rel = f" · newest release {r['release']}" if r["release"] else ""
         lines.append(f"- {r['repo']}: {r['stars']} star{'' if r['stars'] == 1 else 's'}, "
@@ -155,7 +155,7 @@ def text(settings, conn, now: int | None = None, channel_only: dict | None = Non
             if channel_only is None or c["slug"] == channel_only["slug"]]
     today = dt.datetime.fromtimestamp(now, settings.tz).date()
     a, b = today - dt.timedelta(days=DAYS), today - dt.timedelta(days=1)
-    lines = [f"Vidur · scoreboard · pichhle {DAYS} din ({a:%a} {a.day} {a:%b} – {b:%a} {b.day} {b:%b})"]
+    lines = [f"Vidur · scoreboard · last {DAYS} days ({a:%a} {a.day} {a:%b} – {b:%a} {b.day} {b:%b})"]
     for n, r in enumerate(rows, 1):
         lines += [""] + [f"{n}. {x}" if i == 0 else x for i, x in enumerate(channel_text(r))]
     if channel_only is None:

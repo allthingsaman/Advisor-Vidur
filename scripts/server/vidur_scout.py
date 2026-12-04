@@ -20,7 +20,7 @@ which = {}
 try:
     text = watches.timed(settings, conn, keys.KeyPool.from_env(settings, conn), home, int(time.time()), which=which)
 except Exception as e:  # one short line in the chat, not a long error; the watch isn't tried again today
-    text = keys.scrub(f"Vidur · scout: aaj ki ek list nahi ban payi ({type(e).__name__}: {e})")[:300]
+    text = keys.scrub(f"Vidur · scout: one of today's lists could not be made ({type(e).__name__}: {e})")[:300]
 if text:
     card = buttons.clips_card(conn, text) if which.get("watch") == "clips" else buttons.Card(text)
     out = buttons.deliver(settings, card)

@@ -24,8 +24,15 @@ PAUSE = 2.0
 PER_RUN = 400             # comments sorted in one run at most; the rest wait for the next hour
 DAYS = 60                 # requests of this many days count towards an idea
 SHOWN_DAYS = 30           # what /comments and the weekly plan show
-KIND_WORDS = {"question": "sawaal", "request": "maang", "correction": "galti batayi", "praise": "taareef",
-              "bait": "bekaar/spam", "other": "baaki"}
+KIND_WORDS = {"question": "questions", "request": "requests", "correction": "corrections", "praise": "praise",
+              "bait": "spam", "other": "other"}
+
+
+def kind_counts(kinds: dict) -> str:
+    """{"question": 1, "request": 3} -> "3 requests, 1 question" (most first)."""
+    return ", ".join(f"{n} {KIND_WORDS[k][:-1] if n == 1 and KIND_WORDS[k].endswith('s') else KIND_WORDS[k]}"
+                     for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]))
+
 
 SYSTEM = (
     "You sort YouTube comments on a Hindi creator's videos (the niche is given). For each numbered comment give:\n"
@@ -121,7 +128,7 @@ def sort_new(settings, conn, pool, pause: float | None = None) -> dict:
 
 def _title(conn, video_id: str | None) -> str:
     row = conn.execute("SELECT title FROM videos WHERE id = ?", (video_id,)).fetchone() if video_id else None
-    return (row["title"] if row and row["title"] else "ek purana video")[:80]
+    return (row["title"] if row and row["title"] else "an old video")[:80]
 
 
 def summary(settings, conn, own: dict, now: int | None = None, days: int = SHOWN_DAYS) -> dict:
@@ -168,10 +175,12 @@ def _viewer_idea(own: dict, key: str, name: str, n: int, notes: list[str], now: 
     return {
         "topic": key, "name": name, "kind": "long", "angle": "request", "rating": 0,
         "parts": {"demand": 0, "timing": 0, "gap": 0, "fit": 0}, "sure": "low", "role": "viewers",
-        "deadline": now + 7 * DAY, "why": f"{n} viewers ne comments mein maanga" + (": " + "; ".join(notes) if notes else ""),
-        "facts": {"format": "long video", "format_why": "Viewers ne video maanga; long ya Short, tum chuno.",
-                  "deadline_why": "comments se aaya; koi date ka dabaav nahi dikha",
-                  "fit": {"points": 0, "confidence": "low", "why": "rated nahi: ye idea comments se aaya"},
+        "deadline": now + 7 * DAY,
+        "why": (f"{n} viewer{'' if n == 1 else 's'} asked for it in the comments"
+                + (": " + "; ".join(notes) if notes else "")),
+        "facts": {"format": "long video", "format_why": "Viewers asked for a video; long or Short, you choose.",
+                  "deadline_why": "came from comments; no date pressure seen",
+                  "fit": {"points": 0, "confidence": "low", "why": "not rated: this idea came from comments"},
                   "viewers_asked": n, "viewer_notes": notes[:5], "headlines": [], "examples": [], "channels": 0,
                   "videos": 0, "median": None, "best": None, "best_video": None, "news_level": None, "active": 0,
                   "covered_7d": 0, "outlets": None, "release": None, "release_days": None, "hits": 0}}
@@ -211,7 +220,7 @@ def to_ideas(settings, conn, now: int | None = None, week: str | None = None) ->
             elif len(asks) >= need:
                 name = label.name_of(conn, key)
                 idea_id = ideas.save(conn, own, week, _viewer_idea(own, key, name, len(asks), notes, now),
-                                     f"Viewers ne maanga // {name}", now)
+                                     f"Viewers asked // {name}", now)
             else:
                 continue
             conn.executemany("UPDATE comments SET idea_id = ? WHERE id = ?", [(idea_id, r["id"]) for r in asks])
@@ -223,15 +232,15 @@ def to_ideas(settings, conn, now: int | None = None, week: str | None = None) ->
 def text(settings, conn, now: int | None = None, channel: dict | None = None) -> str:
     """The /comments reply."""
     now = int(now if now is not None else time.time())
-    out = [f"Vidur · comments (pichhle {SHOWN_DAYS} din, tumhare videos pe)"]
+    out = [f"Vidur · comments (last {SHOWN_DAYS} days, on your videos)"]
     for own in [channel] if channel else settings.channels("own"):
         s = summary(settings, conn, own, now)
-        counts = ", ".join(f"{n} {KIND_WORDS[k]}" for k, n in sorted(s["kinds"].items(), key=lambda kv: -kv[1]))
+        counts = kind_counts(s["kinds"])
         out += ["", f"{own['name'].upper()}: {s['total']} comments" + (f" ({counts})" if counts else "")]
         if s["waiting"]:
-            out.append(f"({s['waiting']} abhi sort hone baaki; agle ghante tak ho jaayenge)")
+            out.append(f"({s['waiting']} not sorted yet; they will be within the next hour)")
         if s["requests"] or s["loose"]:
-            out.append("Viewers ne maanga:")
+            out.append("Viewers asked for:")
             for g in s["requests"][:6]:
                 idea = f" · idea {g['idea']}" if g["idea"] else ""
                 out.append(f"- {g['name']} · {g['asks']} viewer{'s' if g['asks'] > 1 else ''}{idea}"
@@ -239,11 +248,11 @@ def text(settings, conn, now: int | None = None, channel: dict | None = None) ->
             for x in s["loose"][:3]:
                 out.append(f"- {x['note']}")
         if s["corrections"]:
-            out.append("Galti batayi (check karo):")
+            out.append("Corrections (check these):")
             out += [f"- {x['note']} (video: {x['video']})" for x in s["corrections"][:3]]
         if s["questions"]:
-            out.append("Sawaal:")
+            out.append("Questions:")
             out += [f"- {x['note']} (video: {x['video']})" for x in s["questions"][:3]]
-    out += ["", f"{settings.get('comments.idea_asks')} ya zyada viewers ek hi topic maangein to woh idea ban jaata hai. "
-                "Vidur kabhi reply nahi karta: jawab tum do."]
+    out += ["", f"When {settings.get('comments.idea_asks')} or more viewers ask for the same topic, it becomes an "
+                "idea. Vidur never replies: the answers are yours to give."]
     return "\n".join(out)

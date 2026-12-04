@@ -36,11 +36,11 @@ JUDGE_SYSTEM = (
     "0-3: songs and music, TV serials, films or episodes (copyrighted), shopping or selling lives, cooking, fashion, "
     "health remedies, kids' family vlogs, compilations of other people's clips, news bulletins, anything not in Hindi "
     "or English or not made for Indian viewers.\n"
-    'Answer only with JSON: {"verdicts": [{"id": "the id", "score": 0-10, "why": "under 12 words, in Hinglish written '
-    'in English letters: the moment worth clipping, specific (not just \'clipable\')"}]}')
-WARNING = ("Yaad rahe (ek baar bol raha hoon): ye doosron ke videos hain. Bina permission clip daalne pe copyright claim "
-           "aa sakta hai, aur YouTube reused content pe kamai rokta hai. Apna take jodo, ya clipping campaigns (jo "
-           "creator khud paise dete hain) ke videos lo.")
+    'Answer only with JSON: {"verdicts": [{"id": "the id", "score": 0-10, "why": "under 12 words, in plain English: '
+    'the moment worth clipping, specific (not just \'clipable\')"}]}')
+WARNING = ("Remember (I'll say this once): these are other people's videos. Posting clips without permission can bring "
+           "a copyright claim, and YouTube stops earnings on reused content. Add your own take, or use videos from "
+           "clipping campaigns (paid for by the creators themselves).")
 
 
 def _iso(ts: int) -> str:
@@ -182,7 +182,7 @@ def find(settings, conn, pool, now: int, use_ai: bool = True) -> dict:
 
 def text(got: dict, now: int, tz, first: bool = False) -> str:
     day = dt.datetime.fromtimestamp(now, tz)
-    out = [f"Vidur · Clip Scout · {day:%a %d %b} (pichhle 24 ghante, sabse zyada dekhe gaye clip-layak videos)"]
+    out = [f"Vidur · Clip Scout · {day:%a %d %b} (last 24 hours, the most-viewed clippable videos)"]
     n = 0                                   # one numbering for the whole list, so "/clip 7" names one video
     for name, vids in got["cats"]:
         if not vids:
@@ -192,22 +192,22 @@ def text(got: dict, now: int, tz, first: bool = False) -> str:
             n += 1
             beat = ""
             if v.get("subscribers") and v["views"] and v["views"] >= 2 * v["subscribers"]:
-                beat = f" · subscribers se {round(v['views'] / v['subscribers'])}x views"
+                beat = f" · views {round(v['views'] / v['subscribers'])}x the subscriber count"
             if v.get("liked"):
-                beat += " · is channel se pehle bhi chuna"
+                beat += " · you picked from this channel before"
             out.append(f"{n}. {cut(v['title'], 90)} · {v['channel']} · {plain(v['views'], about=True)} views · "
                        f"{length(v['seconds'])} · {ago(now - (v['published_at'] or now))}{beat}")
             if v.get("why"):
-                out.append(f"   Kyun: {v['why']}")
+                out.append(f"   Why: {v['why']}")
             out.append(f"   https://youtu.be/{v['id']}")
     if len(out) == 1:
-        out.append("\nAaj koi naya clip-layak video nahi mila.")
+        out.append("\nNo new clippable videos today.")
     else:
-        out.append("\nHar category se 2 chuno. ClipKaro ke liye: /clip 3 (ya /clip 3 7), list ke number se.")
+        out.append("\nPick 2 from each category. For ClipKaro: /clip 3 (or /clip 3 7), using the list numbers.")
     if not got.get("judged") and any(v for _, v in got["cats"]):
-        out.append("(AI ki jaanch aaj nahi chali: list sirf views se bani hai.)")
+        out.append("(The AI check did not run today: this list is ranked by views only.)")
     if got["problems"]:
-        out.append("Dikkat: " + "; ".join(got["problems"])[:300])
+        out.append("Problems: " + "; ".join(got["problems"])[:300])
     if first:
         out.append("\n" + WARNING)
     return "\n".join(out)

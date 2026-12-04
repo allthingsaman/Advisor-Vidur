@@ -46,13 +46,13 @@ class Slots(Base):
         a = timing.advice(self.s, self.conn, self.own, "long", NOW)
         self.assertEqual((a["source"], a["slot"], a["time"]), ("niche", "6–9 PM", "19:30"),
                          "half went up at 7:10 and half at 7:50: the usual minute is 7:30")
-        self.assertIn("niche ke 36 long videos 6–9 PM ke beech aaye; unme se 100% hit bane", a["why"])
+        self.assertIn("36 niche long videos went up in the 6–9 PM slot; 100% of them became hits", a["why"])
         self.assertEqual(a["days"], [], "about 14 videos per weekday: too few to call any weekday better")
 
     def test_too_few_videos_means_the_default_and_says_so(self):
         a = timing.advice(self.s, self.conn, self.own, "short", NOW)
         self.assertEqual((a["source"], a["time"], a["days"]), ("default", "13:00", []))
-        self.assertIn("settings ka default hai, data se nahi", a["why"])
+        self.assertIn("is the settings default, not from the data", a["why"])
 
     def test_his_own_uploads_lead_once_there_are_enough(self):
         for n in range(64):
@@ -61,7 +61,7 @@ class Slots(Base):
         self.conn.commit()
         a = timing.advice(self.s, self.conn, self.own, "short", NOW)
         self.assertEqual((a["source"], a["slot"], a["time"]), ("own", "9 AM–12 PM", "09:00"))
-        self.assertIn("tumhare apne 32 Shorts", a["why"])
+        self.assertIn("32 of your own Shorts", a["why"])
 
     def test_labels(self):
         self.assertEqual(timing.time_label("19:00"), "7 PM")

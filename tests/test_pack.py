@@ -52,7 +52,7 @@ class Packing(Base):
         got, text = self.make()
         self.assertEqual(got["path"].name, f"{self.long_id}-paneer-tikka.md")
         self.assertEqual(got["target"], "Scripts/Riya-Cooks/2027-01-paneer-tikka-guide.md")
-        self.assertEqual(got["ask"], f"Vidur pack {self.long_id} ka script likho: {got['path']}")
+        self.assertEqual(got["ask"], f"Write the script for Vidur pack {self.long_id}: {got['path']}")
         for part in ("## 1. The idea", "## 2. Length and words", "## 3. What worked on this topic",
                      "## 4. His own channel (Riya Cooks)", "## 5. From the news", "## 6. Not known",
                      "## 7. His voice card", "## 8. What to do",
@@ -180,7 +180,7 @@ class Commands(Base):
         self.assertIn("✗ news (en): HTTP 503", text, "the news is down in this test, and the command says so")
         self.assertEqual(code, 0)
         self.assertIn("In a Claude Code chat, say:", text)
-        self.assertIn("Vidur pack C11 ka script likho:", text)
+        self.assertIn("Write the script for Vidur pack C11", text)
         self.assertTrue(os.path.exists(os.path.join(self.home, "out", "packs", "C11-paneer-tikka.md")))
         self.assertEqual(self.run_it("pack", "Z99")[0], 2)
 

@@ -75,9 +75,11 @@ def reminder(conn, now: int) -> str | None:
     if left is None:
         return None
     if left < 0:
-        return "LinkedIn ka pass khatam ho gaya: Vidur tab → Connections (ya scripts/connect-linkedin.sh) se dobara sign in karo (2 minute)."
+        return ("Your LinkedIn pass has run out: sign in again from the Vidur tab → Connections (or "
+                "scripts/connect-linkedin.sh). It takes 2 minutes.")
     if left <= REMIND_DAYS:
-        return f"LinkedIn ka pass {left} din mein khatam hoga: Vidur tab → Connections (ya scripts/connect-linkedin.sh) se dobara sign in karo."
+        return (f"Your LinkedIn pass runs out in {left} day{'' if left == 1 else 's'}: sign in again from the Vidur "
+                "tab → Connections (or scripts/connect-linkedin.sh).")
     return None
 
 

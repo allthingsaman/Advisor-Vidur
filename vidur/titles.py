@@ -40,13 +40,13 @@ SPLIT = re.compile(r"\|\||//|\|")
 
 # What each pattern looks at: (key, the name of the side the title is on, the name of the other side, test).
 FEATURES = (
-    ("lang", "Hinglish ya Hindi title", "English title", lambda t: lang.title_lang(t) in ("hi", "hinglish")),
-    ("number", "number wala", "bina number", lambda t: bool(re.search(r"\d", t))),
-    ("question", "sawaal (?) wala", "bina sawaal", lambda t: "?" in t),
-    ("emoji", "emoji wala", "bina emoji", lambda t: bool(EMOJI.search(t))),
-    ("caps", "ek CAPS shabd wala", "bina CAPS shabd", lambda t: bool(CAPS_WORD.search(t))),
-    ("split", "do hisse (|| ya //)", "ek hissa", lambda t: bool(SPLIT.search(t))),
-    ("long", f"{LONG_TITLE}+ akshar", f"{LONG_TITLE} se chhota", lambda t: len(t) > LONG_TITLE),
+    ("lang", "Hinglish or Hindi title", "English title", lambda t: lang.title_lang(t) in ("hi", "hinglish")),
+    ("number", "with a number", "no number", lambda t: bool(re.search(r"\d", t))),
+    ("question", "with a question (?)", "no question", lambda t: "?" in t),
+    ("emoji", "with an emoji", "no emoji", lambda t: bool(EMOJI.search(t))),
+    ("caps", "with a CAPS word", "no CAPS word", lambda t: bool(CAPS_WORD.search(t))),
+    ("split", "two parts (|| or //)", "one part", lambda t: bool(SPLIT.search(t))),
+    ("long", f"{LONG_TITLE}+ characters", f"up to {LONG_TITLE} characters", lambda t: len(t) > LONG_TITLE),
 )
 
 
@@ -108,61 +108,62 @@ def rules(title: str, thumb: str | None, topic: str | None, topic_name: str | No
     out = []
     n = len(title)
     if n > YOUTUBE_MAX:
-        out.append((False, f"{n} akshar: YouTube {YOUTUBE_MAX} se lamba title leta hi nahi"))
+        out.append((False, f"{n} characters: YouTube does not accept a title longer than {YOUTUBE_MAX}"))
     elif n > DESKTOP:
-        out.append((False, f"{n} akshar: computer pe ~{DESKTOP} ke baad kat jayega. Phone pe pehle ~{PHONE} dikhte hain: "
+        out.append((False, f"{n} characters: a computer cuts it after ~{DESKTOP}. A phone shows the first ~{PHONE}: "
                            f"\"{title[:PHONE].rstrip()}…\""))
     elif n > PHONE:
-        out.append((True, f"{n} akshar: computer pe poora dikhega; phone pe pehle ~{PHONE}: \"{title[:PHONE].rstrip()}…\""))
+        out.append((True, f"{n} characters: shows in full on a computer; a phone shows the first ~{PHONE}: "
+                          f"\"{title[:PHONE].rstrip()}…\""))
     else:
-        out.append((True, f"{n} akshar: phone pe bhi poora dikhega"))
+        out.append((True, f"{n} characters: shows in full even on a phone"))
     if topic:
         first = topic.split()[0]
         m = re.search(rf"(?<![a-z0-9]){re.escape(first)}(?![a-z0-9])", title.lower())
         where = m.start() if m else None
         if where is not None and where < PHONE:
-            out.append((True, f"Topic \"{topic_name}\" pehle {PHONE} akshar mein hai"))
+            out.append((True, f"Topic \"{topic_name}\" is in the first {PHONE} characters"))
         else:
-            out.append((False, f"Topic \"{topic_name}\" der se aata hai: use shuru ke {PHONE} akshar mein lao"))
+            out.append((False, f"Topic \"{topic_name}\" comes late: bring it into the first {PHONE} characters"))
     rest = title.lower()
     if topic:                                                   # the 6 in "GTA 6" is the name, not a number
         rest = re.sub(r"\s+".join(map(re.escape, topic.split())), " ", rest)
     has_number = bool(re.search(r"\d", rest))
     months = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", title.lower())
     if has_number or topic or months:
-        out.append((True, "Number, naam ya date hai" + (" (" + ", ".join(
+        out.append((True, "Has a number, name or date" + (" (" + ", ".join(
             x for x in (topic_name if topic else None, "number" if has_number else None,
                         "date" if months else None) if x) + ")")))
     else:
-        out.append((False, "Na number, na naam, na date: inme se ek title ko pakka banata hai"))
+        out.append((False, "No number, name or date: any one of them makes a title concrete"))
     low = title.lower()
     vague = [v for v in VAGUE if re.search(rf"(?<![a-z]){re.escape(v)}(?![a-z])", low)]
     if vague:
-        out.append((False, "Dhundhla shabd: " + ", ".join(f"\"{v}\"" for v in vague)
-                    + ". Number, naam ya date zyada kaam karte hain"))
+        out.append((False, "Vague word: " + ", ".join(f"\"{v}\"" for v in vague)
+                    + ". A number, name or date works better"))
     gaali = [w for w in words(title) if w in STRONG_GAALI]
     if gaali:
-        out.append((False, "Gaali bina stars ke: " + ", ".join(f"\"{w}\"" for w in gaali)
-                    + ". Title mein stars lagao (jaise ch***ya)"))
+        out.append((False, "Swear word without stars: " + ", ".join(f"\"{w}\"" for w in gaali)
+                    + ". Put stars in the title (like ch***ya)"))
     counted = [w for w in words(title) if len(w) >= 3 and w not in PLAIN]
     twice = sorted({w for w in counted if counted.count(w) > 1})
     if twice:
-        out.append((False, "Ek shabd do baar: " + ", ".join(f"\"{w}\"" for w in twice)))
+        out.append((False, "Word used twice: " + ", ".join(f"\"{w}\"" for w in twice)))
     if thumb:
         tw = [w for w in thumb.split() if re.search(r"\w", w)]
         if len(tw) <= THUMB_BEST:
-            out.append((True, f"Thumbnail {len(tw)} shabd"))
+            out.append((True, f"Thumbnail: {len(tw)} word{'' if len(tw) == 1 else 's'}"))
         elif len(tw) == THUMB_BEST + 1:
-            out.append((True, f"Thumbnail {len(tw)} shabd: chalega, {THUMB_BEST} ya kam behtar"))
+            out.append((True, f"Thumbnail: {len(tw)} words, fine; {THUMB_BEST} or fewer is better"))
         else:
-            out.append((False, f"Thumbnail {len(tw)} shabd: zyada hain, {THUMB_BEST} ya kam rakho"))
+            out.append((False, f"Thumbnail: {len(tw)} words, too many; keep it to {THUMB_BEST} or fewer"))
         title_words = set(counted)
         same = sorted({w for w in words(thumb) if len(w) >= 3 and w not in PLAIN and w in title_words})
         if same:
-            out.append((False, "Thumbnail title ke shabd dohra raha hai: " + ", ".join(f"\"{w}\"" for w in same)
-                        + ". Dono milke kaam karein, ek doosre ko na dohrayein"))
+            out.append((False, "Thumbnail repeats words from the title: " + ", ".join(f"\"{w}\"" for w in same)
+                        + ". Make them work together, not repeat each other"))
         else:
-            out.append((True, "Thumbnail title ko dohra nahi raha"))
+            out.append((True, "Thumbnail does not repeat the title"))
     return out
 
 
@@ -224,7 +225,7 @@ def pattern_lines(found: list[dict], kinds=("long", "short")) -> list[str]:
         mine = p["mine"]
         first, second = ("yes", "no") if mine is not False else ("no", "yes")
         label_of = {"yes": p["yes_name"], "no": p["no_name"]}
-        part = lambda side: label_of[side] + (" (tumhara jaisa)" if mine is not None and side == first else "") + ": " + \
+        part = lambda side: label_of[side] + (" (like yours)" if mine is not None and side == first else "") + ": " + \
             ", ".join(f"{names[k]} {_share(p['sides'][k][side])}" for k in shown)          # noqa: E731
         out.append(f"- {part(first)} · {part(second)}")
     return out
@@ -247,14 +248,15 @@ def check(settings, conn, text: str, now: int | None = None, channel=None) -> di
             body = (text or "").strip()                         # the colon was part of the title
     title, thumb = split_thumb(body)
     if not title:
-        raise ValueError("Title kya hai? Aise likho: /titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK")
+        raise ValueError("What is the title? Write it like this: "
+                         "/titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK")
     topic = None
     if own is None:
         own, topic = guess_channel(settings, conn, title, now)
         if own is None:
             names = ", ".join(c["niche"] for c in settings.channels("own"))
-            raise ValueError(f"Kaunse channel ka title hai? Topic se pata nahi chala. Aise likho: /titlecheck gaming: "
-                             f"<title> | <thumbnail> (channel: {names}).")
+            raise ValueError(f"Which channel is this title for? I couldn't tell from the topic. Write it like this: "
+                             f"/titlecheck gaming: <title> | <thumbnail> (channels: {names}).")
     else:
         topic = topic_in(title, niche_topics(settings, conn, own, now))
     topic_name = label.name_of(conn, topic) if topic else None
@@ -268,18 +270,18 @@ def check(settings, conn, text: str, now: int | None = None, channel=None) -> di
 def message(settings, got: dict) -> str:
     hit = settings.get("ideas.hit_score")
     head = f"Title check · {got['own']['name']}"
-    out = [head, f"\"{got['title']}\"" + (f" + thumbnail \"{got['thumb']}\"" if got["thumb"] else " (thumbnail text nahi diya)"),
-           ""]
+    out = [head, f"\"{got['title']}\""
+           + (f" + thumbnail \"{got['thumb']}\"" if got["thumb"] else " (no thumbnail text given)"), ""]
     out += [("✓ " if ok else "✗ ") + line for ok, line in got["rules"]]
     if got["patterns"]:
-        out += ["", f"IS NICHE MEIN KAISE TITLE CHALE (pichhle {PATTERN_DAYS} din, {got['videos']:,} video; hit = us "
-                    f"channel ke normal se {hit:g}x ya zyada)"]
+        out += ["", f"WHICH TITLES WORKED IN THIS NICHE (last {PATTERN_DAYS} days, {got['videos']:,} videos; hit = "
+                    f"{hit:g}x that channel's normal or more)"]
         out += pattern_lines(got["patterns"])
-        out.append("Ye pattern hain, test nahi hue: ishaara samjho, faisla tumhara.")
+        out.append("These are patterns, not tested: take them as a hint; the decision is yours.")
     elif got["videos"]:
-        out += ["", f"Is niche ke pattern ke liye abhi video kam hain ({got['videos']})."]
+        out += ["", f"Too few videos in this niche for patterns yet ({got['videos']})."]
     if got["top"]:
-        out += ["", f"{got['topic_name'].upper()} PE SABSE ACHHE CHALE"]
+        out += ["", f"BEST PERFORMERS ON {got['topic_name'].upper()}"]
         out += [f"- \"{v['title'][:80]}\" · {v['channel']} · {v['times']:.1f}x" for v in got["top"]]
     return "\n".join(out)
 

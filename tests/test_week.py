@@ -34,8 +34,9 @@ class Window(Base):
         self.assertEqual((days[0].isoformat(), key), ("2027-01-07", "2027-01-04"), "mid-week: this week's ideas")
 
     def test_hours_said_plainly(self):
-        self.assertEqual([week.hrs(h) for h in (0.75, 1, 2, 4.5)], ["45 min", "1 ghanta", "2 ghante", "4 ghante 30 min"])
+        self.assertEqual([week.hrs(h) for h in (0.75, 1, 2, 4.5)], ["45 min", "1 hour", "2 hours", "4 hours 30 min"])
         self.assertEqual((week.videos(1, 1), week.videos(2, 7)), ("1 long + 1 Short", "2 long + 7 Shorts"))
+        self.assertEqual([week._age(d) for d in (1 / 24, 0.5, 1.0, 4)], ["1 hour", "12 hours", "1 day", "4 days"])
 
 
 class Schedule(Base):
@@ -128,11 +129,11 @@ class Document(Base):
     def test_both_files_from_the_same_plan(self):
         got = self.build(self.root / "data")
         md, html = got["md"].read_text(), got["html"].read_text()
-        for heading in ("## Ek nazar mein", "## 1. Is hafte kya hua", "## 2. Post kab karein", "## 3. Agle hafte ka plan",
-                        "## 4. Din-ba-din", "## 5. Har channel ka ek fix", "## 6. Comments", "## 7. Vidur ka hit rate",
-                        "## 8. AI agent ke liye"):
+        for heading in ("## At a glance", "## 1. What happened this week", "## 2. When to post",
+                        "## 3. Next week's plan", "## 4. Day by day", "## 5. One fix per channel", "## 6. Comments",
+                        "## 7. Vidur's hit rate", "## 8. For AI agents"):
             self.assertIn(heading, md)
-        self.assertIn("# Vidur · Hafte ka plan · Sun 10 Jan – Sat 16 Jan 2027", md)
+        self.assertIn("# Vidur · Weekly plan · Sun 10 Jan – Sat 16 Jan 2027", md)
         planned = [r[0] for r in self.conn.execute("SELECT id FROM ideas WHERE week = '2027-01-11' AND state != 'off'")]
         self.assertTrue(planned)
         for idea_id in planned:
@@ -143,7 +144,7 @@ class Document(Base):
         self.assertTrue(all(i["post"][0] in saved["days"] for i in saved["channels"]["riyacooks"]))
         self.assertEqual(db.get_meta(self.conn, "week_plan:2027-01-10"), saved, "kept by week for the Sunday review")
         self.assertIn("### Sun 10 Jan", md)
-        self.assertIn("| Id | Kya | Idea | Rating | Banao | Post | Kab tak |", md)
+        self.assertIn("| Id | Type | Idea | Rating | Make | Post | Due |", md)
         self.assertIn("<table>", html)
         self.assertNotIn("<script>", html, "a video title can't put code into the page")
         self.assertIn("&lt;script&gt;", html)
@@ -151,7 +152,7 @@ class Document(Base):
         self.assertEqual(got["send"], [got["html"], got["md"]], "on the laptop the files stay in the data folder")
         self.assertTrue(got["html"].parent.match("out/week"))
         self.assertIn("Riya Cooks:", got["caption"])
-        self.assertIn("apne AI agent ko .md do", got["caption"])
+        self.assertIn("give the .md to your AI agent", got["caption"])
 
     def test_on_the_server_the_files_go_where_hermes_sends_from(self):
         got = self.build(self.root / ".hermes" / "vidur")
@@ -159,7 +160,7 @@ class Document(Base):
         self.assertEqual(got["send"], [docs / "Vidur-plan-2027-01-10.html", docs / "Vidur-plan-2027-01-10.md"])
         self.assertTrue(all(p.exists() for p in got["send"]))
         message = week.message(got)
-        self.assertTrue(message.startswith("Vidur · agle hafte ka plan (Sun 10 Jan – Sat 16 Jan) taiyaar."))
+        self.assertTrue(message.startswith("Vidur · next week's plan (Sun 10 Jan – Sat 16 Jan) is ready."))
         self.assertIn(f"\nMEDIA:{docs / 'Vidur-plan-2027-01-10.html'}\nMEDIA:{docs / 'Vidur-plan-2027-01-10.md'}", message)
 
     def test_old_plans_are_tidied(self):

@@ -34,14 +34,14 @@ class Goals(Base):
         self.conn.commit()
         self.assertEqual(goals.week(NOW, self.s.tz), (dt.date(2027, 1, 10), dt.date(2027, 1, 16)))
         text = goals.text(self.s, self.conn, NOW)
-        self.assertIn("is hafta (Sun 10 Jan – Sat 16 Jan), 6 din aur", text)
-        self.assertIn("1. Riya Cooks: 7 Shorts a week — 1 of 7 · 6 baaki", text)
-        self.assertIn("2. Riya Cooks: 2 long videos a week — 0 of 2 · 2 baaki", text)
-        self.assertIn("Vidur ne tumhare plan se rakhe hain", text)
+        self.assertIn("this week (Sun 10 Jan – Sat 16 Jan), 6 days left", text)
+        self.assertIn("1. Riya Cooks: 7 Shorts a week — 1 of 7 · 6 left", text)
+        self.assertIn("2. Riya Cooks: 2 long videos a week — 0 of 2 · 2 left", text)
+        self.assertIn("Vidur set these goals from your plan", text)
 
     def test_a_new_goal_replaces_the_same_kind_and_keeps_the_rest(self):
         reply = goals.command(self.s, self.conn, "riya: 5 shorts a week", NOW)
-        self.assertIn("Rakh liya: Riya Cooks: 5 Shorts a week.", reply)
+        self.assertIn("Saved: Riya Cooks: 5 Shorts a week.", reply)
         names = [goals.name(self.s, g) for g in goals.saved(self.s, self.conn)]
         self.assertEqual(names, ["Riya Cooks: 2 long videos a week", "Riya Cooks: 5 Shorts a week"])
         goals.command(self.s, self.conn, "cooking: 3 streams a week", NOW)
@@ -49,20 +49,20 @@ class Goals(Base):
 
     def test_words_are_kept_and_posts_are_counted_from_drafts(self):
         reply = goals.command(self.s, self.conn, "Hindi dubbing seekhna", NOW)
-        self.assertIn("Ise Vidur gin nahi sakta", reply)
-        self.assertIn("Hindi dubbing seekhna — Vidur gin nahi sakta", reply)
+        self.assertIn("Vidur can't count this one", reply)
+        self.assertIn("Hindi dubbing seekhna — Vidur can't count this", reply)
         goals.command(self.s, self.conn, "telegram: 2 posts a week", NOW)
         d = drafts.add(self.conn, "hello", made_by="vidur", now=NOW)
         self.conn.execute("UPDATE drafts SET state = 'posted', posted_at = ? WHERE id = ?", (NOW, d))
-        self.assertIn("Telegram channel: 2 posts a week — 1 of 2 · 1 baaki", goals.text(self.s, self.conn, NOW))
+        self.assertIn("Telegram channel: 2 posts a week — 1 of 2 · 1 left", goals.text(self.s, self.conn, NOW))
         self.assertIsNone(goals.parse(self.s, self.conn, "riya: 3 posts a week")["kind"],
                           "a YouTube channel has no 'posts': kept as words, never counted wrong")
 
     def test_drop(self):
         reply = goals.command(self.s, self.conn, "drop 2", NOW)
-        self.assertIn("Hata diya: Riya Cooks: 2 long videos a week.", reply)
+        self.assertIn("Removed: Riya Cooks: 2 long videos a week.", reply)
         self.assertEqual(len(goals.saved(self.s, self.conn)), 1)
-        self.assertIn("Goal 9 nahi mila", goals.command(self.s, self.conn, "drop 9", NOW))
+        self.assertIn("Goal 9 not found", goals.command(self.s, self.conn, "drop 9", NOW))
 
 
 class Tracker(Base):
@@ -82,14 +82,14 @@ class Tracker(Base):
         self.conn.execute("UPDATE channels SET subscribers = 985 WHERE id = ?", (OWN,))
         private(self.conn)
         text = monetise.text(s, self.conn, NOW)
-        self.assertIn("Vidur · monetise tracker · Sun 10 Jan (Google ka data Fri 8 Jan tak)", text)
-        self.assertIn("1. RIYA COOKS · Shorts pe zor", text)
-        self.assertIn("Subscribers 985 of 1,000 · roz +2 → is raftaar se lagbhag 18 Jan (1 Feb se pehle).", text)
-        self.assertIn("Shorts views (90 din) 60 hazaar of 1 crore (0.6%) · roz 1,000 → is raftaar se 3 saal mein "
-                      "bhi nahi.", text, "90 days of 1,000 a day is never 1 crore")
-        self.assertIn("1 Feb tak (22 din): is raftaar se nahi. Chahiye roz 4.1 lakh Shorts views (Shorts views wala "
-                      "raasta paas hai; aaj ki raftaar ka 414 guna).", text)
-        self.assertIn("Pehla level (fan funding", text)
+        self.assertIn("Vidur · monetise tracker · Sun 10 Jan (Google data up to Fri 8 Jan)", text)
+        self.assertIn("1. RIYA COOKS · Shorts focus", text)
+        self.assertIn("Subscribers 985 of 1,000 · +2 a day → about 18 Jan at this pace (before 1 Feb).", text)
+        self.assertIn("Shorts views (90 days) 60 hazaar of 1 crore (0.6%) · 1,000 a day → not within 3 years at this "
+                      "pace.", text, "90 days of 1,000 a day is never 1 crore")
+        self.assertIn("By 1 Feb (22 days): not at this pace. Needed: 4.1 lakh Shorts views a day (the Shorts views "
+                      "path is closer; 414 times today's pace).", text)
+        self.assertIn("First level (fan funding", text)
 
 
 class Board(Base):
@@ -105,14 +105,14 @@ class Board(Base):
         private(self.conn, days=14)
         self.conn.commit()
         text = scoreboard.text(self.s, self.conn, NOW)
-        self.assertIn("Vidur · scoreboard · pichhle 7 din (Sun 3 Jan – Sat 9 Jan)", text)
+        self.assertIn("Vidur · scoreboard · last 7 days (Sun 3 Jan – Sat 9 Jan)", text)
         self.assertIn("Upload: 3 Shorts.", text)
-        self.assertIn("views gine nahi ja sake", text, "no notes of each video from before the 7 days")
+        self.assertIn("views could not be counted", text, "no notes of each video from before the 7 days")
         self.assertIn("Google (2 Jan–8 Jan): 10 hazaar views (+0%)", text)
-        self.assertIn("Sabse achha: \"Paneer in 30 seconds\" · Short · 5.0x normal · https://youtu.be/hit", text)
-        self.assertIn("Sabse kamzor: \"Dal again\" · Short · 0.2x normal", text)
+        self.assertIn("Best: \"Paneer in 30 seconds\" · Short · 5.0x normal · https://youtu.be/hit", text)
+        self.assertIn("Weakest: \"Dal again\" · Short · 0.2x normal", text)
         self.assertNotIn("Too young", text, "a video needs 3 days before it is judged")
-        self.assertIn("INSTAGRAM\nAbhi juda nahi", text)
+        self.assertIn("INSTAGRAM\nNot connected yet", text)
         self.assertNotIn("GITHUB", text, "no GitHub name in the settings: no section")
 
     def test_github(self):
@@ -126,8 +126,8 @@ class Board(Base):
         self.assertEqual(len(self.net.urls("users/someone")), 1, "once a day")
         self.conn.execute("INSERT INTO github_repos (repo, day, stars, forks) VALUES ('tool', '2027-01-02', 9, 2)")
         text = scoreboard.text(self.s, self.conn, NOW)
-        self.assertIn("GITHUB\n1 public repos, 12 stars (+3 in 7 din).\n- tool: 12 stars, 2 forks · newest release v1.2 "
-                      "2027-01-05", text)
+        self.assertIn("GITHUB\n1 public repos, 12 stars (+3 in 7 days).\n- tool: 12 stars, 2 forks · newest release "
+                      "v1.2 2027-01-05", text)
         self.assertNotIn("copy", text, "forks of other people's projects are not his")
 
 
@@ -189,7 +189,7 @@ class Instagram(Base):
         self.assertEqual(len(self.net.calls), calls)
         text = scoreboard.text(self.s, self.conn, NOW)
         self.assertIn("- Riya Cooks (@riya.cooks): 3,500 views (+0%), reach 2,100; followers 900; 1 post.", text)
-        self.assertIn("Sabse achha: \"Paneer reel\" · 4,200 views · https://www.instagram.com/reel/m1/", text)
+        self.assertIn("Best: \"Paneer reel\" · 4,200 views · https://www.instagram.com/reel/m1/", text)
 
     def test_a_refused_metric_set_is_asked_one_by_one(self):
         self.sign_in()
@@ -233,23 +233,26 @@ class Review(Base):
         private(self.conn)
         self.conn.commit()
         text = review.text(self.s, self.conn, now=NOW, use_ai=False)
-        self.assertTrue(text.startswith("Vidur · hafte ka business review · Sun 3 Jan – Sat 9 Jan\n"))
-        self.assertIn("GOALS: 0 of 2 poore\n✗ Riya Cooks: 7 Shorts a week: 3 of 7\n✗ Riya Cooks: 2 long videos a week: "
+        self.assertTrue(text.startswith("Vidur · weekly business review · Sun 3 Jan – Sat 9 Jan\n"))
+        self.assertIn("GOALS: 0 of 2 met\n✗ Riya Cooks: 7 Shorts a week: 3 of 7\n✗ Riya Cooks: 2 long videos a week: "
                       "0 of 2", text)
-        self.assertIn("Riya Cooks: plan mein 1 Short + 1 long; aaye 3 Shorts.", text)
+        self.assertIn("Riya Cooks: planned 1 Short + 1 long; posted 3 Shorts.", text)
         self.assertIn("1. RIYA COOKS\nUpload: 3 Shorts.", text)
-        self.assertIn("MONETISE (1 Feb 2027 tak)\nRiya Cooks: 1 Feb tak (22 din): is raftaar se nahi.", text)
-        self.assertIn("Vidur ka hit rate", text)
+        self.assertIn("MONETISE (by 1 Feb 2027)\nRiya Cooks: By 1 Feb (22 days): not at this pace.", text)
+        self.assertIn("Vidur's hit rate", text)
         self.assertLess(len(text), 3901)
 
     def test_no_plan_and_the_decision_line(self):
         self.s.data["ai"]["advisor"] = {"service": "groq", "model": "openai/gpt-oss-120b"}
-        answers = iter(["Faisla: Shorts pe raho ya long shuru karo? Shorts pe raho, 2 long ka goal 0 raha.",
-                        "Faisla: 50 Shorts daalo.", "Faisla: 60 Shorts daalo."])
+        answers = iter(["Decision: stay on Shorts or start long videos? Stay on Shorts: the goal of 2 long ended at 0.",
+                        "Decision: post 50 Shorts.", "Decision: post 60 Shorts."])
         asked = fake_groq(self.net, lambda system, prompt: next(answers))
         text = review.text(self.s, self.conn, pool(self.conn), NOW)
-        self.assertIn("Saturday wala plan nahi tha", text)
-        self.assertIn("Sat 9 Jan\n\nFaisla: Shorts pe raho ya long shuru karo?", text)
-        self.assertIn("ONE decision", asked[0]["messages"][0]["content"])
+        self.assertIn("There was no Saturday plan", text)
+        self.assertIn("Sat 9 Jan\n\nDecision: stay on Shorts or start long videos?", text)
+        system = asked[0]["messages"][0]["content"]
+        self.assertIn("ONE decision", system)
+        self.assertIn('Start the first line with "Decision:"', system)
+        self.assertIn('plain English, addressed to him as "you"', system)
         text = review.text(self.s, self.conn, pool(self.conn), NOW + 1)
         self.assertNotIn("50 Shorts", text, "a number the review doesn't have: the line is dropped")

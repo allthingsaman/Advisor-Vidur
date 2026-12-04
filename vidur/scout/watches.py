@@ -122,12 +122,12 @@ def show(settings, conn, pool, home, wid: str, now: int, new: bool = False) -> s
     """For a command: today's list again, or a new one (new=True, or when there is none today)."""
     w = get(settings, conn, wid)
     if w is None:
-        return f"'{wid}' naam ki koi watch nahi. Sab watches: /watches"
+        return f"No watch named '{wid}'. All watches: /watches"
     again = COMMAND.get(w["id"], f"/watches {w['id']}")
     last = ran_today(settings, conn, w["id"], now)
     if not new and last:
         when = dt.datetime.fromtimestamp(last["at"], settings.tz).strftime("%H:%M")
-        return f"{last['text']}\n\n(Ye aaj {when} wali list hai. Uske baad ka naya: {again} new)"
+        return f"{last['text']}\n\n(This is today's {when} list. For anything newer: {again} new)"
     return run(settings, conn, pool, home, w, now)[0]
 
 
@@ -139,24 +139,26 @@ def clip(settings, conn, arg: str, now: int) -> str:
     last = db.get_meta(conn, "watch_last:clips") or {}
     listed = {i["n"]: i for i in last.get("items") or []}
     if not numbers:
-        return "Kaunsa video? Clip Scout ki list ka number likho: /clip 3 (ya /clip 3 7). List: /clips"
+        return "Which video? Write its number from the Clip Scout list: /clip 3 (or /clip 3 7). List: /clips"
     if not listed and last.get("text"):         # a list made before /clip existed (4 Dec 2026, numbered per section)
-        return "Ye list /clip se pehle ki hai (har section ka number alag tha). /clip agli Clip Scout list se chalega."
+        return ("This list is from before /clip existed (each section had its own numbers). /clip will work from the "
+                "next Clip Scout list.")
     if not listed:
-        return "Abhi koi Clip Scout list nahi. Pehle /clips"
+        return "There is no Clip Scout list yet. Run /clips first."
     missing = [n for n in numbers if n not in listed]
     if missing:
         when = dt.datetime.fromtimestamp(last["at"], settings.tz).strftime("%d %b %H:%M")
-        return f"Pichhli list ({when}) mein {', '.join(map(str, missing))} nahi: 1 se {max(listed)} tak hain. List: /clips"
+        return (f"The last list ({when}) has no {', '.join(map(str, missing))}: it runs from 1 to {max(listed)}. "
+                "List: /clips")
     brand = str(settings.get("scout.clips.clipkaro_brand") or "").strip()
-    out = ["ClipKaro ke liye: ~/Desktop/Vishwakarma/ClipKaro mein Claude Code chat kholo aur ye bhejo"
-           + (" (ek video ek baar mein):" if len(numbers) > 1 else ":")]
+    out = ["For ClipKaro: open a Claude Code chat in ~/Desktop/Vishwakarma/ClipKaro and send this"
+           + (" (one video at a time):" if len(numbers) > 1 else ":")]
     for n in dict.fromkeys(numbers):
         i = listed[n]
         learn.pick(conn, "clips", i, now)
         out += ["", f"https://youtu.be/{i['id']}" + (f"\nBrand: {brand}" if brand else "")]
         out.append(f"({i['cat']} · {cut(i['title'], 70)} · {i['channel']})")
-    out.append("\nYaad rakh liya: Clip Scout aage aise videos aur is channel ko upar rakhega.")
+    out.append("\nNoted: from now on Clip Scout will rank videos like this, and this channel, higher.")
     return "\n".join(out)
 
 
@@ -166,10 +168,10 @@ def add(conn, about: str, at: str = "09:00", on: bool = False, now: int = 0, nam
         top: int = 5) -> dict:
     about = " ".join(str(about or "").split())[:80]
     if not about:
-        raise ValueError("Kis cheez ki watch? Jaise: /watches add GTA 6 9am")
+        raise ValueError("A watch for what? For example: /watches add GTA 6 9am")
     items = _custom(conn)
     if len(items) >= MAX_CUSTOM:
-        raise ValueError(f"Pehle se {MAX_CUSTOM} watches hain. Ek hatao: /watches drop W1")
+        raise ValueError(f"You already have {MAX_CUSTOM} watches. Remove one: /watches drop W1")
     number = max([int(w["id"][1:]) for w in items if re.fullmatch(r"W\d+", w.get("id", ""))] or [0]) + 1
     w = {"id": f"W{number}", "name": cut(" ".join(str(name or about).split()), 40), "about": about, "time": at,
          "top": max(1, min(int(top or 5), 10)), "on": bool(on), "made_at": now}
@@ -181,9 +183,9 @@ def add(conn, about: str, at: str = "09:00", on: bool = False, now: int = 0, nam
 def check_time(at: str | None) -> str | None:
     """An error in plain words, or None when the time is fine."""
     if at is None:
-        return "Time samajh nahi aaya. Aise likho: 9am, 9:30pm ya 21:00."
+        return "I couldn't read that time. Write it like this: 9am, 9:30pm or 21:00."
     if not EARLIEST <= parse_hhmm(at) <= LATEST:
-        return "Watch subah 6 baje se raat 10:45 ke beech hi bhej sakta hoon."
+        return "I can only send a watch between 6 AM and 10:45 PM."
     return None
 
 
@@ -213,24 +215,24 @@ def drop(settings, conn, wid: str) -> dict | None:
 
 
 def list_text(settings, conn, now: int) -> str:
-    out = ["Vidur · Watches (roz ek baar, apne time pe)"]
+    out = ["Vidur · Watches (once a day, each at its own time)"]
     for w in all_watches(settings, conn):
-        what = w["name"] if w["own"] else f"{w['name']} (khoj: {w['about']})"
-        state = "chalu" if w["on"] else "band"
+        what = w["name"] if w["own"] else f"{w['name']} (search: {w['about']})"
+        state = "on" if w["on"] else "off"
         if not w["on"] and not w["own"]:
-            state += f", chalu karne ke liye: /watches on {w['id']}"
+            state += f", to turn it on: /watches on {w['id']}"
         if w["id"] == "jobs" and not (settings.get("scout.jobs.roles") or settings.get("scout.jobs.skills")):
-            state += ", roles aur skills settings mein nahi"
-        line = f"{w['id']} · {what} · roz {w['time']} · {state}"
+            state += ", roles and skills are not in the settings"
+        line = f"{w['id']} · {what} · daily at {w['time']} · {state}"
         last = db.get_meta(conn, f"watch_last:{w['id']}") or {}
         if last.get("at"):
             when = dt.datetime.fromtimestamp(last["at"], settings.tz)
-            day = "aaj" if _day(settings, last["at"]) == _day(settings, now) else f"{when:%d %b}"
-            line += f" · pichhli list {day} {when:%H:%M} ({last.get('new', 0)} naye)"
+            day = "today" if _day(settings, last["at"]) == _day(settings, now) else f"{when:%d %b}"
+            line += f" · last list {day} {when:%H:%M} ({last.get('new', 0)} new)"
         out.append(line)
-    out += ["", "Abhi dekho: /clips, /news, /jobs, /watches W1 (nayi list ke liye peeche 'new')",
-            "Badlo: /watches off clips · /watches time news 9:30am · /watches add GTA 6 9am · /watches drop W1",
-            "Ya bas likho: \"roz 9 baje GTA 6 ki khabar bhejo\"."]
+    out += ["", "See now: /clips, /news, /jobs, /watches W1 (add 'new' at the end for a fresh list)",
+            "Change: /watches off clips · /watches time news 9:30am · /watches add GTA 6 9am · /watches drop W1",
+            "Or just write: \"send me GTA 6 news every day at 9am\"."]
     return "\n".join(out)
 
 
@@ -244,8 +246,8 @@ def command(settings, conn, pool, home, arg: str, now: int) -> str:
         on = m.group(1).lower() in ("on", "chalu")
         w = change(settings, conn, m.group(2), on=on)
         if w is None:
-            return f"'{m.group(2)}' naam ki koi watch nahi. Sab watches: /watches"
-        return (f"{w['id']} ({w['name']}) ab {'chalu: roz ' + w['time'] + ' baje aayegi' if on else 'band'}.\n\n"
+            return f"No watch named '{m.group(2)}'. All watches: /watches"
+        return (f"{w['id']} ({w['name']}) is now {'on: it comes daily at ' + w['time'] if on else 'off'}.\n\n"
                 + list_text(settings, conn, now))
     m = re.fullmatch(r"(?:time|samay)\s+(\w+)\s+(.+)", arg, re.I)
     if m:
@@ -255,15 +257,15 @@ def command(settings, conn, pool, home, arg: str, now: int) -> str:
             return problem
         w = change(settings, conn, m.group(1), time=at)
         if w is None:
-            return f"'{m.group(1)}' naam ki koi watch nahi. Sab watches: /watches"
-        return f"{w['id']} ({w['name']}) ab roz {at} baje.\n\n" + list_text(settings, conn, now)
+            return f"No watch named '{m.group(1)}'. All watches: /watches"
+        return f"{w['id']} ({w['name']}) now comes daily at {at}.\n\n" + list_text(settings, conn, now)
     m = re.fullmatch(r"(?:drop|hatao|remove)\s+(\w+)", arg, re.I)
     if m:
         w = drop(settings, conn, m.group(1))
         if w is None:
-            return (f"'{m.group(1)}' hata nahi sakta: Vidur ki apni watch (clips, news, jobs) band hoti hai, hat-ti "
-                    f"nahi (/watches off {m.group(1)}); ya is naam ki watch hai hi nahi.")
-        return f"Hata di: {w['id']} {w['name']}.\n\n" + list_text(settings, conn, now)
+            return (f"Can't remove '{m.group(1)}': Vidur's own watches (clips, news, jobs) can be turned off but not "
+                    f"removed (/watches off {m.group(1)}); or there is no watch by that name.")
+        return f"Removed: {w['id']} {w['name']}.\n\n" + list_text(settings, conn, now)
     # a time needs a colon or am/pm/baje, so "add GTA 6" is about GTA 6, not GTA at 6 AM
     m = re.fullmatch(r"add\s+(.+?)(?:\s+(?:at\s+)?(\d{1,2}:\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm|baje)))?", arg, re.I)
     if m:
@@ -275,9 +277,9 @@ def command(settings, conn, pool, home, arg: str, now: int) -> str:
             w = add(conn, m.group(1), at, on=True, now=now)
         except ValueError as e:
             return str(e)
-        return (f"Watch {w['id']} bana di: \"{w['about']}\", roz {at} baje (sirf naya, kuch naya na ho to kuch nahi "
-                f"aayega). Abhi ki list: /watches {w['id']}\n\n" + list_text(settings, conn, now))
+        return (f"Watch {w['id']} created: \"{w['about']}\", daily at {at} (only what is new; when nothing is new, "
+                f"nothing comes). See it now: /watches {w['id']}\n\n" + list_text(settings, conn, now))
     m = re.fullmatch(r"(\w+)(?:\s+(new|naya|nayi|fresh))?", arg, re.I)
     if m:
         return show(settings, conn, pool, home, m.group(1), now, new=bool(m.group(2)))
-    return "Ye samajh nahi aaya.\n\n" + list_text(settings, conn, now)
+    return "I didn't understand that.\n\n" + list_text(settings, conn, now)

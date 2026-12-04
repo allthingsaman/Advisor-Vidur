@@ -8,7 +8,7 @@ How the code is written is in [building.md](building.md).
 
 *1 Dec 2026 (second version: renamed from Odin, with the publisher, the business advisor and the configuration page).*
 *Built and running: the core code, the plugin, the timed jobs, the Vidur tab (4 Dec 2026, Vidur 0.12.0) and Telegram buttons
-(4 Dec 2026, Vidur 0.13.0).*
+(4 Dec 2026, Vidur 0.13.0), and English by default with a language line on each reply (4 Dec 2026, Vidur 0.14.0).*
 
 ## In simple words
 
