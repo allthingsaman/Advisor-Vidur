@@ -80,13 +80,18 @@ def _standouts(settings, conn, own, now, top) -> tuple[list[str], bool]:
     return out, quiet
 
 
-def _ideas(settings, conn, own, now) -> list[str]:
+def _ideas(settings, conn, own, now, ids: list | None = None) -> list[str]:
+    """The channel's best long video and best Short of the week (an idea he skipped steps aside for the next one).
+    `ids`, when given, gets their ids."""
     week = ideas.week_of(now, settings.tz)
     out = []
     for kind in ("long", "short"):
         r = conn.execute("SELECT id, title, rating, role, facts FROM ideas WHERE channel = ? AND week = ? AND kind = ? "
-                         "AND state != 'off' ORDER BY rating DESC LIMIT 1", (own["slug"], week, kind)).fetchone()
+                         "AND state NOT IN ('off', 'skipped') ORDER BY rating DESC LIMIT 1",
+                         (own["slug"], week, kind)).fetchone()
         if r:
+            if ids is not None:
+                ids.append(r["id"])
             out.append(f"{r['id']} · {'long video' if kind == 'long' else 'Short'} · {ideas.rating_text(r)} · "
                        f"{r['title'][:80]}")
     return out
@@ -178,14 +183,18 @@ def linkedin_lines(conn, now: int) -> list[str]:
 
 
 def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai: bool = True,
-            make_draft: bool = True, hot: list[str] | None = None) -> str:
-    """The whole brief as one Telegram message. `hot`: the morning's hot alerts (text blocks), shown on top."""
+            make_draft: bool = True, hot: list[str] | None = None, found: dict | None = None) -> str:
+    """The whole brief as one Telegram message. `hot`: the morning's hot alerts (text blocks), shown on top.
+    `found`, when given, gets what the buttons need: {"ideas": the top ideas' ids, "draft": the channel draft's
+    number or None}."""
+    top_ids: list[str] = []
     now = int(now if now is not None else time.time())
     today = dt.datetime.fromtimestamp(now, settings.tz)
     own_channels = settings.channels("own")
 
     def build(top: int) -> list[str]:
         parts = []
+        top_ids.clear()
         mine = _own(settings, conn, home, now)
         if mine:
             parts += ["TUMHARE CHANNELS (YouTube ke numbers 2 se 3 din peeche chalte hain)", ""]
@@ -196,7 +205,7 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
                 note = "kuch khaas nahi chala; sabse aage ye" if quiet else "watched channels, pichhle 3 din"
                 parts += [f"{own['niche'].upper()} MEIN KYA CHAL RAHA HAI ({note})", ""]
                 parts += [f"{n}. {x}\n" for n, x in enumerate(items, 1)]
-        idea_lines = [(own, _ideas(settings, conn, own, now)) for own in own_channels]
+        idea_lines = [(own, _ideas(settings, conn, own, now, top_ids)) for own in own_channels]
         if any(lines for _, lines in idea_lines):
             parts += ["IS HAFTE KE TOP IDEAS (" + ideas.check_line(conn).split(".")[0].replace("Ratings: ", "ratings ")
                       + ")", ""]
@@ -223,7 +232,7 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     facts = "\n".join(body).strip()
     tip = advice(settings, pool, facts) if use_ai else ""
 
-    draft_part = ""
+    draft_part, did = "", None
     if make_draft and settings.get("publish.telegram_channel"):
         post = channel_post(settings, conn, now)
         if post:
@@ -245,4 +254,6 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     if draft_part:
         text += "\n\n" + draft_part
         drafts.mark_shown(conn, did, now)
+    if found is not None:
+        found.update(ideas=[i for i in top_ids if i in text], draft=did)
     return text

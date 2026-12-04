@@ -55,6 +55,9 @@ class Ctx:
     def register_hook(self, name, callback):
         self.hooks[name] = callback
 
+    def register_telegram_handler(self, factory):
+        self.telegram = factory
+
 
 class PluginHome(Base):
     """A pretend Hermes home folder with the plugin registered."""
@@ -84,8 +87,9 @@ class PluginHome(Base):
     def tool(self, name, **params):
         return json.loads(self.ctx.tools[name][1](params))
 
-    def command(self, name, arg="", user="111", platform="telegram"):
-        return self.ctx.commands[name](arg, source=SimpleNamespace(user_id=user, platform=platform))
+    def command(self, name, arg="", user="111", platform="telegram", chat=None):
+        source = SimpleNamespace(user_id=user, platform=platform, **({"chat_id": chat} if chat else {}))
+        return self.ctx.commands[name](arg, source=source)
 
 
 class Plugin(PluginHome):
@@ -316,7 +320,8 @@ class PluginIdeas(PluginHome):
         got = self.tool("vidur_scout", action="add", about="GTA 6", time="9pm")
         self.assertEqual((got["watch"], got["on"]), ("W1", False), "a watch asked for by message waits for his yes")
         self.assertIn("Vidur · W1 GTA 6", got["sample_list"])
-        self.assertIn("roz 21:00", got["tell_aman"])
+        self.assertIn("Roz 21:00 baje", got["tell_aman"])
+        self.assertIn('clarify tool', got["tell_aman"], "the yes is asked with Hermes' Haan / Nahi buttons")
         self.assertIn("W1: on, daily at 21:00", self.tool("vidur_scout", action="on", watch="W1")["result"])
         self.assertIn("can only be switched off", self.tool("vidur_scout", action="drop", watch="news")["result"])
         self.assertEqual(self.command("clips", user="999"), "Only the owner can do that.")
@@ -324,7 +329,7 @@ class PluginIdeas(PluginHome):
     def test_rules_and_what_was_learned(self):
         got = self.tool("vidur_learn", action="add", rule="'journey' word mat likho", place="linkedin")
         self.assertFalse(got["on"], "a rule saved in the chat waits for his yes")
-        self.assertIn("pakka?", got["tell_aman"])
+        self.assertIn('"Pakka?", with exactly two choices, "Haan" and "Nahi"', got["tell_aman"])
         self.assertIn(f"/rule on {got['rule']}", self.command("rule"))
         self.assertIn("is on", self.tool("vidur_learn", action="confirm", rule=str(got["rule"]))["result"])
         self.assertIn("Rule 2 rakh liya [Clip Scout]", self.command("rule", "clips: cricket mat bhejo"))
@@ -332,3 +337,83 @@ class PluginIdeas(PluginHome):
         self.assertIn("Rules: 2 chalu", self.tool("vidur_learn", action="learned")["learned"])
         self.assertEqual(self.command("rule", "x", user="999"), "Only the owner can do that.")
         self.assertEqual(self.net.calls, [], "no AI and no internet")
+
+
+class PluginButtons(PluginIdeas):
+    """Cards with buttons in his Telegram chat, and a tap reaching Vidur through Hermes' Telegram app."""
+
+    def telegram(self, call):
+        method = call["url"].rsplit("/", 1)[-1]
+        self.sent.append((method, json.loads(call["body"]) if call["body"] else {}))
+        return __import__("vidur").net.Response(200, b'{"ok": true, "result": {"message_id": 50}}')
+
+    def setUp(self):
+        super().setUp()
+        self.sent = []
+        self.net.on("api.telegram.org", self.telegram)
+
+    def test_in_his_chat_vidur_sends_the_card_himself_with_its_buttons(self):
+        self.assertIsNone(self.command("idea", self.idea, chat="111"), "Hermes sends nothing more")
+        method, body = self.sent[0]
+        self.assertEqual((method, body["chat_id"], body["parse_mode"]), ("sendMessage", "111", "HTML"))
+        self.assertIn("RATING KE 4 HISSE", body["text"])
+        self.assertEqual([b["text"] for b in body["reply_markup"]["inline_keyboard"][0]], ["✅ Le liya", "✖ Chhodo"])
+        self.assertIsNone(self.command("ideas", chat="111"))
+        self.assertEqual(self.sent[1][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], f"vd:io:{self.idea}")
+        self.tool("vidur_draft", text="Aaj ka post")
+        self.assertIsNone(self.command("drafts", "1", chat="111"))
+        self.assertEqual(self.sent[2][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "vd:dp:1")
+        self.assertIsNone(self.command("drafts", chat="111"))
+        self.assertIsNone(self.command("brief", chat="111"))
+        self.assertTrue(self.sent[-1][1]["text"].startswith("Vidur · subah ka update"))
+        self.assertIn(f"vd:io:{self.idea}", json.dumps(self.sent[-1][1]["reply_markup"]), "the top ideas open")
+        self.assertEqual(self.command("post", "9", chat="111"), "There is no draft #9. See /drafts.",
+                         "commands without buttons answer the old way")
+
+    def test_elsewhere_or_when_telegram_fails_the_same_text_goes_the_old_way(self):
+        self.assertIn("RATING KE 4 HISSE", self.command("idea", self.idea), "no chat known: plain text")
+        self.assertIn("RATING KE 4 HISSE", self.command("idea", self.idea, platform="cli", chat="1"))
+        self.assertEqual(self.sent, [])
+        self.net.on("api.telegram.org", lambda call: __import__("vidur").net.Response(502, b"{}"))
+        reply = self.command("idea", self.idea, chat="111")
+        self.assertIn("RATING KE 4 HISSE", reply)
+        self.assertIn(f"Lena hai: /pack {self.idea}", reply, "the text still says the command")
+
+    def test_a_tap_reaches_vidur_only_through_his_own_button_prefix(self):
+        import asyncio
+        import types
+        added = []
+
+        class Handler:
+            def __init__(self, callback, pattern=None):
+                self.callback, self.pattern = callback, pattern
+        ext = types.ModuleType("telegram.ext")
+        ext.CallbackQueryHandler = Handler
+        tg = types.ModuleType("telegram")
+        tg.ext = ext
+        old = {k: sys.modules.get(k) for k in ("telegram", "telegram.ext")}
+        sys.modules.update({"telegram": tg, "telegram.ext": ext})
+        self.addCleanup(lambda: [sys.modules.pop(k, None) if v is None else sys.modules.__setitem__(k, v)
+                                 for k, v in old.items()])
+        self.ctx.telegram(SimpleNamespace(add_handler=added.append), object())
+        self.assertEqual(added[0].pattern, r"^vd:", "Hermes' own buttons are left alone")
+        button = SimpleNamespace(text="✖ Chhodo", callback_data=f"vd:is:{self.idea}")
+        message = SimpleNamespace(chat_id=111, message_id=9,
+                                  reply_markup=SimpleNamespace(inline_keyboard=[[button]]))
+
+        def tap(user):
+            q = SimpleNamespace(id="q9", data=f"vd:is:{self.idea}", from_user=SimpleNamespace(id=user), message=message)
+
+            async def run():
+                await added[0].callback(SimpleNamespace(callback_query=q), None)
+                await asyncio.gather(*list(self.plugin._TASKS))
+            asyncio.run(run())
+        tap(999)
+        self.assertEqual(self.sent[0][1]["text"], "Ye button sirf owner ke liye hai.")
+        conn = db.connect(self.home / "vidur.db")
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute("SELECT state FROM ideas WHERE id = ?", (self.idea,)).fetchone()[0], "new")
+        tap(111)
+        self.assertEqual([m for m, _ in self.sent[1:]], ["answerCallbackQuery", "editMessageReplyMarkup"])
+        self.assertEqual(conn.execute("SELECT state FROM ideas WHERE id = ?", (self.idea,)).fetchone()[0], "skipped")
+

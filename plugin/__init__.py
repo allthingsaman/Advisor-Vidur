@@ -15,11 +15,15 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       /score, /monetise, /goals, /target, /weekreview,
                       /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them),
                       /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned)
+  Buttons (code only): Le liya / Chhodo on an idea, a button per idea or draft under a list, Post (with a second
+                      tap) / Skip on a draft, a number per Clip Scout video. Only the owner's taps count;
+                      each does what its command does (vidur/buttons.py).
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -28,16 +32,16 @@ import time
 from pathlib import Path
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, marks, monetise, pack,
+    from .vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, monetise,
                         paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
-    from .vidur.publish import drafts, writer
+    from .vidur.publish import drafts, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, marks, monetise, pack,
+    from vidur import (alerts, audit, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, monetise,
                        paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
-    from vidur.publish import drafts, writer
+    from vidur.publish import drafts, telegram, writer
     from vidur.scout import watches as scout
 
 
@@ -53,7 +57,8 @@ delegate_task computer_use image_generate""".split())
 BLOCKED_PREFIXES = ("browser_", "computer_")
 META_TOOLS = frozenset({"tool_call", "tool_describe"})     # Hermes' "call a tool by name" helpers
 BLOCK_MESSAGE = ("Blocked by Vidur's rules: no terminal, files, code, browser or sending messages. "
-                 "Answer without it, or say in one line what is missing. Posting happens only through Aman's /post.")
+                 "Answer without it, or say in one line what is missing. Posting happens only through Aman's /post "
+                 "or his own two-tap Post button.")
 
 
 def _open():
@@ -140,7 +145,8 @@ def tool_ideas(params):
         now = int(time.time())
         week = ideas.week_of(now, settings.tz)
         want = (params.get("channel") or "").strip()
-        rows = conn.execute("SELECT * FROM ideas WHERE week = ? AND state != 'off' ORDER BY channel, kind, rating DESC",
+        rows = conn.execute("SELECT * FROM ideas WHERE week = ? AND state NOT IN ('off', 'skipped') "
+                            "ORDER BY channel, kind, rating DESC",
                             (week,)).fetchall()
         lines = [ideas.check_line(conn)]
         for r in rows:
@@ -191,10 +197,7 @@ def tool_linkedin(params):
 
 def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
     """Mark the idea taken, make its pack on the server, and return the reply for Telegram."""
-    taken = marks.take(conn, idea_id, via)
-    pool = keys.KeyPool.from_env(settings, conn)
-    got = pack.make(settings, conn, pool, taken["id"], home)
-    return cards.pack_reply(settings, got, again=taken["again"])
+    return cards.take(settings, conn, home, idea_id, via)
 
 
 def tool_pack(params):
@@ -245,9 +248,9 @@ def tool_scout(params):
             sample, _ = scout.run(settings, conn, pool, home, w, now)
             return {"watch": w["id"], "on": False, "sample_list": sample,
                     "tell_aman": f"Watch {w['id']} is made but OFF until he says yes. Show him the sample list exactly "
-                                 f"as it is and ask in one line: roz {at} baje aisi list chahiye? Only after his yes, "
-                                 f"call vidur_scout with action 'on' and watch '{w['id']}'. He can also send "
-                                 f"/watches on {w['id']}."}
+                                 f"as it is, then ask with the clarify tool: \"Roz {at} baje aisi list chahiye?\" "
+                                 "with exactly two choices, \"Haan\" and \"Nahi\". Only after Haan, call vidur_scout "
+                                 f"with action 'on' and watch '{w['id']}'. He can also send /watches on {w['id']}."}
         if action in ("on", "off", "time"):
             values = {"on": action == "on"} if action != "time" else {"time": scout.parse_time(params.get("time"))}
             problem = scout.check_time(values["time"]) if action == "time" else None
@@ -278,9 +281,10 @@ def tool_learn(params):
         if action == "add":
             r = learn.add_rule(conn, str(params.get("rule") or ""), params.get("place"), via="chat", waiting=True)
             return {"rule": r["id"], "place": r["place"], "text": r["text"], "on": False,
-                    "tell_aman": f"Rule {r['id']} is saved but WAITS for his yes. Repeat it to him in one line exactly "
-                                 f"as saved and ask: pakka? Only after his yes call vidur_learn with action 'confirm' "
-                                 f"and rule {r['id']}. He can also send /rule on {r['id']}."}
+                    "tell_aman": f"Rule {r['id']} is saved but WAITS for his yes. Ask with the clarify tool, the "
+                                 f"rule in one line exactly as saved and then \"Pakka?\", with exactly two choices, "
+                                 f"\"Haan\" and \"Nahi\". Only after Haan call vidur_learn with action 'confirm' and "
+                                 f"rule {r['id']}. He can also send /rule on {r['id']}."}
         if action in ("confirm", "drop"):
             n = int(params.get("rule") or 0) if str(params.get("rule") or "").isdigit() else 0
             got = learn.confirm(conn, n) if action == "confirm" else learn.drop(conn, n)
@@ -374,13 +378,30 @@ def _from_owner(source) -> bool:
     return ok
 
 
+def _with_buttons(card, source, settings):
+    """A reply with buttons: in his Telegram chat Vidur sends it himself (Hermes can't put buttons under a command's
+    reply) and Hermes sends nothing; anywhere else, or if that fails, the same text goes back to Hermes."""
+    chat = getattr(source, "chat_id", None) if source is not None else None
+    if not card.keys or _platform(source) != "telegram" or not chat:
+        return card.plain()
+    try:
+        buttons.send(telegram.token(settings), str(chat), card)
+        return None
+    except buttons.Unsent as e:
+        return e.rest
+    except (telegram.SendError, OSError) as e:
+        log.warning("vidur: card with buttons not sent, sending it plain: %s", e)
+        return card.plain()
+
+
 def _command(fn, needs_owner: bool = True):
     def handler(raw_args: str = "", source=None, **kwargs):
         if needs_owner and not _from_owner(source):
             return "Only the owner can do that."
         home, settings, conn = _open()
         try:
-            return fn(settings, conn, home, (raw_args or "").strip())
+            got = fn(settings, conn, home, (raw_args or "").strip())
+            return _with_buttons(got, source, settings) if isinstance(got, buttons.Card) else got
         except drafts.DraftError as e:
             return str(e)
         except Exception as e:
@@ -391,18 +412,10 @@ def _command(fn, needs_owner: bool = True):
     return handler
 
 
-def _shown(settings, conn, home, draft_id) -> str:
-    """The draft exactly as it will go out (this records that he has seen it), with its picture."""
-    d = drafts.get(conn, draft_id)
-    drafts.show(conn, d["id"])
-    d = drafts.get(conn, d["id"])
-    return drafts.framed(d, settings.get("publish.telegram_channel_name") or "", settings.tz) + drafts.media_line(home, d)
-
-
 def cmd_drafts(settings, conn, home, arg):
     if arg:
-        return _shown(settings, conn, home, arg)
-    return drafts.queue(conn, tz=settings.tz)
+        return buttons.draft_card(settings, conn, home, arg)
+    return buttons.queue_card(settings, conn)
 
 
 def cmd_post(settings, conn, home, arg):
@@ -416,7 +429,7 @@ def cmd_linkedin(settings, conn, home, arg):
     _say("LinkedIn ka draft ban raha hai (lagbhag ek minute)...")
     pool = keys.KeyPool.from_env(settings, conn)
     got = writer.write(settings, conn, pool, home, arg or None)
-    return _shown(settings, conn, home, got["id"])
+    return buttons.draft_card(settings, conn, home, got["id"])
 
 
 # Where Hermes keeps the photos sent to the bot (the newer folder, and the older one some installs still use).
@@ -445,7 +458,9 @@ def cmd_image(settings, conn, home, arg):
     keep.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(shot, keep)                  # Hermes clears its own cache; the draft keeps its copy
     drafts.attach(conn, d["id"], str(keep))
-    return "Picture badal di.\n\n" + _shown(settings, conn, home, d["id"])
+    card = buttons.draft_card(settings, conn, home, d["id"])
+    card.text = "Picture badal di.\n\n" + card.text
+    return card
 
 
 def cmd_result(settings, conn, home, arg):
@@ -468,14 +483,14 @@ def cmd_ideas(settings, conn, home, arg):
         if channel is None:
             names = ", ".join(c["niche"] for c in settings.channels("own"))
             return f"'{arg}' kaunsa channel hai, samajh nahi aaya. Aise likho: /ideas gaming (ya: {names})."
-    return cards.week_list(settings, conn, channel=channel)
+    return buttons.ideas_card(settings, conn, channel)
 
 
 def cmd_idea(settings, conn, home, arg):
     if not arg:
         return "Kaunsa idea? /idea G12 (list: /ideas)."
     try:
-        return cards.card(settings, conn, arg)
+        return buttons.idea_card(settings, conn, arg)
     except ValueError as e:
         return str(e)
 
@@ -587,7 +602,8 @@ def _scout_list(which):
         now, new = int(time.time()), arg.lower() in ("new", "naya", "nayi", "fresh")
         if which == "clips" and (new or not scout.ran_today(settings, conn, which, now)):
             _say("Clip Scout dhoond raha hoon, ek minute…")
-        return scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
+        text = scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
+        return buttons.clips_card(conn, text) if which == "clips" else text
     return cmd
 
 
@@ -609,7 +625,9 @@ def cmd_learned(settings, conn, home, arg):
 
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
-    return report.morning(settings, conn, pool, home, use_ai=False)
+    found: dict = {}
+    text = report.morning(settings, conn, pool, home, use_ai=False, found=found)
+    return buttons.brief_card(conn, text, found)
 
 
 # Every hint is written as optional ("[N]", never "<N>"): Hermes leaves a command whose hint starts with "<" out of
@@ -654,6 +672,39 @@ COMMANDS = [
 REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"]}
 
 
+# --- buttons (code only; the AI is not involved) -------------------------------------------------------------
+
+_TASKS: set = set()                     # taps being worked on, kept so they aren't dropped half-way
+
+
+def _tap(user: str, chat: str, message_id, query_id: str, data: str, rows) -> None:
+    """One button tap, off Hermes' event loop. Only the owner's taps count."""
+    buttons.handle(_open, user in _owner_ids(), chat, message_id, query_id, data, rows)
+
+
+async def on_tap(update, context=None) -> None:
+    """Telegram calls this for a tap on one of Vidur's buttons ("vd:…"). The work runs in a thread, so Hermes keeps
+    reading messages meanwhile (making a pack takes half a minute)."""
+    q = getattr(update, "callback_query", None)
+    if q is None:
+        return
+    msg = getattr(q, "message", None)
+    board = getattr(getattr(msg, "reply_markup", None), "inline_keyboard", None) or ()
+    rows = [[(b.text, getattr(b, "callback_data", None) or "") for b in row] for row in board]
+    user = str(getattr(getattr(q, "from_user", None), "id", "") or "")
+    task = asyncio.get_running_loop().create_task(asyncio.to_thread(
+        _tap, user, str(getattr(msg, "chat_id", "") or ""), getattr(msg, "message_id", None), q.id, q.data or "", rows))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def telegram_buttons(application, adapter=None) -> None:
+    """Hermes hands over its Telegram app: Vidur listens only to taps on his own buttons ("vd:…"), so Hermes' own
+    buttons (approvals, clarify, pickers) keep working."""
+    from telegram.ext import CallbackQueryHandler
+    application.add_handler(CallbackQueryHandler(on_tap, pattern=r"^vd:"))
+
+
 def register(ctx):
     global _CTX
     _CTX = ctx
@@ -665,3 +716,5 @@ def register(ctx):
         ctx.register_command(name, _command(fn), description=description, args_hint=hint)
     ctx.register_hook("pre_tool_call", guard)
     ctx.register_hook("pre_llm_call", urdu_fix)
+    if hasattr(ctx, "register_telegram_handler"):
+        ctx.register_telegram_handler(telegram_buttons)

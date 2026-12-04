@@ -70,7 +70,7 @@ echo "3. Check on the server"
 ssh "$HOST" '/usr/bin/python3 -c "
 import os, sys
 sys.path.insert(0, os.path.expanduser(\"~/.hermes/plugins/vidur\"))
-import vidur, vidur.report, vidur.publish.drafts, vidur.publish.writer, vidur.publish.linkedin, vidur.scout.watches, vidur.tab
+import vidur, vidur.report, vidur.publish.drafts, vidur.publish.writer, vidur.publish.linkedin, vidur.scout.watches, vidur.tab, vidur.buttons
 from vidur import paths, settings
 home = paths.home()
 s = settings.load(home / paths.SETTINGS_FILE) if (home / paths.SETTINGS_FILE).exists() else None

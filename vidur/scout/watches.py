@@ -98,9 +98,12 @@ def run(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> t
     return text, len(keys)
 
 
-def timed(settings, conn, pool, home, now: int) -> str:
-    """For the timed job: the list of the first watch that is due, or "" (nothing due, or nothing new in it)."""
+def timed(settings, conn, pool, home, now: int, which: dict | None = None) -> str:
+    """For the timed job: the list of the first watch that is due, or "" (nothing due, or nothing new in it).
+    `which`, when given, gets the watch's id as "watch"."""
     for w in due(settings, conn, now):
+        if which is not None:
+            which["watch"] = w["id"]
         # marked first: a list that fails isn't tried again every 15 minutes (Clip Scout spends YouTube points)
         db.set_meta(conn, f"watch_sent:{w['id']}", _day(settings, now))
         conn.commit()

@@ -273,9 +273,12 @@ def asking_results(conn, now: int) -> list[dict]:
         "posted_at <= ? AND posted_at >= ? ORDER BY posted_at", (now - 2 * 86400, now - 7 * 86400))]
 
 
-def queue(conn, limit: int = 10, tz=None) -> str:
+def queue(conn, limit: int = 10, tz=None, ids: list | None = None) -> str:
+    """The drafts still waiting, newest first. `ids`, when given, gets their numbers (for the buttons that open them)."""
     rows = conn.execute("SELECT * FROM drafts WHERE state IN ('new', 'shown', 'failed', 'scheduled') ORDER BY id DESC "
                         "LIMIT ?", (limit,)).fetchall()
+    if ids is not None:
+        ids.extend(r["id"] for r in rows)
     if not rows:
         return "No drafts are waiting."
     lines = ["Drafts waiting (see one whole with /drafts N):"]

@@ -1,4 +1,5 @@
-"""The owner's marks on ideas. For now one mark: "taken" ("G12 liya"), which also makes the script pack.
+"""The owner's marks on ideas: "taken" ("G12 liya"), which also makes the script pack, and "skipped" (his "Chhodo"
+button), which takes the idea out of the week's plan, the morning's top ideas and that week's repeat alerts.
 
 Every mark is kept with its time, so a later step can learn from what he picks and measure Vidur's hit rate.
 """
@@ -9,6 +10,7 @@ import time
 from . import ideas
 
 TAKEN = "taken"
+SKIPPED = "skipped"
 
 
 def take(conn, idea_id: str, via: str, now: int | None = None) -> dict:
@@ -23,6 +25,27 @@ def take(conn, idea_id: str, via: str, now: int | None = None) -> dict:
     conn.execute("UPDATE ideas SET state = ?, updated_at = ? WHERE id = ?", (TAKEN, now, idea["id"]))
     conn.commit()
     return {**idea, "state": TAKEN, "again": again}
+
+
+def skip(conn, idea_id: str, via: str, now: int | None = None) -> dict:
+    """Mark an idea as skipped ("Chhodo"). An idea he already took stays taken: the idea comes back unchanged with
+    "refused": True. Raises ValueError for an unknown id. "G12 liya" or /pack G12 still takes a skipped idea."""
+    now = int(now if now is not None else time.time())
+    idea = ideas.get(conn, idea_id)
+    if idea is None:
+        raise ValueError(f"'{idea_id.strip()}' naam ka koi idea nahi hai. List: /ideas")
+    if idea["state"] in (TAKEN, "packed"):
+        return {**idea, "refused": True}
+    conn.execute("INSERT INTO marks (idea_id, mark, via, at) VALUES (?, ?, ?, ?)", (idea["id"], SKIPPED, via, now))
+    conn.execute("UPDATE ideas SET state = ?, updated_at = ? WHERE id = ?", (SKIPPED, now, idea["id"]))
+    conn.commit()
+    return {**idea, "state": SKIPPED, "refused": False}
+
+
+def marked_at(conn, idea_id: str, mark: str) -> int | None:
+    """When he last gave this idea this mark, or None."""
+    row = conn.execute("SELECT MAX(at) FROM marks WHERE idea_id = ? AND mark = ?", (idea_id, mark)).fetchone()
+    return row[0] if row else None
 
 
 def taken_at(conn, idea_id: str) -> int | None:

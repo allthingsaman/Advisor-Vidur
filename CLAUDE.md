@@ -27,7 +27,8 @@ The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply
 - Steps may follow one another in the same chat (his word, 3 Dec 2026: "I want to do all the step in this chat, so you
   have all the context"). Don't send him to a fresh chat; when a chat gets long, it is summarised and the work goes on.
 - Never change Hermes' own code. Vidur plugs in through the plugin system, the persona file, settings and timed jobs.
-- Nothing is published without the owner's `/post` command. The AI gets no publish tool.
+- Nothing is published without the owner's `/post` command or his own two-tap Post button on Telegram (his yes,
+  4 Dec 2026). The AI gets no publish tool and can't press a button.
 - Keys: `~/Desktop/Vishwakarma/MyApiKeys.env`. Never print, copy into chat or commit a key. Test with scripts that show status only.
 - Never run `sudo`, on the laptop or the server: give the owner one checked command block.
 - The core code must run and be tested on the laptop without Hermes, without internet and without keys.

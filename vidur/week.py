@@ -90,7 +90,7 @@ def _item(r, carried: bool = False) -> dict:
 def items(settings, conn, own: dict, week: str, now: int, matches: list[dict]) -> list[dict]:
     """The ideas planned for one channel: the week's picks, ideas from comments not taken yet (last 4 weeks), and
     ideas he took that have no video yet."""
-    rows = conn.execute("SELECT * FROM ideas WHERE channel = ? AND week = ? AND state != 'off'",
+    rows = conn.execute("SELECT * FROM ideas WHERE channel = ? AND week = ? AND state NOT IN ('off', 'skipped')",
                         (own["slug"], week)).fetchall()
     rows += conn.execute("SELECT * FROM ideas WHERE channel = ? AND role = 'viewers' AND state = 'new' AND week != ? "
                          "AND made_at >= ?", (own["slug"], week, now - 28 * DAY)).fetchall()

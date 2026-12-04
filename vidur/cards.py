@@ -8,11 +8,11 @@ import datetime as dt
 import json
 import time
 
-from . import ideas, label, marks, pack
+from . import ideas, keys, label, marks, pack
 from .report import _clean_title, link
 from .words import plain
 
-STATE_NOTE = {"taken": "tumne liya", "packed": "pack bana", "hot": "HOT"}
+STATE_NOTE = {"taken": "tumne liya", "packed": "pack bana", "hot": "HOT", "skipped": "tumne chhoda"}
 # What he may type after /ideas to pick one channel: its niche, its slug, its letter or a word of its name.
 NICHE_WORDS = {"movies": ("movie", "movies", "film", "films"), "gaming": ("game", "games", "gaming"),
                "anime": ("anime",)}
@@ -66,8 +66,9 @@ def _check_short(conn) -> str:
     return line
 
 
-def week_list(settings, conn, now: int | None = None, channel: dict | None = None) -> str:
-    """This week's ideas. All channels: two lines each. One channel: with the reason and the four parts."""
+def week_list(settings, conn, now: int | None = None, channel: dict | None = None, ids: list | None = None) -> str:
+    """This week's ideas. All channels: two lines each. One channel: with the reason and the four parts.
+    `ids`, when given, gets the ids listed, in order (for the buttons that open them)."""
     now = int(now if now is not None else time.time())
     tz = settings.tz
     week = ideas.week_of(now, tz)
@@ -93,6 +94,8 @@ def week_list(settings, conn, now: int | None = None, channel: dict | None = Non
             for r in mine:
                 n_all += 1
                 example = example or r["id"]
+                if ids is not None:
+                    ids.append(r["id"])
                 hook, topic = _title(r)
                 note = f" · {STATE_NOTE[r['state']]}" if r["state"] in STATE_NOTE else ""
                 line = [f"{r['id']} · {ideas.rating_text(r)} · {r['role']} · {_by(r['deadline'], tz)}{note}",
@@ -133,6 +136,10 @@ def card(settings, conn, idea_id: str, now: int | None = None) -> str:
     taken = marks.taken_at(conn, i["id"])
     if taken:
         out.append(f"Tumne liya: {dt.datetime.fromtimestamp(taken, tz):%d %b, %I:%M %p}")
+    skipped = marks.marked_at(conn, i["id"], marks.SKIPPED) if i["state"] == marks.SKIPPED else None
+    if skipped:
+        out.append(f"Tumne chhoda: {dt.datetime.fromtimestamp(skipped, tz):%d %b, %I:%M %p} (phir bhi lena ho to: "
+                   f"/pack {i['id']})")
     if i["state"] == "hot":
         out.append("Ye idea ek hot alert se aaya.")
     if i["role"] == "viewers":
@@ -165,6 +172,14 @@ def card(settings, conn, idea_id: str, now: int | None = None) -> str:
                     f"[Khabar padho]({h['url']})" if h.get("url") else ""]
     out += ["", f"Lena hai: /pack {i['id']} (ya bolo \"{i['id']} liya\")"]
     return "\n".join(x for x in out if x is not None)
+
+
+def take(settings, conn, home, idea_id: str, via: str) -> str:
+    """He takes an idea ("G12 liya", /pack G12, the "Le liya" button): mark it taken, make its pack on the server,
+    and return the reply for Telegram. Raises ValueError for an unknown id."""
+    taken = marks.take(conn, idea_id, via)
+    got = pack.make(settings, conn, keys.KeyPool.from_env(settings, conn), taken["id"], home)
+    return pack_reply(settings, got, again=taken["again"])
 
 
 def pack_reply(settings, got: dict, again: bool = False) -> str:

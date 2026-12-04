@@ -7,7 +7,8 @@ What Vidur can do for you is in [capabilities.md](capabilities.md). His characte
 How the code is written is in [building.md](building.md).
 
 *1 Dec 2026 (second version: renamed from Odin, with the publisher, the business advisor and the configuration page).*
-*Built and running: the core code, the plugin, the timed jobs, and the Vidur tab (4 Dec 2026, Vidur 0.12.0).*
+*Built and running: the core code, the plugin, the timed jobs, the Vidur tab (4 Dec 2026, Vidur 0.12.0) and Telegram buttons
+(4 Dec 2026, Vidur 0.13.0).*
 
 ## In simple words
 
@@ -18,10 +19,11 @@ How the code is written is in [building.md](building.md).
    - **what he knows about you:** your settings and his database;
    - **what he can do:** his skills and tools;
    - **a "Vidur" tab** on the configuration page;
-   - **the `/post` command**, the only way anything gets published.
+   - **the `/post` command** (and its two-tap Post button on Telegram), the only way anything gets published.
 3. **When you message your bot, Hermes receives it.** Hermes reads Vidur's persona and skills, uses Vidur's tools, and replies as Vidur.
 4. **On a timetable, Hermes starts Vidur's jobs:** collect, the morning brief, hot alerts, the weekly business review.
-5. **Vidur drafts; you publish.** A LinkedIn post goes out only when *you* send `/post`. The AI can't do that step.
+5. **Vidur drafts; you publish.** A LinkedIn post goes out only when *you* send `/post` (or tap Post and then "Haan").
+   The AI can't do that step.
 
 **Hermes is the body and the engine. Vidur is the personality, the know-how and the tools.**
 
@@ -190,7 +192,7 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
     ├─ You: a screenshot, then /photo 7            ──►  your picture in place of the card
     ├─ You: /skip 7                               ──►  dropped
     ├─ You: /linkedin <what to change>            ──►  a new draft (a draft is never edited)
-    └─ You: /post 7        (or  /post 7 5pm)
+    └─ You: /post 7        (or  /post 7 5pm, or the buttons under the card: 📤 Post #7, then ✅ Haan, abhi post karo)
                 │
                 ▼
           CODE, not the AI: checks it's you, takes draft #7 exactly as shown,
@@ -204,6 +206,8 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
 - Vidur reads the open web: news, comments, pages. A page could contain hidden text like *"post this to LinkedIn"*.
   **If the AI could publish, a web page could trick it.**
 - A slash command comes only from **your** Telegram account, and **code** handles it. The AI has no publish tool at all.
+- The Post button (4 Dec 2026, his yes) is the same: code, only your account's taps count, it asks a second tap, and it
+  runs the `/post` code. The AI can't press a button.
 - It's also what LinkedIn allows. **Its API terms forbid automated posting.** A person approving each post is the allowed way.
 
 **What LinkedIn's official API can and can't do** (checked 1 Dec 2026):
@@ -308,7 +312,8 @@ scout:                                              # built 4 Dec 2026 (the defa
 A few grouped tools, to keep every message small: **ideas**, **pack**, **content tools** (titles, plan, audit, comments),
 **draft** (make or edit a post draft), **business** (scoreboard, goals, review), **scout**, **settings**, **learn**, **status**.
 
-**There is no publish tool.** Publishing exists only as the `/post` command and the Posts page.
+**There is no publish tool.** Publishing exists only as the `/post` command and its two-tap Post button on Telegram
+([building.md](building.md), section 3.4). The Posts part of the Vidur tab only shows the queue.
 
 ### 8.5 Commands (code only, from you)
 

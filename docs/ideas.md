@@ -41,7 +41,8 @@ What Vidur does for you overall is in [capabilities.md](capabilities.md). How th
 | core / explore | Your 3:1 rule: core is what the niche is already proving; explore is the experiment |
 | script pack | One file with everything about one idea, written for Claude Code |
 | G12 | An idea's name: your channel's letter (G gaming, M movies, A anime) and its number |
-| liya | "I'm taking this idea": Vidur marks it as yours and makes its pack |
+| liya | "I'm taking this idea": Vidur marks it as yours and makes its pack (also the ✅ Le liya button) |
+| chhoda | "Not this one": the ✖ Chhodo button; the idea leaves the week's plan and the brief's top ideas |
 | voice card | How you talk on camera, written for whoever writes your scripts |
 | slot | A 3-hour part of the day (12–3 PM, 6–9 PM …); the night, 12–6 AM, is one slot |
 | bonus | A long video past the low end of your weekly range (2 of "2–4") that goes over your hours: make it if time allows |
@@ -277,6 +278,11 @@ reached does it make one here with `python -m vidur pack G12`. The voice card re
 
 - **A mark is kept.** Taking an idea twice says "pehle bhi liya tha". A new week's list keeps your taken ideas as taken.
   Every mark is saved with its time, ready for Vidur's hit rate later.
+- **Buttons (4 Dec 2026):** every idea card and hot alert has ✅ Le liya (= "G12 liya") and ✖ Chhodo; `/ideas gaming`
+  and the brief's top ideas have a button per idea that opens its card. **Chhodo** saves a second mark, "skipped": the
+  idea leaves the week's plan, the brief's top ideas (the next best steps up) and the AI's idea list, and no hot alert
+  comes on its topic that week. `/ideas` still shows it as "tumne chhoda", and "G12 liya" still takes it
+  ([building.md](building.md), section 3.4).
 - **The AI understands plain words too:** "G12 liya", "G12 le raha hoon", "G12 banaunga", "G12 ka pack".
   It is told never to write the script itself.
 - **Every reply fits in one Telegram message** (the longest, the whole week's list, was about 3,900 letters).

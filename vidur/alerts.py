@@ -178,10 +178,14 @@ def find(settings, conn, pool, now: int, sent: list[tuple] | None = None) -> tup
             found += news(settings, conn, pool, own, now, topics, problems)
     # Rising videos first (the strongest sign), then news; one item per channel and topic.
     found.sort(key=lambda c: (c["kind"] != "rising", -c["strength"]))
+    # A topic whose idea he skipped this week ("Chhodo") isn't alerted again that week.
+    week = ideas.week_of(now, settings.tz)
+    skipped = {(r["channel"], ideas.base_of(r["topic"])) for r in
+               conn.execute("SELECT channel, topic FROM ideas WHERE week = ? AND state = 'skipped'", (week,))}
     out, seen = [], set()
     for c in found:
         mark = (c["own"]["slug"], c["key"])
-        if mark in recent or mark in seen:
+        if mark in recent or mark in seen or (mark[0], ideas.base_of(c["key"])) in skipped:
             continue
         seen.add(mark)
         out.append(c)
@@ -276,7 +280,7 @@ FOOTER = "Alerts naye hain, abhi test nahi hue: inhe ishaara samjho, faisla tumh
 
 def run(settings, conn, pool, now: int | None = None, slot: str = "", save: bool = True) -> tuple[list[str], list[dict]]:
     """Find what is hot, turn each item into an idea, save the alert, and return (the items' text blocks, the items).
-    Nothing when alerts are off or nothing is hot."""
+    Each item gets its idea's id as "idea_id". Nothing when alerts are off or nothing is hot."""
     now = int(now if now is not None else time.time())
     if is_off(conn):
         return [], []
@@ -284,6 +288,7 @@ def run(settings, conn, pool, now: int | None = None, slot: str = "", save: bool
     blocks = []
     for c in found:
         idea_id = to_idea(settings, conn, pool, c, now) if save else None
+        c["idea_id"] = idea_id
         blocks.append("\n".join(item_lines(settings, conn, c, idea_id)))
         if save:
             facts = {"strength": c["strength"]}
@@ -301,10 +306,13 @@ def run(settings, conn, pool, now: int | None = None, slot: str = "", save: bool
     return blocks, found
 
 
-def message(settings, conn, pool, now: int | None = None, slot: str = "") -> str:
-    """The 2 PM or 8 PM message. Empty when nothing is hot (an empty timed-job output sends nothing)."""
+def message(settings, conn, pool, now: int | None = None, slot: str = "", ids: list | None = None) -> str:
+    """The 2 PM or 8 PM message. Empty when nothing is hot (an empty timed-job output sends nothing).
+    `ids`, when given, gets the items' idea ids (for their buttons)."""
     now = int(now if now is not None else time.time())
-    blocks, _ = run(settings, conn, pool, now, slot)
+    blocks, found = run(settings, conn, pool, now, slot)
+    if ids is not None:
+        ids.extend(c["idea_id"] for c in found if c.get("idea_id"))
     if not blocks:
         return ""
     when = dt.datetime.fromtimestamp(now, settings.tz)
