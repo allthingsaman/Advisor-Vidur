@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import time
 
-from . import channels as channels_mod, db, goals, hitrate, instagram, monetise, report, scoreboard
+from . import channels as channels_mod, db, goals, hitrate, instagram, learn, monetise, report, scoreboard
 from .daily import _uploads
 
 REVIEW_SYSTEM = (
@@ -90,6 +90,7 @@ def facts_text(settings, conn, now: int) -> tuple[str, dict]:
         verdict = [x for x in monetise.channel_text(settings, m) if x.startswith("1 Feb tak")]
         lines.append(f"{own['name']}: " + (verdict[0] if verdict else "?"))
     lines += ["", hitrate.line(hitrate.summary(settings, conn, now))]
+    lines += ["", "VIDUR NE KYA SEEKHA (/learned)"] + learn.review_lines(settings, conn, now)
     return "\n".join(lines), {"start": start, "end": end, "goals": rows}
 
 

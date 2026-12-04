@@ -12,7 +12,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from .. import ai, net
+from .. import ai, learn, net
 from ..collect import news as gnews
 from ..words import cut
 from . import ago, words
@@ -101,10 +101,12 @@ def profile(home) -> str:
     return p.read_text(encoding="utf-8")[:2500] if p and p.is_file() else ""
 
 
-def why_lines(settings, pool, stories: list[dict], about: str) -> dict[int, str]:
+def why_lines(settings, pool, stories: list[dict], about: str, conn=None) -> dict[int, str]:
     if pool is None or not stories:
         return {}
+    rules = learn.block(conn, "news") if conn is not None else ""
     prompt = ("PROFILE:\n" + (about or f"{settings.get('owner.call_me') or 'The owner'}, a creator and software engineer.")
+              + ("\n\n" + rules if rules else "")
               + "\n\nSTORIES:\n" + "\n".join(f"{n}. {s['title']}" for n, s in enumerate(stories, 1)))
     try:
         got, _ = ai.ask_json(prompt, settings=settings, pool=pool, system=WHY_SYSTEM, max_out=1500, temperature=0.4)
@@ -166,7 +168,7 @@ def run_tech(settings, conn, pool, home, now: int, already: set[str], use_ai: bo
     cfg = settings.get("scout.news") or {}
     got = find(settings, conn, now, list(cfg.get("topics") or []), top=int(cfg.get("top", 7)),
                hn_min=int(cfg.get("hn_min_points", 100)), already=already)
-    why = why_lines(settings, pool, got["stories"], profile(home)) if use_ai else {}
+    why = why_lines(settings, pool, got["stories"], profile(home), conn) if use_ai else {}
     return text("Tech news", got, now, settings.tz, why), [s["key"] for s in got["stories"]]
 
 

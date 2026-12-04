@@ -136,6 +136,16 @@ MIGRATIONS = [
     CREATE TABLE scout_seen (
         watch TEXT NOT NULL, key TEXT NOT NULL, first_seen INTEGER NOT NULL, PRIMARY KEY (watch, key));
     """,
+    # 11: learning (step 6): his rules for each place Vidur writes, and the clips he picked for ClipKaro
+    """
+    CREATE TABLE rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, place TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
+        via TEXT, made_at INTEGER);
+    CREATE TABLE picks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, watch TEXT NOT NULL, key TEXT NOT NULL, title TEXT, channel_id TEXT,
+        channel TEXT, category TEXT, at INTEGER NOT NULL);
+    CREATE INDEX picks_by_watch ON picks (watch, at);
+    """,
 ]
 
 

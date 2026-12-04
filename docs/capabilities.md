@@ -48,7 +48,9 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
 | `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
 | *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
-| *"Ye AI jaisa laga"* | Saves what was wrong as a rule, with your yes |
+| *"Ye AI jaisa laga"*, `/rule linkedin: 'journey' mat likho` | Saves what was wrong as a rule (in the chat it asks for your yes first; built 4 Dec 2026) |
+| `/clip 3` | Clip Scout's video 3 as a ready line for ClipKaro, remembered as your pick (built 4 Dec 2026) |
+| `/learned` | What Vidur has learned about you: your rules, the ideas you take, the clips you pick, your LinkedIn results |
 
 ---
 
@@ -274,13 +276,15 @@ Vidur is one part of your suite. **He stays standalone:** he runs without the ot
 
 | Vidur gives | It goes to | For |
 |---|---|---|
-| A clip pick: the link, why it's taking off, the campaign it fits | **ClipKaro** | Open Feed and your own channels |
-| The full script, word for word, with timing | **You on camera**, or **Tulika AI** with your voice on days you can't record | Any video |
-| The plan, the on-screen text and the edit notes | **EditKaro** | The edit |
-| The title, description and tags | **PostKaro** | Posting |
+| A clip pick: `/clip 3` gives the video's link (and your brand, if `scout.clips.clipkaro_brand` is set), ready to paste into a Claude Code chat in your ClipKaro folder, which takes a pasted link as it is | **ClipKaro** | Open Feed and your own channels |
+| The full script, word for word, with timing (`Scripts/<channel>/…md`, written by Claude Code from the pack) | **You on camera**, or **Tulika AI** with your voice on days you can't record (the script file is its input until Tulika has its own) | Any video |
+| The EditKaro brief next to the script (`…-editkaro.md`): the project name and EditKaro's kind of video (review, explainer, talking-head; a vertical Short), the B-roll at each script time, the on-screen text, and a one-line start: `edit this video: "<recording>" --name <name>. Read the brief … first.` | **EditKaro** | The edit |
+| The title, description (with chapters) and tags, inside the EditKaro brief as one block in PostKaro's own `post.json` "text" format, so EditKaro's post step hands them to PostKaro with the finished video | **PostKaro** | Posting |
 
 After you post, Vidur reads the results on YouTube and Instagram himself and learns from them.
-The exact file each tool takes is fixed in step 6, by reading what that tool expects.
+*Fixed on 4 Dec 2026 (step 6), from what each tool reads today: ClipKaro takes a link pasted into its chat, EditKaro
+a recording and its kind of video, PostKaro a `post.json` (EditKaro writes it after the edit). Vidur still shares no
+code with any of them, and runs without them.*
 
 ---
 
@@ -289,8 +293,19 @@ The exact file each tool takes is fixed in step 6, by reading what that tool exp
 - **The first meeting:** he asks what to call you, your language, what you want help with, your channels, goals and hours.
 - **Changing anything:** by message, or on the **Vidur tab** of the configuration page.
 - **Keys and connections** (the Telegram token, AI keys, LinkedIn) are entered on the configuration page, never in chat.
-- **Learning:** your marks, your edits to drafts, and your results change what he suggests next.
-  The AI itself doesn't get smarter; what grows is **what Vidur knows about you**.
+- **Learning (built 4 Dec 2026):** the AI itself doesn't get smarter; what grows is **what Vidur knows about you**,
+  kept in his database, all of it shown by `/learned` and in the Sunday review:
+  - **Your rules.** Drafts are never edited (a change is a new draft), so your corrections become rules: `/rule
+    linkedin: 'journey' word kabhi mat likho`, `/rule clips: political videos mat bhejo`. Each is for one place
+    (linkedin, script, news, clips) or for every place he writes for you (no place named). From then on every AI
+    prompt of that place carries it, and the packs list your script rules for Claude Code. Said in the chat ("ye AI
+    jaisa laga, …"), the rule waits for your yes. `/rule` lists them, `/rule drop 2` removes one.
+  - **Your picks.** The ideas you take ("G12 liya") and the clips you pick (`/clip 3`). Clip Scout puts videos from
+    channels you picked first and shows its judge your last picks as examples of your taste.
+  - **Your results.** The hit rate of the ideas you took, and your LinkedIn numbers (`/result`): after 3 posts with
+    numbers, the writer is told which post did best and from what kind of material.
+  - What it needs: it starts at zero (no idea taken and no LinkedIn result yet on 4 Dec), and says so until there is
+    enough (5 ideas for a taste line, 3 posts for a LinkedIn pattern).
 
 ---
 

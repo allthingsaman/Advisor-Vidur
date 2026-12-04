@@ -7,12 +7,14 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_linkedin (writes a LinkedIn draft in his voice; cannot post),
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
                       vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal),
-                      vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for)
+                      vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for, hands a
+                      clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned)
   Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
                       /score, /monetise, /goals, /target, /weekreview,
-                      /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them)
+                      /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them),
+                      /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned)
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -26,13 +28,13 @@ import time
 from pathlib import Path
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
+    from .vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, marks, monetise, pack,
                         paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
+    from vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, learn, marks, monetise, pack,
                        paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
     from vidur.publish import drafts, writer
@@ -254,11 +256,40 @@ def tool_scout(params):
             w = scout.change(settings, conn, watch, **values)
             return {"result": f"{w['id']}: {'on' if w['on'] else 'off'}, daily at {w['time']}" if w else
                     f"No watch called '{watch}'.", "watches": scout.list_text(settings, conn, now)}
+        if action == "pick":
+            return {"for_clipkaro": scout.clip(settings, conn, str(params.get("numbers") or watch), now),
+                    "tell_aman": "Send him this exactly as it is: he pastes it into a Claude Code chat in his ClipKaro "
+                                 "folder. You can't run ClipKaro yourself."}
         if action == "drop":
             w = scout.drop(settings, conn, watch)
             return {"result": f"Dropped {w['id']} {w['name']}." if w else
                     f"Can't drop '{watch}': Vidur's own watches (clips, news, jobs) can only be switched off."}
         return {"watches": scout.list_text(settings, conn, now)}
+    except ValueError as e:
+        return {"result": str(e)}
+    finally:
+        conn.close()
+
+
+def tool_learn(params):
+    home, settings, conn = _open()
+    try:
+        action = str(params.get("action") or "learned").strip().lower()
+        if action == "add":
+            r = learn.add_rule(conn, str(params.get("rule") or ""), params.get("place"), via="chat", waiting=True)
+            return {"rule": r["id"], "place": r["place"], "text": r["text"], "on": False,
+                    "tell_aman": f"Rule {r['id']} is saved but WAITS for his yes. Repeat it to him in one line exactly "
+                                 f"as saved and ask: pakka? Only after his yes call vidur_learn with action 'confirm' "
+                                 f"and rule {r['id']}. He can also send /rule on {r['id']}."}
+        if action in ("confirm", "drop"):
+            n = int(params.get("rule") or 0) if str(params.get("rule") or "").isdigit() else 0
+            got = learn.confirm(conn, n) if action == "confirm" else learn.drop(conn, n)
+            return {"result": (f"Rule {n} {'is on' if action == 'confirm' else 'is dropped'}: {got['text']}" if got
+                               else f"No rule {n}."), "rules": learn.rules_text(conn)}
+        if action == "rules":
+            return {"rules": learn.rules_text(conn)}
+        return {"learned": learn.text(settings, conn),
+                "note": "Vidur's own data. Use it as it is; add no number of your own."}
     except ValueError as e:
         return {"result": str(e)}
     finally:
@@ -301,11 +332,22 @@ TOOLS = [
      "asks for. Action 'show' with watch clips, news, jobs or W1 for 'aaj ke clip videos', 'tech news kya hai', 'koi "
      "naya job?'. Action 'add' when he asks for a daily list on something ('roz 9 baje GTA 6 ki khabar bhejo'): about "
      "= the search words, time = when; it stays off until he says yes. Also 'list', 'on', 'off', 'time', 'drop'.",
-     {"action": {"type": "string", "enum": ["list", "show", "add", "on", "off", "time", "drop"]},
+     {"action": {"type": "string", "enum": ["list", "show", "add", "on", "off", "time", "drop", "pick"]},
       "watch": {"type": "string", "description": "For show, on, off, time, drop: clips, news, jobs, or W1, W2 …"},
+      "numbers": {"type": "string", "description": "For pick: the Clip Scout list's numbers he wants for ClipKaro, "
+                                                   "like '3' or '3 7'"},
       "about": {"type": "string", "description": "For add: the words to search news for, like 'GTA 6'"},
       "name": {"type": "string", "description": "For add: optional short name"},
       "time": {"type": "string", "description": "For add or time: like 9am, 9:30pm or 21:00"}}),
+    ("vidur_learn", tool_learn, "What Vidur has learned about Aman, and his rules. When he corrects Vidur's work ('ye "
+     "AI jaisa laga', 'aisa mat likho', 'aise clips mat bhejo', 'news mein ye mat batao'), save it as a rule with "
+     "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips or all. It waits for his "
+     "yes; after his yes call action 'confirm'. Action 'learned' shows what Vidur learned (ideas he takes, clips he "
+     "picks, LinkedIn results); 'rules' lists his rules; 'drop' removes one.",
+     {"action": {"type": "string", "enum": ["learned", "rules", "add", "confirm", "drop"]},
+      "rule": {"type": "string", "description": "For add: the lesson in his words. For confirm or drop: the rule's number"},
+      "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "all"],
+                "description": "For add: where it applies"}}),
 ]
 
 
@@ -553,6 +595,18 @@ def cmd_watches(settings, conn, home, arg):
     return scout.command(settings, conn, keys.KeyPool.from_env(settings, conn), home, arg, int(time.time()))
 
 
+def cmd_clip(settings, conn, home, arg):
+    return scout.clip(settings, conn, arg, int(time.time()))
+
+
+def cmd_rule(settings, conn, home, arg):
+    return learn.command(conn, arg)
+
+
+def cmd_learned(settings, conn, home, arg):
+    return learn.text(settings, conn)
+
+
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
     return report.morning(settings, conn, pool, home, use_ai=False)
@@ -591,10 +645,13 @@ COMMANDS = [
     ("jobs", _scout_list("jobs"), "New jobs that match your roles and skills; /jobs new for a new look", "[new]"),
     ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
      "[W1|on|off|time|add|drop]"),
+    ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
+    ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: 'journey' mat likho · /rule drop N", "[place: rule]"),
+    ("learned", cmd_learned, "What Vidur has learned about you: your rules, ideas, clips, LinkedIn results", ""),
 ]
 
 
-REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"]}
+REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"]}
 
 
 def register(ctx):

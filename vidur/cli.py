@@ -45,6 +45,8 @@
     python -m vidur scout               the daily watches: Clip Scout, tech news, jobs and his own keyword watches
     python -m vidur scout clips         one watch's list now (clips, news, jobs, W1 …); nothing is sent or remembered
                                         (--no-ai: without the AI's check of clips and the "why" lines of news)
+    python -m vidur learned             what Vidur has learned: your rules, the ideas you take, clips, LinkedIn results
+    python -m vidur rule "linkedin: 'journey' mat likho"    save a rule (rule alone lists them; rule drop N)
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -57,7 +59,7 @@ import sys
 import time
 
 from . import (__version__, alerts, audit, brief, cards, channels, collect, comments, connections, daily, db, goals,
-               hitrate, ideas, instagram, label, monetise, pack, paths, ratingcheck, review, scoreboard,
+               hitrate, ideas, instagram, label, learn, monetise, pack, paths, ratingcheck, review, scoreboard,
                settings as settings_mod, talk, timing, titles, watch, week, worklog)
 from .publish import drafts, linkedin, writer
 from .scout import watches as scout
@@ -145,6 +147,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("scout", help="the daily watches; one watch's list now (nothing is sent or remembered)")
     p.add_argument("which", nargs="?", default="list", help="list (default), clips, news, jobs, or W1 …")
     p.add_argument("--no-ai", action="store_true", help="without the AI's check of clips and the 'why' lines")
+    sub.add_parser("learned", help="what Vidur has learned about you")
+    p = sub.add_parser("rule", help="your rules: rule \"place: words\", rule drop N, rule on N; alone it lists them")
+    p.add_argument("words", nargs="*")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -251,6 +256,12 @@ def main(argv: list[str] | None = None, out=None) -> int:
             say(f"Written by: {got['by']}")
             say(f"Picture: {got['image'] or 'none (no Python here can draw it)'}")
             return 0
+        if args.command == "learned":
+            say(learn.text(settings, conn))
+            return 0
+        if args.command == "rule":
+            say(learn.command(conn, " ".join(args.words)))
+            return 0
         if args.command == "scout":
             now = int(time.time())
             if args.which == "list":
@@ -260,7 +271,7 @@ def main(argv: list[str] | None = None, out=None) -> int:
             if w is None:
                 say(f"No watch called '{args.which}'. " + ", ".join(x["id"] for x in scout.all_watches(settings, conn)))
                 return 2
-            text, found = scout.make(settings, conn, pool, home, w, now, use_ai=not args.no_ai)
+            text, found, _ = scout.make(settings, conn, pool, home, w, now, use_ai=not args.no_ai)
             say(text)
             say(f"\n({len(found)} new; nothing was sent or remembered.)")
             return 0

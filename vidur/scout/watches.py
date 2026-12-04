@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from .. import db
+from .. import db, learn
 from ..settings import parse_hhmm
 from ..words import cut
 from . import clips, jobs, mark, news, seen_all
@@ -74,23 +74,24 @@ def due(settings, conn, now: int) -> list[dict]:
     return [w for _, w in sorted(out, key=lambda x: x[0])]
 
 
-def make(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> tuple[str, list[str]]:
-    """A new list for one watch, with the keys of what is in it. Nothing is remembered here."""
+def make(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> tuple[str, list[str], list[dict]]:
+    """A new list for one watch: its text, the keys of what is in it, and (Clip Scout) its numbered videos.
+    Nothing is remembered here."""
     already = seen_all(conn, w["id"])
     if w["id"] == "clips":
         return clips.run(settings, conn, pool, now, use_ai, first=not db.get_meta(conn, "clips_warned"))
     if w["id"] == "news":
-        return news.run_tech(settings, conn, pool, home, now, already, use_ai)
+        return (*news.run_tech(settings, conn, pool, home, now, already, use_ai), [])
     if w["id"] == "jobs":
-        return jobs.run(settings, now, already)
-    return news.run_watch(settings, conn, w, now, already)
+        return (*jobs.run(settings, now, already), [])
+    return (*news.run_watch(settings, conn, w, now, already), [])
 
 
 def run(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> tuple[str, int]:
     """A new list; what it holds is remembered, so it never comes again. Returns the text and how many are new."""
-    text, keys = make(settings, conn, pool, home, w, now, use_ai)
+    text, keys, numbered = make(settings, conn, pool, home, w, now, use_ai)
     mark(conn, w["id"], keys, now)
-    db.set_meta(conn, f"watch_last:{w['id']}", {"at": now, "text": text, "new": len(keys)})
+    db.set_meta(conn, f"watch_last:{w['id']}", {"at": now, "text": text, "new": len(keys), "items": numbered})
     if w["id"] == "clips" and keys:
         db.set_meta(conn, "clips_warned", now)
     conn.commit()
@@ -125,6 +126,35 @@ def show(settings, conn, pool, home, wid: str, now: int, new: bool = False) -> s
         when = dt.datetime.fromtimestamp(last["at"], settings.tz).strftime("%H:%M")
         return f"{last['text']}\n\n(Ye aaj {when} wali list hai. Uske baad ka naya: {again} new)"
     return run(settings, conn, pool, home, w, now)[0]
+
+
+# --- a clip for ClipKaro (step 6) ----------------------------------------------------------------------------------
+
+def clip(settings, conn, arg: str, now: int) -> str:
+    """/clip 3 [7 …]: the newest Clip Scout list's videos by number, as a message for ClipKaro, remembered as picks."""
+    numbers = [int(x) for x in re.findall(r"\d+", arg or "")]
+    last = db.get_meta(conn, "watch_last:clips") or {}
+    listed = {i["n"]: i for i in last.get("items") or []}
+    if not numbers:
+        return "Kaunsa video? Clip Scout ki list ka number likho: /clip 3 (ya /clip 3 7). List: /clips"
+    if not listed and last.get("text"):         # a list made before /clip existed (4 Dec 2026, numbered per section)
+        return "Ye list /clip se pehle ki hai (har section ka number alag tha). /clip agli Clip Scout list se chalega."
+    if not listed:
+        return "Abhi koi Clip Scout list nahi. Pehle /clips"
+    missing = [n for n in numbers if n not in listed]
+    if missing:
+        when = dt.datetime.fromtimestamp(last["at"], settings.tz).strftime("%d %b %H:%M")
+        return f"Pichhli list ({when}) mein {', '.join(map(str, missing))} nahi: 1 se {max(listed)} tak hain. List: /clips"
+    brand = str(settings.get("scout.clips.clipkaro_brand") or "").strip()
+    out = ["ClipKaro ke liye: ~/Desktop/Vishwakarma/ClipKaro mein Claude Code chat kholo aur ye bhejo"
+           + (" (ek video ek baar mein):" if len(numbers) > 1 else ":")]
+    for n in dict.fromkeys(numbers):
+        i = listed[n]
+        learn.pick(conn, "clips", i, now)
+        out += ["", f"https://youtu.be/{i['id']}" + (f"\nBrand: {brand}" if brand else "")]
+        out.append(f"({i['cat']} · {cut(i['title'], 70)} · {i['channel']})")
+    out.append("\nYaad rakh liya: Clip Scout aage aise videos aur is channel ko upar rakhega.")
+    return "\n".join(out)
 
 
 # --- his own watches ---------------------------------------------------------------------------------------------

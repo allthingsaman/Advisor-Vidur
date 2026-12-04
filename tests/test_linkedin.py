@@ -298,6 +298,18 @@ class Writer(LinkedInBase):
         self.assertIn("a name not in your material: Rohit", rewrite)
         self.assertFalse(any("linkedin.com" in c["url"] for c in self.net.calls), "nothing was posted")
 
+    def test_his_rules_go_into_the_prompt(self):
+        from vidur import learn
+        learn.add_rule(self.conn, "linkedin: 'journey' word kabhi mat likho")
+        learn.add_rule(self.conn, "clips: political videos mat bhejo")
+        asked = fake_groq(self.net, lambda system, prompt: {"unsupported": []} if "You check" in system else
+                          {"material": 1, "post": CLEAN, "card_big": "x", "card_small": "", "project": ""})
+        writer.write(self.s, self.conn, pool(self.conn), self.tmp, now=NOW)
+        prompt = asked[0]["messages"][-1]["content"]
+        self.assertIn("HIS OWN RULES", prompt)
+        self.assertIn("'journey' word kabhi mat likho", prompt)
+        self.assertNotIn("political", prompt)
+
     def test_his_own_words_come_first_and_what_is_still_wrong_is_shown(self):
         bad = {"material": 2, "post": CLEAN + " It took 40 hours.", "card_big": "x", "card_small": "", "project": ""}
         asked = fake_groq(self.net, lambda system, prompt: {"unsupported": ["a 40-hour effort"]} if "You check" in system

@@ -18,7 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-from .. import ai, channels as channels_mod, net
+from .. import ai, channels as channels_mod, learn, net
 from ..collect import youtube
 from ..words import cut, plain
 from . import ago, length, seen
@@ -87,13 +87,27 @@ def keep(v: dict, cfg: dict, own: set[str]) -> bool:
                                              for w in cfg.get("skip_words") or [])
 
 
-def judge(settings, pool, items: list[dict]) -> dict[str, dict] | None:
+def taste(conn) -> str:
+    """What he taught Clip Scout (step 6): his rules for clips, and the videos he picked before."""
+    parts = []
+    rules = learn.block(conn, "clips")
+    if rules:
+        parts.append(rules)
+    picked = learn.last_picks(conn, "clips")
+    if picked:
+        parts.append("VIDEOS HE PICKED BEFORE (his taste; score close matches higher):\n"
+                     + "\n".join(f"- {cut(p['title'] or '', 100)} | {p['channel']} | {p['category']}" for p in picked))
+    return "\n\n".join(parts)
+
+
+def judge(settings, pool, items: list[dict], taught: str = "") -> dict[str, dict] | None:
     """The free AI's verdict per video id, or None when it couldn't answer."""
     if not items or pool is None:
         return None
     lines = [f"{v['id']} | {v['cat']} | {cut(v['title'], 110)} | {v['channel']} | {length(v['seconds'])}" for v in items]
+    prompt = (taught + "\n\nVIDEOS TO SCORE:\n" if taught else "") + "\n".join(lines)
     try:
-        got, _ = ai.ask_json("\n".join(lines), settings=settings, pool=pool, role="writer", system=JUDGE_SYSTEM,
+        got, _ = ai.ask_json(prompt, settings=settings, pool=pool, role="writer", system=JUDGE_SYSTEM,
                              max_out=2000, temperature=0.2)
     except ai.AIError:
         return None
@@ -138,25 +152,27 @@ def find(settings, conn, pool, now: int, use_ai: bool = True) -> dict:
     except (youtube.OutOfPoints, net.NetError) as e:
         return {"cats": [], "problems": problems + [f"video details: {e}"], "judged": False}
     sent = seen(conn, WATCH, list(details))
+    liked = learn.picked_channels(conn)                       # channels he picked clips from before go first
     candidates = []
     for cat, ids in by_cat:
         vids = [details[i] for i in ids if i in details and i not in sent and keep(details[i], cfg, own)]
-        vids.sort(key=lambda v: -(v["views"] or 0))
+        vids.sort(key=lambda v: (v["channel_id"] not in liked, -(v["views"] or 0)))
         candidates += [{**v, "cat": cat["name"]} for v in vids[: int(cat.get("top", 3)) * 3]]
     subs = _subscribers(pool, sorted({v["channel_id"] for v in candidates if v["channel_id"]}))
+    taught = taste(conn)
     picked: set[str] = set()
     cats, judged = [], []
     for cat, _ in by_cat:
         chosen, mine = [], [c for c in candidates if c["cat"] == cat["name"] and c["id"] not in picked]
         # one AI answer per category: a short list is answered whole (one long one left videos out)
-        verdicts = judge(settings, pool, mine) if use_ai and mine else None
+        verdicts = judge(settings, pool, mine, taught) if use_ai and mine else None
         judged.append(verdicts is not None or not mine)
         for v in mine:
             verdict = (verdicts or {}).get(v["id"])
             if v["id"] in picked or (verdicts is not None and _score(verdict) < cfg.get("min_score", 7)):
                 continue
             chosen.append({**v, "why": str((verdict or {}).get("why") or "").strip()[:90],
-                           "subscribers": subs.get(v["channel_id"])})
+                           "subscribers": subs.get(v["channel_id"]), "liked": v["channel_id"] in liked})
             picked.add(v["id"])
             if len(chosen) >= int(cat.get("top", 3)):
                 break
@@ -167,14 +183,18 @@ def find(settings, conn, pool, now: int, use_ai: bool = True) -> dict:
 def text(got: dict, now: int, tz, first: bool = False) -> str:
     day = dt.datetime.fromtimestamp(now, tz)
     out = [f"Vidur · Clip Scout · {day:%a %d %b} (pichhle 24 ghante, sabse zyada dekhe gaye clip-layak videos)"]
+    n = 0                                   # one numbering for the whole list, so "/clip 7" names one video
     for name, vids in got["cats"]:
         if not vids:
             continue
         out += ["", f"{name.upper()} (top {len(vids)})"]
-        for n, v in enumerate(vids, 1):
+        for v in vids:
+            n += 1
             beat = ""
             if v.get("subscribers") and v["views"] and v["views"] >= 2 * v["subscribers"]:
                 beat = f" · subscribers se {round(v['views'] / v['subscribers'])}x views"
+            if v.get("liked"):
+                beat += " · is channel se pehle bhi chuna"
             out.append(f"{n}. {cut(v['title'], 90)} · {v['channel']} · {plain(v['views'], about=True)} views · "
                        f"{length(v['seconds'])} · {ago(now - (v['published_at'] or now))}{beat}")
             if v.get("why"):
@@ -183,7 +203,7 @@ def text(got: dict, now: int, tz, first: bool = False) -> str:
     if len(out) == 1:
         out.append("\nAaj koi naya clip-layak video nahi mila.")
     else:
-        out.append("\nHar category se 2 chuno; link ClipKaro ko do.")
+        out.append("\nHar category se 2 chuno. ClipKaro ke liye: /clip 3 (ya /clip 3 7), list ke number se.")
     if not got.get("judged") and any(v for _, v in got["cats"]):
         out.append("(AI ki jaanch aaj nahi chali: list sirf views se bani hai.)")
     if got["problems"]:
@@ -197,7 +217,14 @@ def keys(got: dict) -> list[str]:
     return [v["id"] for _, vids in got["cats"] for v in vids]
 
 
-def run(settings, conn, pool, now: int, use_ai: bool = True, first: bool = False) -> tuple[str, list[str]]:
+def items(got: dict) -> list[dict]:
+    """The list's videos in their numbered order, kept with the list for /clip N."""
+    return [{"n": n, "id": v["id"], "title": v["title"], "channel": v["channel"], "channel_id": v["channel_id"],
+             "cat": cat, "seconds": v["seconds"], "views": v["views"]}
+            for n, (cat, v) in enumerate(((c, v) for c, vids in got["cats"] for v in vids), 1)]
+
+
+def run(settings, conn, pool, now: int, use_ai: bool = True, first: bool = False) -> tuple[str, list[str], list[dict]]:
     got = find(settings, conn, pool, now, use_ai)
-    return text(got, now, settings.tz, first), keys(got)
+    return text(got, now, settings.tz, first), keys(got), items(got)
 

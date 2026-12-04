@@ -91,14 +91,14 @@ class PluginHome(Base):
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_business", "vidur_draft", "vidur_goal", "vidur_ideas",
-                                                  "vidur_linkedin", "vidur_numbers", "vidur_pack", "vidur_scout",
-                                                  "vidur_today"])
+                                                  "vidur_learn", "vidur_linkedin", "vidur_numbers", "vidur_pack",
+                                                  "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "clips", "comments", "daily", "drafts",
-                                                     "goals", "hitrate", "idea", "ideas", "jobs", "linkedin",
-                                                     "monetise", "news", "pack", "photo", "post", "result", "score",
-                                                     "skip", "target", "titlecheck", "watches", "week",
-                                                     "weekreview"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "clip", "clips", "comments", "daily",
+                                                     "drafts", "goals", "hitrate", "idea", "ideas", "jobs", "learned",
+                                                     "linkedin", "monetise", "news", "pack", "photo", "post", "result",
+                                                     "rule", "score", "skip", "target", "titlecheck", "watches",
+                                                     "week", "weekreview"])
         self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
@@ -164,6 +164,7 @@ class Plugin(PluginHome):
         self.assertIn("Kaunsa title?", self.command("titlecheck"))
         self.assertIn("Kis draft pe?", self.command("photo"))
         self.assertIn("Aise bhejo: /result", self.command("result"))
+        self.assertIn("Kaunsa video?", self.command("clip"))
         self.assertEqual(conn.execute("SELECT state, posted_at FROM drafts WHERE id = 1").fetchone(), before,
                          "a tap on /post or /skip in the menu changes nothing")
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
@@ -319,3 +320,15 @@ class PluginIdeas(PluginHome):
         self.assertIn("W1: on, daily at 21:00", self.tool("vidur_scout", action="on", watch="W1")["result"])
         self.assertIn("can only be switched off", self.tool("vidur_scout", action="drop", watch="news")["result"])
         self.assertEqual(self.command("clips", user="999"), "Only the owner can do that.")
+
+    def test_rules_and_what_was_learned(self):
+        got = self.tool("vidur_learn", action="add", rule="'journey' word mat likho", place="linkedin")
+        self.assertFalse(got["on"], "a rule saved in the chat waits for his yes")
+        self.assertIn("pakka?", got["tell_aman"])
+        self.assertIn(f"/rule on {got['rule']}", self.command("rule"))
+        self.assertIn("is on", self.tool("vidur_learn", action="confirm", rule=str(got["rule"]))["result"])
+        self.assertIn("Rule 2 rakh liya [Clip Scout]", self.command("rule", "clips: cricket mat bhejo"))
+        self.assertIn("Rules: 2 chalu", self.command("learned"))
+        self.assertIn("Rules: 2 chalu", self.tool("vidur_learn", action="learned")["learned"])
+        self.assertEqual(self.command("rule", "x", user="999"), "Only the owner can do that.")
+        self.assertEqual(self.net.calls, [], "no AI and no internet")

@@ -241,6 +241,7 @@ class FakeYouTube:
                                                                    "commentCount": "1"}
                             items.append({"id": v["id"], "snippet": {
                                 "publishedAt": iso(v["published_at"]), "channelId": cid, "title": v["title"],
+                                "channelTitle": c["name"],
                                 "liveBroadcastContent": v["status"],
                                 **({"defaultAudioLanguage": v["audio"]} if v.get("audio") else {})},
                                 "contentDetails": {"duration": f"PT{v['seconds']}S"}, "statistics": stats})

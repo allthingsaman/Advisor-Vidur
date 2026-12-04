@@ -7,8 +7,8 @@ For what Vidur is and how a message flows, read [architecture.md](architecture.m
 
 *3 Dec 2026 (second version: Vidur is built as a Hermes plugin).*
 ***Built and running on the server: the plugin, the morning brief, the hourly collect, channel drafts with `/post`,
-LinkedIn drafts with a picture and timed posts, the scout's daily lists** (section 3.2; LinkedIn from 4 Dec 2026,
-Vidur 0.9.0; the scout from 4 Dec 2026, Vidur 0.10.0).*
+LinkedIn drafts with a picture and timed posts, the scout's daily lists, learning and hand-offs** (section 3.2; LinkedIn from 4 Dec 2026,
+Vidur 0.9.0; the scout from 4 Dec 2026, Vidur 0.10.0; learning and hand-offs from 4 Dec 2026, Vidur 0.11.0).*
 *Still a plan: the Vidur tab on the configuration page.*
 
 ## In simple words
@@ -61,7 +61,8 @@ Vidur/
     business/                ← scoreboard, goals, review
     scout/                   ← clips, news, jobs, watches (built 4 Dec 2026)
     checks/                  ← facts, timing, deai (the AI-sounding check)
-    learn.py  setup.py
+    learn.py                 ← his rules, his picks, what was learned (built 4 Dec 2026)
+    setup.py
   skills/                    ← content, publish, business, scout, setup, learn (one SKILL.md each)
   dashboard/                 ← the Vidur tab: manifest.json, the page, and its small API
   persona/SOUL.md            ← the public version has no personal details
@@ -151,6 +152,7 @@ python -m vidur worklog scan | add "Project: note" | show      the work log Link
 python -m vidur linkedin ["about what"]       write a LinkedIn draft (saved only; /post publishes it)
 python -m vidur publish-due                   post the timed drafts whose time has come (the job vidur-publish runs it)
 python -m vidur scout [clips|news|jobs|W1]    the watches, or one watch's list now (nothing sent or remembered; --no-ai)
+python -m vidur learned | rule ["place: words"]   what Vidur learned; your rules (rule drop N, rule on N)
 scripts/worklog.sh sync | install | status | remove        the work log: read git history, send it to the server (daily 21:00)
 python3 scripts/send-keys.py NAME ...         send named keys from your key file to the server (names only on screen)
 python -m unittest          all tests: no internet, no keys, about two seconds
@@ -171,7 +173,7 @@ The collector reads each list, so "Short or long" is never a guess.
 
 | What | Where on the server | What it does |
 |---|---|---|
-| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes nine tools, twenty-six commands and two guards (below) |
+| **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes ten tools, twenty-nine commands and two guards (below) |
 | **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube, Instagram and LinkedIn passes, locked), `cards/` (the on-camera voice card, the LinkedIn voice card, the profile card; all locked), `worklog.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans), `out/linkedin/` (picture cards and your screenshots), `venv/` (a small Python with Pillow that draws the picture cards: Hermes' own Python has none) |
 | **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
@@ -196,7 +198,8 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_linkedin` | Writes a LinkedIn draft in your voice with its picture ("LinkedIn ke liye kuch likho"). **It cannot post** |
 | `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
 | `vidur_goal` | Sets or drops one goal when you ask in the chat |
-| `vidur_scout` | The scout: shows a watch's list ("aaj ke clips", "koi naya job?"); makes a keyword watch you ask for ("roz 9 baje GTA 6 ki khabar bhejo"), **off until your yes**; turns a watch on or off, changes its time, drops one |
+| `vidur_scout` | The scout: shows a watch's list ("aaj ke clips", "koi naya job?"); makes a keyword watch you ask for ("roz 9 baje GTA 6 ki khabar bhejo"), **off until your yes**; turns a watch on or off, changes its time, drops one; hands a Clip Scout video to ClipKaro ("3 number ClipKaro ko do") |
+| `vidur_learn` | Saves your correction as a rule ("ye AI jaisa laga, …"), **off until your yes**; lists or drops rules; shows what Vidur learned |
 
 **Your commands** (code only, the AI is not involved; on Telegram only your account may use them):
 
@@ -227,9 +230,12 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/clips`, `/clips new` | Clip Scout: today's list again, or a new one with only what came after it (it also comes at 8 AM) |
 | `/news`, `/news new` | Tech news (10 AM) |
 | `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM) |
+| `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
+| `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
+| `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`.)* **All 26 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 29 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -251,6 +257,7 @@ jobs' file backup is `cron/jobs.json.before-publish`).
 Step 5 (4 Dec) put `/clips`, `/news` and `/jobs` after `/daily`, and `/watches` after `/alerts` (no backup of
 `config.yaml` this time: only the menu list changed, and the old list is the one above without those four; the timed
 jobs' file backup is `cron/jobs.json.before-scout-<date-time>`, the settings' is `vidur/vidur.yaml.before-scout-<date-time>`).
+Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end (backup `config.yaml.before-step6`).
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.

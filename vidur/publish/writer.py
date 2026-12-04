@@ -19,7 +19,7 @@ import re
 import time
 from pathlib import Path
 
-from .. import ai, channels as channels_mod, worklog
+from .. import ai, channels as channels_mod, learn, worklog
 from ..score import outliers
 from . import card, drafts
 
@@ -181,6 +181,7 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
                                 "normal se upar nahi. Kisi cheez ke baare mein likhwao: /linkedin <kya banaya, ek line>")
     voice, profile = _card(home, VOICE, VOICE_SKIP), _card(home, PROFILE)
     old = _old_posts(conn)
+    rules, hint = learn.block(conn, "linkedin"), learn.linkedin_hint(conn)     # what he taught Vidur (step 6)
     cap = int(settings.get("ai.max_tokens_per_call") or 6000)
     owner = settings.get("linkedin.name") or settings.get("owner.call_me") or "the owner"
     while True:          # keep the call under the cap, with room for a rewrite: fewer material lines if needed
@@ -188,7 +189,8 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
                  + "\n\nPROFILE CARD (background only):\n" + profile[:3500]
                  + ("\n\nHIS LAST POSTS (first lines; don't repeat them):\n" + "\n".join(f"- {x}" for x in old)
                     if old else ""))
-        prompt = facts + "\n\nVOICE CARD:\n" + voice[:6000]
+        prompt = (facts + ("\n\n" + hint if hint else "") + "\n\nVOICE CARD:\n" + voice[:6000]
+                  + ("\n\n" + rules if rules else ""))
         if ai.est_tokens(WRITER_SYSTEM + prompt) + MAX_OUT + 600 <= cap or len(items) <= 1:
             break
         items = items[:-1]

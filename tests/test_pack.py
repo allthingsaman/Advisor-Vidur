@@ -65,6 +65,24 @@ class Packing(Base):
             self.assertIn(part, text)
         self.assertNoSecret(text)
 
+    def test_his_rules_and_the_hand_off_files(self):
+        from vidur import learn
+        learn.add_rule(self.conn, "script: intro 10 second se chhota")
+        learn.add_rule(self.conn, "linkedin: no hashtags")
+        got, text = self.make()
+        self.assertIn("**His own rule:** intro 10 second se chhota", text)
+        self.assertNotIn("no hashtags", text)
+        self.assertEqual(got["brief"], "Scripts/Riya-Cooks/2027-01-paneer-tikka-guide-editkaro.md")
+        for part in ("4. **Hand-off files**", "`~/Desktop/Vishwakarma/Scripts/Riya-Cooks/2027-01-paneer-tikka-guide-editkaro.md`",
+                     "`Project name: paneer-tikka` and `Kind of video (EditKaro genre): explainer`",
+                     'edit this video: \"<path to the recording>\" --name paneer-tikka',
+                     "PostKaro's post-kit `text` format", "chapters (0:00 …)", "**Tulika AI:** nothing extra",
+                     "5. **When done,**"):
+            self.assertIn(part.replace('\\"', '"'), text)
+        _, short = self.make(self.short_id)
+        self.assertIn("talking-head` (a vertical Short)", short)          # a funny Short
+        self.assertIn("the description with #shorts", short)
+
     def test_numbers_come_from_the_database(self):
         _, text = self.make()
         self.assertIn("| Paneer Tikka video 0 | Tadka Lab | long | guide | 3,000 | 3.0x | 5 |", text)

@@ -302,7 +302,7 @@ scout:                                              # built 4 Dec 2026 (the defa
 | **business** | Sunday's review; *"is hafte ka hisaab do"*; *"ye karu ya wo?"* | The scoreboard, progress on goals, a clear recommendation |
 | **scout** | Clip Scout; tech news; jobs; any new watch | Short ranked lists |
 | **setup** | The first meeting; any settings change | A summary to confirm |
-| **learn** | Your marks; your results | Better ranking and drafts over time |
+| **learn** | Your corrections ("ye AI jaisa laga"); your marks and picks; your results | Rules in every prompt of their place, Clip Scout tuned to your picks, the LinkedIn writer told what did best; all shown by `/learned` (built 4 Dec 2026 as the tool `vidur_learn` and the commands `/rule`, `/learned`, `/clip`) |
 
 ### 8.4 Tools (what the AI can use)
 A few grouped tools, to keep every message small: **ideas**, **pack**, **content tools** (titles, plan, audit, comments),

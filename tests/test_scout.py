@@ -73,6 +73,29 @@ class ClipScout(Base):
         self.assertIn("Aaj koi naya clip-layak video nahi mila", again)
         self.assertNotIn("Yaad rahe", again, "the warning comes only once")
 
+    def test_one_numbering_and_what_he_picked_teaches_the_judge(self):
+        from vidur import learn
+        asked = fake_groq(self.net, judge)
+        watches.run(self.settings, self.conn, self.pool, None, self.w, NOW)
+        last = db.get_meta(self.conn, "watch_last:clips")
+        self.assertEqual([(i["n"], i["id"]) for i in last["items"]], [(1, "pod-1"), (2, "mys-1"), (3, "open-1")])
+        self.assertIn("3. Big debate on cricket", last["text"], "one numbering for the whole list")
+        self.assertIn("/clip 3", last["text"])
+        watches.clip(self.settings, self.conn, "2", NOW)
+        learn.add_rule(self.conn, "clips: cricket wale mat bhejo")
+        self.yt.video(STORY, "mys-2", views=1000, age_days=0.2, title="Doosri haveli ki kahani", seconds=1800)
+        self.yt.video(TALK, "pod-3", views=900000, age_days=0.2, title="Another big podcast", seconds=3600)
+        self.yt.search_results["mystery|rahasya|horror story"] = [("pod-3", TALK), ("mys-2", STORY)]
+        asked.clear()
+        watches.run(self.settings, self.conn, self.pool, None, self.w, NOW + DAY)
+        prompts = [m["content"] for b in asked for m in b["messages"] if m["role"] == "user"]
+        mysteries = next(p for p in prompts if "mys-2" in p)
+        self.assertIn("VIDEOS HE PICKED BEFORE", mysteries)
+        self.assertIn("Ek purani haveli ka rahasya | Story Ghar | Mysteries", mysteries)
+        self.assertIn("cricket wale mat bhejo", mysteries)
+        self.assertLess(mysteries.index("mys-2 |"), mysteries.index("pod-3 |"),
+                        "a channel he picked from comes first, even with fewer views")
+
     def test_without_the_ai_the_list_still_comes(self):
         self.net.on("api.groq.com", status=500, body="{}")
         text, new = watches.run(self.settings, self.conn, self.pool, None, self.w, NOW)

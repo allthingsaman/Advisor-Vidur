@@ -13,7 +13,7 @@ import statistics
 import time
 from pathlib import Path
 
-from . import channels as channels_mod, db, ideas, label, lang, net, titles
+from . import channels as channels_mod, db, ideas, label, lang, learn, net, titles
 from .collect import news, youtube
 from .score import outliers
 
@@ -27,6 +27,11 @@ LONG_MINUTES = {"long": (8, 12), "shorts": (6, 9)}     # by the channel's lean: 
 
 def _n(x) -> str:
     return "?" if x is None else f"{x:,}"
+
+
+# The idea's angle -> EditKaro's kind of video (its editing-playbook genres)
+EDIT_GENRE = {"review": "review", "explained": "explainer", "theory": "explainer", "breakdown": "explainer",
+              "guide": "explainer"}
 
 
 def _slug(text: str) -> str:
@@ -253,6 +258,9 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
 
     folder = re.sub(r"\s+", "-", own["name"].strip())
     target = f"Scripts/{folder}/{today:%Y-%m}-{_slug(name + ' ' + idea['angle'])}.md"
+    brief = target[:-3] + "-editkaro.md"
+    project = _slug(name)[:40].strip("-") or idea["id"].lower()
+    genre = EDIT_GENRE.get(idea.get("angle") or "", "talking-head")
     L += ["", "## 8. What to do", "",
           f"Write the script file `~/Desktop/Vishwakarma/{target}` for the idea above.", "",
           "1. **Check first.** Search the web for the facts you need and for anything in section 5 you want to use. "
@@ -285,8 +293,25 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
           "spoken as he says them, stars in titles and on-screen text. Never at a group of people.",
           "   - Never invent a number, a quote or a scene. Say what is unconfirmed.",
           "   - Other channels' videos are research only: no copied lines, no names of other creators.",
-          "   - Count the words and say the length honestly. Simple, everyday words.",
-          "4. **When done,** tell him: the file, the length, and what you could not confirm."]
+          "   - Count the words and say the length honestly. Simple, everyday words."]
+    L += [f"   - **His own rule:** {r['text']}" for r in learn.rules(conn, "script")]
+    L += [
+          "4. **Hand-off files** (step 6: his other tools read them; Vidur shares no code with them):",
+          f"   - **EditKaro**, the edit brief: `~/Desktop/Vishwakarma/{brief}`, in this layout:",
+          f"     - `Project name: {project}` and `Kind of video (EditKaro genre): {genre}`"
+          + (" (a vertical Short)" if is_short else ""),
+          "     - How to start: one line he pastes into a Claude Code chat in `~/Desktop/Vishwakarma/EditKaro`: "
+          f"`edit this video: \"<path to the recording>\" --name {project}. Read the brief {brief} first.`",
+          "     - B-roll: each film, show, game or person the script names, at the script time it comes "
+          "(official trailers and stills first)",
+          "     - On-screen text: every ON SCREEN note of the script, with its time",
+          "     - Posting texts for EditKaro's post step, as one JSON block in PostKaro's post-kit `text` format: "
+          "`{\"youtube\": {\"title\": ..., \"description\": ..., \"tags\": [5 to 10 tags]}, "
+          "\"facebook\": {\"caption\": ...}}`, the title from section 1's pick, "
+          + ("the description with #shorts" if is_short else "the description with chapters (0:00 …) from the plan"),
+          "   - **Tulika AI:** nothing extra. On a day he can't record, the script file itself is what Tulika AI reads.",
+          "5. **When done,** tell him: the script file, the length, the EditKaro brief, and what you could not "
+          "confirm."]
 
     out_dir = home / "out" / "packs"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -296,4 +321,4 @@ def make(settings, conn, pool, idea_id: str, home: Path, now: int | None = None,
     conn.commit()
     return {"path": path, "problems": problems, "target": target, "idea": idea, "own": own, "name": name,
             "length": length, "found": found, "headlines": len(headlines),
-            "ask": f"Vidur pack {idea['id']} ka script likho: {path}"}
+            "ask": f"Vidur pack {idea['id']} ka script likho: {path}", "brief": brief}
