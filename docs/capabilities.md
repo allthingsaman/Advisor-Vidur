@@ -244,6 +244,8 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
 
 ### Later
+- **Smart auto-DM:** keywords first in code, the free AI only for the rest, picking a label so only your own texts go
+  out ([roadmap.md](roadmap.md), "After the first version"). Your plan of 5 Dec 2026.
 - **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
 - **Threads and Bluesky:** free, if you want them.
 - **Carousels made for you** from a post's points, drawn by code.
