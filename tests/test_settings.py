@@ -51,6 +51,15 @@ class Defaults(unittest.TestCase):
         self.assertEqual(s.get("ai.writer.model"), "openai/gpt-oss-120b")
         self.assertEqual(s.channels(), [])
 
+    def test_a_key_written_on_stays_on(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "vidur.yaml"
+            f.write_text("scout:\n  jobs:\n    on: true\n    time: \"11:00\"\n  clips:\n    on: false\n")
+            s = S.load(f)
+        self.assertIs(s.get("scout.jobs.on"), True)
+        self.assertIs(s.get("scout.clips.on"), False)
+        self.assertEqual(s.get("scout.jobs.time"), "11:00")
+
     def test_your_values_win_and_the_rest_stays(self):
         s = S.Settings({"hours": {"morning_brief": "08:15"}, "collect": {"youtube": {"long": 10}}})
         self.assertEqual(s.get("hours.morning_brief"), "08:15")

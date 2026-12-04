@@ -286,11 +286,11 @@ limits:
 linkedin:                                           # built 4 Dec 2026
   name: Aman Upadhyay                               # the name on the picture card
   work_folder: ~/Desktop/Vishwakarma                # laptop only: its git projects feed the work log
-# Planned, for later steps:
-clip_scout: {categories: {podcasts: 3, mysteries: 5}, time: "08:00"}
-watches:
-  tech_news: {topics: [...], time: "09:00", items: 7}
-  jobs:      {role: ..., cities: [...], remote: true, time: "10:00"}
+scout:                                              # built 4 Dec 2026 (the defaults: settings.py)
+  clips: {time: "08:00", categories: [{name: Podcasts, q: "podcast|...", top: 3}, ...], min_score: 7}
+  news:  {time: "10:00", top: 7, topics: [AI agents, ...]}
+  jobs:  {on: true, time: "11:00", roles: [full stack, ...], skills: [react, ...], places: [remote, noida, ...]}
+# Your own keyword watches (W1, W2 …) and changes made with /watches live in the database, not here.
 ```
 
 ### 8.3 Skills
@@ -342,7 +342,7 @@ and how much of each free limit was used today.
 | Every few minutes | Publish any post you scheduled for now | A: script only |
 | 7:00 AM | **Morning brief:** top ideas, deadlines, releases, what's in the post queue | B: with the AI |
 | 9:00 AM | **The daily channel report:** yesterday on each channel, the pace to monetise by 1 Feb 2027, today's plan (built 3 Dec 2026) | A: script only, plus two checked lines of advice |
-| 8:00, 9:00, 10:00 AM | Clip Scout, tech news, jobs | B |
+| 8:00, 10:00, 11:00 AM | **Clip Scout, tech news, jobs**, and your own watches at their times (built 4 Dec 2026; the job runs every 15 minutes and sends what is due; a list with nothing new sends nothing) | A: script only; the free AI scores the clips and writes the "why it matters" lines |
 | Every 2 hours, 9 AM–9 PM | **Hot check** | C: only when it matters |
 | Saturday 7:00 PM | **The weekly content plan** as two files: what worked, when to post, what to make and post each day (built 3 Dec 2026) | A: script only |
 | Sunday 10 AM | **Weekly business review:** goals, the plan against what went up, each channel, Instagram, the pace to monetise, the one decision (built 3 Dec 2026) | A: script only, plus two checked lines (the decision) |

@@ -43,8 +43,10 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/goals`, `/target gaming: 5 shorts a week` | This week's goals (Sunday to Saturday) and how far along; set or drop one (built 3 Dec 2026) |
 | `/weekreview` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
 | *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
-| *"Aaj ke clips dikhao"* | Today's Clip Scout list |
-| *"Roz 9 baje top 5 tech news bhejo"* | Makes a new watch and starts it after your okay |
+| *"Aaj ke clips dikhao"*, `/clips` | Today's Clip Scout list (`/clips new` for a new one; built 4 Dec 2026) |
+| `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026) |
+| *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
+| `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
 | *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
 | *"Ye AI jaisa laga"* | Saves what was wrong as a rule, with your yes |
 
@@ -226,17 +228,42 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 
 ## Job 4: Scout
 
-- **Clip Scout:** each morning, the most-viewed **clippable** videos of the last 24 hours by category (podcasts, mysteries, streams).
-  Songs, trailers and Shorts are left out. You pick, and clip with your own tools.
-  *One fact to know: Instagram and Facebook now cut the reach of accounts that mostly re-upload others' videos.
-  Clips with your own take added count as original.*
-- **Open Feed (your idea, 2 Dec 2026):** a channel on YouTube and Instagram for clips from any niche, made for paid
-  clipping campaigns. Clip Scout feeds it: what's taking off anywhere on the internet (podcasts, interviews, streams;
-  never songs), with the link ready to hand to your clipping tool.
-- **Tech news:** 5–10 items a day, each with one line on why it matters to you.
-- **Job hunter:** only jobs new since yesterday that match your profile. Sources: Adzuna and company career pages (Indeed can't be read by a program).
-  He never applies without your yes.
-- **Any watch:** one message makes a new one.
+**The goal:** each day, only what is new and worth your time, at a fixed hour. Built 4 Dec 2026 (Vidur 0.10.0).
+
+Every watch sends **once a day at its time**, and **nothing it sent comes again** (it remembers for 30 days). A list
+with nothing new isn't sent at all. Times and on/off change from Telegram with `/watches`; the list itself comes again
+any time with its command (the day's list, or `new` for what came after it).
+
+| Watch | Time | Command | Where it looks |
+|---|---|---|---|
+| **Clip Scout** | 8 AM | `/clips` | YouTube searches, India, Hindi, the last 24 hours, sorted by views |
+| **Tech news** | 10 AM | `/news` | Hacker News front page and Google News |
+| **Jobs** | 11 AM | `/jobs` | Remotive, Himalayas, Remote OK; company job boards you name; Adzuna India once you add its free key |
+| **Your own** (W1, W2 …) | your time | `/watches W1` | Hacker News search and Google News, English and Hindi |
+
+- **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 3),
+  **Mysteries** (top 5) and the **Open Feed** (top 5: any long video taking off, for your clipping campaigns channel).
+  - Code leaves out what can't be clipped: Shorts and videos under 8 minutes; YouTube's categories for music, film,
+    shows, how-to and style (cooking, fashion); songs, episodes, serials, vlogs by title; a spoken language other
+    than Hindi or English; recorded live streams (selling, cooking, prayers), except gaming; your own videos.
+  - The free AI gives the rest a score from 0 to 10 for "can good clips be cut from it"; under 7 is dropped. Each
+    video comes with its views, length, age, one line on the moment worth clipping, and "subscribers se 10x views"
+    when it beat its channel's size. When the AI can't answer, the list comes on views alone and says so.
+  - It costs about 400 of the day's 3,000 YouTube points (4 searches).
+  - *The first list carries one warning, once: these are other people's videos. Clips without permission can bring a
+    copyright claim, and YouTube holds back pay on reused content. Add your own take, or use clipping campaigns
+    where the creator pays.*
+- **Tech news:** the 7 top stories. The same story from many sites is one item; it ranks by how many sites carry it,
+  Hacker News points (100 or more) and freshness, with a nudge for your topics (AI agents, open models, developer
+  tools, YouTube for creators). The free AI adds one line per story on why it matters to you, from your profile card.
+- **Jobs:** only jobs new since the last list. A job counts when its title names one of your roles (full stack,
+  backend, software engineer …), or it asks for 3 of your skills; titles above your level (staff, lead, director …)
+  are left out; it must be remote and open to India (worldwide, India, Asia), or in Delhi, Noida or Gurugram; and no
+  older than 14 days. The same job on two boards comes once. Each shows the place, the pay when given, how old it is,
+  which of your skills it asks for, and the link. **Vidur never applies;** Indeed and LinkedIn Jobs can't be read by a
+  program, so they aren't in it.
+- **Your own watch:** say *"roz 9 baje GTA 6 ki khabar bhejo"* and he shows a sample list and asks first; it starts
+  after your yes. `/watches add GTA 6 9am` starts it at once. Up to 10.
 
 ---
 

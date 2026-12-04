@@ -52,7 +52,7 @@ echo "3. Check on the server"
 ssh "$HOST" '/usr/bin/python3 -c "
 import os, sys
 sys.path.insert(0, os.path.expanduser(\"~/.hermes/plugins/vidur\"))
-import vidur, vidur.report, vidur.publish.drafts, vidur.publish.writer, vidur.publish.linkedin
+import vidur, vidur.report, vidur.publish.drafts, vidur.publish.writer, vidur.publish.linkedin, vidur.scout.watches
 from vidur import paths, settings
 home = paths.home()
 s = settings.load(home / paths.SETTINGS_FILE) if (home / paths.SETTINGS_FILE).exists() else None
@@ -72,7 +72,7 @@ for chunk in text.split("CommandDef(")[1:]:
     a = re.search(r"aliases=\(([^)]*)\)", chunk.split("CommandDef(")[0])
     own.update(re.findall(r"[\w-]+", a.group(1)) if a else [])
 plugin = (pathlib.Path.home() / ".hermes/plugins/vidur/__init__.py").read_text()
-ours = re.findall(r"^\s*\(.([\w-]+)., cmd_", plugin, re.M)
+ours = re.findall(r"^\s*\(.([\w-]+)., (?:cmd_|_scout_list\()", plugin, re.M)
 clash = sorted(set(ours) & own)
 print("   Vidur commands:", len(ours), "; clash with Hermes:", ", ".join(clash) if clash else "none (" + str(len(own)) + " Hermes names)")
 EOF'

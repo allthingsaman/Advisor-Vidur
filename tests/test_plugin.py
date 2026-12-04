@@ -91,12 +91,14 @@ class PluginHome(Base):
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_business", "vidur_draft", "vidur_goal", "vidur_ideas",
-                                                  "vidur_linkedin", "vidur_numbers", "vidur_pack", "vidur_today"])
+                                                  "vidur_linkedin", "vidur_numbers", "vidur_pack", "vidur_scout",
+                                                  "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "comments", "daily", "drafts", "goals",
-                                                     "hitrate", "idea", "ideas", "linkedin", "monetise", "pack",
-                                                     "photo", "post", "result", "score", "skip", "target",
-                                                     "titlecheck", "week", "weekreview"])
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "brief", "clips", "comments", "daily", "drafts",
+                                                     "goals", "hitrate", "idea", "ideas", "jobs", "linkedin",
+                                                     "monetise", "news", "pack", "photo", "post", "result", "score",
+                                                     "skip", "target", "titlecheck", "watches", "week",
+                                                     "weekreview"])
         self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])
         self.assertEqual(sorted(self.ctx.hooks), ["pre_llm_call", "pre_tool_call"])
@@ -300,3 +302,20 @@ class PluginIdeas(PluginHome):
         self.assertTrue(reply.startswith("Vidur · roz ka report · "), reply)
         self.assertIn("Ek fix: ", reply)
         self.assertEqual(self.net.calls, [], "the command uses no AI: the 9 AM job adds the two lines")
+
+    def test_the_scout_watches(self):
+        self.assertIn("clips · Clip Scout · roz 08:00 · chalu", self.command("watches"))
+        self.assertIn("pehle batao", self.command("jobs"))
+        self.assertEqual(self.net.calls, [], "jobs without roles looks nowhere")
+        self.net.on("hn.algolia.com", body={"hits": [{"objectID": "1", "title": "GTA 6 trailer 3 is out",
+                                                      "points": 900, "created_at_i": int(time.time()) - 3600}]})
+        self.net.on("news.google.com", body=b"<?xml version='1.0'?><rss><channel></channel></rss>")
+        fake_groq(self.net, lambda system, prompt: {"lines": []})
+        self.assertIn("GTA 6 trailer 3 is out", self.command("news"))
+        got = self.tool("vidur_scout", action="add", about="GTA 6", time="9pm")
+        self.assertEqual((got["watch"], got["on"]), ("W1", False), "a watch asked for by message waits for his yes")
+        self.assertIn("Vidur · W1 GTA 6", got["sample_list"])
+        self.assertIn("roz 21:00", got["tell_aman"])
+        self.assertIn("W1: on, daily at 21:00", self.tool("vidur_scout", action="on", watch="W1")["result"])
+        self.assertIn("can only be switched off", self.tool("vidur_scout", action="drop", watch="news")["result"])
+        self.assertEqual(self.command("clips", user="999"), "Only the owner can do that.")

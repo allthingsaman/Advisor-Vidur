@@ -6,11 +6,13 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
                       vidur_linkedin (writes a LinkedIn draft in his voice; cannot post),
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
-                      vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal)
+                      vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal),
+                      vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for)
   Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
-                      /score, /monetise, /goals, /target, /weekreview
+                      /score, /monetise, /goals, /target, /weekreview,
+                      /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them)
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
 """
@@ -28,11 +30,13 @@ try:                                    # inside Hermes: Vidur's code is a packa
                         paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from .vidur.collect import analytics
     from .vidur.publish import drafts, writer
+    from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
     from vidur import (alerts, audit, cards, comments, daily, db, goals, hitrate, ideas, keys, marks, monetise, pack,
                        paths, report, review, scoreboard, settings as settings_mod, titles, voice, week)
     from vidur.collect import analytics
     from vidur.publish import drafts, writer
+    from vidur.scout import watches as scout
 
 
 def analytics_text(settings, conn, home) -> str:
@@ -221,6 +225,46 @@ def tool_goal(params):
         conn.close()
 
 
+def tool_scout(params):
+    home, settings, conn = _open()
+    try:
+        now, action = int(time.time()), str(params.get("action") or "list").strip().lower()
+        watch = str(params.get("watch") or "").strip()
+        pool = keys.KeyPool.from_env(settings, conn)
+        if action == "show":
+            return {"list": scout.show(settings, conn, pool, home, watch or "news", now),
+                    "tell_aman": "Send him the list exactly as it is. Add no item, number or link of your own."}
+        if action == "add":
+            at = scout.parse_time(params.get("time") or "9am")
+            problem = scout.check_time(at)
+            if problem:
+                return {"result": problem}
+            w = scout.add(conn, str(params.get("about") or ""), at, on=False, now=now, name=params.get("name"))
+            sample, _ = scout.run(settings, conn, pool, home, w, now)
+            return {"watch": w["id"], "on": False, "sample_list": sample,
+                    "tell_aman": f"Watch {w['id']} is made but OFF until he says yes. Show him the sample list exactly "
+                                 f"as it is and ask in one line: roz {at} baje aisi list chahiye? Only after his yes, "
+                                 f"call vidur_scout with action 'on' and watch '{w['id']}'. He can also send "
+                                 f"/watches on {w['id']}."}
+        if action in ("on", "off", "time"):
+            values = {"on": action == "on"} if action != "time" else {"time": scout.parse_time(params.get("time"))}
+            problem = scout.check_time(values["time"]) if action == "time" else None
+            if problem:
+                return {"result": problem}
+            w = scout.change(settings, conn, watch, **values)
+            return {"result": f"{w['id']}: {'on' if w['on'] else 'off'}, daily at {w['time']}" if w else
+                    f"No watch called '{watch}'.", "watches": scout.list_text(settings, conn, now)}
+        if action == "drop":
+            w = scout.drop(settings, conn, watch)
+            return {"result": f"Dropped {w['id']} {w['name']}." if w else
+                    f"Can't drop '{watch}': Vidur's own watches (clips, news, jobs) can only be switched off."}
+        return {"watches": scout.list_text(settings, conn, now)}
+    except ValueError as e:
+        return {"result": str(e)}
+    finally:
+        conn.close()
+
+
 TOOLS = [
     ("vidur_today", tool_today, "Today's facts from Vidur's own data: Aman's channels' numbers, what is taking off in "
      "each niche (with links), this week's top ideas, coming releases. Use it for 'aaj ka update', 'kya chal raha hai'.",
@@ -252,6 +296,16 @@ TOOLS = [
      "'<channel>: <number> <shorts|long videos|streams> a week' or 'linkedin: <number> posts a week'.",
      {"goal": {"type": "string", "description": "The goal, like 'gaming: 5 shorts a week'"},
       "drop": {"type": "integer", "description": "Instead: the number of a goal to drop"}}),
+    ("vidur_scout", tool_scout, "Aman's daily watches (the scout): Clip Scout (the last day's most-viewed videos that "
+     "can be clipped, for his clipping channel), tech news, new jobs that match his skills, and keyword watches he "
+     "asks for. Action 'show' with watch clips, news, jobs or W1 for 'aaj ke clip videos', 'tech news kya hai', 'koi "
+     "naya job?'. Action 'add' when he asks for a daily list on something ('roz 9 baje GTA 6 ki khabar bhejo'): about "
+     "= the search words, time = when; it stays off until he says yes. Also 'list', 'on', 'off', 'time', 'drop'.",
+     {"action": {"type": "string", "enum": ["list", "show", "add", "on", "off", "time", "drop"]},
+      "watch": {"type": "string", "description": "For show, on, off, time, drop: clips, news, jobs, or W1, W2 …"},
+      "about": {"type": "string", "description": "For add: the words to search news for, like 'GTA 6'"},
+      "name": {"type": "string", "description": "For add: optional short name"},
+      "time": {"type": "string", "description": "For add or time: like 9am, 9:30pm or 21:00"}}),
 ]
 
 
@@ -486,6 +540,19 @@ def cmd_review(settings, conn, home, arg):
     return review.text(settings, conn, use_ai=False)
 
 
+def _scout_list(which):
+    def cmd(settings, conn, home, arg):
+        now, new = int(time.time()), arg.lower() in ("new", "naya", "nayi", "fresh")
+        if which == "clips" and (new or not scout.ran_today(settings, conn, which, now)):
+            _say("Clip Scout dhoond raha hoon, ek minute…")
+        return scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
+    return cmd
+
+
+def cmd_watches(settings, conn, home, arg):
+    return scout.command(settings, conn, keys.KeyPool.from_env(settings, conn), home, arg, int(time.time()))
+
+
 def cmd_brief(settings, conn, home, arg):
     pool = keys.KeyPool.from_env(settings, conn)
     return report.morning(settings, conn, pool, home, use_ai=False)
@@ -518,10 +585,16 @@ COMMANDS = [
     ("goals", cmd_goals, "This week's goals and how far along they are", ""),
     ("target", cmd_goal, "Set a goal: /target gaming: 5 shorts a week · /target drop N", "[goal]"),
     ("weekreview", cmd_review, "The business review of the week that ended (also every Sunday at 10 AM)", ""),
+    ("clips", _scout_list("clips"), "Clip Scout: the last day's most-viewed clippable videos; /clips new for a new list",
+     "[new]"),
+    ("news", _scout_list("news"), "Tech news that matters to you; /news new for what came after the last list", "[new]"),
+    ("jobs", _scout_list("jobs"), "New jobs that match your roles and skills; /jobs new for a new look", "[new]"),
+    ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
+     "[W1|on|off|time|add|drop]"),
 ]
 
 
-REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"]}
+REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"]}
 
 
 def register(ctx):

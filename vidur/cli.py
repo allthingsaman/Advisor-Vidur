@@ -42,6 +42,9 @@
     python -m vidur worklog show        the work log of the last 14 days
     python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
     python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
+    python -m vidur scout               the daily watches: Clip Scout, tech news, jobs and his own keyword watches
+    python -m vidur scout clips         one watch's list now (clips, news, jobs, W1 …); nothing is sent or remembered
+                                        (--no-ai: without the AI's check of clips and the "why" lines of news)
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -57,6 +60,7 @@ from . import (__version__, alerts, audit, brief, cards, channels, collect, comm
                hitrate, ideas, instagram, label, monetise, pack, paths, ratingcheck, review, scoreboard,
                settings as settings_mod, talk, timing, titles, watch, week, worklog)
 from .publish import drafts, linkedin, writer
+from .scout import watches as scout
 from .collect import analytics
 from .keys import KeyPool, scrub
 
@@ -138,6 +142,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("linkedin", help="write a LinkedIn draft in your voice (it is only saved; /post publishes it)")
     p.add_argument("about", nargs="*", help="what it should be about, in your words (optional)")
     sub.add_parser("publish-due", help="post the drafts whose time has come")
+    p = sub.add_parser("scout", help="the daily watches; one watch's list now (nothing is sent or remembered)")
+    p.add_argument("which", nargs="?", default="list", help="list (default), clips, news, jobs, or W1 …")
+    p.add_argument("--no-ai", action="store_true", help="without the AI's check of clips and the 'why' lines")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -243,6 +250,19 @@ def main(argv: list[str] | None = None, out=None) -> int:
             say(f"From: {got['from'] or '?'}")
             say(f"Written by: {got['by']}")
             say(f"Picture: {got['image'] or 'none (no Python here can draw it)'}")
+            return 0
+        if args.command == "scout":
+            now = int(time.time())
+            if args.which == "list":
+                say(scout.list_text(settings, conn, now))
+                return 0
+            w = scout.get(settings, conn, args.which)
+            if w is None:
+                say(f"No watch called '{args.which}'. " + ", ".join(x["id"] for x in scout.all_watches(settings, conn)))
+                return 2
+            text, found = scout.make(settings, conn, pool, home, w, now, use_ai=not args.no_ai)
+            say(text)
+            say(f"\n({len(found)} new; nothing was sent or remembered.)")
             return 0
         if args.command == "publish-due":
             for line in drafts.publish_due(settings, conn, home):

@@ -131,6 +131,11 @@ MIGRATIONS = [
     ALTER TABLE drafts ADD COLUMN checks TEXT;
     ALTER TABLE drafts ADD COLUMN results TEXT;
     """,
+    # 10: the scout: what each watch has already sent (a clip, a story, a job), so nothing comes twice
+    """
+    CREATE TABLE scout_seen (
+        watch TEXT NOT NULL, key TEXT NOT NULL, first_seen INTEGER NOT NULL, PRIMARY KEY (watch, key));
+    """,
 ]
 
 

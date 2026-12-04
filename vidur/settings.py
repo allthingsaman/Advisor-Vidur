@@ -85,6 +85,36 @@ DEFAULTS = {
     # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
                  "card_colours": None, "work_folder": ""},
+    # The scout (step 5): three watches of its own, each sent once a day at its time, plus any watch made by message.
+    "scout": {
+        # Clip Scout: the most-viewed clippable videos of the last day, per category (one YouTube search = 100 points
+        # per category and length). "q" empty = anything taking off in the region (the Open Feed). Songs, trailers,
+        # Shorts and short videos are left out by code; the free AI judges the rest.
+        "clips": {"on": True, "time": "08:00", "hours": 24, "min_minutes": 8, "region": "IN", "language": "hi",
+                  "categories": [{"name": "Podcasts", "q": "podcast|पॉडकास्ट|interview", "top": 3, "length": "long"},
+                                 {"name": "Mysteries", "q": "mystery|rahasya|horror story", "top": 5,
+                                  "length": "medium,long"},
+                                 {"name": "Open Feed", "q": "", "top": 5, "length": "long"}],
+                  "skip_words": ["song", "lyric", "lyrical", "jukebox", "trailer", "teaser", "full movie", "audio",
+                                 "whatsapp status", "status", "bhajan", "aarti", "ringtone", "full episode", "episode",
+                                 "epi", "serial", "vlog", "shorts", "recipe"],
+                  # YouTube's categories that are never clipped: film, cars, music, pets, travel, how-to and style
+                  # (cooking, fashion), movies, shows, trailers
+                  "skip_categories": ["1", "2", "10", "15", "19", "26", "30", "43", "44"],
+                  "languages": ["hi", "en"],        # the spoken language YouTube has on record, when it has one
+                  "min_score": 7},                  # the AI's 0-10 for "can good clips be cut from it"
+        # Tech news: Hacker News' front page and Google News searches for these topics, the same story from many
+        # sites as one item, each with one line on why it matters to you.
+        "news": {"on": True, "time": "10:00", "top": 7, "hn_min_points": 100,
+                 "topics": ["AI agents", "open source AI model", "developer tools", "YouTube creators update"]},
+        # Jobs: only new ones since the last list, matched to your roles and skills. Free sources with no key (remote
+        # job boards, and the job boards of the companies you name); Adzuna's India search too once its keys are in
+        # the key file (ADZUNA_APP_ID, ADZUNA_APP_KEY).
+        "jobs": {"on": False, "time": "11:00", "top": 5, "roles": [], "skills": [], "places": ["remote"],
+                 "skip_titles": ["staff", "principal", "director", "head of", "vp ", "vice president", "manager",
+                                 "intern"],
+                 "companies": {"greenhouse": [], "lever": [], "ashby": []}},
+    },
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
@@ -362,7 +392,7 @@ def _read_yaml(text: str):
     """PyYAML where it is installed (the laptop); inside Hermes, the ruamel.yaml library Hermes itself carries."""
     try:
         import yaml
-        return yaml.safe_load(text)
+        return _on_off_keys(yaml.safe_load(text))
     except ImportError:
         pass
     try:
@@ -370,6 +400,15 @@ def _read_yaml(text: str):
     except ImportError:
         raise SettingsError("The settings file is YAML and needs the PyYAML library: pip install pyyaml") from None
     return _plain(YAML(typ="safe", pure=True).load(text))
+
+
+def _on_off_keys(value):
+    """PyYAML reads a key written `on:` or `off:` as True or False (old YAML rules); it is the word again here."""
+    if isinstance(value, dict):
+        return {("on" if k is True else "off" if k is False else k): _on_off_keys(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_on_off_keys(v) for v in value]
+    return value
 
 
 def _plain(value):
