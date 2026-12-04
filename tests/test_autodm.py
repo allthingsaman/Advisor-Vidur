@@ -157,13 +157,17 @@ class AutoDM(Base):
         self.assertEqual(autodm.ends_at(until, autodm.jobs(until)["oracle"], NOW), NOW + int(11.5 * 3600))
         self.assertEqual(self.net.urls("/messages"), [])
 
-    def test_a_public_reply_goes_under_each_comment_only_when_set(self):
+    def test_a_public_reply_goes_under_each_comment_only_when_set_and_not_where_he_replied(self):
         self.s = make_settings({"public_reply": "Sent you the guide in DM. Check your message requests!"})
         self.net.on("/replies", lambda call: self.json({"id": "R-" + call["url"].split("/")[-2]}))
         self.switch_on()
         self.assertEqual(self.oracle(self.go())["sent"], 2)
         replies = [c for c in self.net.calls if c["url"].endswith("/replies")]
-        self.assertEqual([c["url"].split("/")[-2] for c in replies], ["c2", "c1"])
+        self.assertEqual([c["url"].split("/")[-2] for c in replies], ["c1"],
+                         "c2 already has his own reply (r1): it gets the DM but no second public reply")
+        self.assertEqual(self.sent_to, ["c2", "c1"])
+        self.assertEqual(self.conn.execute("SELECT error FROM autodm_sent WHERE comment_id = 'c2'").fetchone()[0],
+                         "you had already replied under it, so no public reply")
         self.assertEqual(urllib.parse.parse_qs(replies[0]["body"].decode())["message"],
                          ["Sent you the guide in DM. Check your message requests!"])
         self.assertEqual(self.conn.execute("SELECT public_reply_id FROM autodm_sent WHERE comment_id = 'c1'")

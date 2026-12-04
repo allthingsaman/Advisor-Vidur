@@ -235,27 +235,33 @@ def media_id(settings, conn, token: str, job: dict, name: str, user_id: str) -> 
 
 
 def comments(settings, mid: str, token: str) -> list[dict]:
-    """Every comment on the post and every reply under one, oldest first: {id, text, at, user_id, username}."""
+    """Every comment on the post and every reply under one, oldest first: {id, text, at, user_id, username,
+    thread}. thread: the ids and @names (lower case) of everyone who replied under that comment, so a run can see
+    that Aman already answered it."""
     fields = "id,text,timestamp,username,from,replies{id,text,timestamp,username,from}"
     url = (f"{instagram.GRAPH}/{instagram.version(settings)}/{mid}/comments?"
            + urllib.parse.urlencode({"fields": fields, "limit": 50}))
     out = []
 
-    def one(c):
+    def one(c, thread):
         frm = c.get("from") or {}
         try:
             at = int(dt.datetime.strptime(c["timestamp"], "%Y-%m-%dT%H:%M:%S%z").timestamp())
         except (KeyError, ValueError):
             at = None
         out.append({"id": str(c["id"]), "text": c.get("text") or "", "at": at,
-                    "user_id": str(frm.get("id") or "") or None, "username": frm.get("username") or c.get("username")})
+                    "user_id": str(frm.get("id") or "") or None, "username": frm.get("username") or c.get("username"),
+                    "thread": thread})
 
     for c in _pages(url, token):
+        replies = [r for r in (c.get("replies") or {}).get("data") or [] if r.get("id")]
+        thread = sorted({str((r.get("from") or {}).get("id") or "") for r in replies}
+                        | {str((r.get("from") or {}).get("username") or r.get("username") or "").lower() for r in replies}
+                        - {""})
         if c.get("id"):
-            one(c)
-        for r in (c.get("replies") or {}).get("data") or []:
-            if r.get("id"):
-                one(r)
+            one(c, thread)
+        for r in replies:
+            one(r, thread)
     return sorted(out, key=lambda c: (c["at"] or 0, c["id"]))
 
 
@@ -400,7 +406,9 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict) -
             got["failed"] += 1
             continue
         reply_id, note = None, None
-        if public:
+        if public and me & set(cm.get("thread") or ()):     # he already answered under it: his reply stays the only one
+            note = "you had already replied under it, so no public reply"
+        elif public:
             try:
                 reply_id = str(_call("POST", f"{instagram.GRAPH}/{instagram.version(settings)}/{cm['id']}/replies",
                                      token, form={"message": public}).get("id") or "") or None
