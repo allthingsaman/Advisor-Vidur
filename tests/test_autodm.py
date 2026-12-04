@@ -218,7 +218,9 @@ class AutoDM(Base):
         self.assertIn("Paused by Instagram's limit until", autodm.status(self.s, self.conn, "oracle", NOW + 600))
         del self.refuse["c2"]
         after = self.go(NOW + 16 * 60)
-        self.assertEqual(after["jobs"]["oracle"]["sent"], 2, "after the pause it carries on by itself")
+        self.assertEqual(after["jobs"]["oracle"]["sent"], 1, "after the pause it carries on by itself, gently: the "
+                         "hour's DMs are halved to 10 and spread over 12 runs")
+        self.assertEqual(self.oracle(self.go(NOW + 21 * 60))["sent"], 1)
 
     def test_metas_own_wait_and_a_limit_that_comes_back_wait_longer_and_send_fewer(self):
         def limited(call):

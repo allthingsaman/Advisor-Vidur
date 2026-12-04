@@ -39,6 +39,7 @@ JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "d
 # comes back, and sends fewer DMs an hour for the next hours.
 PAUSE_STEPS = (15, 30, 60, 120)    # minutes of no calls after the 1st, 2nd, 3rd, 4th+ limit in STOPS_HOURS
 STOPS_HOURS = 6                    # a limit this recent halves the DMs allowed an hour (twice at most)
+RUNS_PER_HOUR = 12                 # the job runs every 5 minutes: the hour's DMs are spread over its runs, no bursts
 SIGN_IN = ("check that the login configuration has instagram_manage_comments and instagram_manage_messages, sign in "
            "again with scripts/connect-instagram.sh {account}, and check Instagram → Settings → Messages and story "
            "replies → Message controls → Connected tools → Allow access to messages")
@@ -429,11 +430,12 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict) -
     message = str(job["message"]).strip()
     public = str(job.get("public_reply") or "").strip()
     pace = max(0.0, float(job.get("pace_seconds") or 0))
-    room = hour_budget(job, conn, now) - sent_last_hour(conn, now)
+    budget = hour_budget(job, conn, now)
+    room = budget - sent_last_hour(conn, now)
     if room <= 0:                                      # this hour's DMs are used: no calls until there is room again
         got["note"] = "this hour's DMs are used; more within the hour"
         return got
-    most = min(int(job.get("max_per_run") or 1), room)
+    most = min(int(job.get("max_per_run") or 1), room, -(-budget // RUNS_PER_HOUR))   # 20 an hour: 2 a run
     try:
         slug, info, token = account(settings, conn, home, job, name)
         mid = media_id(settings, conn, token, job, name, info["user_id"])

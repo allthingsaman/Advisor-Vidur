@@ -375,7 +375,7 @@ suppose I have to put more auto DM, so there should not be a problem."*
   auto-DM off ("all" stops every one; no name asks which). Starting stays his `/autodm NAME on`. A run that is going
   checks the switch before every DM, so his off works at once.
 - **Pace (changed 5 Dec 2026, 0.16.1):** the timed job runs every 5 minutes; a DM every 20 seconds, at most
-  `max_per_hour` (20) DMs an hour for all auto-DMs together. Meta's pages name 750 private replies an hour, but on the
+  `max_per_hour` (20) DMs an hour for all auto-DMs together, spread over the hour's 12 runs (2 a run, no bursts). Meta's pages name 750 private replies an hour, but on the
   first night Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes, and every run
   after it was refused too. So: **after a limit Vidur makes no calls at all** (not even reading comments) for Meta's own
   wait (`estimated_time_to_regain_access` in its usage headers) or 15, 30, 60, 120 minutes as the limit comes back
