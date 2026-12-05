@@ -369,16 +369,19 @@ def send_preview(settings, conn, home, did: int, environ: dict | None = None) ->
 
 
 def run(settings, conn, home, pool, now: int | None = None, search=True, put=media.put,
-        send=send_preview) -> list[str]:
-    """What the timed job does every 5 minutes: make and preview each slot that is due. Returns lines to print."""
+        send=send_preview, check=media.can_push) -> list[str]:
+    """What the timed job does every 5 minutes: make and preview each slot that is due. Returns lines to print.
+    Before any AI call or web search, the picture repo is checked once a day (no post can go out without it)."""
     now = int(now or time.time())
     todo = due(settings, conn, now)
     if not todo:
         return []
-    problem = media.setup_problem(settings)
+    day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
+    problem = "" if db.get_meta(conn, "igpost_media_ok") == day else check(settings)
+    if not problem:
+        db.set_meta(conn, "igpost_media_ok", day)
     if problem:
         told = db.get_meta(conn, "igpost_setup_told")
-        day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
         if told == day:
             return []
         db.set_meta(conn, "igpost_setup_told", day)

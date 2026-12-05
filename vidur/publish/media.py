@@ -50,6 +50,28 @@ def key_file(settings) -> Path:
     return Path(str(settings.get("instagram.media.key") or "~/.ssh/vidur_media")).expanduser()
 
 
+def _env(settings) -> dict:
+    return {**os.environ, "GIT_SSH_COMMAND": f"ssh -i {key_file(settings)} -o IdentitiesOnly=yes "
+                                             "-o StrictHostKeyChecking=accept-new -o BatchMode=yes"}
+
+
+def can_push(settings, run=subprocess.run) -> str:
+    """'' when the repo answers to the deploy key (git ls-remote, no change made), else why not, in plain words."""
+    problem = setup_problem(settings)
+    if problem:
+        return problem
+    try:
+        r = run(["git", "ls-remote", str(settings.get("instagram.media.repo")).strip()], env=_env(settings),
+                capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"git could not reach the picture repo ({type(e).__name__})"
+    if r.returncode != 0:
+        why = (r.stderr or r.stdout or "").strip().splitlines()
+        return ("git could not reach the picture repo (" + keys.scrub(why[0] if why else f"exit {r.returncode}")[:160]
+                + "): make sure the repo exists and has the deploy key from scripts/media-key.sh, with write access")
+    return ""
+
+
 def _git(work: Path, args: list, env: dict, run, timeout: int = 60) -> subprocess.CompletedProcess:
     r = run(["git", "-C", str(work), *args], env=env, capture_output=True, text=True, timeout=timeout)
     if r.returncode != 0:
@@ -78,8 +100,7 @@ def put(settings, home, path: str, now: int | None = None, run=subprocess.run, f
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dest)
     (work / "README.md").write_text(README, encoding="utf-8")
-    env = {**os.environ, "GIT_SSH_COMMAND": f"ssh -i {key_file(settings)} -o IdentitiesOnly=yes "
-                                            "-o StrictHostKeyChecking=accept-new -o BatchMode=yes"}
+    env = _env(settings)
     repo = str(settings.get("instagram.media.repo")).strip()
     if not (work / ".git").exists():
         _git(work, ["init", "-q", "-b", "main"], env, run)

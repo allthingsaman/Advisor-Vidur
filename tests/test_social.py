@@ -85,6 +85,7 @@ class Social(Base):
         self.refuse_post = None
         self.net.on("graph.facebook.com", self.instagram)
         self.put_calls = []
+        self.check = media.setup_problem         # git ls-remote is not run in a test
 
     # the pretend services
     def ai(self, system, prompt):
@@ -125,7 +126,7 @@ class Social(Base):
         return f"https://raw.githubusercontent.com/riya/vidur-media/main/2027-01-10/{Path(path).name}"
 
     def plan(self, now=PLAN):
-        return igpost.run(self.s, self.conn, self.home, pool(self.conn), now=now, put=self.put)
+        return igpost.run(self.s, self.conn, self.home, pool(self.conn), now=now, put=self.put, check=self.check)
 
 
 class Slots(Social):
@@ -361,6 +362,17 @@ class Repo(Social):
         media.put(self.s, self.home, str(pic), NOW, run=run, fetch=lambda url, timeout: net.Response(200, JPEG),
                   wait=lambda s: None)
         self.assertIn("--amend", next(c for c in calls if "commit" in c), "then always the same one commit")
+
+    def test_the_repo_is_checked_without_changing_it(self):
+        seen = []
+
+        def run(cmd, **kw):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 128, "", "ERROR: Repository not found.\nfatal: no")
+        got = media.can_push(self.s, run=run)
+        self.assertEqual(seen[0][:2], ["git", "ls-remote"])
+        self.assertIn("git could not reach the picture repo (ERROR: Repository not found.)", got)
+        self.assertEqual(media.can_push(self.s, run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", "")), "")
 
     def test_what_is_missing_is_said_plainly(self):
         self.assertEqual(media.setup_problem(self.s), "")
