@@ -393,6 +393,22 @@ class Drawing(Base):
         self.assertIsNone(writer._photo_card(settings(), self.conn, self.home, "His own words for this post: x", "",
                                              "Riya", spec, NOW), "nothing to find a picture from: the plain card")
 
+    def test_a_screenshot_from_his_readme_is_always_framed(self):
+        from vidur.publish import writer
+        shot = self.home / "shot.jpg"
+        from PIL import Image
+        Image.new("RGB", (1600, 1500), "#223344").save(shot, "JPEG")
+        found = {"path": str(shot), "by": "Advisor-Riya on GitHub", "size": [1600, 1500], "source": "repo"}
+        real = writer.picture.find
+        writer.picture.find = lambda *a, **k: found
+        self.addCleanup(lambda: setattr(writer.picture, "find", real))
+        spec = {"big": "Riya 1.2 ships", "small": "Pictures on every post.", "footer": "Riya", "mark": str(self.mark),
+                "out": str(self.home / "out" / "linkedin" / "card-2.png")}
+        self.assertIsNotNone(writer._photo_card(settings(), self.conn, self.home, "Work log, Riya (2027-01-10): x", "",
+                                                "Riya", spec, NOW))
+        from vidur.publish import igpost
+        self.assertEqual((db.get_meta(self.conn, igpost.LOOKS_META) or {}).get("_linkedin"), ["framed"])
+
     def test_what_the_font_cannot_draw_is_swapped_for_its_plain_form(self):
         self.assertEqual(card.drawable("Take\u2011Two’s Pokémon – 3\u00a0hours • ₹500 ×2 \u200bnow"),
                          "Take-Two’s Pokemon - 3 hours · Rs 500 x2 now")

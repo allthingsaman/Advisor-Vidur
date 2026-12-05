@@ -147,7 +147,7 @@ def material(settings, conn, home, now: int, about: str | None = None) -> list[s
 
 
 PHOTO_LOOKS_KEY = "_linkedin"     # the LinkedIn cards' turn of looks, next to the Instagram accounts' (igpost_looks)
-WORK = re.compile(r"^(?:Work log|GitHub release): ([^(]+?)(?: \(| v?\d|$)")
+WORK = re.compile(r"^(?:Work log, |GitHub release: )([^(]+?)(?: \(| v?\d|$)")   # material() and linkedin_day's lines
 
 
 def news_link(conn, item: str) -> str:
@@ -181,7 +181,8 @@ def _photo_card(settings, conn, home, item: str, project: str, name: str, spec: 
         photo = None
     if not photo:
         return None
-    look = igpost.choose_look(conn, PHOTO_LOOKS_KEY, photo, "")
+    # A README picture is mostly a screenshot, full of its own text: shown whole (framed), never under the headline.
+    look = "framed" if photo.get("source") == "repo" else igpost.choose_look(conn, PHOTO_LOOKS_KEY, photo, "")
     credit = f"Picture: {photo['by']}" if photo.get("by") else ""
     out = card.render(settings, {**spec, "label": name, "size": [1200, 1200], "layout": look, "photo": photo["path"],
                                  "footer": " · ".join(x for x in (project or which, credit) if x),
