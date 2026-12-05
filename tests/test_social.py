@@ -401,14 +401,16 @@ class LinkedInDay(Social):
         return linkedin_day.run(self.s, self.conn, pool(self.conn), self.home, now=now, deliver=self.deliver)
 
     def test_one_card_a_day_after_7_pm_from_new_work(self):
-        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- Fix a typo\n"
+                                              "- v2.17: round logos for every brand\n")
         self.assertEqual(self.day(self.at(18, 55)), [], "never before 7 PM")
         self.assertEqual(self.day(self.at(19, 0)), [])
         self.assertEqual(len(self.sent), 1)
         c = self.sent[0]
         self.assertTrue(c.text.startswith("Your LinkedIn post for today (from today's work). One tap on Post sends it."))
         self.assertEqual(c.keys, [[("📤 Post #1", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")]])
-        self.assertIn("Work log, ClipKaro (2027-01-10)", drafts.get(self.conn, 1)["source"])
+        self.assertIn("Work log, ClipKaro (2027-01-10): v2.17: round logos for every brand; Fix a typo",
+                      drafts.get(self.conn, 1)["source"], "a release line leads")
         self.assertEqual(self.day(self.at(19, 5)), [], "one a day")
         self.assertEqual(len(self.sent), 1)
         self.assertEqual(drafts.get(self.conn, 1)["state"], "shown", "it waits for his tap")

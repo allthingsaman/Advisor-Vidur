@@ -20,6 +20,7 @@ EARLIEST = (19, 0)               # his rule: never before 7 PM
 LATEST = (22, 0)                 # a card later than this waits for tomorrow
 META = "linkedin_day"
 NEWS_LINE = re.compile(r"^\d+\. (.+)$")
+RELEASE = re.compile(r"\bv?\d+\.\d+(\.\d+)?\b")      # "Vidur 1.1.0: …", "v2.17: …" lead the day's material
 TECH_NOTE = ("Tech news of the day, for a professional take (what it means for people who build software; never say "
              "he built or used it): ")
 
@@ -67,7 +68,8 @@ def make(settings, conn, pool, home, now: int | None = None) -> dict:
     used = list(done.get("used") or [])[-60:]
     work = new_work(home, today, used)
     if work:
-        items = [f"Work log, {e['project']} ({e['day']}): " + "; ".join(e["lines"][:5]) for e in work[:6]]
+        items = [f"Work log, {e['project']} ({e['day']}): "
+                 + "; ".join(sorted(e["lines"], key=lambda x: not RELEASE.search(x))[:5]) for e in work[:6]]
         kind = "work"
     else:
         items = tech_news(conn, now, settings.tz)
