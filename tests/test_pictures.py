@@ -393,6 +393,31 @@ class Drawing(Base):
         self.assertIsNone(writer._photo_card(settings(), self.conn, self.home, "His own words for this post: x", "",
                                              "Riya", spec, NOW), "nothing to find a picture from: the plain card")
 
+    def test_a_post_from_his_own_idea_gets_a_picture_of_what_it_is_about(self):
+        import os
+        from vidur.publish import writer
+        keys = self.home / "keys.env"
+        keys.write_text("TAVILY_API_KEY=tvly-FAKE\n")
+        os.environ["VIDUR_KEYS_FILE"] = str(keys)
+        self.addCleanup(lambda: os.environ.pop("VIDUR_KEYS_FILE", None))
+        self.net.on("api.tavily.com", body={"results": [{"title": "Ember Crown", "url": "https://games.example/ember",
+                                                         "content": "x"}],
+                                            "images": ["https://img.example/ember.jpg"]})
+        self.net.on("games.example/ember", body="<html><head><title>Ember Crown</title></head></html>")
+        self.net.on("img.example/ember.jpg", body=png_bytes(1600, 900))
+        spec = {"big": "What a game taught me", "small": "A plain line.", "footer": "Riya", "mark": str(self.mark),
+                "out": str(self.home / "out" / "linkedin" / "card-3.png")}
+        item = "His own words for this post: what Ember Crown taught me about shipping"
+        out = writer._photo_card(settings(), self.conn, self.home, item, "", "Riya", spec, NOW,
+                                 {"subject": "Ember Crown", "subject_kind": "other"})
+        self.assertIsNotNone(out, "his idea names a thing: its picture, found with one web search")
+        self.assertIn('"Ember Crown"', next(c for c in self.net.calls if "tavily" in c["url"])["body"].decode())
+        self.assertEqual(websearch.used_today(settings(), self.conn, NOW, "websearch_day:linkedin"), 1)
+        self.assertIsNone(writer._photo_card(settings(), self.conn, self.home, item, "", "Riya", spec, NOW,
+                                             {"subject": "", "subject_kind": "other"}), "no subject: the plain card")
+        self.assertEqual(websearch.used_today(settings(), self.conn, NOW, "websearch_day:linkedin"), 1,
+                         "no search without a subject")
+
     def test_a_screenshot_from_his_readme_is_always_framed(self):
         from vidur.publish import writer
         shot = self.home / "shot.jpg"

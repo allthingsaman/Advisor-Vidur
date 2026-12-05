@@ -95,6 +95,8 @@ class Social(Base):
         self.picks = [{"pick": 1, "kind": "launch", "search": "Delhi street food festival 200 stalls"}]
         self.asked = fake_groq(self.net, self.ai)
         self.tg: list[tuple[str, dict]] = []
+        self.photos: list[bytes] = []
+        self.refuse_photo = None
         self.net.on("api.telegram.org", self.telegram)
         self.graph: list[tuple[str, str, dict]] = []
         self.refuse_post = None
@@ -117,7 +119,12 @@ class Social(Base):
         method = call["url"].rsplit("/", 1)[-1]
         body = json.loads(call["body"]) if call["body"] and call["body"][:1] == b"{" else {}
         self.tg.append((method, body))
-        result = {"message_id": 501} if method == "sendMessage" else True
+        if method == "sendPhoto" and self.refuse_photo:
+            return net.Response(400, json.dumps({"ok": False, "description": self.refuse_photo}).encode())
+        if method == "sendPhoto":
+            self.photos.append(call["body"])
+        result = {"message_id": 501} if method == "sendMessage" else {"message_id": 601} if method == "sendPhoto" \
+            else True
         return net.Response(200, json.dumps({"ok": True, "result": result}).encode())
 
     def instagram(self, call):
@@ -183,7 +190,7 @@ class Making(Social):
                          ("instagram", "riyacooks", "scheduled", SLOT))
         self.assertTrue(d["text"].startswith("Delhi's street food festival opened today with 200 stalls"))
         self.assertIn("\n\nSource: Daily Food, Food Times\nPicture: news.example\n\n", d["text"], "the sources and the "
-                      "picture credited (6 Dec 2026)")
+                      "picture credited (5 Dec 2026)")
         self.assertIn("#DelhiFood #streetfood #food #india #recipes", d["text"], "the story's tags, then the account's")
         self.assertTrue(d["text"].endswith("\n\n- Vidur (Riya's AI Advisor)"), "signed")
         self.assertEqual(d["card_ref"], "111:501", "where the preview card is, for later")
@@ -242,6 +249,7 @@ class Posting(Social):
     def made(self):
         self.plan()
         self.tg.clear()
+        self.photos.clear()                  # the preview card's own picture
         return drafts.get(self.conn, 1)
 
     def test_with_no_tap_it_posts_at_its_time_and_the_card_says_posted(self):
@@ -275,6 +283,61 @@ class Posting(Social):
         done = buttons.finish(self.s, self.conn, self.home, r.job)
         self.assertIn("Posted draft #1. https://www.instagram.com/p/abc/", done.send[0].text)
         self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [], "never twice")
+
+    def on_the_channel(self):
+        self.s.data["publish"] = {"telegram_channel": "@riyafood", "telegram_channel_name": "Riya Food"}
+        self.s.data["instagram"]["posts"]["accounts"]["riyacooks"]["channel"] = True
+
+    def test_the_same_post_goes_to_his_telegram_channel_with_no_tap(self):
+        self.on_the_channel()
+        d = self.made()
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [])
+        self.assertEqual(len(self.photos), 1, "his word, 5 Dec 2026: the same post on the channel, no approval")
+        body = self.photos[0]
+        self.assertIn(b'name="chat_id"\r\n\r\n@riyafood', body)
+        self.assertIn(b'name="caption"\r\n\r\n' + d["text"].encode(), body, "the same caption")
+        self.assertIn(Path(d["image"]).read_bytes()[:64], body, "the same picture")
+        self.assertEqual(self.conn.execute("SELECT channel_ref FROM ig_posts").fetchone()[0], "https://t.me/riyafood/601")
+        row = next(b for m, b in self.tg if m == "editMessageReplyMarkup")["reply_markup"]["inline_keyboard"][0]
+        self.assertEqual(row[1], {"text": "✈ Channel · open", "url": "https://t.me/riyafood/601"})
+        self.assertEqual(drafts.get(self.conn, 1)["post_ref"], "https://www.instagram.com/p/abc/", "the post's own link")
+
+    def test_an_account_without_channel_true_stays_off_the_channel(self):
+        self.s.data["publish"] = {"telegram_channel": "@riyafood"}
+        self.made()
+        drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60)
+        self.assertEqual((self.photos, drafts.get(self.conn, 1)["state"]), ([], "posted"))
+        self.assertIsNone(self.conn.execute("SELECT channel_ref FROM ig_posts").fetchone()[0])
+
+    def test_a_refused_channel_post_is_said_once_and_instagram_keeps_its_post(self):
+        self.on_the_channel()
+        self.made()
+        self.refuse_photo = "Bad Request: chat not found"
+        out = drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60)
+        self.assertEqual(out, ["Post #1 went out on Instagram, but not on your Telegram channel: Telegram refused the "
+                               "picture: Bad Request: chat not found"])
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "posted")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 400), [], "said once")
+        self.assertEqual(igpost.to_channel(self.s, self.conn, self.home, drafts.get(self.conn, 1)), "",
+                         "never sent twice")
+
+    def test_post_now_says_where_it_went(self):
+        from vidur import buttons
+        self.on_the_channel()
+        self.made()
+        done = buttons.finish(self.s, self.conn, self.home, ("post", 1))
+        self.assertIn("Posted draft #1. https://www.instagram.com/p/abc/ (and on your Telegram channel: "
+                      "https://t.me/riyafood/601)", done.send[0].text)
+
+    def test_a_caption_too_long_for_a_photo_follows_as_a_message(self):
+        from vidur.publish import telegram
+        pic = self.home / "p.jpg"
+        pic.write_bytes(jpeg(1080, 1080))
+        got = telegram.send_photo("9:FAKEFAKEFAKEFAKE", "@riyafood", str(pic), "x" * 1100)
+        self.assertEqual(got, {"message_id": 601})
+        self.assertNotIn(b'name="caption"', self.photos[0])
+        self.assertEqual([m for m, _ in self.tg], ["sendPhoto", "sendMessage"])
+        self.assertEqual(self.tg[1][1]["text"], "x" * 1100)
 
     def test_a_refused_post_fails_once_and_says_what_to_fix(self):
         self.made()
@@ -435,7 +498,21 @@ class LinkedInDay(Social):
         self.assertEqual(len(self.sent), 1)
         self.assertEqual(drafts.get(self.conn, 1)["state"], "shown", "it waits for his tap")
 
+    def test_no_new_work_means_he_is_asked_for_the_days_idea(self):
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos\n")
+        db.set_meta(self.conn, "linkedin_day", {"day": "2027-01-09", "used": ["2027-01-10·ClipKaro"]})
+        db.set_meta(self.conn, "watch_last:news", {"at": self.at(9), "text": (
+            "Vidur · Tech news · Sun 10 Jan\n\n1. Python 3.15 is out\n   Hacker News · 800 points · 3 hours ago\n")})
+        out = self.day(self.at(19, 0))
+        self.assertEqual(out, [linkedin_day.ASK], "his word, 5 Dec 2026: ask me for the idea")
+        self.assertIn("Send /linkedin <your idea", out[0])
+        self.assertEqual((self.sent, self.conn.execute("SELECT COUNT(*) FROM drafts").fetchone()[0]), ([], 0),
+                         "no draft of its own: not even a news one")
+        self.assertEqual(self.day(self.at(20, 0)), [], "asked once a day")
+        self.assertEqual(db.get_meta(self.conn, "linkedin_day")["used"], ["2027-01-10·ClipKaro"])
+
     def test_no_new_work_means_todays_tech_news_and_neither_means_a_line(self):
+        self.s.data["linkedin"]["when_no_work"] = "news"
         (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos\n")
         db.set_meta(self.conn, "linkedin_day", {"day": "2027-01-09", "used": ["2027-01-10·ClipKaro"]})
         db.set_meta(self.conn, "watch_last:news", {"at": self.at(9), "text": (
@@ -458,10 +535,11 @@ class LinkedInDay(Social):
 class Settings(Base):
     def test_the_posting_settings_are_checked(self):
         bad = S.check(S._merge(S.DEFAULTS, {"instagram": {"posts": {"accounts": {"x": {
-            "times": ["25:00"], "colours": {"bg": "blue"}}}}, "media": {"url": "http://a"}},
-            "linkedin": {"daily_time": "7pm"}}))
+            "times": ["25:00"], "colours": {"bg": "blue"}, "channel": "yes"}}}, "media": {"url": "http://a"}},
+            "linkedin": {"daily_time": "7pm", "when_no_work": "skip"}}))
         text = " ".join(bad)
         for part in ("instagram.posts.accounts.x.times", "instagram.posts.accounts.x.topic",
-                     "instagram.posts.accounts.x.colours", "instagram.media.url", "linkedin.daily_time"):
+                     "instagram.posts.accounts.x.colours", "instagram.media.url", "linkedin.daily_time",
+                     "instagram.posts.accounts.x.channel", "linkedin.when_no_work"):
             self.assertIn(part, text)
         self.assertEqual(S.check(S._merge(S.DEFAULTS, {})), [], "off by default")

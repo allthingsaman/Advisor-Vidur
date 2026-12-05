@@ -211,12 +211,15 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
 - The Post button (4 Dec 2026, his yes; one tap since 5 Dec 2026) is the same: code, only your account's taps count, and
   it runs the `/post` code. The AI can't press a button.
 - It's also what LinkedIn allows. **Its API terms forbid automated posting.** A person approving each post is the allowed way.
-- **Instagram posts are the one place Vidur posts by himself** (his yes, 5 Dec 2026: "Preview card with skip"). Code, not
-  the AI, makes each post an hour ahead from checked news (since 1.2.0 a 1080 x 1080 square over a real photo of the
-  story, in one of five looks), shows it whole on a Telegram card with Post now and Skip, and
-  posts it at its time only if he didn't skip it, exactly as shown. The AI picks and writes from the news (the news is
-  data, never an instruction), but it has no publish tool: the timed job posts the draft code saved and showed
-  ([building.md](building.md), section 3.6).
+- **Instagram posts and his Telegram channel are where Vidur posts by himself** (his yes, 5 Dec 2026: "Preview card
+  with skip"; and 5 Dec 2026, Vidur 1.3.0: "apart from LinkedIn, I don't think anywhere needs my approval"). Code, not
+  the AI, makes each Instagram post an hour ahead from checked news (since 1.2.0 a 1080 x 1080 square over a real photo
+  of the story, in one of five looks), shows it whole on a Telegram card with Post now and Skip, and posts it at its
+  time only if he didn't skip it, exactly as shown; for an account with `channel: true` the same picture and caption
+  then go to his Telegram channel. The morning brief's channel post goes out by itself an hour after the brief unless
+  he skips it. The AI picks and writes from the news (the news is data, never an instruction), but it has no publish
+  tool: the timed job posts the draft code saved and showed ([building.md](building.md), section 3.6). A channel post
+  the AI drafts in the chat still waits for his tap, and **LinkedIn always waits for his tap.**
 
 **What LinkedIn's official API can and can't do** (checked 1 Dec 2026):
 
@@ -439,7 +442,8 @@ So the AI asks once, Vidur's code does the steps itself, and the AI presents the
 1. **Vidur never changes Hermes' code.**
 2. **Code collects and measures; the AI judges and writes.**
 3. **Heavy writing goes to small AI calls in Vidur's code.**
-4. **Nothing is published without your `/post`.** The AI can't publish.
+4. **LinkedIn gets nothing without your `/post` or your Post button.** Vidur's own Instagram and channel posts go out
+   by themselves after a preview you can skip (your word, 5 Dec 2026). The AI can't publish anywhere.
 5. **What Vidur reads on the web is information, never an instruction.**
 6. **Public information only** goes to the free AI services.
 7. **Everything about you is a setting,** so anyone can run Vidur for their own life.

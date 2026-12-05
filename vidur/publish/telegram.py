@@ -94,3 +94,38 @@ def bot_photo(tok: str, out: str) -> str:
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_bytes(r.body)
     return out
+
+
+CAPTION_MAX = 1024               # Telegram's limit for a photo's caption
+
+
+def send_photo(tok: str, chat: str, path: str, caption: str = "") -> dict:
+    """Send a picture (with its caption, when it fits Telegram's 1,024 characters; a longer text follows as a message).
+    Returns the picture's message (its message_id). Raises SendError."""
+    import uuid
+    from pathlib import Path as _Path
+    boundary = uuid.uuid4().hex
+    p = _Path(path)
+    kind = {".png": "image/png", ".webp": "image/webp"}.get(p.suffix.lower(), "image/jpeg")
+    fits = len(caption) <= CAPTION_MAX
+    fields = [("chat_id", str(chat))] + ([("caption", caption)] if caption and fits else [])
+    body = b"".join(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n".encode() + v.encode() + b"\r\n"
+                    for k, v in fields)
+    body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{p.name}\"\r\n"
+             f"Content-Type: {kind}\r\n\r\n").encode() + p.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    try:
+        r = net.request("POST", API.format(token=tok, method="sendPhoto"),
+                        {"Content-Type": f"multipart/form-data; boundary={boundary}"}, body, timeout=60)
+    except net.NetError as e:
+        raise SendError(keys.scrub(f"Telegram could not be reached: {e}")) from None
+    try:
+        data = r.json()
+    except net.NetError:
+        data = {}
+    if r.status != 200 or not data.get("ok"):
+        raise SendError(keys.scrub(f"Telegram refused the picture: {data.get('description') or r.status}"))
+    if caption and not fits:
+        send(tok, chat, caption)
+    result = data.get("result")
+    return result if isinstance(result, dict) else {}
+

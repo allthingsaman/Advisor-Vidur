@@ -165,8 +165,11 @@ photo) in the bottom-right corner.
 - **At 7 PM a card comes** with the day's draft, its picture, **📤 Post** and **✖ Skip**. One tap posts it. Never
   earlier than 7 PM, one a day, and nothing goes out without your tap.
 - **What it is written from:** your new work of the day in the work log (your own `Vishwakarma` projects only, never
-  company work; a release like "Vidur 1.1.0" comes first). On a day with no new work: a professional take on one of
-  the day's tech stories from the morning tech news list.
+  company work; a release like "Vidur 1.1.0" comes first).
+- **A day with no new work (1.3.0):** at 7 PM he asks what today's post should be about. Answer with
+  `/linkedin <your idea>`, or just tell him in the chat; the draft card comes with its picture (a post about a film, a
+  game or a product gets that thing's picture) and waits for your tap. `linkedin.when_no_work: news` gives a
+  professional take on one of the day's tech stories instead, as before 1.3.0.
 - `linkedin.daily_time` sets the time (an earlier time counts as 7 PM); empty switches the card off. `/linkedin` still
   writes one whenever you ask.
 
@@ -273,10 +276,15 @@ last 24 hours:
 - **Before the first post:** an empty public GitHub repo (`vidur-media`) holds the pictures for a week (Instagram fetches
   a picture only from a public address), with a deploy key from the server that can write to that one repo only.
 
-### Your Telegram channel (built 3 Dec 2026)
+### Your Telegram channel (built 3 Dec 2026; posts by itself since 1.3.0, 5 Dec 2026)
+- **Your Instagram posts, on your channel too.** For an account with `channel: true`, each Instagram post goes to your
+  channel right after, with the same picture and caption. Its preview card then has a second link, **✈ Channel · open**.
+  If the channel refuses it, you get one line; the Instagram post stays.
 - **Each morning's brief ends with a ready post** for your channel: the day's most watched
-  new gaming videos from the channels Vidur watches, each with its link.
-- **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **He cannot post it.**
+  new gaming videos from the channels Vidur watches, each with its link. It goes out by itself an hour after the
+  brief; `/skip N` stops it, `/post N` sends it at once.
+- **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **The AI cannot post it;** it goes out when
+  you tap Post or send `/post N`.
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
   **`/skip 3`** drops it. `/post` refuses a draft you haven't seen, or one that changed after you saw it.
 
@@ -430,7 +438,7 @@ code with any of them, and runs without them.*
 
 | He won't | Why |
 |---|---|
-| Publish anything without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. The one job that sends by itself is the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
+| Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, and the brief's channel post, each after a preview you can skip (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
 | Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
 | Apply for a job or contact anyone | Your yes first |

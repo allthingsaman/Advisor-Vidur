@@ -3,9 +3,11 @@ linkedin.daily_time (never before 19:00) the timed job "vidur-social" writes one
 picture, 📤 Post (one tap) and ✖ Skip. Nothing is posted without that tap, as LinkedIn's rules want.
 
 What it is written from: the new work in the work log (his own projects' git history, sent from the laptop at 18:30;
-company work is never in it), the lines not used by an earlier daily card. On a day with no new work, a professional
-take on one of the day's tech stories from the scout's tech news list. One card a day at most; a day with neither gets
-one line saying so.
+company work is never in it), the lines not used by an earlier daily card. On a day with no new work (his word, 6 Dec
+2026: "you could ask me for the idea like what to post today"), linkedin.when_no_work says what happens: "ask" (the
+default) sends him one message asking for the day's idea, which he gives with /linkedin <idea> or in the chat; "news"
+writes a professional take on one of the day's tech stories from the scout's tech news list instead. One card or one
+question a day at most.
 """
 from __future__ import annotations
 
@@ -21,6 +23,9 @@ LATEST = (22, 0)                 # a card later than this waits for tomorrow
 META = "linkedin_day"
 NEWS_LINE = re.compile(r"^\d+\. (.+)$")
 RELEASE = re.compile(r"\bv?\d+\.\d+(\.\d+)?\b")      # "Vidur 1.1.0: …", "v2.17: …" lead the day's material
+ASK = ("No new work in your projects today, so nothing of yours to write about for LinkedIn. What should today's post "
+       "be about? Send /linkedin <your idea, in a line or two> (or just tell me in the chat), and I'll write it with "
+       "a picture for your OK. Nothing goes out without your tap.")
 TECH_NOTE = ("Tech news of the day, for a professional take (what it means for people who build software; never say "
              "he built or used it): ")
 
@@ -60,8 +65,9 @@ def tech_news(conn, now: int, tz) -> list[str]:
 
 
 def make(settings, conn, pool, home, now: int | None = None) -> dict:
-    """Write today's draft. Returns writer.write's result plus "kind" (work or news). Raises drafts.DraftError when
-    there is nothing to write from or the writing failed."""
+    """Write today's draft. Returns writer.write's result plus "kind" (work or news), or {"kind": "ask"} when there is
+    no new work and he is to be asked for the day's idea. Raises drafts.DraftError when there is nothing to write from
+    or the writing failed."""
     now = int(now or time.time())
     today = dt.datetime.fromtimestamp(now, settings.tz).date()
     done = db.get_meta(conn, META) or {}
@@ -71,6 +77,10 @@ def make(settings, conn, pool, home, now: int | None = None) -> dict:
         items = [f"Work log, {e['project']} ({e['day']}): "
                  + "; ".join(sorted(e["lines"], key=lambda x: not RELEASE.search(x))[:5]) for e in work[:6]]
         kind = "work"
+    elif str(settings.get("linkedin.when_no_work") or "ask") == "ask":
+        db.set_meta(conn, META, {**done, "day": today.isoformat(), "asked": now})
+        conn.commit()
+        return {"kind": "ask"}
     else:
         items = tech_news(conn, now, settings.tz)
         kind = "news"
@@ -98,6 +108,8 @@ def run(settings, conn, pool, home, now: int | None = None, deliver=None) -> lis
                                  "day": dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()})
         conn.commit()
         return [f"Vidur · no LinkedIn draft today: {e}."]
+    if got["kind"] == "ask":
+        return [ASK]                     # no buttons: the timed job prints it, Hermes sends it to his chat
     c = buttons.draft_card(settings, conn, home, got["id"])
     why = "from today's work" if got["kind"] == "work" else "no new work today, so a take on today's tech news"
     c.text = f"Your LinkedIn post for today ({why}). One tap on Post sends it.\n\n" + c.text
