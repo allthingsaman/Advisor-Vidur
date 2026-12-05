@@ -38,13 +38,14 @@ class Brief(Base):
         self.assertLess(len(text), 4096)
 
     def test_the_channel_draft_holds_only_gaming_and_is_shown_whole(self):
-        text = self.brief(use_ai=False)
+        text = self.brief(gaming_settings(signature="- Vidur ({owner}'s AI Advisor)"), use_ai=False)
         d = drafts.get(self.conn, 1)
         self.assertIn(f"DRAFT #1 FOR YOUR CHANNEL (Riya), it goes out exactly as shown:\n\n{d['text']}\n\nTo post: /post 1", text)
         self.assertEqual(d["state"], "shown", "printed whole, so it counts as seen")
         self.assertIn("1. PMGC Finals Day 1\nDesi Rasoi · about 45 lakh views\nhttps://youtu.be/big", d["text"])
         self.assertIn("2. GTA 6 Money Glitch\nTadka Lab", d["text"], "hashtags come off titles in the post")
         self.assertNotIn("Train", d["text"], "a gaming channel's video that isn't about games stays out")
+        self.assertTrue(d["text"].endswith("\n\n- Vidur (Riya's AI Advisor)"), "signed, and shown signed")
 
     def test_no_channel_set_means_no_draft(self):
         self.brief(gaming_settings(telegram_channel=""), use_ai=False)

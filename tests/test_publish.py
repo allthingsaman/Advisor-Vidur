@@ -68,6 +68,12 @@ class Drafts(Base):
         self.assertIn("already posted", self.post(n))
         self.assertEqual(len(tg.sent), 1, "never twice")
 
+    def test_the_signature_is_the_last_line_once(self):
+        n = drafts.add(self.conn, "Aaj ka post", made_by="vidur", signature="- Vidur (Riya's AI Advisor)")
+        self.assertEqual(drafts.get(self.conn, n)["text"], "Aaj ka post\n\n- Vidur (Riya's AI Advisor)")
+        self.assertEqual(drafts.signed("Post\n\n- V", "- V"), "Post\n\n- V", "never twice")
+        self.assertEqual(drafts.signed("Post", ""), "Post", "no signature set: the text as it is")
+
     def test_a_draft_that_changed_after_it_was_shown_is_refused(self):
         FakeTelegram(self.net)
         n = drafts.add(self.conn, "Pehla text", made_by="vidur")

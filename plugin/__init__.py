@@ -66,7 +66,7 @@ BLOCKED_PREFIXES = ("browser_", "computer_")
 META_TOOLS = frozenset({"tool_call", "tool_describe"})     # Hermes' "call a tool by name" helpers
 BLOCK_MESSAGE = ("Blocked by Vidur's rules: no terminal, files, code, browser or sending messages. "
                  "Answer without it, or say in one line what is missing. Posting happens only through the owner's /post "
-                 "or his own two-tap Post button.")
+                 "or his own Post button.")
 
 
 def _open():
@@ -224,7 +224,7 @@ def tool_draft(params):
     text = str(params.get("text") or "")
     home, settings, conn = _open()
     try:
-        did = drafts.add(conn, text, made_by="vidur")
+        did = drafts.add(conn, text, made_by="vidur", signature=settings_mod.signature(settings))
     finally:
         conn.close()
     name = settings.get("publish.telegram_channel_name") or "his Telegram channel"

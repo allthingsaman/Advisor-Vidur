@@ -75,7 +75,8 @@ DEFAULTS = {
     },
     "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
-    "publish": {"telegram_channel": "", "telegram_channel_name": ""},
+    # "signature" is the last line of every post Vidur writes himself ({owner} is owner.call_me; empty: no line).
+    "publish": {"telegram_channel": "", "telegram_channel_name": "", "signature": "- Vidur ({owner}'s AI Advisor)"},
     "keys": {"file": ""},
     # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
     "business": {"github_user": ""},
@@ -137,6 +138,14 @@ CONFIDENCES = ("normal", "low")
 def owner_name(settings) -> str:
     """What Vidur calls the owner in his prompts: owner.call_me, or "the owner" when it is not set."""
     return str(settings.get("owner.call_me") or "").strip() or "the owner"
+
+
+def signature(settings) -> str:
+    """The last line of every post Vidur writes himself (publish.signature, his word 5 Dec 2026). With no owner.call_me
+    "{owner}'s " is left out: "- Vidur (AI Advisor)"."""
+    text = " ".join(str(settings.get("publish.signature") or "").split())
+    name = str(settings.get("owner.call_me") or "").strip()
+    return text.replace("{owner}'s ", f"{name}'s " if name else "").replace("{owner}", name or "the owner")
 
 
 class SettingsError(Exception):
@@ -319,6 +328,9 @@ def check(data) -> list[str]:
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
+    sign = (data.get("publish") or {}).get("signature", "") if isinstance(data.get("publish"), dict) else ""
+    if not isinstance(sign, str) or len(sign) > 100 or "\n" in sign:
+        p.append("publish.signature must be one line of 100 characters or fewer (empty: no signature).")
     plan = section("plan")
 
     def number(v, low=0):

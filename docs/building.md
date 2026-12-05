@@ -295,7 +295,7 @@ numbers in plain words ("about 78 lakh"). In order:
 4. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
 5. **This week's top ideas**, one long and one Short per channel.
 6. **Coming releases.**
-7. **A ready post for your Telegram channel**, shown whole. It goes out only with `/post N` or its two-tap Post button.
+7. **A ready post for your Telegram channel**, shown whole. It goes out only with `/post N` or its Post button.
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
@@ -311,7 +311,7 @@ and Post / Skip for the channel draft (section 3.4).
 |---|---|---|
 | An idea card: `/idea G12`, each hot alert (2 PM, 8 PM, and inside the 7 AM brief), a card opened from a list | **✅ Accept · ✖ Reject** | Accept = `/pack G12` (or "G12 liya"): the mark, then the pack (half a minute; the button says it is working). Reject = a new mark, "skipped" (below) |
 | A list of ideas: `/ideas gaming`, the brief's top ideas | One button per idea (G12, M15 …) | Opens that idea's card. `/ideas` for all channels has a button per channel instead |
-| A draft card: `/drafts 7`, `/linkedin`, `/photo 7`, the brief's channel draft | **📤 Post #7 · ✖ Skip #7** | Post asks a second tap: **✅ Yes, post #7 now · Cancel**. Yes = `/post 7` (now; a time still needs `/post 7 5pm`). Skip = `/skip 7` |
+| A draft card: `/drafts 7`, `/linkedin`, `/photo 7`, the brief's channel draft | **📤 Post #7 · ✖ Skip #7** | Post = `/post 7` in one tap (5 Dec 2026; a card from before keeps its **✅ Yes, post #7 now · Cancel**) (now; a time still needs `/post 7 5pm`). Skip = `/skip 7` |
 | The drafts list: `/drafts` | One button per draft | Opens that draft's card |
 | The Clip Scout list: 8 AM, `/clips` | One button per number | = `/clip N`. The button gets a ✓; a tap on an older list says so instead |
 | A "save this?" question in the chat (a watch or a rule saved from chat) | **Yes · No** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
@@ -341,7 +341,7 @@ with its time in `marks` (like "taken"), so later learning can use it.
   (the pack's reply, the ClipKaro line, a card) comes as a new message. A second tap on the same button while it works,
   or on an old card, does nothing twice.
 - A button carries only "vd:<what>:<value>" (at most 64 bytes), so cards keep working after a restart.
-- **Posting stays yours:** the Post button is code, not the AI, it needs your second tap, and it posts through the same
+- **Posting stays yours:** the Post button is code, not the AI, only your tap counts, and it posts through the same
   `/post` code: only exactly the text you saw, never twice. The AI still has no publish tool and can't press a button.
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.
@@ -448,7 +448,7 @@ ctx.register_command("post", handle_post)      # code only; there is NO publish 
 ```
 `handle_post` checks that the message came from your Telegram account, takes the draft **exactly as it was shown to you**,
 and either posts it or schedules it. A second guard blocks any attempt to reach the publisher from the terminal tool.
-The two-tap Post button (section 3.4) runs this same code after your second tap.
+The Post button (section 3.4) runs this same code when you tap it.
 
 ### A skill, inside
 A skill is short. It says **when** to use a tool and **how to present** the result:
@@ -483,7 +483,7 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | **Setup** | A checklist: the settings file, the persona, the Telegram bot, the free AI keys, the YouTube key, your YouTube connections, LinkedIn, the hourly collect, Vidur's timed jobs (with last and next run). Each item says what to do when it isn't ready | Nothing. **Run live tests** makes one small call each: Telegram's getMe, one tiny AI answer, one YouTube point, LinkedIn's "who is this pass for". Nothing is sent or posted |
 | **Connections** | LinkedIn (name, days left), your YouTube and Instagram connections (read-only), the Telegram channel `/post` uses | LinkedIn only: sign in (open LinkedIn's page, then paste the address the browser lands on; the address works once, within 15 minutes) and sign out (with a confirm). YouTube and Instagram are connected with their commands, as before |
 | **You** | About you, goals, your channels, watches, cards | The settings file: **Check** reads it the way Vidur does; **Save** checks first, keeps the old file as `vidur.yaml.before-tab-<time>`, and keeps it locked (600). Goals and watches still change by message |
-| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` (or its two-tap Post button) on Telegram publishes (a line that doesn't move): the tab has no post button and its API no posting route |
+| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` (or its Post button) on Telegram publishes (a line that doesn't move): the tab has no post button and its API no posting route |
 | **Persona** | The persona file (`~/.hermes/SOUL.md`), when it changed, how many backups | The text: Save keeps the old one as `SOUL.md.before-tab-<time>` and runs `hermes sessions refresh-prompts`, so open chats use it from their next message |
 
 - **Where the code is:** the page is plain JavaScript (`plugin/dashboard/dist/index.js`, no build step) on the page's own

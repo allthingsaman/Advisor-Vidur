@@ -12,7 +12,7 @@ import re
 import time
 
 from . import ai, autodm, channels as channels_mod, db, ideas, label
-from .settings import owner_name
+from .settings import owner_name, signature
 from .collect import analytics
 from .publish import drafts, linkedin
 from .score import outliers, stories
@@ -241,7 +241,8 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     if make_draft and settings.get("publish.telegram_channel"):
         post = channel_post(settings, conn, now)
         if post:
-            did = drafts.add(conn, post, made_by="morning brief", now=now)
+            did = drafts.add(conn, post, made_by="morning brief", now=now, signature=signature(settings))
+            post = drafts.get(conn, did)["text"]
             name = settings.get("publish.telegram_channel_name") or settings.get("publish.telegram_channel")
             draft_part = (f"DRAFT #{did} FOR YOUR CHANNEL ({name}), it goes out exactly as shown:\n\n{post}\n\n"
                           f"To post: /post {did}    To skip: /skip {did}")

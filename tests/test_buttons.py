@@ -1,4 +1,4 @@
-"""Telegram buttons: where they are, what each tap does (the same as its command), the two taps a post needs, how a
+"""Telegram buttons: where they are, what each tap does (the same as its command), the one tap a post needs, how a
 card is sent (and sent the old way when that fails), and that only the owner's taps count."""
 import json
 import os
@@ -84,7 +84,7 @@ class WhereButtonsAre(Tg):
         self.assertEqual(len(buttons.open_keys([f"G{n}" for n in range(40)])), 6, "24 at most, four to a row")
         d = drafts.add(self.conn, "Aaj ka post", made_by="vidur")
         everything = (buttons.idea_keys(self.conn, self.ids) + buttons.open_keys(self.ids) +
-                      [buttons.draft_row(drafts.get(self.conn, d)), buttons.confirm_row(drafts.get(self.conn, d))] +
+                      [buttons.draft_row(drafts.get(self.conn, d)), [("Cancel", "vd:dn:1"), ("Yes", "vd:dy:1")]] +
                       buttons.queue_keys([d, 12345]) + [[("✓", "vd:cc:1767225600:12")]])
         for label, data in self.every_button(everything):
             self.assertLessEqual(len(data.encode()), 64, data)
@@ -162,16 +162,14 @@ class Taps(Tg):
         self.assertTrue(self.tap("vd:ic:nobody").alert)
         self.assertIn("There is no idea called 'Z99'", self.tap("vd:io:Z99").toast)
 
-    def test_a_post_needs_two_taps_and_cancel_undoes_the_first(self):
+    def test_one_tap_posts_and_an_old_cards_second_tap_still_works(self):
         d = drafts.add(self.conn, "Aaj ka post", made_by="vidur")
         buttons.draft_card(self.s, self.conn, self.home, d)
-        first = self.tap("vd:dp:1")
-        self.assertEqual(first.row, [("✅ Yes, post #1 now", "vd:dy:1"), ("Cancel", "vd:dn:1")])
-        self.assertIn("#1 goes to your Telegram channel. Sure?", first.toast)
-        self.assertEqual(drafts.get(self.conn, d)["state"], "shown", "the first tap posts nothing")
-        self.assertEqual(self.tap("vd:dn:1").row, [("📤 Post #1", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")])
-        yes = self.tap("vd:dy:1")
-        self.assertEqual((yes.job, yes.row[0][1]), (("post", 1), "vd:wait:d1"))
+        yes = self.tap("vd:dp:1")
+        self.assertEqual((yes.job, yes.row[0][1]), (("post", 1), "vd:wait:d1"), "one tap: it posts")
+        self.assertEqual(self.tap("vd:dy:1").job, ("post", 1), "an old card's 'Yes, post now' still posts")
+        self.assertEqual(self.tap("vd:dn:1").row, [("📤 Post #1", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")],
+                         "an old card's Cancel gives the Post button back")
         self.assertEqual(self.sent, [], "nothing goes out before the slow part")
         done = buttons.finish(self.s, self.conn, self.home, yes.job)
         self.assertEqual(done.row, [("📤 #1 posted", buttons.OK)])
@@ -295,11 +293,6 @@ class Handle(Tg):
         self.assertEqual(drafts.get(self.conn, d)["state"], "shown")
         self.sent.clear()
         self.handle("vd:dp:1", rows)
-        self.assertEqual(self.methods(), ["answerCallbackQuery", "editMessageReplyMarkup"])
-        confirm = self.sent[1][1]["reply_markup"]["inline_keyboard"][0]
-        self.assertEqual([b["callback_data"] for b in confirm], ["vd:dy:1", "vd:dn:1"])
-        self.sent.clear()
-        self.handle("vd:dy:1", [[("✅ Yes, post #1 now", "vd:dy:1"), ("Cancel", "vd:dn:1")]])
         self.assertEqual(self.methods(), ["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage",
                                           "editMessageReplyMarkup", "sendMessage"])
         self.assertEqual(self.sent[2][1]["chat_id"], "@riyacooks", "the post itself")

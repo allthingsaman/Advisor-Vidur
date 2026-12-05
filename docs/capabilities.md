@@ -328,8 +328,8 @@ code with any of them, and runs without them.*
   what is ready and what is missing and runs live tests; Connections signs in to LinkedIn; You holds the settings file
   (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
 - **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
-  and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (with a second tap, "Yes, post
-  #7 now") / ✖ Skip on a draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
+  and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (one tap, from 5 Dec 2026) / ✖ Skip on a
+  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
   when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
 - **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
   everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is

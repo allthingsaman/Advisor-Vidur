@@ -34,11 +34,19 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def signed(text: str, signature: str) -> str:
+    """The text with the signature as its last line (once: a text that already ends with it stays as it is)."""
+    text, signature = (text or "").strip(), (signature or "").strip()
+    return text if not signature or text.endswith(signature) else f"{text}\n\n{signature}"
+
+
 def add(conn, text: str, made_by: str, target: str = "telegram", now: int | None = None, image: str | None = None,
-        source: str | None = None, checks: list[str] | None = None) -> int:
+        source: str | None = None, checks: list[str] | None = None, signature: str = "") -> int:
+    """Save a draft. `signature` (settings.signature: a post Vidur wrote himself) becomes its last line."""
     text = (text or "").strip()
     if not text:
         raise DraftError("A draft needs some text.")
+    text = signed(text, signature)
     if target not in LIMITS:
         raise DraftError(f"'{target}' is not a place Vidur posts to (telegram, linkedin).")
     if len(text) > LIMITS[target]:

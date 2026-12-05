@@ -10,7 +10,8 @@
    is written once more with the problems named; what is still wrong is shown with the draft as "Check before posting".
 4. The picture: a card drawn by code (publish/card.py). He can swap it for a screenshot with /photo N.
 
-It is saved as a draft for LinkedIn. Only his /post publishes it.
+It is saved as a draft for LinkedIn, with the signature line (publish.signature) at its end. Only his /post or his
+Post button publishes it.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import re
 import time
 from pathlib import Path
 
-from .. import ai, channels as channels_mod, learn, worklog
+from .. import ai, channels as channels_mod, learn, settings as settings_mod, worklog
 from ..score import outliers
 from . import card, drafts
 
@@ -243,5 +244,6 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
     except (TypeError, ValueError, IndexError):
         source = ""
     did = drafts.add(conn, text, made_by="vidur", target="linkedin", now=now, image=image, source=source,
-                     checks=problems)
+                     checks=problems, signature=settings_mod.signature(settings))
+    text = drafts.get(conn, did)["text"]
     return {"id": did, "text": text, "image": image, "checks": problems, "from": source, "by": by}
