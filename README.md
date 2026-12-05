@@ -55,12 +55,13 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
 
 ## See him
 
-The cards are drawn by Vidur's own code, with no design tool and no paid service. These two are examples:
+The cards are drawn by Vidur's own code, with no design tool and no paid service. These two are examples (a real
+Instagram post has the story's photo behind it in most looks):
 
 <p>
-  <img src="docs/images/card-instagram.jpg" width="41%" alt="An example Instagram card: the account name, a bold headline, one line on why it matters, the source and date, and Vidur's round picture in the corner">
+  <img src="docs/images/card-instagram.jpg" width="46%" alt="An example square Instagram post in the number look: the account name, one big number from the story, a bold headline, one line, the source and date, and Vidur's round picture in the corner">
   &nbsp;
-  <img src="docs/images/card-linkedin.png" width="52%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner">
+  <img src="docs/images/card-linkedin.png" width="46%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner">
 </p>
 
 The Vidur tab on Hermes' own configuration page: a setup checklist with live tests, your connections, your settings,
