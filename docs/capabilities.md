@@ -249,11 +249,12 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - **Instagram's limit:** Vidur finds it by himself: 20 writes an hour to start, 10 more after each clean hour, up to
   120, half after a refusal, with a pause of 15 minutes or more. You hear about it only if a pause is an hour or longer.
 - **Several accounts:** each connected Instagram account works through the same Meta app.
-- **Not yet:** web search for the AI's answers (next, once you add the Tavily key).
+- **Web search (0.17.1):** for a question the caption can't answer, Vidur looks it up first (Tavily, at most 20
+  searches a day), so "Wrong info, only 2/12 is free" gets a checked answer. Only the comment and the reel's topic go
+  out.
 - The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
 
 ### Later
-- **Web search for the auto-DM's answers:** Tavily's free plan, once you add the key (docs/setup.md 1.10).
 - **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
 - **Threads and Bluesky:** free, if you want them.
 - **Carousels made for you** from a post's points, drawn by code.

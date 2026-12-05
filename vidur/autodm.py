@@ -41,7 +41,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import ai, autodm_sort, connections, db, instagram, keys, net
+from . import ai, autodm_sort, connections, db, instagram, keys, net, websearch
 from .words import cut
 
 DAY = 86400
@@ -54,6 +54,7 @@ WAIT_SECONDS = 300             # a reel started from the chat waits this long fo
 ASK_BEFORE_END = 3 * 3600      # the "keep it going?" card comes this long before the end
 EXTEND_HOURS = (12, 24, 48)
 CAPTION_MAX = 2000
+WEB_PER_RUN = 3                # web searches at most in one run (each takes a second or two)
 LINK_SLOT = autodm_sort.LINK_SLOT
 JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "public_replies": None, "days": None,
                 "until": "", "pace_seconds": 20, "max_per_run": 150, "max_per_hour": None, "keyword": "",
@@ -61,7 +62,7 @@ JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "p
 TEXT_DEFAULTS = {"message": "Thank you for your comment! 🙌 You can DM me here for more information.",
                  "public_reply": "Thanks for your comment! I've sent you a DM 📩",
                  "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50}
+                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20}
 DM_MORE = " Want anything more? DM me 📩"
 # Instagram's limit (5 Dec 2026: Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes,
 # far below the 750 an hour its pages name). After it, Vidur makes no calls at all for a while, longer each time it
@@ -824,6 +825,30 @@ def _ai_calls(settings, conn, name: str, now: int, add: int = 0) -> int:
     return int(mine["n"])
 
 
+def _web_notes(settings, conn, d: dict, caption: str, topic: str, batch: list[dict], now: int) -> dict[int, str]:
+    """Web search results for the comments in this AI batch that ask a question or say something is wrong (at most
+    WEB_PER_RUN a run and web_searches_per_day a day for all auto-DMs). By the comment's place in the batch. The
+    search line: the topic word, the caption's first line and the comment, all public text."""
+    cap = int(d.get("web_searches_per_day") or 0)
+    if cap <= 0:
+        return {}
+    head = next((ln for ln in (caption or "").splitlines() if ln.strip()), "")[:100]
+    out: dict[int, str] = {}
+    tried = 0
+    for i, cm in enumerate(batch):
+        if tried >= WEB_PER_RUN:
+            break
+        if not autodm_sort.asks_facts(cm["text"]):
+            continue
+        tried += 1
+        found, why = websearch.search(settings, conn, websearch.query_of(topic, head, cm["text"]), cap, now)
+        if why in ("no key", "cap"):
+            break
+        if found:
+            out[i] = websearch.notes(found)
+    return out
+
+
 def _waiting(conn, name: str, n: int | None = None) -> int:
     """Comments of this auto-DM still waiting (for the AI or for the hourly budget) at the end of the last run."""
     got = db.get_meta(conn, "autodm_waiting") or {}
@@ -956,10 +981,11 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict, p
             batch = unknown[:autodm_sort.BATCH]
             waiting += len(unknown) - len(batch)
             _ai_calls(settings, conn, name, now, add=1)
+            notes = _web_notes(settings, conn, d, caption, key or name, batch, now)
             try:
                 answers = autodm_sort.ai_sort(settings, pool if pool is not None else
                                               keys.KeyPool.from_env(settings, conn), caption, message,
-                                              [c["text"] for c in batch])
+                                              [c["text"] for c in batch], notes)
             except ai.AIError as e:
                 answers = [None] * len(batch)
                 got["note"] = f"the AI didn't answer, so {len(batch)} comments wait ({keys.scrub(e)[:120]})"
@@ -1294,6 +1320,10 @@ def status(settings, conn, name: str, now: int | None = None) -> str:
         out.append(f"Writes in the last hour (DMs, public replies and hides, all auto-DMs): {writes_last_hour(conn, now)} "
                    f"of {hour_budget(job, conn, now)} allowed. Vidur finds Instagram's limit by itself: 10 more after "
                    f"each clean hour, up to {cap}, and half when Instagram refuses.")
+        searches = int(defaults(settings).get("web_searches_per_day") or 0)
+        out.append(f"Web searches today (for questions, all auto-DMs): {websearch.used_today(settings, conn, now)} of "
+                   f"{searches}" + ("" if websearch.key(settings) else " (no TAVILY_API_KEY: answers from the "
+                                                                          "caption only)") + ".")
     told = last_stop(conn, name)
     if told and s.get("on"):
         out += ["", f"Last stop ({when(int(told.get('at') or now), settings.tz)}): {cut(told.get('text') or '', 400)}"]

@@ -377,8 +377,13 @@ to send me a message on Telegram" (VISION.md section 6).*
 
   An AI reply is at most 200 characters, in the commenter's language, from the caption and the DM only. Code checks it
   (no links but his, no prices, dates, promises or @mentions); one that fails becomes "Thanks for your comment! DM me if
-  you need more help 📩". The comments are shown to the AI as data, @mentions blanked. **No web search yet** (Tavily
-  is next, once he adds the key: docs/setup.md 1.10).
+  you need more help 📩". The comments are shown to the AI as data, @mentions blanked.
+- **Web search (0.17.1, his ask):** before the AI call, each comment in the batch that asks a question or says
+  something is wrong (`autodm_sort.asks_facts`: a "?", a question word at the start, kaise, kyu, kitna, wrong, galat,
+  error, nahi ho …; 3 words or more) gets one Tavily search (`vidur/websearch.py`): the topic word, the caption's first
+  line and the comment, @mentions and links taken out. The top 3 results go under that comment as "Web notes" (data,
+  may be wrong). At most 3 searches a run and `web_searches_per_day` (20) a day for all auto-DMs, counted when tried
+  (meta `websearch_day`). No key, the cap or a failure: the caption alone, as before.
 - **Never twice:** each person gets the DM once per reel, and one comment never gets two DMs, even from two
   auto-DMs. No public reply goes under a comment he (or Vidur) already answered. His own comments are skipped, so are
   comments older than 7 days (Instagram's window for a private reply). A failed write is tried once more.

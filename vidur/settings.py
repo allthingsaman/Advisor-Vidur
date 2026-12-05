@@ -85,12 +85,12 @@ DEFAULTS = {
     # under a name (like oracle) with its own lines: account, post, message, public_reply, days, until, pace_seconds,
     # max_per_run, max_per_hour (vidur/autodm.py fills the ones left out). autodm_defaults: the texts used when he
     # doesn't choose within 5 minutes, the thank-yous for praise, the days, the most writes an hour the limit finder
-    # may reach, and the AI calls a day per auto-DM.
+    # may reach, the AI calls a day per auto-DM, and the web searches a day for all auto-DMs (Tavily's free plan).
     "instagram": {"api_version": "", "login_url": "", "autodm": {}, "autodm_defaults": {
         "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
         "public_reply": "Thanks for your comment! I've sent you a DM 📩",
         "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50}},
+        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
@@ -374,6 +374,9 @@ def _check_autodm_defaults(d) -> list[str]:
     calls = d.get("ai_calls_per_day")
     if not isinstance(calls, int) or isinstance(calls, bool) or not 0 <= calls <= 1000:
         p.append(f"{where}.ai_calls_per_day must be a whole number from 0 to 1000 (0: no AI replies).")
+    searches = d.get("web_searches_per_day")
+    if not isinstance(searches, int) or isinstance(searches, bool) or not 0 <= searches <= 1000:
+        p.append(f"{where}.web_searches_per_day must be a whole number from 0 to 1000 (0: no web search).")
     return p
 
 
