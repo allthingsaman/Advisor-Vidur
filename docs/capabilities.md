@@ -183,12 +183,17 @@ photo) in the bottom-right corner.
      but Y …*), long dashes, emoji at a line start, more than 3 hashtags, more than 5 list lines, a link in the post, a
      length outside 900–2,000 characters, **a number or a person's name that isn't in your material**;
    - **a fact check by a second free AI** (the checker): any claim your material doesn't back up (a story, a feature,
-     a thank-you).
+     a thank-you). When the checker can't answer, it is asked again after 20 seconds, then a model of another service
+     is asked (1.1.1); only when all three fail does the card say the check couldn't run.
    A draft that fails is written once more with the problems named. What is still wrong shows under the draft as
-   **"Check before posting"**. Where a fact is missing he leaves a gap like `[number?]` or `[what was hard?]` for you.
+   **"Check before posting"**.
+   **Gaps (1.1.1):** where a fact is missing he leaves a gap in square brackets for you, like `[what was hard?]` on a
+   line of its own, or `[number?]`. Answer it with `/fill 7 <your words>` (or just tell him in the chat) and he rewrites
+   the post with your answer and shows it to you again. Tap Post without answering and the gap is left out: the line,
+   or the sentence it sits in. A gap never goes out.
 4. **You get "Draft #7" on Telegram** exactly as it would be posted, with its picture and its character count.
-5. **You post it** (`/post 7`), **time it** (`/post 7 5pm`, `/post 7 kal 10am`), or drop it (`/skip 7`). A draft is
-   never edited: for a different one, ask again (`/linkedin <what to change>`).
+5. **You post it** (`/post 7`), **time it** (`/post 7 5pm`, `/post 7 kal 10am`), or drop it (`/skip 7`). Apart from
+   your answers to its gaps, a draft is never edited: for a different one, ask again (`/linkedin <what to change>`).
 6. **Two to seven days later** the morning brief asks for its numbers (`/result 7 1200 views 35 likes 4 comments`).
    They are kept with the post, for step 6 to learn what works for you.
 
@@ -404,7 +409,7 @@ code with any of them, and runs without them.*
 | Command | What it does |
 |---|---|
 | `/post 7`, `/post 7 5pm`, `/skip 7`, `/drafts` | Publish now or at a time, drop, or list drafts (Vidur's) |
-| `/linkedin`, `/photo 7`, `/result 7 …` | A LinkedIn draft, your screenshot on it, its numbers (Vidur's) |
+| `/linkedin`, `/photo 7`, `/fill 7 …`, `/result 7 …` | A LinkedIn draft, your screenshot on it, your answer to its gap, its numbers (Vidur's) |
 | `/approve`, `/deny` | Allow or refuse a risky action |
 | `/memory pending` | What Vidur wants to remember; then approve or reject |
 | `/voice on`, `/voice off` | Voice replies |

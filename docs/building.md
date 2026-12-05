@@ -126,7 +126,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 491 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 508 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -218,6 +218,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/drafts` | Drafts waiting; `/drafts 3` shows draft 3 exactly as it will go out (a LinkedIn draft with its picture) |
 | `/post 3`, `/post 3 5pm` | Posts draft 3 to its place (your Telegram channel or your LinkedIn profile) now or at that time (`17:30`, `kal 10am`), **only exactly as you last saw it**, and never twice |
 | `/skip 3` | Drops draft 3 (a timed one too) |
+| `/fill 3 <your words>` | Your answer to draft 3's gap (`[what was hard?]`, `[number?]`): Vidur rewrites the draft with it and shows it again. `/fill <your words>` takes the newest draft with a gap. In the chat, the AI's `vidur_fill` tool does the same, only with words from your own message (1.1.1) |
 | `/linkedin`, `/linkedin <about what>` | Writes a LinkedIn draft in your voice from your work log, GitHub releases and best videos, with a picture card |
 | `/photo 3` | Puts the screenshot you just sent (the newest photo of the last hour) on LinkedIn draft 3 |
 | `/result 3 1200 views 35 likes 4 comments` | Saves a LinkedIn post's numbers (LinkedIn doesn't give them to a personal app) |
@@ -244,11 +245,11 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/autodm`, `/autodm <reel link>`, `/autodm off <reel link>`, `/autodm oracle`, `/autodm oracle on`, `/autodm oracle off`, `/autodm all off` | The Intelligent auto-DMs: the list with Stop buttons, start one from a reel's link, how one is going, and your switch (section 3.5) |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 30 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 31 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
-`/idea`, `/pack`, `/post`, `/skip`, `/photo` and `/result` only ask which one.
+`/idea`, `/pack`, `/post`, `/skip`, `/fill`, `/photo` and `/result` only ask which one.
 
 **The two guards:**
 - **No terminal, files, code, browser or sending messages for the AI.** Those tool groups are switched off for Telegram,
@@ -281,7 +282,8 @@ Step 5 (4 Dec) put `/clips`, `/news` and `/jobs` after `/daily`, and `/watches` 
 `config.yaml` this time: only the menu list changed, and the old list is the one above without those four; the timed
 jobs' file backup is `cron/jobs.json.before-scout-<date-time>`, the settings' is `vidur/vidur.yaml.before-scout-<date-time>`).
 Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end (backup `config.yaml.before-step6`).
-The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`.
+The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`. Vidur 1.1.1 (5 Dec) put `/fill` after `/skip`
+(backup `config.yaml.before-fill`).
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.
@@ -616,7 +618,9 @@ News and trends older than 30 days are dropped (a setting).
   and review; step 4's LinkedIn sign-in and posting, timed posts, results, the work log, the picture card and the
   writer's checks, and the publish gate (332 tests on 4 Dec 2026); the auto-DM; the one-tap Post button, the signature,
   Instagram posts against a pretend Instagram, GitHub and Tavily, the daily LinkedIn card and the cards' mark (491 tests
-  on 5 Dec 2026).
+  on 5 Dec 2026); gaps (a gap line or a gap's sentence left out on posting, his answer filled in with the other lines
+  kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (508 tests on
+  5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 

@@ -181,7 +181,9 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
     │
     ▼
  The code check (AI-sounding words, dashes, emoji, hashtags, links, length, numbers and names not in the material)
- + the checker AI's fact check  ──►  one rewrite if anything failed; what is still wrong shows as "Check before posting"
+ + the checker AI's fact check (asked again, then another model, if it can't answer)
+    ──►  one rewrite if anything failed; what is still wrong shows as "Check before posting";
+         a missing fact is a gap like [what was hard?]: /fill 7 <your words> fills it, an unanswered one is left out
     │
     ▼
  A picture card drawn by code (big line, small line, your name)

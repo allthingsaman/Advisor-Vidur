@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.1.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.1.1, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -24,7 +24,7 @@ and he replies in the language you write in.*
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
 
-## New in 1.1.0: Vidur's own posts
+## New in 1.1: Vidur's own posts
 
 - **One tap.** The 📤 Post button under a draft posts it at once. No second "are you sure" tap.
 - **Instagram posts from the day's news**, at the times you set for each account (three a day works well). Each one
@@ -34,6 +34,9 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
   its time.
 - **A LinkedIn card every evening** (never before 7 PM), written from the day's real work in your own projects, or
   from the day's tech news when there was no work. It posts only when you tap Post.
+- **Gaps are yours.** Where the material doesn't say something (like what was hard), the draft leaves a gap in square
+  brackets. Answer it with `/fill 7 <your words>`, or in the chat, and he rewrites the post with your words. Tap Post
+  without answering and the gap is left out. A gap never goes out.
 - **Signed and marked.** Every post he writes ends with his signature, and every card carries his round picture.
 - **He learns from reach.** Each post's reach is saved, and the Sunday review shows which kinds of post and which
   times did best, so he leans toward them.

@@ -4,7 +4,11 @@ Skip they go out then, his word of 5 Dec 2026).
 
 The rule that keeps the owner in charge: a draft goes out only through /post, which is code, and only
 exactly as it was last shown to him. Showing a draft records a fingerprint of its text; /post refuses
-when the text no longer matches it. There is no way to change a draft: a change is a new draft.
+when the text no longer matches it. The one change a draft takes is his answer to a [gap?] the writer left for him
+(/fill, writer.fill, 1.1.1): the new text is shown to him again before it can go out.
+
+Gaps (his word, 5 Dec 2026): a gap he didn't answer never goes out. Posting leaves out a line that is only a gap, and
+the sentence a gap sits in (without_gaps); the draft keeps the text that went out.
 
 "/post 7 5pm" keeps the same rule: the fingerprint is checked when he gives the time and again when it goes out,
 and the timed job "vidur-publish" posts it at that time. /skip 7 still drops it until then.
@@ -29,8 +33,38 @@ RESULT_WORDS = (("views", ("view", "impression")), ("likes", ("like", "reaction"
                 ("reposts", ("repost", "share")), ("follows", ("follower", "follow")))
 
 
+GAP = re.compile(r"\[[^\]\n]{2,40}\?\]")         # what the writer leaves for him: [what was hard?], [number?]
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+|(?<=\?\])\s+(?=[A-Z])")    # "[gap?] Then …" starts a new one
+
+
 class DraftError(Exception):
     """The command can't be done. The message says why, in plain words."""
+
+
+def gaps(text: str) -> list[str]:
+    """The [gap?]s left in a text, each once, in order."""
+    return list(dict.fromkeys(GAP.findall(text or "")))
+
+
+def without_gaps(text: str) -> tuple[str, list[str]]:
+    """The text as it may go out: a line that is only a gap is left out, and so is the sentence a gap sits in.
+    Returns (the text, the gaps left out)."""
+    found = gaps(text)
+    if not found:
+        return text, []
+    out = []
+    for line in (text or "").splitlines():
+        if not GAP.search(line):
+            out.append(line)
+            continue
+        if not re.search(r"\w", GAP.sub("", line)):
+            continue                                       # "[what was hard?]", "→ [number?]": the whole line goes
+        indent = line[:len(line) - len(line.lstrip())]
+        kept = [s for s in SENTENCE_END.split(line.strip()) if s and not GAP.search(s)]
+        if kept and re.search(r"\w", " ".join(kept)):
+            out.append(indent + " ".join(kept))
+    cleaned = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+    return cleaned, found
 
 
 def _hash(text: str) -> str:
@@ -80,6 +114,10 @@ def show(conn, draft_id, now: int | None = None) -> str:
         conn.execute("UPDATE drafts SET state = 'shown', shown_hash = ?, shown_at = ? WHERE id = ?",
                      (_hash(d["text"]), int(now or time.time()), d["id"]))
         conn.commit()
+    elif d["state"] == "scheduled":                       # a timed draft he filled in and sees again keeps its time
+        conn.execute("UPDATE drafts SET shown_hash = ?, shown_at = ? WHERE id = ?",
+                     (_hash(d["text"]), int(now or time.time()), d["id"]))
+        conn.commit()
     return framed(d)
 
 
@@ -105,12 +143,17 @@ def framed(d: dict, channel_name: str = "", tz=None) -> str:
     if target == "linkedin":
         extra.append(f"Picture: {Path(d['image']).name} (sent below; /photo {d['id']} swaps it for your screenshot)"
                      if d.get("image") else f"No picture yet: send a screenshot, then /photo {d['id']}")
-        checks = json.loads(d["checks"]) if d.get("checks") else []
+        checks = [c for c in (json.loads(d["checks"]) if d.get("checks") else []) if "gap(s) for you to fill" not in c]
         if checks:
             extra.append("Check before posting: " + "; ".join(checks))
         extra.append(f"{len(d['text']):,} characters.")
     if target == "instagram":
         extra.append(f"Picture: {Path(d['image']).name} (sent below)" if d.get("image") else "No picture")
+    left = gaps(d["text"]) if d["state"] in ("new", "shown", "failed", "scheduled") else []
+    if left:
+        extra.append(f"Gap{'s' if len(left) > 1 else ''} for you: {', '.join(left)}. Answer with /fill {d['id']} "
+                     f"<your words> (or just tell me in the chat) and I rewrite it. Post without answering and "
+                     f"{'they are' if len(left) > 1 else 'it is'} left out.")
     more = ("\n\n" + "\n".join(extra)) if extra else ""
     return f"Draft #{d['id']} ({where}), exactly as it will go out:\n\n{d['text']}{more}{tail}{status}"
 
@@ -218,15 +261,18 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
                 f"Cancel: /skip {d['id']}. Post it now instead: /post {d['id']}")
     if send is None:
         send = _sender(settings, conn, home, d)
+    text, left_out = without_gaps(d["text"])          # a gap he didn't answer never goes out
+    if not text.strip():
+        raise DraftError(f"Draft #{d['id']} is only gaps. Answer them with /fill {d['id']} <your words>, or /skip it.")
     try:
-        result = send(d["text"])
+        result = send(text)
     except telegram.SendError as e:
         conn.execute("UPDATE drafts SET state = 'failed', error = ? WHERE id = ?", (str(e)[:300], d["id"]))
         conn.commit()
         raise DraftError(f"Draft #{d['id']} was NOT posted. {e}") from None
     ref = result.get("link") or str(result.get("id") or "")
-    conn.execute("UPDATE drafts SET state = 'posted', posted_at = ?, post_ref = ?, error = NULL, scheduled_at = NULL "
-                 "WHERE id = ?", (now, ref, d["id"]))
+    conn.execute("UPDATE drafts SET state = 'posted', posted_at = ?, post_ref = ?, error = NULL, scheduled_at = NULL, "
+                 "text = ? WHERE id = ?", (now, ref, text, d["id"]))
     conn.commit()
     if d.get("target") == "instagram":                 # its preview card's buttons become "Posted · open"
         from . import igpost
@@ -235,6 +281,8 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
     if d.get("target") == "linkedin":
         tail = (" Put any link in the first comment, not in the post. In 2 days Vidur asks for its numbers "
                 f"(/result {d['id']} 1200 views 35 likes 4 comments).")
+    if left_out:
+        tail += f" Left out, as you didn't answer {'them' if len(left_out) > 1 else 'it'}: {', '.join(left_out)}."
     return f"Posted draft #{d['id']}." + (f" {ref}" if ref else "") + tail
 
 
