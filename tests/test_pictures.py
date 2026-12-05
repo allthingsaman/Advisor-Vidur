@@ -68,6 +68,28 @@ class Sizes(Base):
         self.assertEqual(picture.lead_picture("<html><title>none</title></html>", "https://a.example/"), "")
 
 
+class Names(Base):
+    def test_a_wrong_picture_is_worse_than_none(self):
+        same = [("Star Harbour Part Two", "Star Harbour: Part Two"), ("Rani 2", "Rani 2: The Return"),
+                ("Moth Kingdom Silkthread", "Moth Kingdom: Silkthread"), ("Ghost of Yotei", "Ghost of Yōtei"),
+                ("Fast & Brave", "Fast and Brave"), ("Ember Crown III", "Ember Crown 3")]
+        other = [("Grand Racer VI", "Grand Racer: Vice Port – The Definitive Edition"), ("Grand Racer VI", "Grand Racer V"),
+                 ("Star Harbour Part Three", "Star Harbour: Part Two"), ("Rani: Doomsday", "Rani: Endgame"),
+                 ("Heroes", "The Heroes"), ("GR 6", "Grand Racer VI"), ("Rani 2", "Rani")]
+        for a, b in same:
+            self.assertTrue(picture._similar(a, b), (a, b))
+        for a, b in other:
+            self.assertFalse(picture._similar(a, b), (a, b))
+
+    def test_logos_icons_and_the_search_services_own_picture_are_never_used(self):
+        for url in ("https://site.example/images/logo.png", "https://site.example/static/site-logo.svg.png",
+                    "https://site.example/favicon-512.png", "https://cdn.example/img/placeholder.jpg",
+                    "https://tavily.com/og-image.png", "https://www.nebius.com/share.png", "ftp://a.example/b.jpg"):
+            self.assertFalse(picture._usable(url), url)
+        for url in ("https://img.example/2026/12/iconic-scene.jpg", "https://cdn.example/news/story-17.jpg?x=logo"):
+            self.assertTrue(picture._usable(url), url)
+
+
 class Sources(Base):
     def test_tmdb_with_the_v3_key_takes_the_matching_title_backdrop_first(self):
         self.net.on("api.themoviedb.org/3/search/movie", body={"results": [
@@ -103,6 +125,10 @@ class Sources(Base):
             {"path_full": "https://cdn.example/s1.jpg"}, {"path_full": "https://cdn.example/s2.jpg"},
             {"path_full": "https://cdn.example/s3.jpg"}]}}})
         got = picture.from_steam("Ember Crown")
+        self.net.on("store.steampowered.com/api/storesearch", body={"items": [
+            {"id": 7, "name": "Ember Crown: Ashen Edition Soundtrack"}, {"id": 4455660, "name": "Ember Crown"}]})
+        self.assertEqual(picture.from_steam("Ember Crown")[0][0], picture.STEAM_CDN + "4455660/library_hero.jpg",
+                         "the exact name before a longer one")
         self.assertEqual([u for u, _ in got], [picture.STEAM_CDN + "4455660/library_hero.jpg",
                                                "https://cdn.example/s1.jpg", "https://cdn.example/s2.jpg"])
         self.assertEqual(got[0][1], "Steam · EMBER CROWN")
@@ -281,6 +307,11 @@ class Drawing(Base):
             self.assertTrue(abs(r - 0xAA) < 12 and abs(g - 0x33) < 12 and abs(b - 0x55) < 12,
                             f"the round mark sits bottom right ({look}): {(r, g, b)}")
         self.assertIsNotNone(card.render(settings(), self.spec("number", photo=None)), "the number look needs no photo")
+
+    def test_what_the_font_cannot_draw_is_swapped_for_its_plain_form(self):
+        self.assertEqual(card.drawable("Take\u2011Two’s Pokémon – 3\u00a0hours • ₹500 ×2 \u200bnow"),
+                         "Take-Two’s Pokemon - 3 hours · Rs 500 x2 now")
+        self.assertEqual(card.drawable("Plain words, 100% fine: “quoted” · and…"), "Plain words, 100% fine: “quoted” · and…")
 
     def test_a_photo_that_cannot_be_opened_gives_no_card_so_the_text_look_is_drawn(self):
         broken = self.home / "broken.jpg"

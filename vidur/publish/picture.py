@@ -19,6 +19,7 @@ import html
 import os
 import re
 import struct
+import unicodedata
 import urllib.parse
 from pathlib import Path
 
@@ -35,10 +36,17 @@ MAX_TRIES = 6                     # pictures downloaded for one post at most
 PAGES = 2                         # news pages read for their lead picture at most
 BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36",
            "Accept-Language": "en-IN,en;q=0.9"}
-# Other people's posts (their own text and watermarks on them) and Google's redirect links: never a source.
+# Other people's posts (their own text and watermarks on them), Google's redirect links and the search service's own
+# logo (found on the first real run, 5 Dec 2026): never a source.
 SOCIAL = re.compile(r"(^|\.)(instagram\.com|facebook\.com|fbsbx\.com|fbcdn\.net|twimg\.com|x\.com|twitter\.com|"
                     r"pinimg\.com|pinterest\.\w+|tiktok\.com|threads\.net|redd\.it|reddit\.com|news\.google\.com|"
-                    r"googleusercontent\.com|gstatic\.com)$", re.I)
+                    r"googleusercontent\.com|gstatic\.com|tavily\.com|nebius\.com)$", re.I)
+# A site's logo, icon or stand-in picture (a page with no picture of its own often gives its logo): never a source.
+LOGO = re.compile(r"(?:^|[/_.\-])(logos?|favicons?|placeholders?|sprites?|avatars?|icons?|default|blank)(?:[/_.\-]|$)", re.I)
+# Numbers in a title, as words and Roman numerals too: "GTA VI" is not "GTA V", "Part Two" is not "Part Three".
+NUMBER_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8",
+                "nine": "9", "ten": "10", "i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7",
+                "viii": "8", "ix": "9", "x": "10"}
 META = re.compile(r"<meta\b[^>]*>", re.I)
 KINDS = ("movie", "tv", "game", "person", "other")
 
@@ -94,12 +102,38 @@ def _ext(data: bytes) -> str:
     return ".png" if data[:4] == b"\x89PNG" else ".webp" if data[:4] == b"RIFF" else ".jpg"
 
 
+def _words(x: str) -> list[str]:
+    x = unicodedata.normalize("NFKD", x or "").encode("ascii", "ignore").decode().lower().replace("&", " and ")
+    return [NUMBER_WORDS.get(w, w) for w in re.findall(r"[a-z0-9]+", x)]
+
+
+def _numbers(words: list[str]) -> set[str]:
+    return {w for w in words if w.isdigit()}
+
+
 def _similar(a: str, b: str) -> bool:
-    """Is this result the thing the story is about? (Names compared as plain lower-case words.)"""
-    a, b = (" ".join(re.findall(r"[a-z0-9]+", (x or "").lower())) for x in (a, b))
-    if not a or not b:
+    """Is this result the thing the story is about? Whole words compared, and the numbers in both must be the same: a
+    wrong picture is worse than none (the first real run took "Grand Theft Auto VI" for "Vice City")."""
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb or _numbers(wa) != _numbers(wb):
         return False
-    return a == b or (len(a) > 3 and a in b) or (len(b) > 3 and b in a) or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+    if wa == wb:
+        return True
+    short, long_ = sorted((wa, wb), key=len)
+    if len(short) >= 2 and any(long_[i:i + len(short)] == short for i in range(len(long_) - len(short) + 1)):
+        return True
+    return difflib.SequenceMatcher(None, " ".join(wa), " ".join(wb)).ratio() >= 0.9
+
+
+def _best(items: list, name_of, subject: str) -> list:
+    """The items that are the subject: the exact names first, then the close ones."""
+    exact = [x for x in items if _words(name_of(x)) == _words(subject)]
+    return exact + [x for x in items if x not in exact and _similar(name_of(x), subject)]
+
+
+def _usable(url: str) -> bool:
+    """Not another person's post, not the search service's logo, not a site's logo or icon."""
+    return url.startswith("http") and not SOCIAL.search(_site(url)) and not LOGO.search(urllib.parse.urlsplit(url).path)
 
 
 def _site(url: str) -> str:
@@ -119,11 +153,9 @@ def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
     r = net.get(f"{TMDB}/{path}?{urllib.parse.urlencode(ask)}", headers, timeout=15)
     if r.status != 200:
         return []
-    for x in (r.json().get("results") or [])[:6]:
+    for x in _best((r.json().get("results") or [])[:6], lambda x: x.get("title") or x.get("name") or "", subject):
         name = x.get("title") or x.get("name") or ""
         media = x.get("media_type") or ("person" if kind == "person" else "movie")
-        if not _similar(name, subject):
-            continue
         out = []
         if media == "person" and x.get("profile_path"):
             out.append((TMDB_IMG + "h632" + x["profile_path"], f"TMDB · {name}"))
@@ -142,9 +174,7 @@ def from_steam(subject: str) -> list[tuple[str, str]]:
         {"term": subject, "l": "english", "cc": "IN"}), BROWSER, timeout=15)
     if r.status != 200:
         return []
-    for it in (r.json().get("items") or [])[:5]:
-        if not _similar(str(it.get("name") or ""), subject):
-            continue
+    for it in _best((r.json().get("items") or [])[:5], lambda it: str(it.get("name") or ""), subject):
         app, name = it.get("id"), it.get("name")
         out = [(f"{STEAM_CDN}{app}/library_hero.jpg", f"Steam · {name}")]
         d = net.get(f"https://store.steampowered.com/api/appdetails?appids={app}&l=english", BROWSER, timeout=15)
@@ -179,7 +209,7 @@ def from_pages(urls: list[str]) -> list[tuple[str, str]]:
             continue
         if r.status == 200:
             img = lead_picture(r.body.decode("utf-8", "replace"), url)
-            if img and not SOCIAL.search(_site(img)):
+            if img and _usable(img):
                 out.append((img, _site(url)))
     return out
 
@@ -188,7 +218,7 @@ def from_search(images: list) -> list[tuple[str, str]]:
     out = []
     for x in images or []:
         url = x if isinstance(x, str) else str(x.get("url") or "") if isinstance(x, dict) else ""
-        if url and url.startswith("http") and not SOCIAL.search(_site(url)):
+        if url and _usable(url):
             out.append((url, _site(url)))
     return out
 

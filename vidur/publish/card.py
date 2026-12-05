@@ -12,15 +12,19 @@ Its font is the one Pillow carries (Aileron), so no font has to be installed.
 """
 from __future__ import annotations
 
+import functools
 import json
+import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 SIZE = 1200
 INSTAGRAM = (1080, 1080)         # 1:1 (his word, 5 Dec 2026, Vidur 1.2.0)
 LOOKS = ("photo", "split", "framed", "number", "text")
 PHOTO_LOOKS = ("photo", "split", "framed")
+TRIM = 0.08                     # the bottom of a photo left out (news sites' watermarks sit there)
 MARK_FILE = "vidur-mark.jpg"
 COLOURS = {"bg": "#0F172A", "fg": "#F8FAFC", "muted": "#CBD5E1", "accent": "#F59E0B"}
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]       # the folder that holds the vidur package
@@ -249,6 +253,8 @@ def post(spec: dict) -> str:
                 photo = p.convert("RGB")
         except OSError:
             photo = None
+    if photo is not None and photo.height > 200:          # most news sites put their watermark along the bottom
+        photo = photo.crop((0, 0, photo.width, photo.height - round(photo.height * TRIM)))
     if photo is None and look in PHOTO_LOOKS:
         raise ValueError(f"the photo for the '{look}' look could not be opened")
     big, small = str(spec.get("big") or ""), str(spec.get("small") or "")
@@ -275,7 +281,7 @@ def post(spec: dict) -> str:
         ph = round(h * 0.52)
         img = Image.new("RGB", (w, h), c["bg"])
         img.paste(_cover(photo, w, ph, 0.35), (0, 0))
-        _fade(img, c["bg"], ph - 160, ph, 0, 255)
+        _fade(img, c["bg"], ph - 240, ph, 0, 255)
         _fade(img, "#000000", 0, round(h * 0.2), 160, 0)
         d = ImageDraw.Draw(img)
         _label(d, m, m, spec.get("label", ""), c, True)
@@ -331,7 +337,34 @@ def post(spec: dict) -> str:
     return out
 
 
+# What the card's font can't draw (found on the first real run, 5 Dec 2026: "Take‑Two" with a non-breaking hyphen
+# showed a box): the plain form of the character, or nothing.
+SWAP = {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-",
+        "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " ", "\u200b": "", "\u2022": "·", "\u00d7": "x",
+        "\u2032": "'", "\u2033": '"', "\u20b9": "Rs "}
+
+
+@functools.lru_cache(maxsize=1024)
+def _ink(ch: str) -> bytes:
+    from PIL import Image, ImageDraw
+    im = Image.new("L", (64, 64))
+    ImageDraw.Draw(im).text((8, 8), ch, font=_font(32), fill=255)
+    return im.tobytes()
+
+
+def drawable(text: str) -> str:
+    """The text with every character the font can't draw swapped for its plain form (é → e, – → -) or left out."""
+    out = []
+    for ch in str(text or ""):
+        ch = SWAP.get(ch, ch)
+        if len(ch) == 1 and ord(ch) > 126 and _ink(ch) == _ink("\uffff"):
+            ch = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode()
+        out.append(ch)
+    return re.sub(r" {2,}", " ", "".join(out)).strip()
+
+
 def _draw_spec(s: dict) -> str:
+    s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
     if s.get("layout"):
         return post(s)
     return draw(s["big"], s.get("small", ""), s.get("footer", ""), s["out"], s.get("colours"),
