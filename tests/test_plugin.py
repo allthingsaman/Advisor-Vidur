@@ -129,7 +129,7 @@ class Plugin(PluginHome):
         self.assertIn("Not connected", self.tool("vidur_numbers")["numbers"])
         got = self.tool("vidur_draft", text="Aaj ka post")
         self.assertEqual((got["draft"], got["posted"]), (1, False))
-        self.assertIn("You cannot post it", got["tell_aman"])
+        self.assertIn("You cannot post it", got["tell_owner"])
         self.assertIn("Aaj ka post\n\n- Vidur (AI Advisor)\n\n", self.command("drafts", "1"),
                       "a post Vidur writes carries his signature (this owner has no call_me)")
         self.assertFalse(self.tool("vidur_draft", text="  ")["ok"])
@@ -269,7 +269,7 @@ class PluginIdeas(PluginHome):
         self.assertTrue((self.home / "out" / "packs").is_dir())
         got = self.tool("vidur_pack", idea_id=self.idea)
         self.assertIn("You accepted this idea before", got["reply"])
-        self.assertIn("Do not write the script", got["tell_aman"])
+        self.assertIn("Do not write the script", got["tell_owner"])
         conn = db.connect(self.home / "vidur.db")
         self.assertEqual([r[0] for r in conn.execute("SELECT via FROM marks ORDER BY id")], ["command", "chat"])
         self.assertEqual(conn.execute("SELECT state FROM ideas WHERE id = ?", (self.idea,)).fetchone()[0], "taken")
@@ -329,8 +329,8 @@ class PluginIdeas(PluginHome):
         got = self.tool("vidur_scout", action="add", about="GTA 6", time="9pm")
         self.assertEqual((got["watch"], got["on"]), ("W1", False), "a watch asked for by message waits for his yes")
         self.assertIn("Vidur · W1 GTA 6", got["sample_list"])
-        self.assertIn("every day at 21:00?", got["tell_aman"])
-        self.assertIn('two choices, "Yes" and "No"', got["tell_aman"], "the yes is asked with Hermes' Yes / No buttons")
+        self.assertIn("every day at 21:00?", got["tell_owner"])
+        self.assertIn('two choices, "Yes" and "No"', got["tell_owner"], "the yes is asked with Hermes' Yes / No buttons")
         self.assertIn("W1: on, daily at 21:00", self.tool("vidur_scout", action="on", watch="W1")["result"])
         self.assertIn("can only be switched off", self.tool("vidur_scout", action="drop", watch="news")["result"])
         self.assertEqual(self.command("clips", user="999"), "Only the owner can do that.")
@@ -338,7 +338,7 @@ class PluginIdeas(PluginHome):
     def test_rules_and_what_was_learned(self):
         got = self.tool("vidur_learn", action="add", rule="never use the word 'journey'", place="linkedin")
         self.assertFalse(got["on"], "a rule saved in the chat waits for his yes")
-        self.assertIn('"Save this rule?", with exactly two choices, "Yes" and "No"', got["tell_aman"])
+        self.assertIn('"Save this rule?", with exactly two choices, "Yes" and "No"', got["tell_owner"])
         self.assertIn(f"/rule on {got['rule']}", self.command("rule"))
         self.assertIn("is on", self.tool("vidur_learn", action="confirm", rule=str(got["rule"]))["result"])
         self.assertIn("Rule 2 saved [Clip Scout]", self.command("rule", "clips: no cricket videos"))
@@ -461,7 +461,7 @@ class PluginAutoDMStart(PluginHome):
         got = self.tool("vidur_autodm_start", link=self.NEW + "?igsh=abc")
         self.assertEqual(got["reply"], "Started 'oracle', waiting for your texts. The card with its buttons is in your "
                                        "chat.")
-        self.assertIn("Don't repeat the card", got["tell_aman"])
+        self.assertIn("Don't repeat the card", got["tell_owner"])
         card = self.sent[0]
         self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON, waiting for your texts", card["text"])
         self.assertEqual([b["callback_data"] for row in card["reply_markup"]["inline_keyboard"] for b in row],

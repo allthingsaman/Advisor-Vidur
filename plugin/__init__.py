@@ -230,7 +230,7 @@ def tool_draft(params):
         conn.close()
     name = settings.get("publish.telegram_channel_name") or "his Telegram channel"
     return {"draft": did, "posted": False,
-            "tell_aman": f"Draft #{did} for {name} is saved, not posted. He sees it exactly with /drafts {did} "
+            "tell_owner": f"Draft #{did} for {name} is saved, not posted. He sees it exactly with /drafts {did} "
                          f"and posts it himself with /post {did}. You cannot post it."}
 
 
@@ -242,7 +242,7 @@ def tool_linkedin(params):
     finally:
         conn.close()
     return {"draft": got["id"], "posted": False, "text": got["text"], "check_before_posting": got["checks"],
-            "tell_aman": f"LinkedIn draft #{got['id']} is saved, not posted. Show him the text exactly as it is and "
+            "tell_owner": f"LinkedIn draft #{got['id']} is saved, not posted. Show him the text exactly as it is and "
                          f"the checks. He sees it with its picture with /drafts {got['id']}, swaps the picture with "
                          f"/photo {got['id']}, and posts it himself with /post {got['id']} (or /post {got['id']} 5pm). "
                          "You cannot post it. When he answers one of its [gaps], use vidur_fill with his words; any "
@@ -260,7 +260,7 @@ def tool_pack(params):
         reply = make_pack(settings, conn, home, str(params.get("idea_id") or ""), via="chat")
     finally:
         conn.close()
-    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is. The pack is made and saved; the full "
+    return {"reply": reply, "tell_owner": "Send him the reply exactly as it is. The pack is made and saved; the full "
                                         "script is written on his laptop by Claude Code. Do not write the script."}
 
 
@@ -292,7 +292,7 @@ def tool_scout(params):
         pool = keys.KeyPool.from_env(settings, conn)
         if action == "show":
             return {"list": scout.show(settings, conn, pool, home, watch or "news", now),
-                    "tell_aman": "Send him the list exactly as it is. Add no item, number or link of your own."}
+                    "tell_owner": "Send him the list exactly as it is. Add no item, number or link of your own."}
         if action == "add":
             at = scout.parse_time(params.get("time") or "9am")
             problem = scout.check_time(at)
@@ -301,7 +301,7 @@ def tool_scout(params):
             w = scout.add(conn, str(params.get("about") or ""), at, on=False, now=now, name=params.get("name"))
             sample, _ = scout.run(settings, conn, pool, home, w, now)
             return {"watch": w["id"], "on": False, "sample_list": sample,
-                    "tell_aman": f"Watch {w['id']} is made but OFF until he says yes. Show him the sample list exactly "
+                    "tell_owner": f"Watch {w['id']} is made but OFF until he says yes. Show him the sample list exactly "
                                  f"as it is, then ask with the clarify tool: \"Do you want a list like this every day at "
                                  f"{at}?\" with exactly two choices, \"Yes\" and \"No\". Only after Yes, call vidur_scout "
                                  f"with action 'on' and watch '{w['id']}'. He can also send /watches on {w['id']}."}
@@ -315,7 +315,7 @@ def tool_scout(params):
                     f"No watch called '{watch}'.", "watches": scout.list_text(settings, conn, now)}
         if action == "pick":
             return {"for_clipkaro": scout.clip(settings, conn, str(params.get("numbers") or watch), now),
-                    "tell_aman": "Send him this exactly as it is: he pastes it into a Claude Code chat in his ClipKaro "
+                    "tell_owner": "Send him this exactly as it is: he pastes it into a Claude Code chat in his ClipKaro "
                                  "folder. You can't run ClipKaro yourself."}
         if action == "drop":
             w = scout.drop(settings, conn, watch)
@@ -341,7 +341,7 @@ def tool_autodm_status(params):
             reply = autodm.unknown(settings, conn, word)
     finally:
         conn.close()
-    return {"reply": reply, "tell_aman": "Answer his question from this, with its numbers and times as they are. It only "
+    return {"reply": reply, "tell_owner": "Answer his question from this, with its numbers and times as they are. It only "
                                         "reads: it can't start, stop or send anything."}
 
 
@@ -351,7 +351,7 @@ def tool_autodm_stop(params):
         reply = autodm.stop(settings, conn, str(params.get("name") or ""))
     finally:
         conn.close()
-    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is."}
+    return {"reply": reply, "tell_owner": "Send him the reply exactly as it is."}
 
 
 START_REFUSED = "Send me the reel's link in your message and I'll start it."
@@ -361,7 +361,7 @@ def tool_autodm_start(params):
     link = str(params.get("link") or "").strip()
     code = autodm.shortcode(link)
     if not code or code not in heard():                 # only a reel he sent himself, in this message
-        return {"reply": START_REFUSED, "tell_aman": "Send him exactly this line, nothing more."}
+        return {"reply": START_REFUSED, "tell_owner": "Send him exactly this line, nothing more."}
     home, settings, conn = _open()
     try:
         got = autodm.start_from_link(settings, conn, home, link, str(params.get("name") or ""))
@@ -371,10 +371,10 @@ def tool_autodm_start(params):
     rest = buttons.deliver(settings, card) if card is not None and card.keys else got["text"]
     if not rest:
         return {"reply": f"{got['said']} The card with its buttons is in your chat.",
-                "tell_aman": "The card with the buttons is already in his chat. Tell him this in one short line; if "
+                "tell_owner": "The card with the buttons is already in his chat. Tell him this in one short line; if "
                              "it is waiting for his texts, say he can choose them there or send them as DM: … and "
                              "Reply: …. Don't repeat the card."}
-    return {"reply": rest, "tell_aman": "Send him the reply exactly as it is."}
+    return {"reply": rest, "tell_owner": "Send him the reply exactly as it is."}
 
 
 TEXT_REFUSED = ("I can only use texts and links you wrote yourself. Send them in your message, like: DM: … Reply: … "
@@ -384,9 +384,9 @@ TEXT_REFUSED = ("I can only use texts and links you wrote yourself. Send them in
 def tool_autodm_text(params):
     parts = {k: str(params.get(k) or "").strip().strip('"\u201c\u201d').strip() for k in ("dm", "reply", "link")}
     if not any(parts.values()):
-        return {"reply": "Send me the texts like this: DM: … and Reply: …", "tell_aman": "Send him the reply as it is."}
+        return {"reply": "Send me the texts like this: DM: … and Reply: …", "tell_owner": "Send him the reply as it is."}
     if any(v and not _in_heard(v) for v in parts.values()):     # his own words only, exactly as he wrote them
-        return {"reply": TEXT_REFUSED, "tell_aman": "Send him exactly this line, nothing more."}
+        return {"reply": TEXT_REFUSED, "tell_owner": "Send him exactly this line, nothing more."}
     home, settings, conn = _open()
     try:
         word = str(params.get("name") or "").strip()
@@ -398,7 +398,7 @@ def tool_autodm_text(params):
             reply = autodm.set_texts(settings, conn, name, parts["dm"], parts["reply"], parts["link"])
     finally:
         conn.close()
-    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is."}
+    return {"reply": reply, "tell_owner": "Send him the reply exactly as it is."}
 
 
 FILL_REFUSED = ("I can only put your own words into a draft's gap. Send them in your message, like: "
@@ -408,27 +408,27 @@ FILL_REFUSED = ("I can only put your own words into a draft's gap. Send them in 
 def tool_fill(params):
     answer = str(params.get("answer") or "").strip().strip('"\u201c\u201d').strip()
     if not answer or not _in_heard(answer):             # his own words only, exactly as he wrote them
-        return {"reply": FILL_REFUSED, "tell_aman": "Send him exactly this line, nothing more."}
+        return {"reply": FILL_REFUSED, "tell_owner": "Send him exactly this line, nothing more."}
     home, settings, conn = _open()
     try:
         raw = str(params.get("draft") or "").strip().lstrip("#")
         did = int(raw) if raw.isdigit() else writer.open_gap_draft(conn)
         if did is None:
             return {"reply": "No draft is waiting with a [gap] to fill. See /drafts.",
-                    "tell_aman": "Send him the reply exactly as it is."}
+                    "tell_owner": "Send him the reply exactly as it is."}
         try:
             writer.fill(settings, conn, keys.KeyPool.from_env(settings, conn), did, answer)
         except drafts.DraftError as e:
-            return {"reply": str(e), "tell_aman": "Send him the reply exactly as it is."}
+            return {"reply": str(e), "tell_owner": "Send him the reply exactly as it is."}
         card = buttons.draft_card(settings, conn, home, did)
     finally:
         conn.close()
     rest = buttons.deliver(settings, card)
     if not rest:
         return {"reply": f"Draft #{did} now has your answer. Its new card, with Post and Skip, is in your chat.",
-                "tell_aman": "The new draft card with its buttons is already in his chat. Tell him this in one short "
+                "tell_owner": "The new draft card with its buttons is already in his chat. Tell him this in one short "
                              "line. Don't repeat the card. It is NOT posted: only his Post button or /post posts it."}
-    return {"reply": rest, "tell_aman": "Send him the reply exactly as it is. It is NOT posted."}
+    return {"reply": rest, "tell_owner": "Send him the reply exactly as it is. It is NOT posted."}
 
 
 def tool_learn(params):
@@ -438,7 +438,7 @@ def tool_learn(params):
         if action == "add":
             r = learn.add_rule(conn, str(params.get("rule") or ""), params.get("place"), via="chat", waiting=True)
             return {"rule": r["id"], "place": r["place"], "text": r["text"], "on": False,
-                    "tell_aman": f"Rule {r['id']} is saved but WAITS for his yes. Ask with the clarify tool, the "
+                    "tell_owner": f"Rule {r['id']} is saved but WAITS for his yes. Ask with the clarify tool, the "
                                  f"rule in one line exactly as saved and then \"Save this rule?\", with exactly two "
                                  f"choices, \"Yes\" and \"No\". Only after Yes call vidur_learn with action 'confirm' and "
                                  f"rule {r['id']}. He can also send /rule on {r['id']}."}

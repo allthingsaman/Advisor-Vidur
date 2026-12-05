@@ -240,6 +240,6 @@ class FillFromTelegram(PluginHome):
         self.assertIn("[what was hard?]", self.text(), "nothing changed")
         got = self.tool("vidur_fill", answer="transparent logos", draft=str(self.did))
         self.assertIn("now has your answer", got["reply"])
-        self.assertIn("NOT posted", got["tell_aman"])
+        self.assertIn("NOT posted", got["tell_owner"])
         self.assertIn("Transparent logos were the hard part.", self.sent[-1].get("caption") or self.sent[-1].get("text"))
         self.assertNotIn("[what was hard?]", self.text())
