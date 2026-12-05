@@ -216,7 +216,10 @@ look AI-made:
 1. **A clean card drawn by code** comes with every draft: a big line, a small line and your name, 1200 x 1200, dark
    with an amber bar, Vidur's round picture in the corner. The text is always spelled right, because nothing generates
    it as a picture.
-2. **A real screenshot is better:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
+2. **A real picture when one fits (1.2.0):** a post about one of your projects is drawn over the biggest picture of
+   that project's README on GitHub (a screenshot of it, say); a post on the day's tech news over the article's own
+   picture, with the credit on the card.
+3. **Your own screenshot is best:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
    last hour and keeps his own copy.
 
 An AI-generated picture is not built (it would look AI-made, the thing we avoid).
@@ -253,7 +256,8 @@ last 24 hours:
   the last 14 days. Every post needs a **second source**: one web search finds the story on another site, or it is dropped.
 - **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
   story and the second source; code checks that no number appears that the sources don't have. The caption ends with
-  "Source: …", 3 to 5 hashtags and the signature.
+  "Source: …" (the news sites), "Picture: …" (where the picture came from), five hashtags (the story's own first, like
+  #GTA6, then its topic's biggest, like #GamingNews) and the signature.
 - **The picture (1.2.0):** a 1080 x 1080 square drawn by code over a real photo of the story: the film's or series'
   backdrop or poster from TMDB (with your TMDB key), a game's art from its store page, else the lead picture of the news
   page or a picture the web search found (never someone's social media post, never a small blurry one). The photo is

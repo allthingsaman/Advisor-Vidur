@@ -34,6 +34,11 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
 - **Five looks, taking turns:** the photo full and the text over it, the photo on top and the text below, the photo
   framed on a blurred copy of itself, one big number from the story, or text only. A tall poster is always framed, and
   a small picture is never stretched. With no good picture, the post still goes out as a text card.
+- **Credits in every caption.** The caption names the news sources and where the picture came from, and ends with
+  the story's own popular hashtags (five at most, Instagram's limit).
+- **LinkedIn cards with pictures too.** A post about one of your projects gets the biggest picture of that project's
+  README on GitHub (a screenshot, say); a post on the day's tech news gets the article's own picture. The credit is on
+  the card. With no fitting picture it is the clean text card, as before.
 - **He learns which look works.** The Sunday review names the look that reached the most people.
 
 ## New in 1.1: Vidur's own posts
@@ -55,14 +60,18 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
 
 ## See him
 
-The cards are drawn by Vidur's own code, with no design tool and no paid service. These two are examples (a real
-Instagram post has the story's photo behind it in most looks):
+The posts are drawn by Vidur's own code, with no design tool and no paid service. Three of the five looks, from real
+news (the first two are the same story in two looks; the account name is made up):
 
 <p>
-  <img src="docs/images/card-instagram.jpg" width="46%" alt="An example square Instagram post in the number look: the account name, one big number from the story, a bold headline, one line, the source and date, and Vidur's round picture in the corner">
-  &nbsp;
-  <img src="docs/images/card-linkedin.png" width="46%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner">
+  <img src="docs/images/post-split.jpg" width="32%" alt="An example Instagram post in the split look: the film's picture on the top half, the account name over it, the headline, one line and the source on the account's colour below, and Vidur's round picture in the corner">
+  <img src="docs/images/post-framed.jpg" width="32%" alt="An example Instagram post in the framed look: the film's picture whole, with rounded corners, on a blurred copy of itself, the headline, one line and the source below, and Vidur's round picture in the corner">
+  <img src="docs/images/card-instagram.jpg" width="32%" alt="An example Instagram post in the number look: the account name, one big number from the story, a bold headline, one line, the source and date, and Vidur's round picture in the corner">
 </p>
+
+And the clean LinkedIn card, for a post with no fitting picture:
+
+<p><img src="docs/images/card-linkedin.png" width="40%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner"></p>
 
 The Vidur tab on Hermes' own configuration page: a setup checklist with live tests, your connections, your settings,
 the post queue and the persona. It can't post anything; posting stays on Telegram.

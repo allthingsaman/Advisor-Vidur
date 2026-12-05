@@ -126,7 +126,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 531 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 539 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -482,6 +482,18 @@ TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our l
   when the AI's `big_number` has digits that are in the sources. Looks take turns per account (the last ones are kept in
   `igpost_looks`). No photo, or a photo that can't be drawn: the text look (or number). The photo is deleted once the post
   is drawn; only the post is kept.
+- **The caption** (his word, 6 Dec 2026: "mention the source, credit them, use viral hashtags"): after the 2 to 4
+  sentences, "Source: <the story's site>, <the second source>" and "Picture: <credit>" (TMDB, the game's publisher from
+  the Steam store, the news site's own name from its `og:site_name`, or the site of the picture; IMDb's picture server is
+  credited as IMDb), then five hashtags: the story's own first (the film, game, phone or star), then the biggest tags of
+  its topic (Instagram allows five since December 2025). TMDB is tried three times when the connection drops (from the
+  free server it drops about 1 call in 4), and its backdrops come at their original size.
+- **LinkedIn cards** (`writer._photo_card`, 1.2.0, his word: "for LinkedIn you can also use images"): a draft about
+  one of his projects gets the biggest picture of that project's README on GitHub (`picture.from_repo`: his repo of the
+  same name, or the one that has it, like Vidur → Advisor-Vidur; `business.github_user`); a draft on the day's tech news
+  gets the article's own picture (its link from the scout's tech news list). Drawn 1200 x 1200 in a photo look (their own
+  turn, `_linkedin` in `igpost_looks`), his name on top, "<project> · Picture: <credit>" at the bottom. Nothing fitting:
+  the plain card, as before. `/photo N` still puts his own screenshot on it.
 - **The record:** `ig_posts.picture` (where the photo came from, like "TMDB · Star Harbour: Part Two" or "news.example") and
   `ig_posts.layout` (database layout 16). The preview card says "The picture: … · look: …". The Sunday review adds the
   best look once two looks have reach numbers.
@@ -653,8 +665,8 @@ News and trends older than 30 days are dropped (a setting).
   on 5 Dec 2026); gaps (a gap line or a gap's sentence left out on posting, his answer filled in with the other lines
   kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (509 tests on
   5 Dec 2026); the posts' photos and looks (TMDB, Steam, the story's page and the search's pictures, the social and size
-  filters, the looks taking turns, every look a square with the mark, the text card when a photo fails; 531 tests on
-  5 Dec 2026).
+  filters, the looks taking turns, every look a square with the mark, the text card when a photo fails, the captions' credits, README pictures for LinkedIn cards, TMDB tried
+  again; 539 tests on 5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 
