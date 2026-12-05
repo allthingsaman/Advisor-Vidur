@@ -24,6 +24,7 @@ from . import settings as settings_mod
 from .publish import linkedin, telegram
 
 MAX_TEXT = 200_000              # the longest settings or persona text the tab will save
+PLACES = {"telegram": "Telegram", "linkedin": "LinkedIn", "instagram": "Instagram"}
 PERSONA_FILE = "SOUL.md"
 PERSONA_MARK = "persona-from-tab"   # in the data folder: the persona was changed on the tab (deploy.sh keeps it)
 JOB_PREFIX = "vidur-"
@@ -401,7 +402,8 @@ def posts(home: Path, limit: int = 30) -> dict:
         except ValueError:
             results = None
         out[group].append({
-            "id": d["id"], "place": "LinkedIn" if d["target"] == "linkedin" else "Telegram", "by": d["made_by"],
+            "id": d["id"], "place": PLACES.get(d["target"], "Telegram") + (
+                f" {d['account']}" if d["target"] == "instagram" and d.get("account") else ""), "by": d["made_by"],
             "source": d.get("source") or "", "text": d["text"], "picture": bool(d.get("image")),
             "made": _when(d["created_at"], tz), "goes_out": _when(d.get("scheduled_at"), tz),
             "posted": _when(d.get("posted_at"), tz), "link": d.get("post_ref") or "",

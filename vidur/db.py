@@ -173,6 +173,16 @@ MIGRATIONS = [
     UPDATE autodm_sent SET writes = tries WHERE state = 'failed';
     CREATE INDEX autodm_by_time ON autodm_sent (sent_at);
     """,
+    # 15: Instagram posts Vidur makes himself (5 Dec 2026): a draft's account and the Telegram card that previews it,
+    # and per post its slot, its kind of story, the story itself, the public picture and Instagram's id (for its reach)
+    """
+    ALTER TABLE drafts ADD COLUMN account TEXT;
+    ALTER TABLE drafts ADD COLUMN card_ref TEXT;
+    CREATE TABLE ig_posts (
+        draft_id INTEGER PRIMARY KEY, account TEXT NOT NULL, slot_at INTEGER NOT NULL, kind TEXT, story TEXT,
+        story_url TEXT, image_url TEXT, media_id TEXT, permalink TEXT, posted_at INTEGER);
+    CREATE INDEX ig_posts_by_account ON ig_posts (account, slot_at);
+    """,
 ]
 
 

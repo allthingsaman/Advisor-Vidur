@@ -111,7 +111,8 @@ def draft_row(d: dict) -> list:
     if d["state"] not in WAITING:
         return []
     n = d["id"]
-    return [(f"📤 Post #{n}", f"vd:dp:{n}"), (f"✖ Skip #{n}", f"vd:ds:{n}")]
+    post = f"📤 Post #{n} now" if d["state"] == "scheduled" else f"📤 Post #{n}"
+    return [(post, f"vd:dp:{n}"), (f"✖ Skip #{n}", f"vd:ds:{n}")]
 
 
 def queue_keys(ids: list) -> Keys:
