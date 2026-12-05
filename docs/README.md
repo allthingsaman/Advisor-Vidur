@@ -6,7 +6,7 @@ He's named after Vidura, the counsellor in the Mahabharata who told the king the
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Version 1.0.0 (6 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server.*
+*Version 1.1.0 (5 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.1.0 adds Vidur's own posts: Instagram posts with a preview card, the evening LinkedIn card, the one-tap Post button, his signature and his mark on every card.*
 *The content analyst (ideas with ratings, script packs, alerts, the daily report and the weekly plan), the publisher*
 *(LinkedIn and a Telegram channel, only on your `/post`), the business advisor (the scoreboard, goals, the weekly*
 *review, the Instagram auto-DM) and the scout (clips, news and jobs). [roadmap.md](roadmap.md) has the steps and*
