@@ -1,4 +1,8 @@
-# Vidur
+<p align="center">
+  <img src="docs/images/vidur.png" width="150" alt="Vidur's picture: an old counsellor in a white turban and an orange robe">
+</p>
+
+<h1 align="center">Vidur</h1>
 
 **A personal AI advisor for a YouTube creator. He lives in your Telegram and runs on your own server.**
 
@@ -19,6 +23,35 @@ and he replies in the language you write in.*
 | **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills, each with its link |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.1.0: Vidur's own posts
+
+- **One tap.** The 📤 Post button under a draft posts it at once. No second "are you sure" tap.
+- **Instagram posts from the day's news**, at the times you set for each account (three a day works well). Each one
+  is about one story of the last 24 hours that a second source also reports; with no second source, the story is
+  dropped. Rumours, leaks, spoilers, politics, religion and crime stay out, and no story goes out twice. An hour
+  before each one you get the whole post on Telegram with **Post now** and **Skip**; with no tap, it goes out at
+  its time.
+- **A LinkedIn card every evening** (never before 7 PM), written from the day's real work in your own projects, or
+  from the day's tech news when there was no work. It posts only when you tap Post.
+- **Signed and marked.** Every post he writes ends with his signature, and every card carries his round picture.
+- **He learns from reach.** Each post's reach is saved, and the Sunday review shows which kinds of post and which
+  times did best, so he leans toward them.
+
+## See him
+
+The cards are drawn by Vidur's own code, with no design tool and no paid service. These two are examples:
+
+<p>
+  <img src="docs/images/card-instagram.jpg" width="41%" alt="An example Instagram card: the account name, a bold headline, one line on why it matters, the source and date, and Vidur's round picture in the corner">
+  &nbsp;
+  <img src="docs/images/card-linkedin.png" width="52%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner">
+</p>
+
+The Vidur tab on Hermes' own configuration page: a setup checklist with live tests, your connections, your settings,
+the post queue and the persona. It can't post anything; posting stays on Telegram.
+
+![The Vidur tab in Hermes: nine setup checks all ready, and Vidur's ten timed jobs with their times and last results](docs/images/tab-setup.png)
 
 ## How it works
 
@@ -68,6 +101,12 @@ python -m unittest           all tests: no internet, no keys
    persona, and checks them on the server.
 6. **Sign-ins:** `scripts/connect-linkedin.sh` and `scripts/connect-instagram.sh <channel>` run the sign-in on the
    server, so the passes stay there. The Vidur tab in Hermes' configuration page has a Setup checklist with live tests.
+7. **Instagram posts (optional):** Instagram takes a picture only from a public address. Make an empty public GitHub
+   repo for the pictures, run `scripts/media-key.sh` on the server, and add the key it prints under the repo's
+   **Settings → Deploy keys** with **Allow write access** ticked. Then set `instagram.media` and your accounts under
+   `instagram.posts` in `vidur.yaml`. The key can write to that one repo only, and the repo keeps just the last 7 days
+   of pictures. Your Instagram sign-in needs `instagram_content_publish`. The details are in
+   [docs/building.md](docs/building.md), section 3.6.
 
 ## The guides
 
