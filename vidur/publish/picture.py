@@ -21,6 +21,7 @@ import html
 import os
 import re
 import struct
+import time
 import unicodedata
 import urllib.parse
 from pathlib import Path
@@ -31,6 +32,11 @@ SOURCES = ("tmdb", "steam", "article", "search")      # the Instagram posts' sou
 ALL_SOURCES = SOURCES + ("repo",)
 GITHUB_API = "https://api.github.com"
 README_PICTURES = 6               # README pictures looked at, at most
+TRIES = 3                         # TMDB from the free server drops about 1 call in 4 (seen 5 Dec 2026): tried 3 times
+WAIT = 1.5                        # seconds between tries
+# Picture servers that belong to a site with another name: credited to the site.
+CDN_NAMES = {"media-amazon.com": "IMDb", "ssl-images-amazon.com": "IMDb", "ytimg.com": "YouTube",
+             "steamstatic.com": "Steam", "tmdb.org": "TMDB"}
 TMDB = "https://api.themoviedb.org/3"
 TMDB_IMG = "https://image.tmdb.org/t/p/"
 TMDB_KEY = "TMDB_API_KEY"
@@ -149,8 +155,22 @@ def _site(url: str) -> str:
 def _pretty(url: str) -> str:
     """The site's name for a credit: i.pcmag.com -> pcmag.com."""
     host = _site(url)
+    for cdn, name in CDN_NAMES.items():
+        if host == cdn or host.endswith("." + cdn):
+            return name
     short = re.sub(r"^(i|img|images?|cdn\d*|static\d*|media|assets|pics?|s\d*|fdn|cms)\.", "", host)
     return short if short.count(".") >= 1 else host
+
+
+def _get(url: str, headers: dict, timeout: int, tries: int = 1, sleep=None):
+    """net.get, tried again after a short wait when the connection drops."""
+    for n in range(tries):
+        try:
+            return net.get(url, headers, timeout=timeout)
+        except net.NetError:
+            if n == tries - 1:
+                raise
+            (sleep or time.sleep)(WAIT)
 
 
 def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
@@ -162,7 +182,7 @@ def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
         headers["Authorization"] = f"Bearer {key}"
     else:
         ask["api_key"] = key
-    r = net.get(f"{TMDB}/{path}?{urllib.parse.urlencode(ask)}", headers, timeout=15)
+    r = _get(f"{TMDB}/{path}?{urllib.parse.urlencode(ask)}", headers, 15, TRIES)
     if r.status != 200:
         return []
     for x in _best((r.json().get("results") or [])[:6], lambda x: x.get("title") or x.get("name") or "", subject):
@@ -287,12 +307,12 @@ def from_repo(user: str, project: str) -> list[tuple[str, str, str]]:
     return [(url, f"GitHub · {repo}", f"{repo} on GitHub") for _, url in sorted(sized, key=lambda x: -x[0])]
 
 
-def download(url: str) -> tuple[bytes, tuple[int, int]] | None:
+def download(url: str, tries: int = 1) -> tuple[bytes, tuple[int, int]] | None:
     """The picture's bytes and size, when it is a JPEG, PNG or WebP big enough for a post."""
     if url in _FETCHED:
         return _FETCHED.pop(url)
     try:
-        r = net.get(url, {**BROWSER, "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"}, timeout=20)
+        r = _get(url, {**BROWSER, "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"}, 20, tries)
     except net.NetError:
         return None
     if r.status != 200 or not r.body or len(r.body) > MAX_BYTES:
@@ -334,7 +354,7 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
                 continue
             seen.add(url)
             tries += 1
-            got = download(url)
+            got = download(url, TRIES if source == "tmdb" else 1)
             if not got:
                 continue
             data, size = got

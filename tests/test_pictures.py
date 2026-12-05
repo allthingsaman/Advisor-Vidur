@@ -111,6 +111,30 @@ class Sources(Base):
         self.assertEqual(call["headers"]["Authorization"], f"Bearer {TMDB_V4}")
         self.assertNotIn("api_key", call["query"])
 
+    def test_tmdb_is_tried_three_times_when_the_connection_drops(self):
+        tries = []
+
+        def flaky(call):
+            tries.append(call["url"])
+            if len(tries) < 3:
+                raise net.NetError("Connection reset by peer")
+            return net.Response(200, b'{"results": [{"title": "Rani 2", "backdrop_path": "/r.jpg"}]}')
+        self.net.on("api.themoviedb.org", flaky)
+        old, picture.WAIT = picture.WAIT, 0
+        self.addCleanup(lambda: setattr(picture, "WAIT", old))
+        self.assertEqual(picture.from_tmdb(TMDB_V3, "Rani 2", "movie")[0][0], picture.TMDB_IMG + "w1280/r.jpg")
+        self.assertEqual(len(tries), 3)
+        tries.clear()
+        self.net.on("api.themoviedb.org", lambda call: (tries.append(1), (_ for _ in ()).throw(net.NetError("down")))[1])
+        with self.assertRaises(net.NetError):
+            picture.from_tmdb(TMDB_V3, "Rani 2", "movie")
+        self.assertEqual(len(tries), 3, "three tries, then the next source")
+
+    def test_picture_servers_are_credited_to_their_site(self):
+        self.assertEqual(picture._pretty("https://m.media-amazon.com/images/M/x.jpg"), "IMDb")
+        self.assertEqual(picture._pretty("https://i.ytimg.com/vi/x/maxresdefault.jpg"), "YouTube")
+        self.assertEqual(picture._pretty("https://i.pcmag.com/a.jpg"), "pcmag.com")
+
     def test_tmdb_with_no_match_gives_nothing(self):
         self.net.on("api.themoviedb.org/3/search/tv", body={"results": [{"name": "A Different Show",
                                                                           "backdrop_path": "/x.jpg"}]})
