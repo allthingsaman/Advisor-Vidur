@@ -95,7 +95,10 @@ DEFAULTS = {
         # Posts Vidur makes himself (vidur/publish/igpost.py): per account (its slug, as connected) its times (HH:MM),
         # its topic, the channels whose collected news count (news_from), its own Google News searches, hashtags and
         # card colours; the preview card comes preview_minutes before each time; web searches a day (second sources).
-        "posts": {"preview_minutes": 60, "searches_per_day": 8, "accounts": {}},
+        # picture_from (1.2.0): where each post's photo is looked for, in order (vidur/publish/picture.py); none
+        # found: the text card.
+        "posts": {"preview_minutes": 60, "searches_per_day": 8, "accounts": {},
+                  "picture_from": ["tmdb", "steam", "article", "search"]},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
         # the deploy key on the server, and how many days a picture stays
         "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7}},
@@ -388,6 +391,10 @@ def _check_ig_posts(posts, med) -> list[str]:
         v = posts.get(key)
         if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
             p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")
+    sources = posts.get("picture_from")
+    if sources is not None and (not isinstance(sources, list) or not all(
+            x in ("tmdb", "steam", "article", "search") for x in sources)):
+        p.append("instagram.posts.picture_from must be a list of: tmdb, steam, article, search.")
     accounts = posts.get("accounts") or {}
     if not isinstance(accounts, dict):
         return p + ["instagram.posts.accounts must list accounts by their name (like mychannel:)."]

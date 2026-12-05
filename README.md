@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.1.1, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.2.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -23,6 +23,18 @@ and he replies in the language you write in.*
 | **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills, each with its link |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.2: real pictures, square posts
+
+- **A real picture behind every Instagram post.** For a film, a series or a person, the picture comes from The Movie
+  Database (with a free TMDB key); for a game, from its store page; otherwise from the story's own news page or the
+  web search. Other people's social media posts and small, blurry pictures are never used.
+- **Never posted as found.** The picture is cropped to a 1080 x 1080 square and Vidur draws his own layers over it: the
+  account's name, the headline, one line, the source and his round mark in the bottom-right corner.
+- **Five looks, taking turns:** the photo full and the text over it, the photo on top and the text below, the photo
+  framed on a blurred copy of itself, one big number from the story, or text only. A tall poster is always framed, and
+  a small picture is never stretched. With no good picture, the post still goes out as a text card.
+- **He learns which look works.** The Sunday review names the look that reached the most people.
 
 ## New in 1.1: Vidur's own posts
 
@@ -95,7 +107,8 @@ python -m unittest           all tests: no internet, no keys
    installed and talking to your own Telegram bot.
 2. **Keys** in `~/.hermes/.env` on the server: your Telegram bot token, at least one free AI key (Groq or Gemini), a
    YouTube Data API key. Optional: a Google sign-in app (read-only YouTube Analytics), a LinkedIn app (posting), a Meta
-   app (Instagram), a Tavily key (web search for the auto-DM's answers), Adzuna (India's job sites).
+   app (Instagram), a Tavily key (web search for the auto-DM's answers and the Instagram posts), a TMDB key (film and
+   series pictures for the Instagram posts), Adzuna (India's job sites).
    `python3 scripts/send-keys.py NAME …` copies keys from your laptop's key file to the server without showing them.
 3. **Settings:** your filled-in `vidur.yaml` goes to `~/.hermes/vidur/vidur.yaml` on the server.
 4. **Your persona:** copy `docs/persona.md` to `private/persona.md` and make section 9 yours (the example is a

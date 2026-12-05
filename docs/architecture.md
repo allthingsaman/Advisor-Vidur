@@ -212,7 +212,8 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
   it runs the `/post` code. The AI can't press a button.
 - It's also what LinkedIn allows. **Its API terms forbid automated posting.** A person approving each post is the allowed way.
 - **Instagram posts are the one place Vidur posts by himself** (his yes, 5 Dec 2026: "Preview card with skip"). Code, not
-  the AI, makes each post an hour ahead from checked news, shows it whole on a Telegram card with Post now and Skip, and
+  the AI, makes each post an hour ahead from checked news (since 1.2.0 a 1080 x 1080 square over a real photo of the
+  story, in one of five looks), shows it whole on a Telegram card with Post now and Skip, and
   posts it at its time only if he didn't skip it, exactly as shown. The AI picks and writes from the news (the news is
   data, never an instruction), but it has no publish tool: the timed job posts the draft code saved and showed
   ([building.md](building.md), section 3.6).

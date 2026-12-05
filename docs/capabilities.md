@@ -254,9 +254,14 @@ last 24 hours:
 - **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
   story and the second source; code checks that no number appears that the sources don't have. The caption ends with
   "Source: …", 3 to 5 hashtags and the signature.
-- **The picture:** a card drawn by code, 1080 x 1350, in the account's own colours (for example navy and sky blue, or
-  black and magenta), the account's name on top, the headline, one line, the source, Vidur's round picture. No film
-  stills or posters (they belong to others).
+- **The picture (1.2.0):** a 1080 x 1080 square drawn by code over a real photo of the story: the film's or series'
+  backdrop or poster from TMDB (with your TMDB key), a game's art from its store page, else the lead picture of the news
+  page or a picture the web search found (never someone's social media post, never a small blurry one). The photo is
+  never posted as found (your word: "make it 1:1, add our layers"): it is cropped, and on it go the account's name, the
+  headline, one line, the source, and Vidur's round picture bottom right, in the account's own colours. **Five looks
+  take turns:** photo (full, text over it), split (photo on top, text below), framed (the photo on a blurred copy of
+  itself; a tall poster always gets this), number (one big number from the story) and text (no photo found). The
+  preview card says where the photo came from and which look it is.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the

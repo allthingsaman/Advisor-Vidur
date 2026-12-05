@@ -1,0 +1,246 @@
+"""The photo under an Instagram post (Vidur 1.2.0, his word, 5 Dec 2026: "you can use anything on internet, image, a
+image from TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our layers to it like text, our
+logo"). The photo is never posted as it was found: card.py crops it to a square and draws the account's name, the
+headline, the source and Vidur's round mark over it, in one of several looks.
+
+Where it comes from, in the order of instagram.posts.picture_from:
+- tmdb: the film's or series' backdrop or poster, or a person's photo, from The Movie Database (needs TMDB_API_KEY);
+- steam: the game's hero art and screenshots from the Steam store (no key);
+- article: the lead picture (og:image) of the story's own page and of the pages the web search found;
+- search: the pictures the web search found with the story (Tavily), leaving out other people's social media posts.
+The first picture that downloads and is big enough is used. None found: the post gets the plain text card.
+
+Only plain Python here (the server's Hermes Python has no Pillow): the size is read from the file's header.
+"""
+from __future__ import annotations
+
+import difflib
+import html
+import os
+import re
+import struct
+import urllib.parse
+from pathlib import Path
+
+from .. import keys, net
+
+SOURCES = ("tmdb", "steam", "article", "search")
+TMDB = "https://api.themoviedb.org/3"
+TMDB_IMG = "https://image.tmdb.org/t/p/"
+TMDB_KEY = "TMDB_API_KEY"
+STEAM_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/"
+MIN_W, MIN_H = 640, 360           # smaller looks blurred once it fills a 1080 square
+MAX_BYTES = 15 * 1024 * 1024
+MAX_TRIES = 6                     # pictures downloaded for one post at most
+PAGES = 2                         # news pages read for their lead picture at most
+BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36",
+           "Accept-Language": "en-IN,en;q=0.9"}
+# Other people's posts (their own text and watermarks on them) and Google's redirect links: never a source.
+SOCIAL = re.compile(r"(^|\.)(instagram\.com|facebook\.com|fbsbx\.com|fbcdn\.net|twimg\.com|x\.com|twitter\.com|"
+                    r"pinimg\.com|pinterest\.\w+|tiktok\.com|threads\.net|redd\.it|reddit\.com|news\.google\.com|"
+                    r"googleusercontent\.com|gstatic\.com)$", re.I)
+META = re.compile(r"<meta\b[^>]*>", re.I)
+KINDS = ("movie", "tv", "game", "person", "other")
+
+
+def tmdb_key(settings, environ: dict | None = None) -> str:
+    """The TMDB key (the v3 key or the v4 read token) from the key file or the environment, or ''."""
+    real = environ is None
+    environ = dict(os.environ) if real else dict(environ)
+    env: dict[str, str] = {}
+    for f in (environ.get("VIDUR_KEYS_FILE", ""), settings.get("keys.file", ""), "~/.hermes/.env" if real else ""):
+        if f:
+            env = {**keys.read_env_file(f), **env}
+    env.update(environ)
+    k = env.get(TMDB_KEY, "").strip()
+    if k:
+        keys.hide(k)
+    return k
+
+
+def size_of(data: bytes) -> tuple[int, int] | None:
+    """(width, height) of a JPEG, PNG or WebP from its header, or None for anything else."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+        return struct.unpack(">II", data[16:24])
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP" and len(data) >= 30:
+        chunk = data[12:16]
+        if chunk == b"VP8 ":
+            w, h = struct.unpack("<HH", data[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+        if chunk == b"VP8L":
+            bits = int.from_bytes(data[21:25], "little")
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if chunk == b"VP8X":
+            return 1 + int.from_bytes(data[24:27], "little"), 1 + int.from_bytes(data[27:30], "little")
+        return None
+    if data[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7 or marker == 0xFF:
+                i += 1 if marker == 0xFF else 2
+                continue
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                return w, h
+            i += 2 + struct.unpack(">H", data[i + 2:i + 4])[0]
+    return None
+
+
+def _ext(data: bytes) -> str:
+    return ".png" if data[:4] == b"\x89PNG" else ".webp" if data[:4] == b"RIFF" else ".jpg"
+
+
+def _similar(a: str, b: str) -> bool:
+    """Is this result the thing the story is about? (Names compared as plain lower-case words.)"""
+    a, b = (" ".join(re.findall(r"[a-z0-9]+", (x or "").lower())) for x in (a, b))
+    if not a or not b:
+        return False
+    return a == b or (len(a) > 3 and a in b) or (len(b) > 3 and b in a) or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def _site(url: str) -> str:
+    host = urllib.parse.urlsplit(url).hostname or ""
+    return host[4:] if host.startswith("www.") else host
+
+
+def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
+    """The backdrop and poster of the film or series (or a person's photo) the story is about, as (url, credit)."""
+    path = {"movie": "search/movie", "tv": "search/tv", "person": "search/person"}.get(kind, "search/multi")
+    ask = {"query": subject, "include_adult": "false", "language": "en-US"}
+    headers = {"Accept": "application/json"}
+    if key.startswith("eyJ"):                           # the v4 read token
+        headers["Authorization"] = f"Bearer {key}"
+    else:
+        ask["api_key"] = key
+    r = net.get(f"{TMDB}/{path}?{urllib.parse.urlencode(ask)}", headers, timeout=15)
+    if r.status != 200:
+        return []
+    for x in (r.json().get("results") or [])[:6]:
+        name = x.get("title") or x.get("name") or ""
+        media = x.get("media_type") or ("person" if kind == "person" else "movie")
+        if not _similar(name, subject):
+            continue
+        out = []
+        if media == "person" and x.get("profile_path"):
+            out.append((TMDB_IMG + "h632" + x["profile_path"], f"TMDB · {name}"))
+        if x.get("backdrop_path"):
+            out.append((TMDB_IMG + "w1280" + x["backdrop_path"], f"TMDB · {name}"))
+        if x.get("poster_path"):
+            out.append((TMDB_IMG + "w780" + x["poster_path"], f"TMDB · {name} (poster)"))
+        if out:
+            return out
+    return []
+
+
+def from_steam(subject: str) -> list[tuple[str, str]]:
+    """The game's wide hero art and its first screenshots from the Steam store, as (url, credit)."""
+    r = net.get("https://store.steampowered.com/api/storesearch/?" + urllib.parse.urlencode(
+        {"term": subject, "l": "english", "cc": "IN"}), BROWSER, timeout=15)
+    if r.status != 200:
+        return []
+    for it in (r.json().get("items") or [])[:5]:
+        if not _similar(str(it.get("name") or ""), subject):
+            continue
+        app, name = it.get("id"), it.get("name")
+        out = [(f"{STEAM_CDN}{app}/library_hero.jpg", f"Steam · {name}")]
+        d = net.get(f"https://store.steampowered.com/api/appdetails?appids={app}&l=english", BROWSER, timeout=15)
+        if d.status == 200:
+            data = (d.json().get(str(app)) or {}).get("data") or {}
+            out += [(s["path_full"], f"Steam · {name}") for s in (data.get("screenshots") or [])[:2]
+                    if s.get("path_full")]
+        return out
+    return []
+
+
+def lead_picture(page: str, base: str) -> str:
+    """The page's own picture (og:image, else twitter:image), as a full address, or ''."""
+    found = {}
+    for tag in META.findall(page[:400_000]):
+        what = re.search(r"""(?:property|name)\s*=\s*["']([^"']+)["']""", tag, re.I)
+        value = re.search(r"""content\s*=\s*["']([^"']+)["']""", tag, re.I)
+        if what and value:
+            found.setdefault(what.group(1).lower(), html.unescape(value.group(1)).strip())
+    for name in ("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"):
+        if found.get(name):
+            return urllib.parse.urljoin(base, found[name])
+    return ""
+
+
+def from_pages(urls: list[str]) -> list[tuple[str, str]]:
+    out = []
+    for url in [u for u in urls if u and not SOCIAL.search(_site(u))][:PAGES]:
+        try:
+            r = net.get(url, BROWSER, timeout=15)
+        except net.NetError:
+            continue
+        if r.status == 200:
+            img = lead_picture(r.body.decode("utf-8", "replace"), url)
+            if img and not SOCIAL.search(_site(img)):
+                out.append((img, _site(url)))
+    return out
+
+
+def from_search(images: list) -> list[tuple[str, str]]:
+    out = []
+    for x in images or []:
+        url = x if isinstance(x, str) else str(x.get("url") or "") if isinstance(x, dict) else ""
+        if url and url.startswith("http") and not SOCIAL.search(_site(url)):
+            out.append((url, _site(url)))
+    return out
+
+
+def download(url: str) -> tuple[bytes, tuple[int, int]] | None:
+    """The picture's bytes and size, when it is a JPEG, PNG or WebP big enough for a post."""
+    try:
+        r = net.get(url, {**BROWSER, "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"}, timeout=20)
+    except net.NetError:
+        return None
+    if r.status != 200 or not r.body or len(r.body) > MAX_BYTES:
+        return None
+    size = size_of(r.body)
+    if not size or max(size) < MIN_W or min(size) < MIN_H:
+        return None
+    return r.body, size
+
+
+def find(settings, home, answer: dict, story: dict, results: list[dict], images: list, stem: str,
+         environ: dict | None = None) -> dict | None:
+    """Find and download the post's photo. Returns {"path", "credit", "url", "size", "source"}, or None (the post
+    then gets the text card). `answer` is the AI's: its "subject" and "subject_kind" name what the story is about."""
+    subject = " ".join(str(answer.get("subject") or "").split())[:80]
+    kind = str(answer.get("subject_kind") or "other").lower()
+    kind = kind if kind in KINDS else "other"
+    order = [x for x in (settings.get("instagram.posts.picture_from") or SOURCES) if x in SOURCES]
+    seen: set[str] = set()
+    tries = 0
+    for source in order:
+        try:
+            if source == "tmdb":
+                key = tmdb_key(settings, environ) if subject and kind in ("movie", "tv", "person") else ""
+                found = from_tmdb(key, subject, kind) if key else []
+            elif source == "steam":
+                found = from_steam(subject) if subject and kind == "game" else []
+            elif source == "article":
+                found = from_pages([story.get("url") or ""] + [r.get("url") or "" for r in results or []])
+            else:
+                found = from_search(images)
+        except (net.NetError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        for url, credit in found:
+            if url in seen or tries >= MAX_TRIES:
+                continue
+            seen.add(url)
+            tries += 1
+            got = download(url)
+            if not got:
+                continue
+            data, size = got
+            path = Path(home) / "out" / "instagram" / "photos" / (stem + _ext(data))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            return {"path": str(path), "credit": credit, "url": url, "size": list(size), "source": source}
+    return None
