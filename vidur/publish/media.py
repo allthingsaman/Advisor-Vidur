@@ -66,7 +66,7 @@ def can_push(settings, run=subprocess.run) -> str:
     except (OSError, subprocess.TimeoutExpired) as e:
         return f"git could not reach the picture repo ({type(e).__name__})"
     if r.returncode != 0:
-        why = (r.stderr or r.stdout or "").strip().splitlines()
+        why = [x for x in (r.stderr or r.stdout or "").strip().splitlines() if not x.startswith("Warning:")]
         return ("git could not reach the picture repo (" + keys.scrub(why[0] if why else f"exit {r.returncode}")[:160]
                 + "): make sure the repo exists and has the deploy key from scripts/media-key.sh, with write access")
     return ""
