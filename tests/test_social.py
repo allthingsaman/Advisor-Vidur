@@ -182,7 +182,8 @@ class Making(Social):
         self.assertEqual((d["target"], d["account"], d["state"], d["scheduled_at"]),
                          ("instagram", "riyacooks", "scheduled", SLOT))
         self.assertTrue(d["text"].startswith("Delhi's street food festival opened today with 200 stalls"))
-        self.assertIn("Source: Daily Food, Food Times", d["text"])
+        self.assertIn("\n\nSource: Daily Food, Food Times\nPicture: news.example\n\n", d["text"], "the sources and the "
+                      "picture credited (6 Dec 2026)")
         self.assertIn("#DelhiFood #streetfood #food #india #recipes", d["text"], "the story's tags, then the account's")
         self.assertTrue(d["text"].endswith("\n\n- Vidur (Riya's AI Advisor)"), "signed")
         self.assertEqual(d["card_ref"], "111:501", "where the preview card is, for later")

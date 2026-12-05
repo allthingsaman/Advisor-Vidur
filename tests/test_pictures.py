@@ -96,8 +96,8 @@ class Sources(Base):
             {"title": "Something Else Entirely", "backdrop_path": "/wrong.jpg"},
             {"title": "Star Harbour: Part Two", "backdrop_path": "/back.jpg", "poster_path": "/poster.jpg"}]})
         got = picture.from_tmdb(TMDB_V3, "Star Harbour Part Two", "movie")
-        self.assertEqual(got, [(picture.TMDB_IMG + "w1280/back.jpg", "TMDB · Star Harbour: Part Two"),
-                               (picture.TMDB_IMG + "w780/poster.jpg", "TMDB · Star Harbour: Part Two (poster)")])
+        self.assertEqual(got, [(picture.TMDB_IMG + "w1280/back.jpg", "TMDB · Star Harbour: Part Two", "TMDB"),
+                               (picture.TMDB_IMG + "w780/poster.jpg", "TMDB · Star Harbour: Part Two (poster)", "TMDB")])
         call = self.net.calls[-1]
         self.assertEqual((call["query"]["api_key"], call["query"]["query"]), (TMDB_V3, "Star Harbour Part Two"))
         self.assertNotIn("Authorization", call["headers"])
@@ -106,7 +106,7 @@ class Sources(Base):
         self.net.on("api.themoviedb.org/3/search/person", body={"results": [
             {"name": "Arjun Vale", "media_type": "person", "profile_path": "/arjun.jpg"}]})
         got = picture.from_tmdb(TMDB_V4, "Arjun Vale", "person")
-        self.assertEqual(got, [(picture.TMDB_IMG + "h632/arjun.jpg", "TMDB · Arjun Vale")])
+        self.assertEqual(got, [(picture.TMDB_IMG + "h632/arjun.jpg", "TMDB · Arjun Vale", "TMDB")])
         call = self.net.calls[-1]
         self.assertEqual(call["headers"]["Authorization"], f"Bearer {TMDB_V4}")
         self.assertNotIn("api_key", call["query"])
@@ -121,7 +121,7 @@ class Sources(Base):
     def test_steam_gives_the_hero_art_then_two_screenshots(self):
         self.net.on("store.steampowered.com/api/storesearch", body={"items": [
             {"id": 111, "name": "Another Game"}, {"id": 4455660, "name": "EMBER CROWN"}]})
-        self.net.on("store.steampowered.com/api/appdetails", body={"4455660": {"data": {"screenshots": [
+        self.net.on("store.steampowered.com/api/appdetails", body={"4455660": {"data": {"publishers": ["Ember Games"], "screenshots": [
             {"path_full": "https://cdn.example/s1.jpg"}, {"path_full": "https://cdn.example/s2.jpg"},
             {"path_full": "https://cdn.example/s3.jpg"}]}}})
         got = picture.from_steam("Ember Crown")
@@ -129,16 +129,53 @@ class Sources(Base):
             {"id": 7, "name": "Ember Crown: Ashen Edition Soundtrack"}, {"id": 4455660, "name": "Ember Crown"}]})
         self.assertEqual(picture.from_steam("Ember Crown")[0][0], picture.STEAM_CDN + "4455660/library_hero.jpg",
                          "the exact name before a longer one")
-        self.assertEqual([u for u, _ in got], [picture.STEAM_CDN + "4455660/library_hero.jpg",
-                                               "https://cdn.example/s1.jpg", "https://cdn.example/s2.jpg"])
-        self.assertEqual(got[0][1], "Steam · EMBER CROWN")
+        self.assertEqual([u for u, _, _ in got], [picture.STEAM_CDN + "4455660/library_hero.jpg",
+                                                  "https://cdn.example/s1.jpg", "https://cdn.example/s2.jpg"])
+        self.assertEqual(got[0][1:], ("Steam · EMBER CROWN", "Ember Games"), "the publisher's art is credited to them")
 
     def test_search_pictures_leave_out_social_posts(self):
         got = picture.from_search(["https://lookaside.instagram.com/a.jpg", "https://scontent.fbcdn.net/b.jpg",
                                    "https://pbs.twimg.com/c.jpg", "https://i.redd.it/d.jpg", "data:image/png;x",
                                    {"url": "https://www.gamesite.example/e.jpg"}, "https://img.news.example/f.png"])
-        self.assertEqual(got, [("https://www.gamesite.example/e.jpg", "gamesite.example"),
-                               ("https://img.news.example/f.png", "img.news.example")])
+        self.assertEqual(got, [("https://www.gamesite.example/e.jpg", "gamesite.example", "gamesite.example"),
+                               ("https://img.news.example/f.png", "img.news.example", "news.example")])
+
+    def test_a_news_page_is_credited_by_its_own_name(self):
+        self.net.on("pcmag.example/story", body='<meta property="og:site_name" content="PC Mag"><meta property="og:image" '
+                                                'content="https://i.pcmag.example/a.jpg">')
+        self.net.on("plain.example/story", body='<meta property="og:image" content="https://cdn.plain.example/b.jpg">')
+        got = picture.from_pages(["https://www.pcmag.example/story", "https://plain.example/story"])
+        self.assertEqual(got, [("https://i.pcmag.example/a.jpg", "pcmag.example", "PC Mag"),
+                               ("https://cdn.plain.example/b.jpg", "plain.example", "plain.example")])
+
+    def test_his_projects_picture_is_the_biggest_one_in_its_readme(self):
+        self.net.on("api.github.com/users/riya/repos", body=[{"name": "Advisor-Riya"}, {"name": "RiyaFork", "fork": True},
+                                                             {"name": "ClipKaro"}])
+        self.net.on("api.github.com/repos/riya/Advisor-Riya/readme", body=(
+            '<p><img src="docs/images/face.png" width="150"></p>\n![build](https://img.shields.io/badge/ok-green.svg)\n'
+            '![the tab](docs/images/shot.png)\n![a card](./docs/images/card.png)\n![again](docs/images/shot.png)'))
+        raw = "raw.githubusercontent.com/riya/Advisor-Riya/HEAD/docs/images/"
+        self.net.on(raw + "face.png", body=png_bytes(280, 280))
+        self.net.on(raw + "shot.png", body=png_bytes(1600, 1720))
+        self.net.on(raw + "card.png", body=png_bytes(1200, 1200))
+        self.net.on("img.shields.io", body=b"<svg></svg>")
+        self.assertEqual(picture.repo_of("riya", "ClipKaro"), "ClipKaro")
+        self.assertEqual(picture.repo_of("riya", "Riya"), "Advisor-Riya", "the repo that has the project's name")
+        self.assertEqual(picture.repo_of("riya", "Nothing"), "")
+        got = picture.from_repo("riya", "Riya")
+        self.assertEqual([u.rsplit("/", 1)[1] for u, _, _ in got], ["shot.png", "card.png"], "biggest first, small ones out")
+        self.assertEqual(got[0][1:], ("GitHub · Advisor-Riya", "Advisor-Riya on GitHub"))
+        picture._FETCHED.clear()
+        self.net.calls.clear()
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(home)]))
+        s = settings()
+        s.data.setdefault("business", {})["github_user"] = "riya"
+        found = picture.find(s, home, {"project": "Riya"}, {}, [], [], "li-1", environ={}, order=("repo",))
+        self.assertEqual((found["source"], found["by"], found["size"]), ("repo", "Advisor-Riya on GitHub", [1600, 1720]))
+        self.assertEqual(len(self.net.urls("shot.png")), 1, "each picture is downloaded once")
+        self.assertIsNone(picture.find(settings(), home, {"project": "Riya"}, {}, [], [], "li-2", environ={},
+                                       order=("repo",)), "no GitHub user set: no repo picture")
 
     def test_the_web_search_returns_its_pictures_in_the_same_one_search(self):
         self.net.on("api.tavily.com", body={"results": [{"title": "A", "url": "https://a.example", "content": "x"},
@@ -309,6 +346,28 @@ class Drawing(Base):
             self.assertTrue(abs(r - 0xAA) < 12 and abs(g - 0x33) < 12 and abs(b - 0x55) < 12,
                             f"the round mark sits bottom right ({look}): {(r, g, b)}")
         self.assertIsNotNone(card.render(settings(), self.spec("number", photo=None)), "the number look needs no photo")
+
+    def test_a_linkedin_card_over_the_news_storys_own_picture(self):
+        from vidur.publish import igpost, linkedin_day, writer
+        db.set_meta(self.conn, "watch_last:news", {"at": NOW, "text": (
+            "Vidur · Tech news\n\n1. A new open model beats the old one\n   Hacker News · 816 points\n"
+            "   For you: try it.\n   https://blog.example/model\n\n2. Something else\n   https://else.example/x")})
+        item = linkedin_day.TECH_NOTE + "A new open model beats the old one (Hacker News)"
+        self.assertEqual(writer.news_link(self.conn, item), "https://blog.example/model")
+        self.assertEqual(writer.news_link(self.conn, "Work log, ClipKaro (2027-01-10): x"), "")
+        self.net.on("blog.example/model", body='<meta property="og:site_name" content="The Blog">'
+                                               '<meta property="og:image" content="https://img.blog.example/m.png">')
+        self.net.on("img.blog.example/m.png", body=png_bytes(1400, 800))
+        spec = {"big": "Open models keep getting better", "small": "A new one beat the old one this week.",
+                "footer": "Riya", "mark": str(self.mark), "out": str(self.home / "out" / "linkedin" / "card-1.png")}
+        out = writer._photo_card(settings(), self.conn, self.home, item, "", "Riya", spec, NOW)
+        from PIL import Image
+        with Image.open(out) as img:
+            self.assertEqual((out.endswith(".jpg"), img.size), (True, (1200, 1200)))
+        self.assertEqual(list((self.home / "out" / "instagram" / "photos").iterdir()), [], "the photo is not kept")
+        self.assertEqual((db.get_meta(self.conn, igpost.LOOKS_META) or {}).get("_linkedin"), ["split"], "800 px high: not stretched")
+        self.assertIsNone(writer._photo_card(settings(), self.conn, self.home, "His own words for this post: x", "",
+                                             "Riya", spec, NOW), "nothing to find a picture from: the plain card")
 
     def test_what_the_font_cannot_draw_is_swapped_for_its_plain_form(self):
         self.assertEqual(card.drawable("Take\u2011Two’s Pokémon – 3\u00a0hours • ₹500 ×2 \u200bnow"),

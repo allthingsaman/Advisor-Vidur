@@ -8,7 +8,10 @@
 3. A code check for what makes a post read as AI-written (the ban list, long dashes, emoji at line starts, more than
    three hashtags, a link in the body, the length) and for any number that isn't in the material. A post that fails
    is written once more with the problems named; what is still wrong is shown with the draft as "Check before posting".
-4. The picture: a card drawn by code (publish/card.py). He can swap it for a screenshot with /photo N.
+4. The picture: a card drawn by code (publish/card.py). Since 1.2.0 (his word, 6 Dec 2026: "for LinkedIn you can also
+   use images") it is drawn over a real picture when one fits: for his project, the biggest picture of its README on
+   GitHub; for a tech story, the article's own picture; with the credit on the card. He can swap it for a screenshot
+   with /photo N.
 5. A checker AI lists the claims the material doesn't back up. When it can't answer, it is asked again after a short
    wait, then a model of another service is asked (1.1.1); only when all three fail does the card say so.
 
@@ -28,9 +31,9 @@ import re
 import time
 from pathlib import Path
 
-from .. import ai, channels as channels_mod, learn, settings as settings_mod, worklog
+from .. import ai, channels as channels_mod, db, learn, settings as settings_mod, worklog
 from ..score import outliers
-from . import card, drafts
+from . import card, drafts, picture
 
 VOICE = "cards/linkedin-voice.md"
 PROFILE = "cards/profile.md"
@@ -140,6 +143,53 @@ def material(settings, conn, home, now: int, about: str | None = None) -> list[s
         for v in sorted(best, key=lambda v: -v["score"])[:1]:
             out.append(f"YouTube result: on his channel {own['name']}, \"{v['title']}\" got {v['views']:,} views, "
                        f"{v['score']}x the channel's normal")
+    return out
+
+
+PHOTO_LOOKS_KEY = "_linkedin"     # the LinkedIn cards' turn of looks, next to the Instagram accounts' (igpost_looks)
+WORK = re.compile(r"^(?:Work log|GitHub release): ([^(]+?)(?: \(| v?\d|$)")
+
+
+def news_link(conn, item: str) -> str:
+    """The link of a tech story of the day's list (the scout's), for its picture, or ''."""
+    from .linkedin_day import TECH_NOTE
+    if not item.startswith(TECH_NOTE):
+        return ""
+    head = item[len(TECH_NOTE):].rsplit(" (", 1)[0].strip()
+    lines = str((db.get_meta(conn, "watch_last:news") or {}).get("text") or "").splitlines()
+    for k, line in enumerate(lines):
+        if head and head in line:
+            for nxt in lines[k + 1:k + 5]:
+                if nxt.strip().startswith("http"):
+                    return nxt.strip()
+    return ""
+
+
+def _photo_card(settings, conn, home, item: str, project: str, name: str, spec: dict, now: int) -> str | None:
+    """The LinkedIn card over a real picture (1.2.0), or None (then the plain card is drawn): his project's README
+    picture on GitHub, or the tech story's own picture. Any problem here costs only the photo, never the draft."""
+    from . import igpost
+    m = WORK.match(item)
+    which = project or (m.group(1).strip() if m else "")
+    link = news_link(conn, item)
+    if not which and not link:
+        return None
+    try:
+        photo = picture.find(settings, home, {"project": which}, {"url": link}, [], [], f"linkedin-{now}",
+                             order=("repo", "article") if which and not link else ("article",))
+    except Exception:
+        photo = None
+    if not photo:
+        return None
+    look = igpost.choose_look(conn, PHOTO_LOOKS_KEY, photo, "")
+    credit = f"Picture: {photo['by']}" if photo.get("by") else ""
+    out = card.render(settings, {**spec, "label": name, "size": [1200, 1200], "layout": look, "photo": photo["path"],
+                                 "footer": " · ".join(x for x in (project or which, credit) if x),
+                                 "out": str(Path(spec["out"]).with_suffix(".jpg"))})
+    Path(photo["path"]).unlink(missing_ok=True)
+    if out:
+        seen = db.get_meta(conn, igpost.LOOKS_META) or {}
+        db.set_meta(conn, igpost.LOOKS_META, {**seen, PHOTO_LOOKS_KEY: [*(seen.get(PHOTO_LOOKS_KEY) or []), look][-5:]})
     return out
 
 
@@ -259,14 +309,17 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
         problems.append("the picture's lines have a number not in your material")
     project = str(got.get("project") or "").strip()[:40]
     name = settings.get("linkedin.name") or settings.get("owner.call_me") or ""
-    image = card.render(settings, {"big": big or project or "What I built this week", "small": small,
-                                   "footer": " · ".join(x for x in (name, project) if x),
-                                   "mark": card.mark_of(settings, home),
-                                   "out": str(Path(home) / "out" / "linkedin" / f"card-{now}.png")})
     try:
-        source = items[int(got.get("material")) - 1][:200]
+        item = items[int(got.get("material")) - 1]
     except (TypeError, ValueError, IndexError):
-        source = ""
+        item = ""
+    source = item[:200]
+    spec = {"big": big or project or "What I built this week", "small": small,
+            "footer": " · ".join(x for x in (name, project) if x), "mark": card.mark_of(settings, home),
+            "out": str(Path(home) / "out" / "linkedin" / f"card-{now}.png")}
+    image = _photo_card(settings, conn, home, item, project, name, spec, now)
+    if not image:
+        image = card.render(settings, spec)
     did = drafts.add(conn, text, made_by="vidur", target="linkedin", now=now, image=image, source=source,
                      checks=problems, signature=settings_mod.signature(settings))
     text = drafts.get(conn, did)["text"]
