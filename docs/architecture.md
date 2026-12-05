@@ -314,8 +314,8 @@ A few grouped tools, to keep every message small: **ideas**, **pack**, **content
 
 **There is no publish tool.** Publishing exists only as the `/post` command and its two-tap Post button on Telegram
 ([building.md](building.md), section 3.4). The Posts part of the Vidur tab only shows the queue. The one thing that
-sends by itself is an Instagram auto-DM on one post: code, his exact text, only after his `/autodm NAME on` (the AI
-can only stop one, never start one)
+sends by itself is the Intelligent auto-DM on an Instagram reel: it starts only from a reel link in his own message
+(or `/autodm NAME on`); his texts go out exactly as he wrote them; the AI's short public replies are checked by code
 ([building.md](building.md), section 3.5).
 
 ### 8.5 Commands (code only, from you)

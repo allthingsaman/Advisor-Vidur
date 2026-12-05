@@ -116,7 +116,8 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/monetise.py` | **The monetisation tracker:** both bars per channel, the date at this pace (worked out day by day, old days leaving the bar's window), and what 1 Feb 2027 needs a day |
 | `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
 | `vidur/instagram.py` | **Instagram** (Meta's "Instagram API with Unified Login", `graph.facebook.com`, since 0.16.0: newer Meta apps can't use the older Instagram Login): the sign-in starts from the Login URL he copies from Meta's dashboard (`instagram.login_url`), the address is pasted back, and it runs on the server; the pass is a system-user token that never expires; a daily read of followers, views, reach and each recent post (views and reach need `instagram_manage_insights` in the login configuration) |
-| `vidur/autodm.py` | **The Instagram auto-DM on one post** (4 Dec 2026): finds the post, reads its comments, sends his exact DM once per commenter by private reply, the switch, `/autodm`'s text and the brief's line (section 3.5) |
+| `vidur/autodm.py` | **The Intelligent auto-DM** (4 Dec 2026; intelligent in 0.17.0, 5 Dec): starts from a reel link, the 5-minute text choice, reads the comments and DMs, replies, thanks or hides each one, the limit finder, the extend card, `/autodm`'s texts and the brief's line (section 3.5) |
+| `vidur/autodm_sort.py` | **How a comment is sorted** (5 Dec 2026): the caption's keyword, other people's links, abuse, asking words and typos, praise, promotion; the free AI for the rest and the checks on what it writes; the suggested texts (section 3.5) |
 | `vidur/review.py` | **The Sunday business review:** goals hit and missed, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, and the one decision (the free AI's two lines, number-checked) |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
@@ -186,7 +187,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | **The daily report** (`scripts/server/vidur_daily.py`) | Hermes timed job `vidur-daily`, 9:00 AM (job id `513893b65a7f`, made 3 Dec 2026 with `--no-wrap-response`) | Yesterday on each channel, whether it is on pace for YouTube's bar by 1 Feb 2027 and what is needed a day, and today's part of the weekly plan (the plan is saved in the database each time it is made). Laid out by code; the free AI adds two lines of advice on top, dropped when they carry a number the report doesn't have |
 | **The business review** (`scripts/server/vidur_review.py`) | Hermes timed job `vidur-review`, Sunday 10:00 AM (made 3 Dec 2026 with `--no-wrap-response`; first run Sun 6 Dec) | The week that ended, Sunday to Saturday: goals, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, the one decision. Laid out by code; the decision line is the free AI's, dropped when it carries a number the review doesn't have |
 | **Timed posts** (`scripts/server/vidur_publish.py`) | Hermes timed job `vidur-publish`, every 5 minutes (from 4 Dec 2026) | Posts each draft you timed with `/post N 5pm` when its time comes, checked once more against the text you saw. Sends a message only when it posted something or a post failed; a failed one is not tried again |
-| **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you switched it on with `/autodm NAME on`. Sends your exact DM to each new commenter on the one post you named (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
+| **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
 | **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points) |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2.3 ([persona.md](persona.md), section 9; 2.3 is the auto-DM's publish rule, sent with it). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
@@ -238,7 +239,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
-| `/autodm`, `/autodm oracle`, `/autodm oracle on`, `/autodm oracle off`, `/autodm all off` | The Instagram auto-DMs, by name: how each is going (sent, failed, skipped, the last errors), and your switch (section 3.5) |
+| `/autodm`, `/autodm <reel link>`, `/autodm off <reel link>`, `/autodm oracle`, `/autodm oracle on`, `/autodm oracle off`, `/autodm all off` | The Intelligent auto-DMs: the list with Stop buttons, start one from a reel's link, how one is going, and your switch (section 3.5) |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
 *(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 30 sit at the top of Telegram's "/" menu**
@@ -345,56 +346,71 @@ with its time in `marks` (like "taken"), so later learning can use it.
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.
 
-### 3.5 The Instagram auto-DMs (one post each, by name)
+### 3.5 The Intelligent auto-DM (Instagram reels)
 
-*Built 4 Dec 2026, his wish: "when they comment … anything in the post, I want you to send a DM … this same exact
-message you have to send to everyone". His yes to loosen the vision line on 4 Dec 2026 (VISION.md section 6). Named
-auto-DMs and Meta's Unified Login in 0.16.0, the same day, his words: "Instead of auto DM off, Oracle auto DM off …
-suppose I have to put more auto DM, so there should not be a problem."*
+*Built 4 Dec 2026, his wish: "when they comment … anything in the post, I want you to send a DM". Named auto-DMs and
+Meta's Unified Login in 0.16.0. Made intelligent in 0.17.0 (5 Dec 2026), with his yes to let Vidur decide public and
+business things himself: "Vidur is my business analyst, my personal assistant. So the business kind of thing or public
+kind of thing, Vidur can decide it for itself. If you think that something needs my approval, then obviously you have
+to send me a message on Telegram" (VISION.md section 6).*
 
-- **What it does:** each auto-DM has a name (the first is `oracle`) and one post. Everyone who comments on that post
-  (any text, a reply under a comment too) gets his exact DM text once. Plain code, no AI: the AI can't start one,
-  change the text or send anything. It can only stop one (below).
-- **How:** Instagram's official "private reply" (`POST /<his IG id>/messages` with `recipient: {comment_id}`), through
-  the same "Instagram API with Unified Login" (`graph.facebook.com`, `vidur/instagram.py`) Vidur reads with. One private reply per comment, within 7 days of the comment. **No follow is
-  needed**: if the person doesn't follow him, the DM lands in their message requests. The password is never used or
-  kept; only the account's pass, in the locked store, as for reading.
-- **Each person once per post:** by their Instagram id (or @name when Instagram gives no id). His own comments and
-  replies are skipped, so are comments older than 7 days. A comment whose DM failed is tried once more, then left. One
-  comment never gets two DMs, even from two auto-DMs.
-- **Optional public reply** under each comment (`public_reply`), only when he sets its text.
-- **Settings:** `instagram.autodm.<name>` in `vidur.yaml`: `account` (the channel word, like `gaming`), `post` (the
-  post's link; Vidur finds its id among the account's posts and keeps it), `message`, `public_reply`, `days` (2: it
-  stops that many days after he switches it on), `until` (an earlier end, his time), `pace_seconds` (8: seconds
-  between two DMs) and `max_per_run` (150). Names: letters, digits and dashes.
-- **The switch, his only:** `/autodm oracle on` (refused, with what is missing, until account, post and message are
-  set), `/autodm oracle off` (also `/autodm off oracle`), `/autodm oracle` (how it is going), `/autodm` (all of them),
-  `/autodm all off`. `/autodm on` or `/autodm off` without a name only asks which one, even when there is one. The
-  switch is kept in the database. It stops by itself at the earliest of `days`, `until` and 7 days after switch-on.
-- **"Oracle auto DM off" in the chat:** the AI's stop tool, `vidur_autodm_stop`, can only switch a named
-  auto-DM off ("all" stops every one; no name asks which). Starting stays his `/autodm NAME on`. A run that is going
-  checks the switch before every DM, so his off works at once.
-- **Pace (changed 5 Dec 2026, 0.16.1):** the timed job runs every 5 minutes; a DM every 20 seconds, at most
-  `max_per_hour` (20) DMs an hour for all auto-DMs together, spread over the hour's 12 runs (2 a run, no bursts). Meta's pages name 750 private replies an hour, but on the
-  first night Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes, and every run
-  after it was refused too. So: **after a limit Vidur makes no calls at all** (not even reading comments) for Meta's own
-  wait (`estimated_time_to_regain_access` in its usage headers) or 15, 30, 60, 120 minutes as the limit comes back
-  within 6 hours, and each limit in the last 6 hours halves the hourly DMs (twice at most; never below 3). It reads
-  comments only when a DM may go. One lock file for all auto-DMs keeps two runs from overlapping.
+- **How one starts:** he sends a reel's link in the chat and says "auto DM this reel" (or `/autodm <link>`). The chat
+  AI's tool `vidur_autodm_start` works **only for a link that is in his own message** (the plugin keeps his message in
+  `before_reply` and checks the reel's code is in it). Vidur finds which of his connected Instagram accounts posted it,
+  reads the caption's keyword (`Comment "Guide" For …`), asks the free AI for a suggested DM and public reply, and
+  switches it on at once with a card: **[Use suggested] [Use default] [Stop]**.
+- **His texts, as he wrote them:** "DM: … Reply: …" in the chat goes through `vidur_autodm_text`, which refuses any
+  text that isn't in his message word for word. When the caption has no link, the suggested DM holds `[your link]`;
+  he sends the link and it is put in. `[your link]` is never sent as it is.
+- **5 minutes:** with no choice in 5 minutes, the default texts are used (`instagram.autodm_defaults`: "Thank you for
+  your comment! 🙌 You can DM me here for more information." and "Thanks for your comment! I've sent you a DM 📩").
+  Until a choice, nothing is sent and Instagram isn't even read.
+- **What each comment gets** (`vidur/autodm_sort.py`; code first, free; the AI only for the rest):
+
+  | Comment | What happens |
+  |---|---|
+  | Someone else's link, abuse, an abusive emoji (🖕 🤬 💩 🤮) | Hidden. No reply, no DM |
+  | The keyword, an asking word (link, guide, pdf, send, dm, bhejo, chahiye, mujhe bhi, me too…), a small typo, "pls", only emoji (🙌 🔥) | The DM once per person, then the public reply (DM first) |
+  | Praise (nice, op, mast, gajab, thanks…; short, no question) | A thank-you in turn, plus "Want anything more? DM me 📩". No DM |
+  | Promotion words (collab, promo, follow back, f4f, check my page, crypto…) | Sent to the AI, so "dm me for collab" doesn't get the guide |
+  | A question or anything else | The free AI sorts up to 20 a call: wants it (the DM), question or other (a short public reply), abuse or spam (hidden) |
+
+  An AI reply is at most 200 characters, in the commenter's language, from the caption and the DM only. Code checks it
+  (no links but his, no prices, dates, promises or @mentions); one that fails becomes "Thanks for your comment! DM me if
+  you need more help 📩". The comments are shown to the AI as data, @mentions blanked. **No web search yet** (Tavily
+  is next, once he adds the key: docs/setup.md 1.10).
+- **Never twice:** each person gets the DM once per reel, and one comment never gets two DMs, even from two
+  auto-DMs. No public reply goes under a comment he (or Vidur) already answered. His own comments are skipped, so are
+  comments older than 7 days (Instagram's window for a private reply). A failed write is tried once more.
+- **How:** Instagram's private reply (`POST /<his IG id>/messages` with `recipient: {comment_id}`; no follow needed, it
+  lands in message requests), the public reply (`POST /<comment id>/replies`) and hiding (`POST /<comment id>`
+  `hide=true`), through the "Instagram API with Unified Login" (`graph.facebook.com`, `vidur/instagram.py`). Several
+  Instagram accounts work through one Meta app; the password is never used.
+- **The limit finder:** Instagram's limit is the app's, not one auto-DM's. Every write (DM, reply, hide) counts. The
+  hourly budget starts at 20 writes, grows by 10 after each clean hour up to `max_per_hour` (120 unless set), and
+  halves when Instagram refuses (never below 3). A refusal also pauses every auto-DM, with no calls at all, for Meta's
+  own wait or 15, 30, 60, then 120 minutes as it comes back within 6 hours. A run spreads the hour's writes over the
+  hour's 12 runs. Order in a run: hides, DMs, AI replies, thank-yous. The free AI: one call of 20 comments a run, at
+  most `ai_calls_per_day` (50) per auto-DM a day; the rest wait for the next day.
+- **How long:** 2 days unless set (`instagram.autodm_defaults.days`), never more than 30 days after it started. 3 hours
+  before the end he gets a card: **[+12 hours] [+1 day] [+2 days] [Let it end]**; at the end, one line.
+- **Stop and list:** `/autodm` lists them all, each with a Stop button. `/autodm off <link>`, `/autodm oracle off`,
+  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). A run checks the switch before every write,
+  so off works at once.
+- **Asking how it is going:** `vidur_autodm_status` (read-only) gives what `/autodm oracle` shows: on or off, until
+  when, DMs sent, replies, thank-yous, hidden, the AI's last replies, a pause, the writes in the last hour.
+- **Auto-DMs in `vidur.yaml`** (`instagram.autodm.<name>`: `account`, `post`, `message`, `public_reply`, `days`,
+  `until`, `pace_seconds` 20, `max_per_run`, `max_per_hour`, `keyword`) still work with `/autodm NAME on` and go through
+  the same sorting; a name in both wins from the yaml. `vidur_autodm_text` doesn't change a yaml one (the file is his).
+  Ones started from the chat live in the database (meta `autodm_jobs`).
 - **When Instagram refuses:** no permission or a bad pass stops that auto-DM's run and tells him once a day how to fix
   it (sign in again with `scripts/connect-instagram.sh <channel>`; Instagram → Settings → Messages and story replies →
-  Message controls → Connected tools → Allow access to messages). Nothing is marked, so the same comments are tried
-  once it is fixed. Instagram's limit pauses every auto-DM (above); he is told only when a pause is an hour or longer,
-  at most once a day. The stop text says which call was refused (reading the comments or sending a DM), with Meta's
-  code and subcode.
-- **Asking how it is going:** the chat AI's read-only tool `vidur_autodm_status` (0.16.1, his ask after the AI said it
-  had no way to check) gives the same text as `/autodm oracle`: on or off, sent, failed, skipped, a pause and until
-  when, the DMs in the last hour, and the last stop with its time.
-- **Needs** `instagram_manage_comments` and `instagram_manage_messages` in the login configuration (Meta's default
-  Unified-login configuration has both).
-- Code: `vidur/autodm.py`, the switch and the stop tool in `plugin/__init__.py`, the job
-  `scripts/server/vidur_autodm.py`. Each comment seen is a row in `autodm_sent`, with its auto-DM's name in `job`
-  (database layout 13). Tested without internet: `tests/test_autodm.py`.
+  Message controls → Connected tools → Allow access to messages). A pause is told only when it is an hour or longer.
+- **Needs** `instagram_manage_comments` and `instagram_manage_messages` in the login configuration.
+- Code: `vidur/autodm.py`, `vidur/autodm_sort.py`, the tools and `/autodm` in `plugin/__init__.py`, the buttons in
+  `vidur/buttons.py` (`vd:as`, `vd:ad`, `vd:ao`, `vd:ae`, `vd:al`, `vd:ai`), the job `scripts/server/vidur_autodm.py`
+  (every 5 minutes, no AI agent). Each comment is a row in `autodm_sent` with its label, actions, reply text and writes
+  (database layout 14). Tested without internet: `tests/test_autodm.py`.
 
 ## 4. Three ways Vidur's code gets called
 

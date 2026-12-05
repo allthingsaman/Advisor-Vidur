@@ -159,6 +159,20 @@ MIGRATIONS = [
     ALTER TABLE autodm_sent ADD COLUMN job TEXT;
     CREATE INDEX autodm_by_job ON autodm_sent (job, state);
     """,
+    # 14: the Intelligent auto-DM (5 Dec 2026): per comment its label (wants_it, praise, question, abuse …), what was
+    # done (dm, reply, hide), the public reply's text, whether the AI wrote it, and the writes it took (for the hourly
+    # budget, which counts every DM, reply and hide)
+    """
+    ALTER TABLE autodm_sent ADD COLUMN label TEXT;
+    ALTER TABLE autodm_sent ADD COLUMN actions TEXT;
+    ALTER TABLE autodm_sent ADD COLUMN reply_text TEXT;
+    ALTER TABLE autodm_sent ADD COLUMN ai INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE autodm_sent ADD COLUMN writes INTEGER NOT NULL DEFAULT 0;
+    UPDATE autodm_sent SET writes = 1 + (public_reply_id IS NOT NULL), label = 'wants_it',
+        actions = CASE WHEN public_reply_id IS NULL THEN 'dm' ELSE 'dm,reply' END WHERE state = 'sent';
+    UPDATE autodm_sent SET writes = tries WHERE state = 'failed';
+    CREATE INDEX autodm_by_time ON autodm_sent (sent_at);
+    """,
 ]
 
 

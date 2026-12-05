@@ -1,13 +1,16 @@
 """Telegram buttons: the cards Vidur sends with buttons under them, and what a tap does. Code only: the AI never
 presses a button, and no tool of the AI's can.
 
-Buttons are in five places, and nowhere else:
+Buttons are in these places, and nowhere else:
   an idea card (/idea G12, a hot alert, a card opened from a list)   ✅ Accept · ✖ Reject
   a list of ideas (/ideas, the morning brief's top ideas)            one button per idea, which opens its card
   a draft card (/drafts 7, /linkedin, /photo, the brief's draft)     📤 Post #7 (then a second tap) · ✖ Skip #7
   the drafts list (/drafts)                                          one button per draft, which opens its card
   the Clip Scout list (the morning list, /clips)                     one button per number, the same as /clip N
-(The fifth, the "are you sure?" questions in chat, are Hermes' own clarify buttons: the AI asks with its clarify tool.)
+  an Instagram auto-DM started from a reel's link                    ✅ Use suggested · Use default · ⏹ Stop
+  its "keep it going?" card, 3 hours before the end                  +12 hours · +1 day · +2 days · Let it end
+  the auto-DM list (/autodm)                                         ⏹ Stop <name> · Details <name>
+(The "are you sure?" questions in chat are Hermes' own clarify buttons: the AI asks with its clarify tool.)
 
 Every button does what its command does, through the same code: "Accept" is /pack, "Post" is /post after a second
 tap ("Yes, post now"), "Skip" is /skip, a number is /clip N. The commands stay as they are. Labels and notes are in
@@ -375,6 +378,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             drafts.skip(conn, n)
             return Reply(f"Draft #{n} skipped.", row=[(f"✖ #{n} skipped", OK)])
         return Reply(f"Posting #{n}…", row=[(f"⏳ #{n} posting…", f"{WAIT}:d{n}")], job=("post", n))
+
+    if what in ("as", "ad", "ao", "ae", "al", "ai"):    # an Instagram auto-DM: its texts, stop, more time, details
+        from . import autodm                             # imported here: autodm builds its cards with this module
+        return autodm.tap(settings, conn, what, value, extra, now)
 
     if what == "cc":                                    # a Clip Scout video for ClipKaro
         last = db.get_meta(conn, "watch_last:clips") or {}

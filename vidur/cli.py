@@ -432,7 +432,7 @@ def _connect(say, args, settings, conn, home) -> int:
             say(f"✗ {e}")
             return 1
         say(f"✓ Connected: @{got['username']} for {channel['name']}. The hourly collect reads its numbers once a day; "
-            "an auto-DM sends only when you switch it on (/autodm NAME on).")
+            "an auto-DM runs only when you start it (send Vidur a reel's link, or /autodm <link>).")
         return 0
     if args.action == "remove" and args.instagram:
         channel = cards.which_channel(settings, conn, args.channel or "")

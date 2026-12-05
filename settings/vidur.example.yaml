@@ -102,20 +102,37 @@ linkedin:
 # dashboard (your app → Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified
 # login → step 1), copied whole; the sign-in (scripts/connect-instagram.sh <channel>) starts from it.
 #
-# Auto-DMs (optional), each under a name of your choice. Everyone who comments on its post gets its exact DM once, by
-# Instagram's own "private reply" (within 7 days of the comment; no follow needed, it lands in their message requests
-# if they don't follow you). Your own comments are skipped. Switch one with /autodm oracle on and /autodm oracle off on
-# Telegram (or say "Oracle auto DM off"); it stops by itself after "days", at "until", and never runs longer than 7 days
-# after you switch it on. Needs the login configuration to have instagram_manage_comments and
-# instagram_manage_messages, and "Allow access to messages" on in Instagram.
+# Auto-DMs (optional). The easy way: send Vidur a reel's link on Telegram and say "auto DM this reel" (or
+# /autodm <link>). He finds the account, reads the caption's keyword (Comment "Guide"), suggests the texts and sends
+# you a card: Use suggested, Use default, or send your own as "DM: … Reply: …". With no choice in 5 minutes the
+# default texts below go. Each new comment then gets: the DM (by Instagram's own "private reply", within 7 days of the
+# comment) and a public reply when it asks for it (the keyword, guide, link, bhejo, mujhe bhi, me too … or only
+# emoji); a thank-you for praise; a short reply from the free AI for a question; hidden when it is abuse or someone
+# else's link. Your own comments are skipped, and no public reply goes under a comment you already answered. It stops
+# by itself after "days" (3 hours before, a card asks if you want more time) and never runs longer than 30 days.
+# Stop one with /autodm oracle off, or say "Oracle auto DM off". Needs the login configuration to have
+# instagram_manage_comments and instagram_manage_messages, and "Allow access to messages" on in Instagram.
+#
+# An auto-DM can also be set here, under a name of your choice, and switched on with /autodm oracle on.
 instagram:
   login_url: ""              # like "https://www.facebook.com/v25.0/dialog/oauth?client_id=…&config_id=…&redirect_uri=…"
+  autodm_defaults:
+    message: "Thank you for your comment! 🙌 You can DM me here for more information."   # the default DM
+    public_reply: "Thanks for your comment! I've sent you a DM 📩"   # the default public reply under a comment that asks
+    thanks:                  # thank-yous for praise, in turn (" Want anything more? DM me 📩" is added)
+      - "Thank you so much! 🙌"
+      - "Glad you liked it! ❤️"
+      - "Thanks a lot! 🔥"
+    days: 2                  # how long one runs unless you give it more time (at most 30)
+    max_per_hour: 120        # the most DMs, replies and hides an hour, for all auto-DMs together: Vidur starts at 20,
+                             # adds 10 after each clean hour up to this, and halves it when Instagram refuses
+    ai_calls_per_day: 50     # free-AI calls a day per auto-DM, for the comments code can't place (20 a call)
   autodm:
     oracle:                  # its name: letters, digits and dashes
       account: ""            # the channel whose Instagram posted it, like gaming
       post: ""               # the post's link, like https://www.instagram.com/reel/ABC123/
       message: ""            # the exact DM text, with the link
-      public_reply: ""       # optional: a public reply under each comment, like "Sent! Check your DMs"
-      days: 2                # it stops this many days after you switch it on (at most 7)
+      public_reply: ""       # optional: a public reply under each comment that asks, like "Sent! Check your DMs"
+      days: 2                # it stops this many days after you switch it on (at most 30)
       until: ""              # optional: an earlier end, your time, like "2026-12-11 09:00"
-      max_per_hour: 20       # DMs an hour for all auto-DMs together; fewer for a while after Instagram's limit
+      max_per_hour: 120      # optional: a lower ceiling than autodm_defaults.max_per_hour

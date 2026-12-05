@@ -1,12 +1,15 @@
-"""Hermes' timed job "vidur-autodm", every 5 minutes, script only: the Instagram auto-DMs Aman set up and switched on.
+"""Hermes' timed job "vidur-autodm", every 5 minutes, script only: the Instagram auto-DMs Aman started (a reel's link
+in the chat, /autodm <link>, or /autodm NAME on for one in vidur.yaml).
 
-Everyone new who commented on an auto-DM's post gets his exact DM text (vidur/autodm.py). Each auto-DM is off unless
-he switched it on with /autodm NAME on, and stops by itself after its days (never longer than 7 days).
+Each new comment on an auto-DM's reel is hidden, gets the DM, a thank-you or a short AI reply (vidur/autodm.py). Each
+auto-DM stops by itself after its days (2 unless set, never longer than 30 days).
 
-It prints nothing on a normal run, so he gets no message every 5 minutes. It prints one line only when an auto-DM had
-to stop (a missing permission, a bad setting), and the same stop of the same auto-DM at most once a day. Instagram's
-limit pauses every auto-DM (vidur/autodm.py: no calls until the pause ends, then it carries on by itself); it is told
-only when the pause is an hour or longer, at most once a day.
+It prints nothing on a normal run, so he gets no message every 5 minutes. Vidur sends himself (with buttons; printed
+for Hermes to send only if that fails): "Started 'NAME' with the default texts" when he didn't choose in 5 minutes, and
+3 hours before an end the "keep it going?" card (+12 hours, +1 day, +2 days, Let it end), once per end time. One line
+when an auto-DM ended. One line when one had to stop (a missing permission, a bad setting), the same stop of the same
+auto-DM at most once a day. Instagram's limit pauses every auto-DM (no calls until the pause ends, then it carries on
+by itself with a halved hourly budget); it is told only when the pause is an hour or longer, at most once a day.
 """
 import datetime as dt
 import os
@@ -14,7 +17,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import autodm, db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import autodm, buttons, db, keys, paths, settings as settings_mod  # noqa: E402
 
 
 def tell_once(conn, name: str, kind: str, text: str, long_pause: bool = False) -> None:
@@ -41,13 +44,17 @@ try:
     home = paths.home()
     settings = settings_mod.load(home / paths.SETTINGS_FILE)
     conn = db.connect(home / paths.DB_FILE)
-    got = autodm.run(settings, conn, home)
+    got = autodm.run(settings, conn, home, pool=keys.KeyPool.from_env(settings, conn))
     for name, r in got["jobs"].items():
         if r["stopped"]:
             st = r["stopped"]
             tell_once(conn, name, st["kind"], st["text"], long_pause=int(st.get("until") or 0) - time.time() >= 3600)
-        elif r["sent"] or r["failed"]:
+        elif r["sent"] or r["failed"] or r.get("hidden") or r.get("replied"):
             autodm.note_stop(conn, name, None, None, int(time.time()))
+    for card in autodm.notices(settings, conn, got):     # the default texts started, "keep it going?", an end
+        out = buttons.deliver(settings, card)
+        if out:
+            print(out)
 except Exception as e:                                   # he hears that it failed, at most once a day
     if conn is not None:
         try:

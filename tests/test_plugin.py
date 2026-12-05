@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from vidur import db, voice
+from vidur import db, net, voice
 from vidur.publish import drafts
 
 from .helpers import NOW, OWN, Base, fake_groq, seed_niche
@@ -94,7 +94,8 @@ class PluginHome(Base):
 
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
-        self.assertEqual(sorted(self.ctx.tools), ["vidur_autodm_status", "vidur_autodm_stop", "vidur_business", "vidur_draft", "vidur_goal",
+        self.assertEqual(sorted(self.ctx.tools), ["vidur_autodm_start", "vidur_autodm_status", "vidur_autodm_stop",
+                                                  "vidur_autodm_text", "vidur_business", "vidur_draft", "vidur_goal",
                                                   "vidur_ideas", "vidur_learn", "vidur_linkedin", "vidur_numbers",
                                                   "vidur_pack", "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
@@ -399,13 +400,109 @@ class PluginAutoDM(PluginHome):
         got = json.loads(look({"name": "Oracle auto DM"}))["reply"]
         self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", got)
         self.assertIn("Sent: 0 · failed: 0", got)
-        self.assertIn("DMs in the last hour (all auto-DMs): 0 of 20 allowed.", got)
+        self.assertIn("Writes in the last hour (DMs, public replies and hides, all auto-DMs): 0 of 20 allowed.", got)
         both = json.loads(look({}))["reply"]
         self.assertIn("'oracle'", both)
         self.assertIn("'linux'", both)
         self.assertIn("No auto-DM called 'netflix'", json.loads(look({"name": "netflix"}))["reply"])
         self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", self.command("autodm", "oracle"), "still on")
         self.assertEqual(self.net.calls, [])
+
+
+class PluginAutoDMStart(PluginHome):
+    """Starting an auto-DM from a reel's link in the chat, and his own texts: only what is in his own message."""
+
+    NEW = "https://www.instagram.com/reel/NEWREEL7/"
+
+    def setUp(self):
+        super().setUp()
+        conn = db.connect(self.home / "vidur.db")
+        db.set_meta(conn, "instagram_accounts", {"riyacooks": {"user_id": "77", "username": "riya.cooks"}})
+        conn.commit()
+        conn.close()
+        self.passes.data["instagram:riyacooks"] = "SUAT-tok"
+        self.caption = 'Free Oracle VPS 🔥 Comment "Oracle"'
+        self.net.on("graph.facebook.com/v25.0/77/media", lambda call: net.Response(200, json.dumps({"data": [
+            {"id": "M9", "permalink": self.NEW, "caption": self.caption}]}).encode()))
+        self.suggestion = {"name": "oracle", "message": "Here is the guide: [your link]", "public_reply": "Sent 📩"}
+        self.asked = fake_groq(self.net, lambda system, prompt: self.suggestion)
+        self.sent = []
+
+    def hear(self, text, platform="telegram"):
+        self.ctx.hooks["pre_llm_call"](user_message=text, platform=platform)
+
+    def telegram(self, call):
+        self.sent.append(json.loads(call["body"]))
+        return net.Response(200, b'{"ok": true, "result": {"message_id": 7}}')
+
+    def graph_writes(self):
+        return [c for c in self.net.calls if "graph.facebook.com" in c["url"] and c["method"] == "POST"]
+
+    def texts(self, **params):
+        return json.loads(self.ctx.tools["vidur_autodm_text"][1](params))["reply"]
+
+    def test_the_start_tool_works_only_with_the_link_in_his_own_message(self):
+        props = self.ctx.tools["vidur_autodm_start"][2]["parameters"]
+        self.assertEqual((list(props["properties"]), props["required"]), (["link", "name"], ["link"]))
+        refused = "Send me the reel's link in your message and I'll start it."
+        self.hear("auto DM my latest reel please")
+        self.assertEqual(self.tool("vidur_autodm_start", link=self.NEW)["reply"], refused, "the link isn't in it")
+        self.hear(f"[IMPORTANT: You are running as a scheduled cron job] {self.NEW}", platform="cron")
+        self.assertEqual(self.tool("vidur_autodm_start", link=self.NEW)["reply"], refused, "a timed job isn't him")
+        self.hear(f"https://www.instagram.com/reel/OTHER11/ auto DM karo")
+        self.assertEqual(self.tool("vidur_autodm_start", link=self.NEW)["reply"], refused, "another reel's link")
+        self.assertEqual(self.net.calls, [], "a refusal reads nothing")
+        with open(self.home / "keys.env", "a") as f:
+            f.write("TELEGRAM_HOME_CHANNEL=111\n")
+        self.net.on("api.telegram.org", self.telegram)
+        self.hear(f"auto DM this reel {self.NEW}?igsh=abc")
+        got = self.tool("vidur_autodm_start", link=self.NEW + "?igsh=abc")
+        self.assertEqual(got["reply"], "Started 'oracle', waiting for your texts. The card with its buttons is in your "
+                                       "chat.")
+        self.assertIn("Don't repeat the card", got["tell_aman"])
+        card = self.sent[0]
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON, waiting for your texts", card["text"])
+        self.assertEqual([b["callback_data"] for row in card["reply_markup"]["inline_keyboard"] for b in row],
+                         ["vd:as:oracle", "vd:ad:oracle", "vd:ao:oracle"])
+        self.assertEqual(self.graph_writes(), [], "nothing is sent to Instagram on start")
+        self.assertEqual(self.tool("vidur_autodm_start", link=self.NEW + "?igsh=abc")["reply"],
+                         "'oracle' is already on for this reel. The card with its buttons is in your chat.")
+
+    def test_the_text_tool_takes_only_his_own_words_and_his_link(self):
+        got = self.command("autodm", self.NEW)
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON, waiting for your texts", got)
+        self.assertIn("The caption has no link, so the suggested DM has [your link]", got)
+        props = self.ctx.tools["vidur_autodm_text"][2]["parameters"]
+        self.assertEqual((list(props["properties"]), props["required"]), (["name", "dm", "reply", "link"], ["name"]))
+        refused = self.plugin.TEXT_REFUSED
+        self.hear("use the suggested one")
+        self.assertEqual(self.texts(name="oracle", link="https://example.com/vps"),
+                         refused, "a link he didn't send")
+        self.hear("use the suggested one, link is https://example.com/vps")
+        got = self.texts(name="oracle", link="https://example.com/vps")
+        self.assertEqual(got, "'oracle' now uses these texts:\nDM: \"Here is the guide: https://example.com/vps\"\n"
+                              "Public reply: \"Sent 📩\"")
+        self.hear("DM:   Guide yahan hai https://example.com/g\nReply: DM check karo!")
+        self.assertEqual(self.texts(name="oracle", dm="Guide here https://example.com/g"),
+                         refused, "changed words are not his words")
+        got = self.texts(name="Oracle auto DM", dm="Guide yahan hai https://example.com/g",
+                        reply="DM check karo!")
+        self.assertIn('DM: "Guide yahan hai https://example.com/g"', got)
+        self.assertIn('Public reply: "DM check karo!"', got)
+        self.assertIn("No auto-DM called 'netflix'",
+                      self.texts(name="netflix", reply="DM check karo!"))
+        self.assertEqual(self.graph_writes(), [])
+
+    def test_autodm_with_a_link_starts_and_off_with_a_link_stops(self):
+        self.assertEqual(self.command("autodm", self.NEW, user="999"), "Only the owner can do that.")
+        self.assertIn("waiting for your texts", self.command("autodm", self.NEW))
+        self.assertIn("'oracle' is already on for this reel.", self.command("autodm", self.NEW))
+        self.assertIn("Vidur · Instagram auto-DM 'oracle' · ON", self.command("autodm"))
+        self.assertIn("Switched off 'oracle'", self.command("autodm", f"off {self.NEW}"))
+        self.assertIn("Started 'oracle' again for this reel", self.command("autodm", self.NEW))
+        self.assertIn("Switched off 'oracle'", json.loads(self.ctx.tools["vidur_autodm_stop"][1](
+            {"name": self.NEW}))["reply"], "the AI may stop one by its link too")
+        self.assertEqual(self.graph_writes(), [])
 
 
 class PluginButtons(PluginIdeas):

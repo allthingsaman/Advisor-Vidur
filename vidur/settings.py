@@ -80,11 +80,17 @@ DEFAULTS = {
     # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
     "business": {"github_user": ""},
     # Instagram (Meta's "Instagram API with Unified Login"): the Login URL copied from Meta's dashboard (the sign-in
-    # starts from it), and the API version (empty: the one in the Login URL, else v25.0). Vidur reads the numbers; the
-    # only thing he sends is an auto-DM Aman set up and switched on (his text; /autodm NAME on). Each auto-DM has a
-    # name (like oracle) and its own lines: account, post, message, public_reply, days, until, pace_seconds,
-    # max_per_run, max_per_hour (vidur/autodm.py fills the ones left out).
-    "instagram": {"api_version": "", "login_url": "", "autodm": {}},
+    # starts from it), and the API version (empty: the one in the Login URL, else v25.0). Vidur reads the numbers, and
+    # runs the auto-DMs Aman starts: by sending a reel's link in the chat (kept in the database), or set here, each
+    # under a name (like oracle) with its own lines: account, post, message, public_reply, days, until, pace_seconds,
+    # max_per_run, max_per_hour (vidur/autodm.py fills the ones left out). autodm_defaults: the texts used when he
+    # doesn't choose within 5 minutes, the thank-yous for praise, the days, the most writes an hour the limit finder
+    # may reach, and the AI calls a day per auto-DM.
+    "instagram": {"api_version": "", "login_url": "", "autodm": {}, "autodm_defaults": {
+        "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
+        "public_reply": "Thanks for your comment! I've sent you a DM 📩",
+        "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
+        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
@@ -338,6 +344,36 @@ def check(data) -> list[str]:
         if ig.get(key) is not None and not isinstance(ig.get(key), str):
             p.append(f"instagram.{key} must be text, in quotes.")
     p += _check_autodm(ig.get("autodm") or {})
+    p += _check_autodm_defaults(ig.get("autodm_defaults"))
+    return p
+
+
+def _check_autodm_defaults(d) -> list[str]:
+    """instagram.autodm_defaults: the default texts, the thank-yous, the days, the hourly ceiling, the AI calls a day."""
+    where = "instagram.autodm_defaults"
+    if not isinstance(d, dict):
+        return [f"{where} must be a section with its own lines under it (message, public_reply, thanks …)."]
+    p = []
+    for key, most in (("message", 1000), ("public_reply", 300)):
+        v = d.get(key)
+        if not isinstance(v, str) or not v.strip():
+            p.append(f"{where}.{key} must be text, in quotes.")
+        elif len(v) > most:
+            p.append(f"{where}.{key} must be {most} characters or fewer.")
+    thanks = d.get("thanks")
+    if (not isinstance(thanks, list) or not thanks
+            or any(not isinstance(t, str) or not t.strip() or len(t) > 200 for t in thanks)):
+        p.append(f"{where}.thanks must be a list of short thank-you texts (each 200 characters or fewer).")
+    days = d.get("days")
+    if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 30:
+        p.append(f"{where}.days must be a number above 0 and at most 30.")
+    hourly = d.get("max_per_hour")
+    if not isinstance(hourly, int) or isinstance(hourly, bool) or not 3 <= hourly <= 750:
+        p.append(f"{where}.max_per_hour must be a whole number from 3 to 750 (DMs, replies and hides an hour, for all "
+                 "auto-DMs).")
+    calls = d.get("ai_calls_per_day")
+    if not isinstance(calls, int) or isinstance(calls, bool) or not 0 <= calls <= 1000:
+        p.append(f"{where}.ai_calls_per_day must be a whole number from 0 to 1000 (0: no AI replies).")
     return p
 
 
@@ -371,8 +407,8 @@ def _check_autodm(a) -> list[str]:
             except ValueError:
                 p.append(f"{where}.until '{until}' must be a time like \"2026-12-11 09:00\".")
         days = job.get("days", 2)
-        if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 7:
-            p.append(f"{where}.days must be a number above 0 and at most 7 (it stops that many days after you switch "
+        if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 30:
+            p.append(f"{where}.days must be a number above 0 and at most 30 (it stops that many days after you switch "
                      "it on).")
         pace = job.get("pace_seconds", 20)
         if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
@@ -380,9 +416,10 @@ def _check_autodm(a) -> list[str]:
         most = job.get("max_per_run", 150)
         if not isinstance(most, int) or isinstance(most, bool) or not 1 <= most <= 1000:
             p.append(f"{where}.max_per_run must be a whole number from 1 to 1000.")
-        hourly = job.get("max_per_hour", 20)
+        hourly = job.get("max_per_hour", 120)
         if not isinstance(hourly, int) or isinstance(hourly, bool) or not 1 <= hourly <= 750:
-            p.append(f"{where}.max_per_hour must be a whole number from 1 to 750 (DMs an hour, for all auto-DMs).")
+            p.append(f"{where}.max_per_hour must be a whole number from 1 to 750 (DMs, replies and hides an hour, for "
+                     "all auto-DMs).")
     return p
 
 

@@ -27,10 +27,13 @@ The rules of the folder above (`../CLAUDE.md`, `../HANDOVER.md` section 5) apply
 - Steps may follow one another in the same chat (his word, 3 Dec 2026: "I want to do all the step in this chat, so you
   have all the context"). Don't send him to a fresh chat; when a chat gets long, it is summarised and the work goes on.
 - Never change Hermes' own code. Vidur plugs in through the plugin system, the persona file, settings and timed jobs.
-- Nothing is published without the owner's `/post` command or his own two-tap Post button on Telegram (his yes,
-  4 Dec 2026), or a job he switched on that sends his exact words on his public business accounts (his yes, 4 Dec 2026:
-  the named Instagram auto-DMs, `/autodm oracle on`). The AI gets no publish, message or start tool and can't press a
-  button; its one auto-DM tool only stops one ("Oracle auto DM off", his yes 4 Dec 2026).
+- LinkedIn and his Telegram channel: nothing is published without the owner's `/post` command or his own two-tap Post
+  button on Telegram (his yes, 4 Dec 2026). The AI gets no publish tool for them and can't press a button.
+- Instagram business accounts (his yes, 5 Dec 2026: "the business kind of thing or public kind of thing, Vidur can decide
+  it for itself; if something needs my approval, send me a message on Telegram with buttons"): the Intelligent auto-DM
+  may start when he sends a reel's link in the chat (the tool checks the link is in his message), write public replies
+  with the AI (short, checked by code), send DMs and hide abuse and other people's links. His own texts go out as he
+  wrote them (the tool checks they are in his message). VISION.md section 6 has his words.
 - Keys: `~/Desktop/Vishwakarma/MyApiKeys.env`. Never print, copy into chat or commit a key. Test with scripts that show status only.
 - Never run `sudo`, on the laptop or the server: give the owner one checked command block.
 - The core code must run and be tested on the laptop without Hermes, without internet and without keys.
