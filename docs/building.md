@@ -126,7 +126,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 539 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 540 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -666,7 +666,7 @@ News and trends older than 30 days are dropped (a setting).
   kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (509 tests on
   5 Dec 2026); the posts' photos and looks (TMDB, Steam, the story's page and the search's pictures, the social and size
   filters, the looks taking turns, every look a square with the mark, the text card when a photo fails, the captions' credits, README pictures for LinkedIn cards, TMDB tried
-  again; 539 tests on 5 Dec 2026).
+  again; 540 tests on 5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 
