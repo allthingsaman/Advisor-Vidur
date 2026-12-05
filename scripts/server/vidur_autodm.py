@@ -1,4 +1,4 @@
-"""Hermes' timed job "vidur-autodm", every 5 minutes, script only: the Instagram auto-DMs Aman started (a reel's link
+"""Hermes' timed job "vidur-autodm", every 5 minutes, script only: the Instagram auto-DMs the owner started (a reel's link
 in the chat, /autodm <link>, or /autodm NAME on for one in vidur.yaml).
 
 Each new comment on an auto-DM's reel is hidden, gets the DM, a thank-you or a short AI reply (vidur/autodm.py). Each

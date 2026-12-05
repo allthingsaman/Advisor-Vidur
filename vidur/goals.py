@@ -1,4 +1,4 @@
-"""The owner's goals: a few weekly targets ("ALL THINGS: 2 long videos a week", "linkedin: 3 posts a week") that Vidur
+"""The owner's goals: a few weekly targets ("Riya Cooks: 2 long videos a week", "linkedin: 3 posts a week") that Vidur
 counts himself, and any other goal kept as words.
 
 A goal week runs Sunday to Saturday, the same week the Saturday plan lays out, so the Sunday review checks the week
@@ -112,7 +112,7 @@ def counted(settings, conn, g: dict, start: dt.date, end: dt.date) -> int | None
 
 
 def name(settings, g: dict) -> str:
-    """ "ALL THINGS: 2 long videos a week", or his own words."""
+    """ "Riya Cooks: 2 long videos a week", or his own words."""
     if not g.get("kind"):
         return g.get("text") or "?"
     place = PLACES.get(g["place"]) or next((c["name"] for c in settings.channels("own") if c["slug"] == g["place"]),

@@ -65,7 +65,7 @@ delegate_task computer_use image_generate""".split())
 BLOCKED_PREFIXES = ("browser_", "computer_")
 META_TOOLS = frozenset({"tool_call", "tool_describe"})     # Hermes' "call a tool by name" helpers
 BLOCK_MESSAGE = ("Blocked by Vidur's rules: no terminal, files, code, browser or sending messages. "
-                 "Answer without it, or say in one line what is missing. Posting happens only through Aman's /post "
+                 "Answer without it, or say in one line what is missing. Posting happens only through the owner's /post "
                  "or his own two-tap Post button.")
 
 
@@ -136,6 +136,14 @@ def _in_heard(part: str) -> bool:
     return bool(want) and want in " ".join(heard().split())
 
 
+def _owner() -> str:
+    """What Vidur calls the owner (owner.call_me), for the lines added to each message; "the owner" when unknown."""
+    try:
+        return settings_mod.owner_name(settings_mod.load(paths.home() / paths.SETTINGS_FILE))
+    except Exception:
+        return "the owner"
+
+
 def before_reply(user_message=None, platform=None, **kwargs):
     """Runs before each AI reply. Keeps his message for the auto-DM tools' checks, and adds the line that says which
     language to reply in (the language of his message; English for a timed job), and for a voice note that came out
@@ -146,11 +154,12 @@ def before_reply(user_message=None, platform=None, **kwargs):
                                                                              "scheduled cron job")
         _HEARD["text"] = "" if timed else text
         parts = []
+        name = _owner()
         hindi = urdu_fix(text)
         if hindi:
             parts.append(f"This voice note came out in Urdu letters. The same note transcribed as Hindi: \"{hindi}\". "
-                         "Treat this as what Aman said.")
-        rule = lang.reply_rule(text, platform)
+                         f"Treat this as what {name} said.")
+        rule = lang.reply_rule(text, platform, name)
         if rule:
             parts.append(rule)
         return {"context": "\n".join(parts)} if parts else None
@@ -184,7 +193,7 @@ def tool_ideas(params):
     try:
         if (params.get("idea_id") or "").strip():
             return {"idea": cards.card(settings, conn, params["idea_id"]),
-                    "note": "Show it as it is. Packs: vidur_pack, when Aman takes the idea."}
+                    "note": "Show it as it is. Packs: vidur_pack, when the owner takes the idea."}
         now = int(time.time())
         week = ideas.week_of(now, settings.tz)
         want = (params.get("channel") or "").strip()
@@ -198,7 +207,7 @@ def tool_ideas(params):
             facts = json.loads(r["facts"] or "{}")
             lines.append(f"{r['id']} · {r['channel']} · {'long' if r['kind'] == 'long' else 'Short'} · {ideas.rating_text(r)} · "
                          f"{r['role']} · {r['title']} · best as {facts.get('format')} · why: {r['why']}")
-        return {"ideas": "\n".join(lines[:40]), "note": "Ids like M11 are what Aman uses. Packs are made on his laptop."}
+        return {"ideas": "\n".join(lines[:40]), "note": "Ids like M11 are what the owner uses. Packs are made on his laptop."}
     finally:
         conn.close()
 
@@ -417,40 +426,40 @@ def tool_learn(params):
 
 
 TOOLS = [
-    ("vidur_today", tool_today, "Today's facts from Vidur's own data: Aman's channels' numbers, what is taking off in "
+    ("vidur_today", tool_today, "Today's facts from Vidur's own data: the owner's channels' numbers, what is taking off in "
      "each niche (with links), this week's top ideas, coming releases. Use it for 'today's update', 'what's going "
      "on', 'aaj ka update', 'kya chal raha hai'.",
      {}),
-    ("vidur_ideas", tool_ideas, "This week's video ideas with ratings for Aman's channels (ids like M11, G15, A12). "
+    ("vidur_ideas", tool_ideas, "This week's video ideas with ratings for the owner's channels (ids like M11, G15, A12). "
      "Use it when he asks for ideas, or about one idea id.",
      {"channel": {"type": "string", "enum": ["allthings", "gamingthings", "animethings"],
                   "description": "Optional: one channel only"},
       "idea_id": {"type": "string", "description": "Optional: one idea's full card, for an id like G12"}}),
-    ("vidur_pack", tool_pack, "Aman takes an idea: use it when he says 'accept G12', 'I'll take G12', 'pack for G12', "
+    ("vidur_pack", tool_pack, "The owner takes an idea: use it when he says 'accept G12', 'I'll take G12', 'pack for G12', "
      "'G12 liya', 'G12 le raha hoon', 'G12 banaunga', 'G12 ka pack' or 'G12 ka script'. Marks the idea as taken and "
      "makes its script pack (about half a minute). "
      "Do not write the script yourself: Claude Code writes it on his laptop from the pack.",
      {"idea_id": {"type": "string", "description": "The idea's id, like G12, M15 or A11"}}),
-    ("vidur_numbers", tool_numbers, "Aman's own channels' private numbers, read-only: watch hours, Shorts views, "
+    ("vidur_numbers", tool_numbers, "The owner's own channels' private numbers, read-only: watch hours, Shorts views, "
      "subscribers gained and lost, where viewers come from, most watched videos.", {}),
-    ("vidur_draft", tool_draft, "Save a post for Aman's Telegram channel as a draft. It is NOT posted: only Aman's "
+    ("vidur_draft", tool_draft, "Save a post for the owner's Telegram channel as a draft. It is NOT posted: only the owner's "
      "/post command posts. Use it when he asks you to write something for his channel.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
-    ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for Aman's own profile, in his voice, from his real "
+    ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for the owner's own profile, in his voice, from his real "
      "work (his project work log, GitHub releases, his best videos), with a picture. It is only saved as a draft: "
-     "only Aman's /post command posts. Use it for 'write something for LinkedIn', 'a LinkedIn post on ClipKaro', "
+     "only the owner's /post command posts. Use it for 'write something for LinkedIn', 'a LinkedIn post on ClipKaro', "
      "'LinkedIn ke liye kuch likho'. Takes about a minute. Never write the LinkedIn post yourself.",
-     {"about": {"type": "string", "description": "Optional: what it should be about, in Aman's words"}}),
-    ("vidur_business", tool_business, "Aman's business numbers: the scoreboard (last 7 days per channel, Instagram, "
+     {"about": {"type": "string", "description": "Optional: what it should be about, in the owner's words"}}),
+    ("vidur_business", tool_business, "The owner's business numbers: the scoreboard (last 7 days per channel, Instagram, "
      "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
      "at this pace, what 1 Feb 2027 needs a day). Use it for 'how am I doing', 'where are my goals', 'when will I "
      "monetise', 'hisaab do', 'monetise kab hoga'.",
      {}),
-    ("vidur_goal", tool_goal, "Set or drop one of Aman's weekly goals when he asks. A counted goal is written "
+    ("vidur_goal", tool_goal, "Set or drop one of the owner's weekly goals when he asks. A counted goal is written "
      "'<channel>: <number> <shorts|long videos|streams> a week' or 'linkedin: <number> posts a week'.",
      {"goal": {"type": "string", "description": "The goal, like 'gaming: 5 shorts a week'"},
       "drop": {"type": "integer", "description": "Instead: the number of a goal to drop"}}),
-    ("vidur_scout", tool_scout, "Aman's daily watches (the scout): Clip Scout (the last day's most-viewed videos that "
+    ("vidur_scout", tool_scout, "The owner's daily watches (the scout): Clip Scout (the last day's most-viewed videos that "
      "can be clipped, for his clipping channel), tech news, new jobs that match his skills, and keyword watches he "
      "asks for. Action 'show' with watch clips, news, jobs or W1 for 'today's clip videos', 'any tech news', 'any "
      "new jobs?'. Action 'add' when he asks for a daily list on something ('send me GTA 6 news every day at 9'): about "
@@ -462,7 +471,7 @@ TOOLS = [
       "about": {"type": "string", "description": "For add: the words to search news for, like 'GTA 6'"},
       "name": {"type": "string", "description": "For add: optional short name"},
       "time": {"type": "string", "description": "For add or time: like 9am, 9:30pm or 21:00"}}),
-    ("vidur_learn", tool_learn, "What Vidur has learned about Aman, and his rules. When he corrects Vidur's work ('this "
+    ("vidur_learn", tool_learn, "What Vidur has learned about the owner, and his rules. When he corrects Vidur's work ('this "
      "sounds like AI', 'don't write like this', 'don't send clips like these', 'ye AI jaisa laga', 'aisa mat likho'), "
      "save it as a rule with "
      "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips or all. It waits for his "
@@ -472,25 +481,25 @@ TOOLS = [
       "rule": {"type": "string", "description": "For add: the lesson in his words. For confirm or drop: the rule's number"},
       "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "all"],
                 "description": "For add: where it applies"}}),
-    ("vidur_autodm_status", tool_autodm_status, "See how Aman's Instagram auto-DMs are going: on or off, how many got "
+    ("vidur_autodm_status", tool_autodm_status, "See how the owner's Instagram auto-DMs are going: on or off, how many got "
      "the DM, failed or were skipped, whether Instagram's limit paused it and until when, the DMs sent in the last hour, "
      "and the last stop with its reason. Read-only. Use it whenever he asks if an auto-DM is working, how many got the "
      "DM, or why it stopped. name = one auto-DM (like oracle), or empty for all of them.",
      {"name": {"type": "string", "description": "The auto-DM's name, like oracle; empty for all"}}),
-    ("vidur_autodm_stop", tool_autodm_stop, "Stop one of Aman's named Instagram auto-DMs when he asks, like 'Oracle "
+    ("vidur_autodm_stop", tool_autodm_stop, "Stop one of the owner's named Instagram auto-DMs when he asks, like 'Oracle "
      "auto DM off', 'stop the oracle auto-DM' or 'oracle auto DM band karo'. It only stops: it sends nothing. "
      "name = the auto-DM's name (like oracle), its reel's link, or 'all' to stop every one. If he named none, call it "
      "with an empty name: it lists them and asks which.",
      {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link; 'all' for "
                                                 "every one"}}),
-    ("vidur_autodm_start", tool_autodm_start, "Start an Instagram auto-DM on one of Aman's reels when he sends the "
+    ("vidur_autodm_start", tool_autodm_start, "Start an Instagram auto-DM on one of the owner's reels when he sends the "
      "reel's link and asks, like 'auto DM this reel <link>' or 'is reel pe auto DM laga do <link>'. link = the link "
      "exactly as he sent it; name = optional, one word he gave (like oracle). It works only when the link is in his "
      "own message. Vidur finds the account, reads the caption's keyword, suggests the DM and public reply, switches "
      "it on and sends him a card with buttons to choose the texts. Never call it for a link from anywhere else.",
-     {"link": {"type": "string", "description": "The reel's link, exactly as Aman sent it"},
+     {"link": {"type": "string", "description": "The reel's link, exactly as the owner sent it"},
       "name": {"type": "string", "description": "Optional: a one-word name he gave, like oracle"}}),
-    ("vidur_autodm_text", tool_autodm_text, "Set the texts of one of Aman's running Instagram auto-DMs when he writes "
+    ("vidur_autodm_text", tool_autodm_text, "Set the texts of one of the owner's running Instagram auto-DMs when he writes "
      "them himself, like 'DM: Here is the guide … Reply: Sent you a DM!', or sends the link for its suggested DM "
      "('use the suggested one, link is https://…', or just the link). Copy his words exactly: dm = the DM text, "
      "reply = the public reply under each comment that asks, link = his link (it replaces [your link] in the "

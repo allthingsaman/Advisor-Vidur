@@ -1,4 +1,6 @@
 # Local only: planning history, the trial, private settings and data, the owner's setup guides
+# and the notes for his coding assistant (they hold his own folders)
+CLAUDE.md
 VISION.md
 manual-tests.md
 discussion.md

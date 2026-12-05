@@ -47,16 +47,19 @@ if [ -f private/worklog.md ]; then
   rsync -a --chmod=F600 private/worklog.md "$HOST:.hermes/vidur/worklog.md"
 fi
 
-# The persona (SOUL.md) is the block in docs/persona.md section 9. When it differs from the server's, the old one is
+# The persona (SOUL.md) is the block in section 9 of private/persona.md (your own, never in git) or, when there is no
+# such file, of docs/persona.md (the example). When it differs from the server's, the old one is
 # kept as SOUL.md.before-<date-time>, the new one goes in, and every running chat is told to rebuild its prompt on its
 # next message: Hermes keeps the persona a chat started with, so without this he would have to send /new.
 # A persona saved on the Vidur tab leaves the mark ~/.hermes/vidur/persona-from-tab: then it is not replaced (only with
-# --persona), so a change made on the page is never lost. Bring it into docs/persona.md to make it the repository's.
+# --persona), so a change made on the page is never lost. Bring it into that file to make it the one deployed.
 SOUL="$STAGE/SOUL.md"
-awk '/^## 9\. The persona file/{f=1;next} f&&/^```markdown/{g=1;next} g&&/^```$/{exit} g' docs/persona.md > "$SOUL"
+PERSONA_DOC=docs/persona.md
+[ -f private/persona.md ] && PERSONA_DOC=private/persona.md
+awk '/^## 9\. The persona file/{f=1;next} f&&/^```markdown/{g=1;next} g&&/^```$/{exit} g' "$PERSONA_DOC" > "$SOUL"
 if [ -s "$SOUL" ] && ! ssh "$HOST" 'cat .hermes/SOUL.md' | cmp -s - "$SOUL"; then
   if ssh "$HOST" 'test -f .hermes/vidur/persona-from-tab' && [ "$PERSONA" = 0 ]; then
-    echo "   persona NOT replaced: it was changed on the Vidur tab. Copy it into docs/persona.md section 9,"
+    echo "   persona NOT replaced: it was changed on the Vidur tab. Copy it into $PERSONA_DOC section 9,"
     echo "   or run scripts/deploy.sh --persona to replace it (the tab's version is then kept as a backup)."
   else
     ssh "$HOST" 'cp -p .hermes/SOUL.md ".hermes/SOUL.md.before-$(date +%Y%m%d-%H%M)"; rm -f .hermes/vidur/persona-from-tab'

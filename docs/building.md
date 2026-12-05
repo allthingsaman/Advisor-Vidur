@@ -352,7 +352,7 @@ with its time in `marks` (like "taken"), so later learning can use it.
 Meta's Unified Login in 0.16.0. Made intelligent in 0.17.0 (5 Dec 2026), with his yes to let Vidur decide public and
 business things himself: "Vidur is my business analyst, my personal assistant. So the business kind of thing or public
 kind of thing, Vidur can decide it for itself. If you think that something needs my approval, then obviously you have
-to send me a message on Telegram" (VISION.md section 6).*
+to send me a message on Telegram" (5 Dec 2026).*
 
 - **How one starts:** he sends a reel's link in the chat and says "auto DM this reel" (or `/autodm <link>`). The chat
   AI's tool `vidur_autodm_start` works **only for a link that is in his own message** (the plugin keeps his message in
@@ -483,7 +483,7 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | **Setup** | A checklist: the settings file, the persona, the Telegram bot, the free AI keys, the YouTube key, your YouTube connections, LinkedIn, the hourly collect, Vidur's timed jobs (with last and next run). Each item says what to do when it isn't ready | Nothing. **Run live tests** makes one small call each: Telegram's getMe, one tiny AI answer, one YouTube point, LinkedIn's "who is this pass for". Nothing is sent or posted |
 | **Connections** | LinkedIn (name, days left), your YouTube and Instagram connections (read-only), the Telegram channel `/post` uses | LinkedIn only: sign in (open LinkedIn's page, then paste the address the browser lands on; the address works once, within 15 minutes) and sign out (with a confirm). YouTube and Instagram are connected with their commands, as before |
 | **You** | About you, goals, your channels, watches, cards | The settings file: **Check** reads it the way Vidur does; **Save** checks first, keeps the old file as `vidur.yaml.before-tab-<time>`, and keeps it locked (600). Goals and watches still change by message |
-| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` (or its two-tap Post button) on Telegram publishes (VISION, the lines that don't move): the tab has no post button and its API no posting route |
+| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` (or its two-tap Post button) on Telegram publishes (a line that doesn't move): the tab has no post button and its API no posting route |
 | **Persona** | The persona file (`~/.hermes/SOUL.md`), when it changed, how many backups | The text: Save keeps the old one as `SOUL.md.before-tab-<time>` and runs `hermes sessions refresh-prompts`, so open chats use it from their next message |
 
 - **Where the code is:** the page is plain JavaScript (`plugin/dashboard/dist/index.js`, no build step) on the page's own
@@ -552,7 +552,7 @@ News and trends older than 30 days are dropped (a setting).
   - **the publish gate:** nothing posts without a `/post` from the owner, and a draft can't change between "shown" and "posted";
   - that no key or pass is ever printed.
 - **LinkedIn is tested against a pretend LinkedIn** (the sign-in, a post with a picture, the errors), then with one
-  real post you approve (manual-tests.md).
+  real post you approve (a test only the owner can do).
 - Python's own test tool, so nothing extra is needed. Run `python -m unittest` in this folder.
 - **Built so far:** settings, database, key pool, AI calls, every collector, both scores, the brief, the commands;
   the watch list, the labels, the ratings, the rating check (its pass mark included), the script pack;

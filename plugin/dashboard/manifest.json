@@ -3,7 +3,7 @@
   "label": "Vidur",
   "description": "Vidur's setup, connections, settings, post queue and persona",
   "icon": "Eye",
-  "version": "0.17.1",
+  "version": "1.0.0",
   "tab": {
     "path": "/vidur",
     "position": "before:sessions"

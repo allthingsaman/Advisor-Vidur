@@ -1,6 +1,6 @@
 """Instagram: his accounts' followers, reach and views, and each recent post's numbers, through Meta's
 "Instagram API with Unified Login" (graph.facebook.com). Vidur reads through it. The one thing he writes is the
-auto-DM on a reel Aman starts (its DMs, public replies and hidden comments; vidur/autodm.py, his yes of 4 and 5 Dec
+auto-DM on a reel the owner starts (its DMs, public replies and hidden comments; vidur/autodm.py, his yes of 4 and 5 Dec
 2026).
 
 What he does once (docs/setup.md): make each account a Professional account (Creator), make a Meta app with the use

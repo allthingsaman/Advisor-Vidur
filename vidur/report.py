@@ -12,6 +12,7 @@ import re
 import time
 
 from . import ai, autodm, channels as channels_mod, db, ideas, label
+from .settings import owner_name
 from .collect import analytics
 from .publish import drafts, linkedin
 from .score import outliers, stories
@@ -24,7 +25,7 @@ nintendo switch steam valorant fortnite cod warzone esports pmgc bgms tournament
 speedrun glitch mod mods update patch trailer console pc controller live stream streamer clash coc ludo""".split())
 LIMIT = 3900                 # Telegram takes 4,096 characters; a little room is kept
 ADVISOR_SYSTEM = (
-    "You are Vidur, Aman's blunt business and content advisor. Write at most two short lines of advice for his "
+    "You are Vidur, {owner}'s blunt business and content advisor. Write at most two short lines of advice for his "
     "morning, in plain, simple English. Respectful, fully blunt, no praise, "
     "no greeting, no question at the end, no emoji, no exclamation marks, no long dashes. Say the one thing he should "
     "do today and why. Use only facts and numbers from the brief; never add a number that isn't in it. "
@@ -158,6 +159,7 @@ def advice(settings, pool, facts: str, system: str = ADVISOR_SYSTEM, label: str 
     """Vidur's two lines on top, or "" when no AI answers or the lines carry a number the facts don't have."""
     if pool is None:
         return ""
+    system = system.replace("{owner}", owner_name(settings))
     for _ in range(2):
         try:
             reply = ai.ask(f"{label}:\n\n" + facts[:5000], settings=settings, pool=pool, role="advisor",

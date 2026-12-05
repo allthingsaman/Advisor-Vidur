@@ -74,7 +74,7 @@ def message_lang(text: str | None) -> str:
     return "hinglish" if score >= 2 and score / len(words) >= 0.2 else "en"
 
 
-def reply_rule(text: str | None, platform: str | None = None) -> str | None:
+def reply_rule(text: str | None, platform: str | None = None, name: str = "the owner") -> str | None:
     """The one line Vidur's chat brain gets with each message about which language to reply in. None for a run
     with nobody to reply to (a helper agent)."""
     if platform == "subagent":
@@ -83,8 +83,8 @@ def reply_rule(text: str | None, platform: str | None = None) -> str | None:
         return ("Language: this is a timed job. Write the whole message in plain English, with no Hindi or Hinglish "
                 "words. Quote video titles, idea titles and lines from his scripts exactly as they are.")
     if message_lang(text) == "en":
-        return ("Language: Aman wrote in English, so reply only in plain English, with no Hindi or Hinglish words, "
+        return (f"Language: {name} wrote in English, so reply only in plain English, with no Hindi or Hinglish words, "
                 "unless he asks for another language. Quote video titles, idea titles and lines from his scripts "
                 "exactly as they are.")
-    return ("Language: Aman wrote in Hindi or Hinglish, so reply in Roman Hinglish (call him tum), unless he asks "
+    return (f"Language: {name} wrote in Hindi or Hinglish, so reply in Roman Hinglish (call him tum), unless he asks "
             "for another language.")

@@ -262,7 +262,7 @@ One plain file with everything about you. Change it **by message** or on the **V
 A full example with every setting explained: `settings/vidur.example.yaml`.
 
 ```yaml
-owner:    {call_me: Aman, address: tu, language: hinglish-roman, bluntness: full, gaali: true, speaking_speed_wpm: 220}
+owner:    {call_me: Arjun, address: tum, language: hinglish-roman, bluntness: full, gaali: true, speaking_speed_wpm: 180}
 hours:    {timezone: Asia/Kolkata, sleep: "22:00-06:00", morning_brief: "07:00"}
 goals:
   - "Bring the channels back to life and build an audience (not money yet)"
@@ -270,7 +270,7 @@ content:
   ideas_per_week: {shorts: 7, long: "2-4"}         # per channel
   rule_3_to_1: true                                 # 3 core : 1 explore, on every channel
   channels:
-    - name: ALL THINGS
+    - name: Arjun Movies
       youtube: <channel id, @handle or link>
       niche: movies
       watch:                                        # channels you follow in this niche
@@ -280,20 +280,20 @@ content:
       lean: long                                    # long or shorts: the format this channel goes for first
       find: ["movie review hindi"]                  # searches that grow this channel's watch list
       ignore: {before: 2022-01-01}                  # old videos left out of every number
-    - {name: Gaming Things, youtube: ..., niche: gaming, note: "streams give the videos; ideas are for variety",
+    - {name: Arjun Games, youtube: ..., niche: gaming, note: "streams give the videos; ideas are for variety",
        fit: {confidence: low, why: "its views are on another app"}}
-    - {name: Anime Things, youtube: ..., niche: anime, calendars: [anime]}
+    - {name: Arjun Anime, youtube: ..., niche: anime, calendars: [anime]}
 releases:                                           # dates you want in the brief
   - {title: "Avengers: Doomsday", date: 2026-12-18, niche: movies}
 limits:
   youtube: {units_per_day: 3000}                    # Vidur's own daily cap on the YouTube key
 linkedin:                                           # built 4 Dec 2026
-  name: Aman Upadhyay                               # the name on the picture card
-  work_folder: ~/Desktop/Vishwakarma                # laptop only: its git projects feed the work log
+  name: Arjun Mehta                                 # the name on the picture card
+  work_folder: ~/projects                           # laptop only: its git projects feed the work log
 scout:                                              # built 4 Dec 2026 (the defaults: settings.py)
   clips: {time: "08:00", categories: [{name: Podcasts, q: "podcast|...", top: 3}, ...], min_score: 7}
   news:  {time: "10:00", top: 7, topics: [AI agents, ...]}
-  jobs:  {on: true, time: "11:00", roles: [full stack, ...], skills: [react, ...], places: [remote, noida, ...]}
+  jobs:  {on: true, time: "11:00", roles: [full stack, ...], skills: [react, ...], places: [remote, ...]}
 # Your own keyword watches (W1, W2 …) and changes made with /watches live in the database, not here.
 ```
 

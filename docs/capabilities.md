@@ -57,12 +57,12 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 
 ## Job 1: Content analyst
 
-**For:** ALL THINGS (movies), Gaming Things, Anime Things, and Reels from the same ideas.
+**For:** each of your YouTube channels (for example a movie, a gaming and an anime channel), and Reels from the same ideas.
 
 ### Your plan (1 Dec 2026): Shorts first
 **The goal right now is audience:** bring the channels back to life and build viewers for the new ones.
 
-**Your first goal (2 Dec 2026): get Anime Things and Gaming Things monetised.**
+**An example first goal: get two of your channels monetised.**
 - Today's bar: **1,000 subscribers** and **4,000 watch hours** in 12 months (or 10 million Shorts views in 90 days).
 - **From 1 Feb 2027 YouTube doubles it for new channels:** 8,000 hours, or 20 million Shorts views. Vidur tracks both lines.
 - **Views in the Shorts feed don't count as watch hours.** Long videos and streams do. So Shorts bring the subscribers, and
@@ -74,7 +74,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | **Long-video ideas** | **2–4** |
 | **Your 3:1 rule** | Of every 4 ideas, **3 core** (what should bring the most views) and **1 explore** (an experiment to widen the channel, so it isn't stuck on one topic) |
 
-- **Gaming Things:** your streams give you videos and clips already. Vidur's job there is **variety**: ideas beyond whichever game is working right now, so it stays a gaming channel, not a one-game channel.
+- **A gaming channel:** your streams give you videos and clips already. Vidur's job there is **variety**: ideas beyond whichever game is working right now, so it stays a gaming channel, not a one-game channel.
 - **Core and explore come from the data, per channel:** core = what does best on that channel and the channels it watches; explore = the rest of its niche. Vidur already reads all three channels and the channels each one watches.
 - **Shorts come two ways:** ideas made as Shorts from the start, and clips cut from your long videos and streams with your clipping tool.
   Vidur marks which long ideas will clip well.
@@ -109,7 +109,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 |---|---|
 | **Shorts bring discovery; long videos bring nearly all the money.** Shorts pay a small fraction per view | Fine for now, since audience is the goal. Vidur tells you when a channel is ready to lean on long videos |
 | Channels posting Shorts had much stronger long videos than channels with none, but **at 35+ Shorts a month the gain was gone** | Your 7 a week is about 30 a month: just under that line. Vidur keeps it there |
-| A vendor study found **gaming channels grow better on long videos** than on Shorts | For Gaming Things, the stream videos stay the base and Shorts are the hook |
+| A vendor study found **gaming channels grow better on long videos** than on Shorts | For a gaming channel, the stream videos stay the base and Shorts are the hook |
 | **A Short over 1 minute with any copyright claim is blocked worldwide** | Shorts with movie or anime footage stay **under 60 seconds** |
 | Instagram and Facebook now **cut the reach of accounts that mostly re-upload** others' videos; clips with added analysis count as original | Reels get your voice or your take on top, never a bare clip |
 
@@ -136,7 +136,7 @@ For every idea Vidur says **Short, long or both, and why**. Once a month he chec
   same clip does on Reels and on Shorts. Vidur reads through them and never posts. The one thing he sends on Instagram
   is the Intelligent auto-DM on a reel whose link you sent him (Job 3).
 - **The monetisation tracker:** subscribers and watch hours against the bar, and the pace needed to get there.
-- **Goals:** you set a few (for example *"ALL THINGS: 2 long videos a week"*, *"LinkedIn: 3 posts a week"*).
+- **Goals:** you set a few (for example *"Arjun Movies: 2 long videos a week"*, *"LinkedIn: 3 posts a week"*).
   Vidur tracks them and tells you plainly where you're behind.
 - **The weekly business review (Sunday):** what worked, what didn't, the one decision waiting on you, and next week's plan sized to your hours.
 - **Opportunity watch:** things worth acting on in your field (a release date, a trend, a paid clipping campaign, a programme you qualify for).
@@ -218,7 +218,7 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - **A blunt expectation:** no study promises a follower count. Growth on LinkedIn is slow and steady; reach per post has fallen for most creators since 2024.
 
 ### Your Telegram channel (built 3 Dec 2026)
-- **Each morning's brief ends with a ready post** for your channel (Gaming Things, @atgamingthings): the day's most watched
+- **Each morning's brief ends with a ready post** for your channel: the day's most watched
   new gaming videos from the channels Vidur watches, each with its link.
 - **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **He cannot post it.**
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
@@ -293,7 +293,7 @@ any time with its command (the day's list, or `new` for what came after it).
   tools, YouTube for creators). The free AI adds one line per story on why it matters to you, from your profile card.
 - **Jobs:** only jobs new since the last list. A job counts when its title names one of your roles (full stack,
   backend, software engineer …), or it asks for 3 of your skills; titles above your level (staff, lead, director …)
-  are left out; it must be remote and open to India (worldwide, India, Asia), or in Delhi, Noida or Gurugram; and no
+  are left out; it must be remote and open to India (worldwide, India, Asia), or in one of your cities; and no
   older than 14 days. The same job on two boards comes once. Each shows the place, the pay when given, how old it is,
   which of your skills it asks for, and the link. **Vidur never applies;** Indeed and LinkedIn Jobs can't be read by a
   program, so they aren't in it.

@@ -51,6 +51,10 @@ class Defaults(unittest.TestCase):
         self.assertEqual(s.get("ai.writer.model"), "openai/gpt-oss-120b")
         self.assertEqual(s.channels(), [])
 
+    def test_the_owner_s_name_comes_from_call_me(self):
+        self.assertEqual(S.owner_name(S.Settings({"owner": {"call_me": " Riya "}})), "Riya")
+        self.assertEqual(S.owner_name(S.Settings({})), "the owner")
+
     def test_a_key_written_on_stays_on(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "vidur.yaml"
@@ -192,7 +196,7 @@ class InsideHermes(unittest.TestCase):
     def test_the_channel_and_the_advisor(self):
         from vidur import settings as settings_mod
         base = settings_mod._merge(settings_mod.DEFAULTS, {})
-        for good in ("@atgamingthings", "-1001234567890", ""):
+        for good in ("@riyacooks", "-1001234567890", ""):
             self.assertEqual(settings_mod.check({**base, "publish": {"telegram_channel": good}}), [], good)
         problems = settings_mod.check({**base, "publish": {"telegram_channel": "https://t.me/x"}})
         self.assertIn("publish.telegram_channel must be", problems[0])

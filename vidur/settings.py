@@ -81,7 +81,7 @@ DEFAULTS = {
     "business": {"github_user": ""},
     # Instagram (Meta's "Instagram API with Unified Login"): the Login URL copied from Meta's dashboard (the sign-in
     # starts from it), and the API version (empty: the one in the Login URL, else v25.0). Vidur reads the numbers, and
-    # runs the auto-DMs Aman starts: by sending a reel's link in the chat (kept in the database), or set here, each
+    # runs the auto-DMs the owner starts: by sending a reel's link in the chat (kept in the database), or set here, each
     # under a name (like oracle) with its own lines: account, post, message, public_reply, days, until, pace_seconds,
     # max_per_run, max_per_hour (vidur/autodm.py fills the ones left out). autodm_defaults: the texts used when he
     # doesn't choose within 5 minutes, the thank-yous for praise, the days, the most writes an hour the limit finder
@@ -132,6 +132,11 @@ NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
 LEANS = ("shorts", "long")
 CONFIDENCES = ("normal", "low")
+
+
+def owner_name(settings) -> str:
+    """What Vidur calls the owner in his prompts: owner.call_me, or "the owner" when it is not set."""
+    return str(settings.get("owner.call_me") or "").strip() or "the owner"
 
 
 class SettingsError(Exception):

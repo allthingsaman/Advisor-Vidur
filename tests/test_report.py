@@ -60,6 +60,8 @@ class Brief(Base):
         self.assertIn("Sun 10 Jan\n\nMake a Short on PMGC today, the topic has 45 lakh views.", text)
         self.assertIn("never add a number", asked[0]["messages"][0]["content"])
         self.assertIn("in plain, simple English", asked[0]["messages"][0]["content"])
+        self.assertIn(f"You are Vidur, {s.get('owner.call_me') or 'the owner'}'s blunt", asked[0]["messages"][0]["content"])
+        self.assertNotIn("{owner}", asked[0]["messages"][0]["content"])
         text = self.brief(s, pool=pool(self.conn))
         self.assertNotIn("12 Shorts", text)
         self.assertNotIn("99 crore", text, "both tries invented a number: no advice at all")

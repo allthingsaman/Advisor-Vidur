@@ -51,8 +51,13 @@ class MessageLanguage(unittest.TestCase):
         self.assertIn("Quote video titles, idea titles and lines from his scripts exactly",
                       lang.reply_rule("Give me a hook for the GTA video", "telegram"))
 
+    def test_the_reply_line_names_the_owner(self):
+        self.assertIn("Language: Riya wrote in English", lang.reply_rule("Where is today's update", "telegram", "Riya"))
+        self.assertIn("Language: Riya wrote in Hindi or Hinglish", lang.reply_rule("Aaj kya chal raha hai?", "telegram", "Riya"))
+        self.assertIn("Language: the owner wrote in English", lang.reply_rule("Where is today's update", "telegram"))
+
     def test_a_timed_job_is_always_english_and_a_helper_gets_nothing(self):
-        cron = "[IMPORTANT: You are running as a scheduled cron job. ...]\n\nAman ko yaad dilao ki video upload karna hai"
-        for text, platform in ((cron, "telegram"), ("Aman ko yaad dilao", "cron")):
+        cron = "[IMPORTANT: You are running as a scheduled cron job. ...]\n\nRiya ko yaad dilao ki video upload karna hai"
+        for text, platform in ((cron, "telegram"), ("Riya ko yaad dilao", "cron")):
             self.assertIn("this is a timed job. Write the whole message in plain English", lang.reply_rule(text, platform))
         self.assertIsNone(lang.reply_rule("kuch bhi", "subagent"))

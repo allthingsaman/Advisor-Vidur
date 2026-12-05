@@ -2,7 +2,7 @@
 his ask of 5 Dec 2026: "we need to add a web search").
 
 Only public text goes out: a reel's topic and a stranger's public comment (@mentions and links taken out), never
-Aman's own details. Searches are counted per day (his day) for all auto-DMs together, against
+the owner's own details. Searches are counted per day (his day) for all auto-DMs together, against
 instagram.autodm_defaults.web_searches_per_day. With no key, the day's searches used, or a failed call, the caller
 answers from the caption alone, as before. Tested without internet (net.set_transport).
 """

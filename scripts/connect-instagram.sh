@@ -4,7 +4,7 @@
 # /autodm NAME on). The sign-in runs ON THE SERVER, so the pass is kept only there (in
 # ~/.hermes/vidur/connections.json, locked) and never on this computer or on screen.
 #
-#   scripts/connect-instagram.sh gaming        the Instagram account of Gaming Things
+#   scripts/connect-instagram.sh gaming        the Instagram account of your channel named "gaming" in vidur.yaml
 #   scripts/connect-instagram.sh status        which accounts are connected
 #
 # First, once: the Meta app's own ID and secret (App settings → Basic) in your key file as INSTAGRAM_APP_ID and

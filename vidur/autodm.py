@@ -451,7 +451,7 @@ def media(settings, conn, token: str, job: dict, name: str, user_id: str) -> tup
 def comments(settings, mid: str, token: str) -> list[dict]:
     """Every comment on the post and every reply under one, oldest first: {id, text, at, user_id, username,
     thread}. thread: the ids and @names (lower case) of everyone who replied under that comment, so a run can see
-    that Aman (or Vidur for him) already answered it."""
+    that the owner (or Vidur for him) already answered it."""
     fields = "id,text,timestamp,username,from,replies{id,text,timestamp,username,from}"
     url = (f"{instagram.GRAPH}/{instagram.version(settings)}/{mid}/comments?"
            + urllib.parse.urlencode({"fields": fields, "limit": 50}))

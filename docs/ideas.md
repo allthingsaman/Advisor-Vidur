@@ -355,7 +355,7 @@ command of its own, so Vidur's is `/titlecheck`.)*
 | What works in the niche | For each way of writing a title (Hinglish or English, a number, a question, an emoji, a CAPS word, two parts with `||`, longer than 60): how many of the watched channels' videos of the last 90 days written that way were hits (1.5 times their channel's normal), for long videos and Shorts, with the counts. A side needs 30 videos or it isn't shown |
 | On the same topic | The 3 best-doing titles |
 
-**The niche part is patterns, not a tested rule.** Every reply says so. Example from 3 Dec (Gaming Things, 1,478
+**The niche part is patterns, not a tested rule.** Every reply says so. Example from 3 Dec (a gaming channel's niche, 1,478
 videos): long titles under 60 letters were hits 22% of the time, longer ones 14%.
 
 **In the pack:** a pack carries the niche's title patterns for its kind of video, and its task tells Claude Code to run
@@ -364,7 +364,7 @@ the check on every title it writes and fix each ✗ before handing it over.
 ### Your on-camera voice card, version 2
 
 The card (`private/cards/voice-on-camera.md`, sent to the server with every deploy, so every pack carries it) is now
-made from **24 of your own videos** (22 ALL THINGS, 2 Anime Things: 170 minutes, about 40,000 words) that your clipping
+made from **your own videos** (in the first version, 24 videos from two channels: 170 minutes, about 40,000 words) that a clipping
 tool had already transcribed. Copies of those transcripts live in `private/voice/transcripts/` (never committed).
 
 ```
@@ -375,10 +375,10 @@ It measures, per channel: your speed, how often you ask the viewer something, "a
 your casual words (yaar, matlab …), the phrases you come back to, and how each video opens and ends. The numbers are
 saved in `private/voice/measured.md`; Claude Code wrote the card from them and from reading the transcripts.
 
-- **Your speed is 230 words a minute** (the middle of the 24 videos; 209 to 288). The packs used 220 until 3 Dec.
-- **Gaming Things has no source of its own yet.** Your streams were left out on purpose (your word: in a stream you
-  talk only when a scene comes and you're also playing, so it shows neither your speed nor how you talk). A few gaming
-  videos run through your clipping tool would give it one.
+- **Your speed** on camera, in words a minute, is the middle value of those videos, and the packs time scripts with it.
+- **A channel whose videos aren't transcribed has no source of its own.** Streams are left out on purpose (in a stream you
+  talk only when a scene comes and you're also playing, so it shows neither your speed nor how you talk). A few of its
+  videos, transcribed, give it one.
 
 ---
 
@@ -477,7 +477,6 @@ python -m vidur timing [channel]      the slot tables on the laptop (they are al
 Audience). So the time comes from **what worked**:
 
 - **Your own uploads of the last year,** once you have 60 or more of that kind (your own viewers are the better guide).
-  Today only Gaming Things' Shorts have that many.
 - **Otherwise the watched channels of your niche, last 90 days:** at what hour each video went up, and how often those
   became hits (1.5 times their channel's normal or more).
 
@@ -550,5 +549,5 @@ time. It starts at zero and says so while there is too little to judge (fewer th
 
 - **A check of the alerts** on real results (they are untested; only the replay above ran).
 - **A check of the title patterns** on real results; titles written on Telegram by Vidur himself.
-- A Gaming Things part of the voice card; the card kept up to date from new videos by itself.
+- A gaming part of the voice card; the card kept up to date from new videos by itself.
 - The suggested posting times checked against Studio's Audience chart (only you can see it).
