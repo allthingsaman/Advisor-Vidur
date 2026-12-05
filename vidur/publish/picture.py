@@ -192,7 +192,7 @@ def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
         if media == "person" and x.get("profile_path"):
             out.append((TMDB_IMG + "h632" + x["profile_path"], f"TMDB · {name}", "TMDB"))
         if x.get("backdrop_path"):
-            out.append((TMDB_IMG + "w1280" + x["backdrop_path"], f"TMDB · {name}", "TMDB"))
+            out.append((TMDB_IMG + "original" + x["backdrop_path"], f"TMDB · {name}", "TMDB"))   # 1920 or more: the full-photo look fits
         if x.get("poster_path"):
             out.append((TMDB_IMG + "w780" + x["poster_path"], f"TMDB · {name} (poster)", "TMDB"))
         if out:

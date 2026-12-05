@@ -96,7 +96,7 @@ class Sources(Base):
             {"title": "Something Else Entirely", "backdrop_path": "/wrong.jpg"},
             {"title": "Star Harbour: Part Two", "backdrop_path": "/back.jpg", "poster_path": "/poster.jpg"}]})
         got = picture.from_tmdb(TMDB_V3, "Star Harbour Part Two", "movie")
-        self.assertEqual(got, [(picture.TMDB_IMG + "w1280/back.jpg", "TMDB · Star Harbour: Part Two", "TMDB"),
+        self.assertEqual(got, [(picture.TMDB_IMG + "original/back.jpg", "TMDB · Star Harbour: Part Two", "TMDB"),
                                (picture.TMDB_IMG + "w780/poster.jpg", "TMDB · Star Harbour: Part Two (poster)", "TMDB")])
         call = self.net.calls[-1]
         self.assertEqual((call["query"]["api_key"], call["query"]["query"]), (TMDB_V3, "Star Harbour Part Two"))
@@ -122,7 +122,7 @@ class Sources(Base):
         self.net.on("api.themoviedb.org", flaky)
         old, picture.WAIT = picture.WAIT, 0
         self.addCleanup(lambda: setattr(picture, "WAIT", old))
-        self.assertEqual(picture.from_tmdb(TMDB_V3, "Rani 2", "movie")[0][0], picture.TMDB_IMG + "w1280/r.jpg")
+        self.assertEqual(picture.from_tmdb(TMDB_V3, "Rani 2", "movie")[0][0], picture.TMDB_IMG + "original/r.jpg")
         self.assertEqual(len(tries), 3)
         tries.clear()
         self.net.on("api.themoviedb.org", lambda call: (tries.append(1), (_ for _ in ()).throw(net.NetError("down")))[1])
