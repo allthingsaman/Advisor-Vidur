@@ -1,0 +1,3 @@
+{"id": "chatcmpl-example", "object": "chat.completion", "model": "openai/gpt-oss-120b",
+ "choices": [{"index": 0, "message": {"role": "assistant", "content": "Paneer tikka 10 minute mein ban jata hai.", "reasoning": "short answer"}, "finish_reason": "stop"}],
+ "usage": {"prompt_tokens": 40, "completion_tokens": 22, "total_tokens": 62}}

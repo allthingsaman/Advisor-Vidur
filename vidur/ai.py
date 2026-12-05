@@ -1,0 +1,156 @@
+"""Vidur's own small AI calls: Groq writes, Gemini checks, and a backup model stands behind both.
+
+Every call is kept small on purpose (the cap is a setting, about 6,000 tokens), because the free
+services count tokens per minute. The key pool decides which key takes each call.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import time
+from dataclasses import dataclass
+
+from . import net
+from .keys import KeyPool, NoKey, scrub
+
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+TRIES_PER_MODEL = 3
+
+
+class AIError(Exception):
+    """No model gave a usable answer. The message says what each one replied, with no key in it."""
+
+
+class TooBig(AIError):
+    """The request is over the size cap. Split the job into smaller calls."""
+
+
+@dataclass
+class Reply:
+    text: str
+    service: str
+    model: str
+    key_name: str
+    tokens: int
+    seconds: float
+
+
+def est_tokens(text: str) -> int:
+    """A rough token count without any library: about 4 bytes a token. Hindi letters are 3 bytes each,
+    so Devanagari text rightly counts as heavier than Roman text."""
+    return math.ceil(len(text.encode("utf-8")) / 4)
+
+
+def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: str = "",
+        want_json: bool = False, max_out: int = 1500, temperature: float | None = None,
+        reasoning: str | None = None) -> Reply:
+    """Ask the model that has this role (writer or checker); fall to the backup model if it can't answer."""
+    cap = settings.get("ai.max_tokens_per_call")
+    size = est_tokens(system) + est_tokens(prompt) + max_out
+    if size > cap:
+        raise TooBig(f"This call is about {size} tokens and the cap is {cap}. Split it into smaller calls.")
+    chain = [settings.get(f"ai.{role}")]
+    backup = settings.get("ai.backup")
+    if backup and (backup["service"], backup["model"]) != (chain[0]["service"], chain[0]["model"]):
+        chain.append(backup)
+    if temperature is None:
+        temperature = 0.2 if role == "checker" else 0.7
+
+    said = []
+    for choice in chain:
+        service, model = choice["service"], choice["model"]
+        for _ in range(TRIES_PER_MODEL):
+            try:
+                key = pool.pick(service)
+            except NoKey as e:
+                said.append(f"{service} {model}: {e}")
+                break
+            started = time.time()
+            try:
+                r = _call(service, model, key, system, prompt, want_json, max_out, temperature,
+                          {**choice, "reasoning": reasoning} if reasoning and choice.get("reasoning") else choice)
+            except net.NetError as e:
+                pool.used(key)
+                said.append(f"{service} {model}: {e}")
+                continue
+            text, tokens = _read(service, r)
+            pool.used(key, tokens=tokens)
+            if r.status == 200 and text.strip():
+                return Reply(text.strip(), service, model, key.name, tokens, round(time.time() - started, 2))
+            problem = _problem(r) if r.status != 200 else "an empty reply"
+            said.append(f"{service} {model}: HTTP {r.status}, {problem}")
+            if r.status == 429:
+                pool.block(key, _retry_after(r), "this key hit its limit")
+            elif r.status in (401, 403):
+                pool.block_for_today(key, "the service refused this key")
+            elif r.status in (400, 404, 413, 422):
+                break        # the request or the model is the problem: another key won't help
+    raise AIError("No AI model answered. " + scrub(" | ".join(said)))
+
+
+def ask_json(prompt: str, **kw):
+    """Like ask(), for a JSON answer. Returns (the parsed answer, the Reply)."""
+    reply = ask(prompt, want_json=True, **kw)
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
+    try:
+        return json.loads(text), reply
+    except ValueError:
+        raise AIError(f"{reply.service} {reply.model} was asked for JSON and answered with something else.") from None
+
+
+def _call(service, model, key, system, prompt, want_json, max_out, temperature, choice) -> net.Response:
+    if service == "nvidia":
+        messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+        body = {"model": model, "messages": messages, "max_tokens": max_out, "temperature": temperature}
+        return net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=120)
+    if service == "groq":
+        messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
+        body = {"model": model, "messages": messages, "max_completion_tokens": max_out, "temperature": temperature}
+        if choice.get("reasoning"):
+            body["reasoning_effort"] = choice["reasoning"]
+        if want_json:
+            body["response_format"] = {"type": "json_object"}
+        return net.post_json(GROQ_URL, body, {"Authorization": f"Bearer {key.reveal()}"})
+    if service == "gemini":
+        config = {"temperature": temperature, "maxOutputTokens": max_out}
+        if want_json:
+            config["responseMimeType"] = "application/json"
+        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config}
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
+        return net.post_json(GEMINI_URL.format(model=model), body, {"x-goog-api-key": key.reveal()})
+    raise AIError(f"'{service}' is not an AI service Vidur's code can call.")
+
+
+def _read(service: str, r: net.Response) -> tuple[str, int]:
+    """The answer's text and the tokens the call used. Empty text when the reply holds no answer."""
+    try:
+        data = r.json()
+        if service in ("groq", "nvidia"):
+            text = data["choices"][0]["message"].get("content") or ""
+            text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)       # some models put their thinking inline
+            return text, int((data.get("usage") or {}).get("total_tokens") or 0)
+        parts = data["candidates"][0]["content"].get("parts") or []
+        return ("".join(p.get("text", "") for p in parts if not p.get("thought")),
+                int((data.get("usageMetadata") or {}).get("totalTokenCount") or 0))
+    except (net.NetError, KeyError, IndexError, TypeError, AttributeError, ValueError):
+        return "", 0
+
+
+def _problem(r: net.Response) -> str:
+    try:
+        err = r.json().get("error")
+        text = err.get("message") if isinstance(err, dict) else str(err)
+    except (net.NetError, AttributeError):
+        text = r.text
+    return scrub((text or "no reason given").strip()[:160])
+
+
+def _retry_after(r: net.Response) -> float:
+    try:
+        return min(3600.0, max(5.0, float(r.headers.get("retry-after", ""))))
+    except ValueError:
+        return 60.0

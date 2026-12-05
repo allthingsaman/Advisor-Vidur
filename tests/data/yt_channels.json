@@ -1,0 +1,12 @@
+{
+  "kind": "youtube#channelListResponse",
+  "pageInfo": {"totalResults": 2, "resultsPerPage": 5},
+  "items": [
+    {"kind": "youtube#channel", "id": "UCaaaaaaaaaaaaaaaaaaaaaa",
+     "snippet": {"title": "Riya Cooks", "customUrl": "@riyacooks", "publishedAt": "2021-03-04T10:00:00Z"},
+     "statistics": {"viewCount": "1200300", "subscriberCount": "5400", "hiddenSubscriberCount": false, "videoCount": "210"}},
+    {"kind": "youtube#channel", "id": "UCbbbbbbbbbbbbbbbbbbbbbb",
+     "snippet": {"title": "Tadka Lab", "customUrl": "@tadkalab"},
+     "statistics": {"viewCount": "88000000", "hiddenSubscriberCount": true, "videoCount": "950"}}
+  ]
+}

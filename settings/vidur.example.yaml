@@ -1,0 +1,140 @@
+# Vidur's settings: everything about you, in one file.
+# Copy this file to your data folder as vidur.yaml and change it to fit you.
+#   on the server:  ~/.hermes/vidur/vidur.yaml
+#   on a laptop:    private/vidur.yaml inside this folder (git never sees it)
+# Check it any time with:  python -m vidur check
+# The people and channels below are made up.
+
+owner:
+  call_me: Riya              # what Vidur calls you
+  address: tum               # tu, tum or aap
+  language: hinglish-roman   # hinglish-roman, hindi or english
+  bluntness: full
+  gaali: false
+  speaking_speed_wpm: 160    # your speed on camera, in words a minute. Scripts are timed with it
+
+hours:
+  timezone: Asia/Kolkata
+  sleep: "22:00-06:00"       # no timed job runs in these hours
+  morning_brief: "07:00"
+
+goals:
+  - "Grow the cooking channel to 10,000 subscribers"
+
+content:
+  ideas_per_week: {shorts: "4-7", long: "2-4"}   # per channel
+  rule_3_to_1: true                              # of every 4 ideas: 3 for views, 1 experiment
+  watch:                                         # the watch list Vidur grows by himself (python -m vidur watch find)
+    per_niche: 12                                # how many channels he adds per channel of yours
+    min_subscribers: 10000
+    min_hindi_share: 0.5                         # share of Hindi or Hinglish titles that makes a channel "Hindi"
+    min_fit: 0.25                                # share of its videos that must belong to the niche
+    search_days: 30
+    candidates: 40                               # channels looked at per channel of yours
+  channels:
+    - name: Riya Cooks
+      youtube: "@riyacooks-example"              # a handle (@name), a channel id (UC…) or the channel's link
+      niche: cooking
+      note: "quick weeknight recipes"
+      lean: shorts                               # shorts or long: which format this channel goes for first
+      find:                                      # what Vidur searches on YouTube to grow this channel's watch list
+        - "recipe hindi"
+        - "street food hindi"
+      # ignore: {before: 2022-01-01, words: [gameplay]}   # your old videos to leave out of every number
+      # fit: {confidence: low, why: "most of its views are on another app"}   # when your own numbers mislead
+      watch:                                     # channels you follow in this niche
+        - {name: Tadka Lab, youtube: "@tadkalab-example"}
+        - {name: Ghar Ka Khana, youtube: "https://www.youtube.com/channel/UCexampleexampleexample0"}
+      news:                                      # Google News searches for this channel; lang is en or hi
+        - {q: "street food India", lang: en}
+        - {q: "रेसिपी", lang: hi}
+    - name: Riya Anime
+      youtube: "UCexampleexampleexample1"
+      niche: anime
+      calendars: [anime]                         # adds this week's most-followed anime episodes to the brief
+
+# Dates you want in the brief. "niche" ties a date to the channels of that niche; without it, every channel gets it.
+releases:
+  - {title: "A big food festival", date: 2027-01-15, niche: cooking}
+
+# --- The parts below have sensible defaults. Change them only if you need to. ---
+
+collect:
+  youtube: {long: 30, shorts: 30, live: 10}      # newest videos read per channel and kind (50 at most)
+  news: {max_age_hours: 48, per_search: 30}
+  trends: {geo: IN}
+  anime: {days_ahead: 7}
+  keep_days: 30                                  # old news and trends are dropped after this many days
+
+ideas:
+  lookback_days: 14          # a topic's demand is read from this many days of videos
+  hit_score: 1.5             # a video at this many times its channel's usual counts as a hit
+  news_topics: 20            # per channel, this many of the strongest topics get their own news search
+  weights: {demand: 0.4, timing: 0.25, gap: 0.15, fit: 0.2}   # the rating check replaces these when it passes
+  best_share: 0.5            # inside Demand: how much the week's single best video counts, next to the usual one
+
+brief:
+  days: 7                    # how far back "recent" goes
+  outlier_score: 1.5         # a followed channel's video is listed when it has this many times its normal views
+  per_section: 5
+  releases_days_ahead: 21
+
+ai:                          # Vidur's own small calls. The main chat brain is set in Hermes, not here
+  writer:  {service: groq, model: openai/gpt-oss-120b, reasoning: medium}
+  checker: {service: gemini, model: gemini-3.5-flash}
+  backup:  {service: groq, model: qwen/qwen3.8-27b}
+  max_tokens_per_call: 6000
+
+limits:                      # per key, per day. A key that reaches its cap rests until the next day
+  groq: {calls_per_day: 1000}
+  youtube: {units_per_day: 10000, searches_per_day: 60}   # searches have their own, smaller daily allowance
+
+keys:
+  file: ""                   # a file with NAME=value lines, if your keys are not in Hermes' own .env
+
+# LinkedIn, your own profile (optional). "name" goes on the picture card under each post. "work_folder" is a folder on
+# your laptop whose git projects feed the work log Vidur writes posts from (scripts/worklog.sh sync).
+linkedin:
+  name: Your Name
+  work_folder: ~/Projects
+
+# Instagram (optional), through Meta's "Instagram API with Unified Login". login_url: the Login URL from Meta's
+# dashboard (your app → Use cases → Manage messaging & content on Instagram → Customize → API setup with Unified
+# login → step 1), copied whole; the sign-in (scripts/connect-instagram.sh <channel>) starts from it.
+#
+# Auto-DMs (optional). The easy way: send Vidur a reel's link on Telegram and say "auto DM this reel" (or
+# /autodm <link>). He finds the account, reads the caption's keyword (Comment "Guide"), suggests the texts and sends
+# you a card: Use suggested, Use default, or send your own as "DM: … Reply: …". With no choice in 5 minutes the
+# default texts below go. Each new comment then gets: the DM (by Instagram's own "private reply", within 7 days of the
+# comment) and a public reply when it asks for it (the keyword, guide, link, bhejo, mujhe bhi, me too … or only
+# emoji); a thank-you for praise; a short reply from the free AI for a question; hidden when it is abuse or someone
+# else's link. Your own comments are skipped, and no public reply goes under a comment you already answered. It stops
+# by itself after "days" (3 hours before, a card asks if you want more time) and never runs longer than 30 days.
+# Stop one with /autodm oracle off, or say "Oracle auto DM off". Needs the login configuration to have
+# instagram_manage_comments and instagram_manage_messages, and "Allow access to messages" on in Instagram.
+#
+# An auto-DM can also be set here, under a name of your choice, and switched on with /autodm oracle on.
+instagram:
+  login_url: ""              # like "https://www.facebook.com/v25.0/dialog/oauth?client_id=…&config_id=…&redirect_uri=…"
+  autodm_defaults:
+    message: "Thank you for your comment! 🙌 You can DM me here for more information."   # the default DM
+    public_reply: "Thanks for your comment! I've sent you a DM 📩"   # the default public reply under a comment that asks
+    thanks:                  # thank-yous for praise, in turn (" Want anything more? DM me 📩" is added)
+      - "Thank you so much! 🙌"
+      - "Glad you liked it! ❤️"
+      - "Thanks a lot! 🔥"
+    days: 2                  # how long one runs unless you give it more time (at most 30)
+    max_per_hour: 120        # the most DMs, replies and hides an hour, for all auto-DMs together: Vidur starts at 20,
+                             # adds 10 after each clean hour up to this, and halves it when Instagram refuses
+    ai_calls_per_day: 50     # free-AI calls a day per auto-DM, for the comments code can't place (20 a call)
+    web_searches_per_day: 20 # web searches a day for all auto-DMs (Tavily, TAVILY_API_KEY), for questions the caption
+                             # can't answer; 0 turns web search off
+  autodm:
+    oracle:                  # its name: letters, digits and dashes
+      account: ""            # the channel whose Instagram posted it, like gaming
+      post: ""               # the post's link, like https://www.instagram.com/reel/ABC123/
+      message: ""            # the exact DM text, with the link
+      public_reply: ""       # optional: a public reply under each comment that asks, like "Sent! Check your DMs"
+      days: 2                # it stops this many days after you switch it on (at most 30)
+      until: ""              # optional: an earlier end, your time, like "2026-12-11 09:00"
+      max_per_hour: 120      # optional: a lower ceiling than autodm_defaults.max_per_hour

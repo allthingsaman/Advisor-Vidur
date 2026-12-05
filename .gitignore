@@ -1,0 +1,26 @@
+# Local only: planning history, the trial, private settings and data, the owner's setup guides
+# and the notes for his coding assistant (they hold his own folders)
+CLAUDE.md
+VISION.md
+manual-tests.md
+discussion.md
+step0/
+step0-trial-report.md
+step0-install-report.md
+step1-keys.md
+private/
+docs/install.md
+docs/setup.md
+docs/youtube-skills-review.md
+
+# Keys and data never go in the repo
+*.env
+.env*
+*.db
+*.db-wal
+*.db-shm
+connections.json
+
+# Python
+__pycache__/
+*.pyc

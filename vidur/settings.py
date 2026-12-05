@@ -1,0 +1,537 @@
+"""Vidur's settings: one YAML file with everything about the owner.
+
+load() reads the file, fills in the defaults and says in plain words what is wrong.
+Sections this step doesn't use yet (clip_scout, watches) are kept as they are.
+"""
+from __future__ import annotations
+
+import copy
+import datetime as dt
+import re
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+DEFAULTS = {
+    "owner": {"call_me": "", "address": "tum", "language": "hinglish-roman", "bluntness": "full",
+              "gaali": False, "speaking_speed_wpm": 150},
+    "hours": {"timezone": "Asia/Kolkata", "sleep": "22:00-06:00", "morning_brief": "07:00"},
+    "goals": [],
+    "content": {
+        "ideas_per_week": {"shorts": "4-7", "long": "2-4"}, "rule_3_to_1": True, "channels": [],
+        # the watch list Vidur grows by himself: how many channels he adds per channel of yours, and his bars
+        "watch": {"per_niche": 12, "min_subscribers": 10000, "min_hindi_share": 0.5, "min_fit": 0.25,
+                  "search_days": 30, "candidates": 40},
+    },
+    "releases": [],
+    "collect": {
+        "youtube": {"long": 30, "shorts": 30, "live": 10},   # newest videos read per channel, per kind
+        "news": {"max_age_hours": 48, "per_search": 30},
+        "trends": {"geo": "IN"},
+        "anime": {"days_ahead": 7},
+        "keep_days": 30,                                     # old news and trends are dropped after this
+    },
+    "ideas": {
+        "lookback_days": 14,          # a topic's demand is read from this many days of videos
+        "hit_score": 1.5,             # a video at this many times its channel's normal counts as a hit
+        "news_topics": 20,            # per channel, this many of the strongest topics get their own news search
+        "weights": {"demand": 0.4, "timing": 0.25, "gap": 0.15, "fit": 0.2},
+        "best_share": 0.5,            # inside Demand: how much the week's single best video counts, next to the usual one
+    },
+    "brief": {"days": 7, "outlier_score": 1.5, "per_section": 5, "releases_days_ahead": 21},
+    # Hot alerts (in the 7 AM brief, and at 2 PM and 8 PM when something is hot; the times are Hermes' timed jobs)
+    "alerts": {
+        "max_items": 3,               # items in one message, at most
+        "repeat_days": 7,             # the same topic is never alerted twice in this many days
+        "rising_hours": 48,           # "taking off": a watched video younger than this ...
+        "rising_times": 3.0,          # ... already at this many times its channel's usual
+        "gap_min": 50,                # ... on a topic with this much room left (Gap, 0 to 100)
+        "news_hours": 24,             # "news nobody covered": a story from the last this-many hours ...
+        "news_outlets": 5,            # ... written by at least this many outlets
+        "kinds": {"rising": True, "news": True},
+    },
+    "ai": {
+        "writer": {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "medium"},
+        "checker": {"service": "gemini", "model": "gemini-3.5-flash"},
+        "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
+        # Vidur's two lines of advice on top of the morning brief: the same brain as his chat.
+        "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+        "max_tokens_per_call": 6000,
+    },
+    # The weekly plan (Saturday 7 PM): his hours are a guide, never a cap on a good idea.
+    "plan": {
+        "hours_per_day": 2,           # per channel, every day of the week
+        "hours": {"long": 4, "short": 0.75, "live": 2.5},     # making one, start to finish (his word, 3 Dec 2026)
+        "good_rating": 70,            # an idea at or above this is never marked "bonus", whatever the hours say
+        "times": {"long": "19:00", "short": "13:00"},         # posting times used when the data is too thin
+    },
+    # The 9 AM daily report: yesterday per channel, and the pace to YouTube's bar by this date
+    "daily": {
+        "goal_date": "2027-02-01",    # his goal: monetised before YouTube raises the bar on 1 Feb 2027
+    },
+    # Comments on his own videos: read once a day with the YouTube key, sorted by the free AI (text only, no names)
+    "comments": {
+        "every_hours": 20,            # a channel's comments are read at most this often
+        "idea_asks": 2,               # this many viewers asking for one topic makes it an idea
+    },
+    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
+    # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
+    "publish": {"telegram_channel": "", "telegram_channel_name": ""},
+    "keys": {"file": ""},
+    # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
+    "business": {"github_user": ""},
+    # Instagram (Meta's "Instagram API with Unified Login"): the Login URL copied from Meta's dashboard (the sign-in
+    # starts from it), and the API version (empty: the one in the Login URL, else v25.0). Vidur reads the numbers, and
+    # runs the auto-DMs the owner starts: by sending a reel's link in the chat (kept in the database), or set here, each
+    # under a name (like oracle) with its own lines: account, post, message, public_reply, days, until, pace_seconds,
+    # max_per_run, max_per_hour (vidur/autodm.py fills the ones left out). autodm_defaults: the texts used when he
+    # doesn't choose within 5 minutes, the thank-yous for praise, the days, the most writes an hour the limit finder
+    # may reach, the AI calls a day per auto-DM, and the web searches a day for all auto-DMs (Tavily's free plan).
+    "instagram": {"api_version": "", "login_url": "", "autodm": {}, "autodm_defaults": {
+        "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
+        "public_reply": "Thanks for your comment! I've sent you a DM 📩",
+        "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
+        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20}},
+    # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
+    # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
+    "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
+                 "card_colours": None, "work_folder": ""},
+    # The scout (step 5): three watches of its own, each sent once a day at its time, plus any watch made by message.
+    "scout": {
+        # Clip Scout: the most-viewed clippable videos of the last day, per category (one YouTube search = 100 points
+        # per category and length). "q" empty = anything taking off in the region (the Open Feed). Songs, trailers,
+        # Shorts and short videos are left out by code; the free AI judges the rest.
+        "clips": {"on": True, "time": "08:00", "hours": 24, "min_minutes": 8, "region": "IN", "language": "hi",
+                  "categories": [{"name": "Podcasts", "q": "podcast|पॉडकास्ट|interview", "top": 3, "length": "long"},
+                                 {"name": "Mysteries", "q": "mystery|rahasya|horror story", "top": 5,
+                                  "length": "medium,long"},
+                                 {"name": "Open Feed", "q": "", "top": 5, "length": "long"}],
+                  "skip_words": ["song", "lyric", "lyrical", "jukebox", "trailer", "teaser", "full movie", "audio",
+                                 "whatsapp status", "status", "bhajan", "aarti", "ringtone", "full episode", "episode",
+                                 "epi", "serial", "vlog", "shorts", "recipe"],
+                  # YouTube's categories that are never clipped: film, cars, music, pets, travel, how-to and style
+                  # (cooking, fashion), movies, shows, trailers
+                  "skip_categories": ["1", "2", "10", "15", "19", "26", "30", "43", "44"],
+                  "languages": ["hi", "en"],        # the spoken language YouTube has on record, when it has one
+                  "min_score": 7},                  # the AI's 0-10 for "can good clips be cut from it"
+        # Tech news: Hacker News' front page and Google News searches for these topics, the same story from many
+        # sites as one item, each with one line on why it matters to you.
+        "news": {"on": True, "time": "10:00", "top": 7, "hn_min_points": 100,
+                 "topics": ["AI agents", "open source AI model", "developer tools", "YouTube creators update"]},
+        # Jobs: only new ones since the last list, matched to your roles and skills. Free sources with no key (remote
+        # job boards, and the job boards of the companies you name); Adzuna's India search too once its keys are in
+        # the key file (ADZUNA_APP_ID, ADZUNA_APP_KEY).
+        "jobs": {"on": False, "time": "11:00", "top": 5, "roles": [], "skills": [], "places": ["remote"],
+                 "skip_titles": ["staff", "principal", "director", "head of", "vp ", "vice president", "manager",
+                                 "intern"],
+                 "companies": {"greenhouse": [], "lever": [], "ashby": []}},
+    },
+}
+
+AI_SERVICES = ("groq", "gemini", "nvidia")
+NEWS_LANGUAGES = ("en", "hi")
+CALENDARS = ("anime",)
+LEANS = ("shorts", "long")
+CONFIDENCES = ("normal", "low")
+
+
+def owner_name(settings) -> str:
+    """What Vidur calls the owner in his prompts: owner.call_me, or "the owner" when it is not set."""
+    return str(settings.get("owner.call_me") or "").strip() or "the owner"
+
+
+class SettingsError(Exception):
+    """The settings can't be used. The message lists every problem, one per line."""
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(name).lower())
+
+
+def parse_youtube(ref) -> tuple[str, str] | None:
+    """Turn a channel id, a handle or a channel link into ("id", "UC…") or ("handle", "@name")."""
+    ref = str(ref or "").strip()
+    m = re.search(r"(?:^|/)@([A-Za-z0-9._-]{3,30})(?:$|[/?])", ref)
+    if m:
+        return "handle", "@" + m.group(1)
+    m = re.search(r"(?:^|/channel/)(UC[0-9A-Za-z_-]{22})(?:$|[/?])", ref)
+    if m:
+        return "id", m.group(1)
+    return None
+
+
+def parse_hhmm(text) -> int | None:
+    """"07:30" -> minutes after midnight, or None when it isn't a time."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(text).strip())
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def parse_date(value) -> dt.date | None:
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    try:
+        return dt.date.fromisoformat(str(value).strip())
+    except ValueError:
+        return None
+
+
+def parse_range(value) -> tuple[int, int] | None:
+    """"4-7" -> (4, 7); 5 -> (5, 5)."""
+    m = re.fullmatch(r"(\d+)(?:\s*-\s*(\d+))?", str(value).strip())
+    if not m:
+        return None
+    lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+    return (lo, hi) if lo <= hi else None
+
+
+def check(data) -> list[str]:
+    """Every problem in the settings, in plain words. An empty list means they're fine."""
+    if not isinstance(data, dict):
+        return ["The settings file must be a list of named sections (owner:, hours:, content: …)."]
+    p: list[str] = []
+
+    def section(name):
+        v = data.get(name, {})
+        if not isinstance(v, dict):
+            p.append(f"'{name}' must be a section with its own lines under it.")
+            return {}
+        return v
+
+    hours = section("hours")
+    try:
+        ZoneInfo(str(hours.get("timezone")))
+    except Exception:
+        p.append(f"hours.timezone '{hours.get('timezone')}' is not a known timezone (example: Asia/Kolkata).")
+    sleep = str(hours.get("sleep", "")).split("-")
+    if len(sleep) != 2 or parse_hhmm(sleep[0]) is None or parse_hhmm(sleep[1]) is None:
+        p.append(f"hours.sleep '{hours.get('sleep')}' must look like \"22:00-06:00\".")
+    if parse_hhmm(hours.get("morning_brief", "")) is None:
+        p.append(f"hours.morning_brief '{hours.get('morning_brief')}' must be a time like \"07:00\".")
+
+    wpm = section("owner").get("speaking_speed_wpm")
+    if not isinstance(wpm, (int, float)) or isinstance(wpm, bool) or not 80 <= wpm <= 400:
+        p.append(f"owner.speaking_speed_wpm '{wpm}' must be a number between 80 and 400.")
+
+    if not isinstance(data.get("goals", []), list):
+        p.append("'goals' must be a list.")
+
+    content = section("content")
+    ideas = content.get("ideas_per_week", {})
+    for kind in ("shorts", "long"):
+        if not isinstance(ideas, dict) or parse_range(ideas.get(kind, "")) is None:
+            p.append(f"content.ideas_per_week.{kind} must be a number or a range like \"4-7\".")
+
+    channels = content.get("channels", [])
+    if not isinstance(channels, list):
+        p.append("content.channels must be a list.")
+        channels = []
+    seen: dict[str, str] = {}
+    for i, c in enumerate(channels, 1):
+        where = f"content.channels, entry {i}"
+        if not isinstance(c, dict) or not str(c.get("name", "")).strip():
+            p.append(f"{where}: needs a name.")
+            continue
+        where = f"channel '{c['name']}'"
+        s = slug(c.get("slug") or c["name"])
+        if not s:
+            p.append(f"{where}: the name needs at least one letter or number.")
+        elif s in seen:
+            p.append(f"{where}: has the same short name as '{seen[s]}'. Give one of them a 'slug'.")
+        seen[s] = c["name"]
+        if parse_youtube(c.get("youtube")) is None:
+            p.append(f"{where}: 'youtube' must be a channel id (UC…), a handle (@name) or a channel link.")
+        if not str(c.get("niche", "")).strip():
+            p.append(f"{where}: needs a 'niche' (one or two words, like movies).")
+        for j, w in enumerate(c.get("watch") or [], 1):
+            if not isinstance(w, dict) or not str(w.get("name", "")).strip() or parse_youtube(w.get("youtube")) is None:
+                p.append(f"{where}, watch entry {j}: needs a name and a 'youtube' id, handle or link.")
+        for j, n in enumerate(c.get("news") or [], 1):
+            if not isinstance(n, dict) or not str(n.get("q", "")).strip():
+                p.append(f"{where}, news entry {j}: needs 'q', the words to search for.")
+            elif n.get("lang", "en") not in NEWS_LANGUAGES:
+                p.append(f"{where}, news entry {j}: 'lang' must be en or hi.")
+        for cal in c.get("calendars") or []:
+            if cal not in CALENDARS:
+                p.append(f"{where}: calendar '{cal}' is not known. Known: {', '.join(CALENDARS)}.")
+        if c.get("lean", "shorts") not in LEANS:
+            p.append(f"{where}: 'lean' must be shorts or long.")
+        find = c.get("find") or []
+        if not isinstance(find, list) or any(not str(q).strip() for q in find):
+            p.append(f"{where}: 'find' must be a list of search words, like [\"movie review hindi\"].")
+        ig = c.get("ignore") or {}
+        if not isinstance(ig, dict) or (ig.get("before") is not None and parse_date(ig["before"]) is None) \
+                or not isinstance(ig.get("words") or [], list):
+            p.append(f"{where}: 'ignore' takes 'before' (a date like 2022-01-01) and/or 'words' (a list).")
+        fit = c.get("fit") or {}
+        if not isinstance(fit, dict) or fit.get("confidence", "normal") not in CONFIDENCES:
+            p.append(f"{where}: 'fit.confidence' must be normal or low.")
+
+    releases = data.get("releases", [])
+    if not isinstance(releases, list):
+        p.append("'releases' must be a list.")
+        releases = []
+    watch = content.get("watch", {})
+    for name in ("per_niche", "min_subscribers", "search_days", "candidates"):
+        v = watch.get(name) if isinstance(watch, dict) else None
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            p.append(f"content.watch.{name} must be a whole number, 0 or more.")
+    weights = (data.get("ideas") or {}).get("weights") if isinstance(data.get("ideas"), dict) else None
+    if not isinstance(weights, dict) or set(weights) != {"demand", "timing", "gap", "fit"} or any(
+            not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 for v in weights.values()) \
+            or not sum(weights.values()):
+        p.append("ideas.weights needs four numbers: demand, timing, gap, fit.")
+
+    for i, r in enumerate(releases, 1):
+        if not isinstance(r, dict) or not str(r.get("title", "")).strip() or parse_date(r.get("date")) is None:
+            p.append(f"releases, entry {i}: needs a title and a date like 2026-12-18.")
+
+    collect = section("collect")
+    yt = collect.get("youtube", {})
+    for kind in ("long", "shorts", "live"):
+        n = yt.get(kind) if isinstance(yt, dict) else None
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= 50:
+            p.append(f"collect.youtube.{kind} must be a whole number from 0 to 50.")
+    for path in ("news.max_age_hours", "news.per_search", "anime.days_ahead", "keep_days"):
+        v = collect
+        for part in path.split("."):
+            v = v.get(part) if isinstance(v, dict) else None
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            p.append(f"collect.{path} must be a whole number, 1 or more.")
+
+    ai = section("ai")
+    for role in ("writer", "checker", "backup", "advisor"):
+        r = ai.get(role)
+        if not isinstance(r, dict) or r.get("service") not in AI_SERVICES or not str(r.get("model", "")).strip():
+            p.append(f"ai.{role} needs a service ({' or '.join(AI_SERVICES)}) and a model name.")
+    channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
+    if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
+        p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
+    plan = section("plan")
+
+    def number(v, low=0):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and v > low
+    if not number(plan.get("hours_per_day")):
+        p.append("plan.hours_per_day must be a number above 0, like 2.")
+    for kind in ("long", "short", "live"):
+        if not number((plan.get("hours") or {}).get(kind) if isinstance(plan.get("hours"), dict) else None):
+            p.append(f"plan.hours.{kind} must be the hours one takes to make, like 4 or 0.75.")
+    for kind in ("long", "short"):
+        t = (plan.get("times") or {}).get(kind) if isinstance(plan.get("times"), dict) else None
+        if parse_hhmm(t or "") is None:
+            p.append(f"plan.times.{kind} must be a time like \"19:00\".")
+    if not number(plan.get("good_rating"), -1) or plan["good_rating"] > 100:
+        p.append("plan.good_rating must be a number from 0 to 100.")
+    comments = section("comments")
+    for name in ("every_hours", "idea_asks"):
+        v = comments.get(name)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            p.append(f"comments.{name} must be a whole number, 1 or more.")
+    if parse_date(section("daily").get("goal_date")) is None:
+        p.append("daily.goal_date must be a date like 2027-02-01.")
+    cap = ai.get("max_tokens_per_call")
+    if not isinstance(cap, int) or isinstance(cap, bool) or cap < 500:
+        p.append("ai.max_tokens_per_call must be a whole number, 500 or more.")
+    ig = section("instagram")
+    for key in ("login_url", "api_version"):
+        if ig.get(key) is not None and not isinstance(ig.get(key), str):
+            p.append(f"instagram.{key} must be text, in quotes.")
+    p += _check_autodm(ig.get("autodm") or {})
+    p += _check_autodm_defaults(ig.get("autodm_defaults"))
+    return p
+
+
+def _check_autodm_defaults(d) -> list[str]:
+    """instagram.autodm_defaults: the default texts, the thank-yous, the days, the hourly ceiling, the AI calls a day."""
+    where = "instagram.autodm_defaults"
+    if not isinstance(d, dict):
+        return [f"{where} must be a section with its own lines under it (message, public_reply, thanks …)."]
+    p = []
+    for key, most in (("message", 1000), ("public_reply", 300)):
+        v = d.get(key)
+        if not isinstance(v, str) or not v.strip():
+            p.append(f"{where}.{key} must be text, in quotes.")
+        elif len(v) > most:
+            p.append(f"{where}.{key} must be {most} characters or fewer.")
+    thanks = d.get("thanks")
+    if (not isinstance(thanks, list) or not thanks
+            or any(not isinstance(t, str) or not t.strip() or len(t) > 200 for t in thanks)):
+        p.append(f"{where}.thanks must be a list of short thank-you texts (each 200 characters or fewer).")
+    days = d.get("days")
+    if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 30:
+        p.append(f"{where}.days must be a number above 0 and at most 30.")
+    hourly = d.get("max_per_hour")
+    if not isinstance(hourly, int) or isinstance(hourly, bool) or not 3 <= hourly <= 750:
+        p.append(f"{where}.max_per_hour must be a whole number from 3 to 750 (DMs, replies and hides an hour, for all "
+                 "auto-DMs).")
+    calls = d.get("ai_calls_per_day")
+    if not isinstance(calls, int) or isinstance(calls, bool) or not 0 <= calls <= 1000:
+        p.append(f"{where}.ai_calls_per_day must be a whole number from 0 to 1000 (0: no AI replies).")
+    searches = d.get("web_searches_per_day")
+    if not isinstance(searches, int) or isinstance(searches, bool) or not 0 <= searches <= 1000:
+        p.append(f"{where}.web_searches_per_day must be a whole number from 0 to 1000 (0: no web search).")
+    return p
+
+
+def _check_autodm(a) -> list[str]:
+    """The Instagram auto-DMs' settings (instagram.autodm): one section per auto-DM, under its name."""
+    if not isinstance(a, dict):
+        return ["instagram.autodm must be a section with one section per auto-DM under it (like oracle:)."]
+    p, seen = [], set()
+    for name, job in a.items():
+        where = f"instagram.autodm.{name}"
+        if not re.fullmatch(r"[A-Za-z0-9-]+", str(name)):
+            p.append(f"{where}: an auto-DM's name may have only letters, digits and dashes, like oracle.")
+            continue
+        if str(name).lower() in seen:
+            p.append(f"{where}: two auto-DMs have this name.")
+        seen.add(str(name).lower())
+        if not isinstance(job, dict):
+            p.append(f"{where} must be a section with its own lines under it (account, post, message …).")
+            continue
+        for key in ("account", "post", "message", "public_reply", "until"):
+            if job.get(key) is not None and not isinstance(job.get(key), str):
+                p.append(f"{where}.{key} must be text, in quotes.")
+        if len(str(job.get("message") or "")) > 1000:      # a missing account, post or text is told by /autodm, not
+            p.append(f"{where}.message must be 1000 characters or fewer.")   # here, so a half-filled block never
+        if len(str(job.get("public_reply") or "")) > 300:                    # stops the rest of Vidur
+            p.append(f"{where}.public_reply must be 300 characters or fewer.")
+        until = str(job.get("until") or "").strip()
+        if until:
+            try:
+                dt.datetime.fromisoformat(until)
+            except ValueError:
+                p.append(f"{where}.until '{until}' must be a time like \"2026-12-11 09:00\".")
+        days = job.get("days", 2)
+        if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 30:
+            p.append(f"{where}.days must be a number above 0 and at most 30 (it stops that many days after you switch "
+                     "it on).")
+        pace = job.get("pace_seconds", 20)
+        if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
+            p.append(f"{where}.pace_seconds must be a number from 0 to 120.")
+        most = job.get("max_per_run", 150)
+        if not isinstance(most, int) or isinstance(most, bool) or not 1 <= most <= 1000:
+            p.append(f"{where}.max_per_run must be a whole number from 1 to 1000.")
+        hourly = job.get("max_per_hour", 120)
+        if not isinstance(hourly, int) or isinstance(hourly, bool) or not 1 <= hourly <= 750:
+            p.append(f"{where}.max_per_hour must be a whole number from 1 to 750 (DMs, replies and hides an hour, for "
+                     "all auto-DMs).")
+    return p
+
+
+class Settings:
+    """The settings, with the defaults filled in."""
+
+    def __init__(self, data: dict | None = None, path: Path | None = None):
+        self.data = _merge(DEFAULTS, data or {})
+        self.path = path
+
+    def get(self, dotted: str, default=None):
+        v = self.data
+        for part in dotted.split("."):
+            if not isinstance(v, dict) or part not in v:
+                return default
+            v = v[part]
+        return v
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.get("hours.timezone"))
+
+    def channels(self, role: str | None = None) -> list[dict]:
+        """The owner's channels (role "own") and the ones they follow ("watch"), one entry per channel."""
+        out, seen = [], set()
+        for c in self.get("content.channels", []):
+            own = self._channel(c, "own", c.get("niche", ""), None)
+            entries = [own] + [self._channel(w, "watch", w.get("niche") or c.get("niche", ""), own["slug"])
+                               for w in c.get("watch") or []]
+            for e in entries:
+                if e["ref"] not in seen:
+                    seen.add(e["ref"])
+                    out.append(e)
+        return [c for c in out if role in (None, c["role"])]
+
+    @staticmethod
+    def _channel(c: dict, role: str, niche: str, follows: str | None) -> dict:
+        kind, ref = parse_youtube(c.get("youtube"))
+        return {
+            "slug": slug(c.get("slug") or c["name"]), "name": str(c["name"]).strip(), "role": role,
+            "niche": str(niche).strip(), "follows": follows, "ref": ref,
+            "youtube_id": ref if kind == "id" else None, "handle": ref if kind == "handle" else None,
+            "news": [{"q": str(n["q"]).strip(), "lang": n.get("lang", "en")} for n in c.get("news") or []],
+            "calendars": list(c.get("calendars") or []), "note": c.get("note", ""),
+            "lean": c.get("lean", "shorts"), "find": [str(q).strip() for q in c.get("find") or []],
+            "ignore_before": parse_date((c.get("ignore") or {}).get("before")) if (c.get("ignore") or {}).get(
+                "before") is not None else None,
+            "ignore_words": [str(w).lower().strip() for w in (c.get("ignore") or {}).get("words") or []],
+            "fit_confidence": (c.get("fit") or {}).get("confidence", "normal"),
+            "fit_why": str((c.get("fit") or {}).get("why", "")).strip(),
+            "via": "api", "pinned": True,
+        }
+
+    def releases(self) -> list[dict]:
+        return sorted(({"title": str(r["title"]).strip(), "date": parse_date(r["date"]),
+                        "niche": str(r.get("niche", "")).strip()} for r in self.get("releases", [])),
+                      key=lambda r: r["date"])
+
+
+def _read_yaml(text: str):
+    """PyYAML where it is installed (the laptop); inside Hermes, the ruamel.yaml library Hermes itself carries."""
+    try:
+        import yaml
+        return _on_off_keys(yaml.safe_load(text))
+    except ImportError:
+        pass
+    try:
+        from ruamel.yaml import YAML
+    except ImportError:
+        raise SettingsError("The settings file is YAML and needs the PyYAML library: pip install pyyaml") from None
+    return _plain(YAML(typ="safe", pure=True).load(text))
+
+
+def _on_off_keys(value):
+    """PyYAML reads a key written `on:` or `off:` as True or False (old YAML rules); it is the word again here."""
+    if isinstance(value, dict):
+        return {("on" if k is True else "off" if k is False else k): _on_off_keys(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_on_off_keys(v) for v in value]
+    return value
+
+
+def _plain(value):
+    """ruamel's own list and dict types, turned into plain ones."""
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return value
+
+
+def load(path: str | Path) -> Settings:
+    path = Path(path).expanduser()
+    if not path.exists():
+        raise SettingsError(f"No settings file at {path}. Copy settings/vidur.example.yaml there and fill it in.")
+    try:
+        data = _read_yaml(path.read_text(encoding="utf-8")) or {}
+    except SettingsError:
+        raise
+    except Exception as e:      # the YAML library's own error, whichever library it is
+        raise SettingsError(f"The settings file {path} can't be read as YAML:\n{e}") from None
+    if not isinstance(data, dict):
+        raise SettingsError("\n".join(check(data)))
+    problems = check(_merge(DEFAULTS, data))
+    if problems:
+        raise SettingsError("\n".join(problems))
+    return Settings(data, path)

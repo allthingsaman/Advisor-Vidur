@@ -1,0 +1,292 @@
+"""Drafts: posts Vidur prepared, waiting for the owner. For his Telegram channel and for his LinkedIn profile.
+
+The rule that keeps the owner in charge: a draft goes out only through /post, which is code, and only
+exactly as it was last shown to him. Showing a draft records a fingerprint of its text; /post refuses
+when the text no longer matches it. There is no way to change a draft: a change is a new draft.
+
+"/post 7 5pm" keeps the same rule: the fingerprint is checked when he gives the time and again when it goes out,
+and the timed job "vidur-publish" posts it at that time. /skip 7 still drops it until then.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import re
+import shutil
+import time
+from pathlib import Path
+
+from . import telegram
+
+STATES = ("new", "shown", "scheduled", "posted", "skipped", "failed")
+LIMITS = {"telegram": telegram.LIMIT, "linkedin": 3000}
+WHERE = {"telegram": "Telegram channel", "linkedin": "LinkedIn, your profile"}
+RESULT_WORDS = (("views", ("view", "impression")), ("likes", ("like", "reaction")), ("comments", ("comment",)),
+                ("reposts", ("repost", "share")), ("follows", ("follower", "follow")))
+
+
+class DraftError(Exception):
+    """The command can't be done. The message says why, in plain words."""
+
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def add(conn, text: str, made_by: str, target: str = "telegram", now: int | None = None, image: str | None = None,
+        source: str | None = None, checks: list[str] | None = None) -> int:
+    text = (text or "").strip()
+    if not text:
+        raise DraftError("A draft needs some text.")
+    if target not in LIMITS:
+        raise DraftError(f"'{target}' is not a place Vidur posts to (telegram, linkedin).")
+    if len(text) > LIMITS[target]:
+        raise DraftError(f"The draft is {len(text):,} characters; a {WHERE[target]} post takes {LIMITS[target]:,} at most.")
+    cur = conn.execute("INSERT INTO drafts (target, text, made_by, created_at, image, source, checks) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (target, text, made_by, int(now or time.time()), image, source,
+                        json.dumps(checks) if checks else None))
+    conn.commit()
+    return cur.lastrowid
+
+
+def get(conn, draft_id) -> dict:
+    try:
+        n = int(str(draft_id).strip().lstrip("#"))
+    except ValueError:
+        raise DraftError(f"'{draft_id}' is not a draft number. See /drafts.") from None
+    row = conn.execute("SELECT * FROM drafts WHERE id = ?", (n,)).fetchone()
+    if row is None:
+        raise DraftError(f"There is no draft #{n}. See /drafts.")
+    return dict(row)
+
+
+def show(conn, draft_id, now: int | None = None) -> str:
+    """The draft exactly as it would go out, framed; records that the owner has now seen this text."""
+    d = get(conn, draft_id)
+    if d["state"] in ("new", "shown"):
+        conn.execute("UPDATE drafts SET state = 'shown', shown_hash = ?, shown_at = ? WHERE id = ?",
+                     (_hash(d["text"]), int(now or time.time()), d["id"]))
+        conn.commit()
+    return framed(d)
+
+
+def _when(ts: int, tz) -> str:
+    d = dt.datetime.fromtimestamp(ts, tz)
+    return f"{d:%a} {d.day} {d:%b}, {d.strftime('%I:%M %p').lstrip('0')}"
+
+
+def framed(d: dict, channel_name: str = "", tz=None) -> str:
+    target = d.get("target") or "telegram"
+    where = f"Telegram: {channel_name}" if target == "telegram" and channel_name else WHERE.get(target, target)
+    when = _when(d["scheduled_at"], tz) if d.get("scheduled_at") and tz else "the time you gave"
+    status = {"new": "", "shown": "", "posted": f"\nAlready posted: {d.get('post_ref') or 'yes'}",
+              "scheduled": f"\nGoes out on {when}. Cancel: /skip {d['id']}",
+              "skipped": "\nDropped with /skip.", "failed": f"\nThe last try failed: {d.get('error')}"}[d["state"]]
+    tail = ""
+    if d["state"] in ("new", "shown", "failed"):
+        tail = f"\n\nPost it: /post {d['id']}" + (f" (or /post {d['id']} 5pm)" if target == "linkedin" else "") \
+               + f"    Drop it: /skip {d['id']}"
+    extra = []
+    if target == "linkedin":
+        extra.append(f"Picture: {Path(d['image']).name} (sent below; /photo {d['id']} swaps it for your screenshot)"
+                     if d.get("image") else f"No picture yet: send a screenshot, then /photo {d['id']}")
+        checks = json.loads(d["checks"]) if d.get("checks") else []
+        if checks:
+            extra.append("Check before posting: " + "; ".join(checks))
+        extra.append(f"{len(d['text']):,} characters.")
+    more = ("\n\n" + "\n".join(extra)) if extra else ""
+    return f"Draft #{d['id']} ({where}), exactly as it will go out:\n\n{d['text']}{more}{tail}{status}"
+
+
+def mark_shown(conn, draft_id, now: int | None = None) -> None:
+    """For code that shows the text itself (the morning brief prints the draft whole)."""
+    d = get(conn, draft_id)
+    conn.execute("UPDATE drafts SET state = 'shown', shown_hash = ?, shown_at = ? WHERE id = ? AND state IN "
+                 "('new', 'shown')", (_hash(d["text"]), int(now or time.time()), d["id"]))
+    conn.commit()
+
+
+def media_line(home, d: dict) -> str:
+    """A "MEDIA:<path>" line that makes Hermes send the draft's picture with the reply (on the server the picture is
+    copied to Hermes' documents folder first, the one place a reply's file can be sent from)."""
+    if not d.get("image") or not Path(d["image"]).is_file():
+        return ""
+    src = Path(d["image"])
+    hermes = Path(home).parent if home else None
+    if hermes is not None and hermes.name == ".hermes":
+        docs = hermes / "cache" / "documents"
+        docs.mkdir(parents=True, exist_ok=True)
+        src = Path(shutil.copy2(src, docs / src.name))
+    return f"\nMEDIA:{src}"
+
+
+def parse_when(text: str, now: int, tz) -> int | None:
+    """ "5pm", "5:30pm", "17:30", "kal 10am", "tomorrow 10am" -> a time ahead. A time already gone today means tomorrow."""
+    t = " ".join(text.lower().split())
+    tomorrow = bool(re.match(r"^(kal|tomorrow)\b", t))
+    t = re.sub(r"^(kal|tomorrow)\s*", "", t)
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", t)
+    if not m:
+        return None
+    h, mi, ap = int(m.group(1)), int(m.group(2) or 0), m.group(3)
+    if ap == "pm" and h < 12:
+        h += 12
+    if ap == "am" and h == 12:
+        h = 0
+    if h > 23 or mi > 59 or (ap is None and m.group(2) is None):
+        return None                               # a bare "5" is unclear: 5 AM or 5 PM?
+    today = dt.datetime.fromtimestamp(now, tz).date()
+    day = today + dt.timedelta(days=1 if tomorrow else 0)
+    ts = int(dt.datetime.combine(day, dt.time(h, mi), tz).timestamp())
+    if ts <= now and not tomorrow:
+        ts += 86400
+    return ts
+
+
+def _check_seen(d: dict) -> None:
+    if d["state"] == "posted":
+        raise DraftError(f"Draft #{d['id']} was already posted: {d['post_ref'] or ''}".strip())
+    if d["state"] == "skipped":
+        raise DraftError(f"Draft #{d['id']} was dropped with /skip. It can't be posted.")
+    if d["state"] == "new" or not d["shown_hash"]:
+        raise DraftError(f"You haven't seen draft #{d['id']} yet. Look at it first: /drafts {d['id']}")
+    if _hash(d["text"]) != d["shown_hash"]:
+        raise DraftError(f"Draft #{d['id']} changed after you saw it, so it was not posted. Look again: /drafts {d['id']}")
+
+
+def _sender(settings, conn, home, d: dict):
+    if (d.get("target") or "telegram") == "linkedin":
+        from . import linkedin
+
+        def send_linkedin(text):
+            try:
+                return linkedin.post(settings, conn, home, text, d.get("image"))
+            except linkedin.LinkedInError as e:
+                raise telegram.SendError(str(e)) from None
+        return send_linkedin
+    chat = settings.get("publish.telegram_channel")
+    if not chat:
+        raise DraftError("No channel is set: publish.telegram_channel in Vidur's settings.")
+    tok = telegram.token(settings)
+    return lambda text: telegram.send(tok, chat, text)
+
+
+def post(conn, settings, draft_id, send=None, now: int | None = None, when: str | None = None, home=None) -> str:
+    """Publish one draft now, or at the time `when` names ("5pm"). `send(text)` posts it (by default to the draft's
+    place). Returns a line for the owner."""
+    now = int(now or time.time())
+    d = get(conn, draft_id)
+    if d["state"] == "posted":
+        return f"Draft #{d['id']} was already posted: {d['post_ref'] or ''}".strip()
+    if d["state"] == "scheduled" and not when:
+        d["state"] = "shown"                       # "/post 7" on a scheduled draft: post it now instead
+    _check_seen(d)
+    if when:
+        at = parse_when(when, now, settings.tz)
+        if at is None:
+            raise DraftError(f"'{when}' is not a time I can read. Write it like /post {d['id']} 5pm, /post {d['id']} "
+                             f"17:30 or /post {d['id']} tomorrow 10am.")
+        conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (at, d["id"]))
+        conn.commit()
+        return (f"Draft #{d['id']} goes out on {_when(at, settings.tz)} ({WHERE.get(d['target'], d['target'])}). "
+                f"Cancel: /skip {d['id']}. Post it now instead: /post {d['id']}")
+    if send is None:
+        send = _sender(settings, conn, home, d)
+    try:
+        result = send(d["text"])
+    except telegram.SendError as e:
+        conn.execute("UPDATE drafts SET state = 'failed', error = ? WHERE id = ?", (str(e)[:300], d["id"]))
+        conn.commit()
+        raise DraftError(f"Draft #{d['id']} was NOT posted. {e}") from None
+    ref = result.get("link") or str(result.get("id") or "")
+    conn.execute("UPDATE drafts SET state = 'posted', posted_at = ?, post_ref = ?, error = NULL, scheduled_at = NULL "
+                 "WHERE id = ?", (now, ref, d["id"]))
+    conn.commit()
+    tail = ""
+    if d.get("target") == "linkedin":
+        tail = (" Put any link in the first comment, not in the post. In 2 days Vidur asks for its numbers "
+                f"(/result {d['id']} 1200 views 35 likes 4 comments).")
+    return f"Posted draft #{d['id']}." + (f" {ref}" if ref else "") + tail
+
+
+def publish_due(settings, conn, home=None, now: int | None = None, send=None) -> list[str]:
+    """What the timed job does every few minutes: post each scheduled draft whose time has come."""
+    now = int(now or time.time())
+    out = []
+    for r in conn.execute("SELECT id FROM drafts WHERE state = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at",
+                          (now,)).fetchall():
+        try:
+            out.append(post(conn, settings, r["id"], send=send, now=now, home=home))
+        except DraftError as e:                   # failed once is enough: it isn't tried again every 5 minutes
+            conn.execute("UPDATE drafts SET state = 'failed', error = ?, scheduled_at = NULL WHERE id = ? AND "
+                         "state = 'scheduled'", (str(e)[:300], r["id"]))
+            conn.commit()
+            out.append(str(e))
+    return out
+
+
+def attach(conn, draft_id, image: str) -> str:
+    d = get(conn, draft_id)
+    if d["state"] not in ("new", "shown", "failed"):
+        raise DraftError(f"Draft #{d['id']} is {d['state']}; a picture can only go on a draft that is still waiting.")
+    conn.execute("UPDATE drafts SET image = ? WHERE id = ?", (image, d["id"]))
+    conn.commit()
+    return f"Picture set on draft #{d['id']}: {Path(image).name}."
+
+
+def skip(conn, draft_id) -> str:
+    d = get(conn, draft_id)
+    if d["state"] == "posted":
+        place = "LinkedIn" if d.get("target") == "linkedin" else "Telegram"
+        raise DraftError(f"Draft #{d['id']} is already posted. Delete it in {place} if you want it gone.")
+    conn.execute("UPDATE drafts SET state = 'skipped', scheduled_at = NULL WHERE id = ?", (d["id"],))
+    conn.commit()
+    return f"Dropped draft #{d['id']}."
+
+
+def record_result(conn, draft_id, text: str, now: int | None = None) -> str:
+    """ "/result 7 1200 views 35 likes 4 comments" -> saved on the draft, for Vidur to learn what works."""
+    d = get(conn, draft_id)
+    if d["state"] != "posted":
+        raise DraftError(f"Draft #{d['id']} isn't posted, so it has no results yet.")
+    got = {}
+    for n, word in re.findall(r"([\d,]+(?:\.\d+)?\s*k?)\s*([a-z]+)", text.lower()):
+        num = float(n.replace(",", "").replace("k", "").strip()) * (1000 if "k" in n else 1)
+        key = next((k for k, words in RESULT_WORDS if any(word.startswith(w) for w in words)), None)
+        if key:
+            got[key] = int(num)
+    if not got:
+        raise DraftError(f"No numbers I can read. Write it like /result {d['id']} 1200 views 35 likes 4 comments.")
+    old = json.loads(d["results"]) if d.get("results") else {}
+    days = round(((now or time.time()) - (d["posted_at"] or 0)) / 86400, 1)
+    conn.execute("UPDATE drafts SET results = ? WHERE id = ?", (json.dumps({**old, **got, "after_days": days}), d["id"]))
+    conn.commit()
+    return f"Saved for draft #{d['id']}: " + ", ".join(f"{v:,} {k}" for k, v in got.items()) + f" ({days} days after)."
+
+
+def asking_results(conn, now: int) -> list[dict]:
+    """LinkedIn posts 2 to 7 days old with no numbers yet: the morning brief asks for them."""
+    return [dict(r) for r in conn.execute(
+        "SELECT id, text, posted_at FROM drafts WHERE target = 'linkedin' AND state = 'posted' AND results IS NULL AND "
+        "posted_at <= ? AND posted_at >= ? ORDER BY posted_at", (now - 2 * 86400, now - 7 * 86400))]
+
+
+def queue(conn, limit: int = 10, tz=None, ids: list | None = None) -> str:
+    """The drafts still waiting, newest first. `ids`, when given, gets their numbers (for the buttons that open them)."""
+    rows = conn.execute("SELECT * FROM drafts WHERE state IN ('new', 'shown', 'failed', 'scheduled') ORDER BY id DESC "
+                        "LIMIT ?", (limit,)).fetchall()
+    if ids is not None:
+        ids.extend(r["id"] for r in rows)
+    if not rows:
+        return "No drafts are waiting."
+    lines = ["Drafts waiting (see one whole with /drafts N):"]
+    for r in rows:
+        first = r["text"].strip().splitlines()[0][:70]
+        place = "LinkedIn" if r["target"] == "linkedin" else "Telegram"
+        state = {"failed": " · last try failed",
+                 "scheduled": f" · goes out {_when(r['scheduled_at'], tz)}" if tz and r["scheduled_at"] else " · scheduled"
+                 }.get(r["state"], "")
+        lines.append(f"#{r['id']} · {place} · {r['made_by']} · {first}{state}")
+    return "\n".join(lines)

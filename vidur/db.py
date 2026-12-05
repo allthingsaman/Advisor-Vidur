@@ -1,0 +1,304 @@
+"""Vidur's database: one SQLite file.
+
+Only the tables this step uses. Each later step adds its own (ideas, drafts, goals …) as a new
+numbered change in MIGRATIONS, so an existing database is upgraded in place and never rebuilt.
+All times are stored as seconds since 1970, in UTC.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+DAY = 86400
+
+MIGRATIONS = [
+    # 1: channels and videos with views over time, collected items, free limits used, the collect log
+    """
+    CREATE TABLE channels (
+        id TEXT PRIMARY KEY, slug TEXT, name TEXT, handle TEXT, role TEXT, niche TEXT,
+        subscribers INTEGER, total_views INTEGER, video_count INTEGER, updated_at INTEGER);
+    CREATE TABLE channel_stats (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, subscribers INTEGER, total_views INTEGER, video_count INTEGER,
+        PRIMARY KEY (channel_id, day));
+    CREATE TABLE videos (
+        id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT, published_at INTEGER,
+        duration_s INTEGER, views INTEGER, likes INTEGER, comments INTEGER, status TEXT,
+        first_seen INTEGER, updated_at INTEGER);
+    CREATE INDEX videos_by_channel ON videos (channel_id, kind, published_at);
+    CREATE TABLE video_views (
+        video_id TEXT NOT NULL, at INTEGER NOT NULL, views INTEGER NOT NULL, PRIMARY KEY (video_id, at));
+    CREATE TABLE items (
+        id INTEGER PRIMARY KEY, source TEXT NOT NULL, topic TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
+        url TEXT, publisher TEXT, published_at INTEGER, happens_at INTEGER, extra TEXT, first_seen INTEGER,
+        UNIQUE (source, topic, key));
+    CREATE INDEX items_by_topic ON items (source, topic, published_at);
+    CREATE TABLE usage (
+        day TEXT NOT NULL, service TEXT NOT NULL, key_name TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0, units INTEGER NOT NULL DEFAULT 0,
+        errors INTEGER NOT NULL DEFAULT 0, blocked_until INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+        PRIMARY KEY (day, service, key_name));
+    CREATE TABLE runs (
+        id INTEGER PRIMARY KEY, part TEXT NOT NULL, started_at INTEGER NOT NULL, seconds REAL, ok INTEGER, note TEXT);
+    """,
+    # 2: the watch list Vidur grows, labels on videos and headlines, ideas with ratings, small saved facts
+    """
+    ALTER TABLE videos ADD COLUMN ignored INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE videos ADD COLUMN topic TEXT;
+    ALTER TABLE videos ADD COLUMN angle TEXT;
+    ALTER TABLE videos ADD COLUMN lang TEXT;
+    ALTER TABLE items ADD COLUMN topic_label TEXT;
+    CREATE INDEX videos_by_topic ON videos (topic, published_at);
+    CREATE TABLE watchlist (
+        channel_id TEXT PRIMARY KEY, name TEXT, follows TEXT NOT NULL, niche TEXT, state TEXT NOT NULL,
+        source TEXT NOT NULL, subscribers INTEGER, hindi_share REAL, fit REAL, median_views INTEGER,
+        uploads_30d INTEGER, hits INTEGER, reason TEXT, country TEXT, audio_hindi REAL, kind TEXT, spoken TEXT,
+        titles TEXT, found_at INTEGER, updated_at INTEGER);
+    CREATE TABLE ideas (
+        id TEXT PRIMARY KEY, channel TEXT NOT NULL, week TEXT NOT NULL, topic TEXT NOT NULL, kind TEXT NOT NULL,
+        angle TEXT, title TEXT, why TEXT, rating INTEGER, parts TEXT, sure TEXT, role TEXT, deadline INTEGER,
+        facts TEXT, state TEXT NOT NULL DEFAULT 'new', made_at INTEGER, updated_at INTEGER,
+        UNIQUE (channel, week, topic, kind));
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    """,
+    # 3: the owner's own private numbers, read through the read-only YouTube connection
+    """
+    CREATE TABLE own_daily (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, content TEXT NOT NULL, views INTEGER, engaged_views INTEGER,
+        minutes REAL, avg_view_s REAL, likes INTEGER, comments INTEGER, shares INTEGER,
+        PRIMARY KEY (channel_id, day, content));
+    CREATE TABLE own_subs (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, gained INTEGER, lost INTEGER, views INTEGER, minutes REAL,
+        PRIMARY KEY (channel_id, day));
+    CREATE TABLE own_traffic (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, source TEXT NOT NULL, views INTEGER, minutes REAL,
+        PRIMARY KEY (channel_id, day, source));
+    CREATE TABLE own_video_stats (
+        channel_id TEXT NOT NULL, video_id TEXT NOT NULL, period TEXT NOT NULL, read_day TEXT, views INTEGER,
+        minutes REAL, avg_view_s REAL, avg_view_pct REAL, subs_gained INTEGER,
+        PRIMARY KEY (channel_id, video_id, period));
+    CREATE TABLE own_reach (
+        channel_id TEXT NOT NULL, day TEXT NOT NULL, video_id TEXT NOT NULL, impressions INTEGER, clicks REAL,
+        PRIMARY KEY (channel_id, day, video_id));
+    """,
+    # 4: posts waiting for the owner's /post, and what happened to each
+    """
+    CREATE TABLE drafts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, target TEXT NOT NULL, text TEXT NOT NULL, made_by TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'new', shown_hash TEXT, shown_at INTEGER, posted_at INTEGER, post_ref TEXT,
+        error TEXT, created_at INTEGER NOT NULL);
+    """,
+    # 5: the owner's marks on ideas ("G12 liya"), and every hot alert that went out
+    """
+    CREATE TABLE marks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, idea_id TEXT NOT NULL, mark TEXT NOT NULL, via TEXT, at INTEGER NOT NULL);
+    CREATE INDEX marks_by_idea ON marks (idea_id, at);
+    CREATE TABLE alerts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, channel TEXT NOT NULL, topic TEXT NOT NULL,
+        idea_id TEXT, title TEXT, facts TEXT, slot TEXT, sent_at INTEGER NOT NULL);
+    CREATE INDEX alerts_by_topic ON alerts (channel, topic, sent_at);
+    """,
+    # 6: comments on the owner's own videos (the text only: no names), and what the free AI sorted each into
+    """
+    CREATE TABLE comments (
+        id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, video_id TEXT, text TEXT NOT NULL, likes INTEGER,
+        replies INTEGER, published_at INTEGER, first_seen INTEGER, kind TEXT, topic TEXT, note TEXT,
+        labelled_at INTEGER, idea_id TEXT);
+    CREATE INDEX comments_by_channel ON comments (channel_id, published_at);
+    """,
+    # 7: his GitHub projects, one line per repository per day (the scoreboard)
+    """
+    CREATE TABLE github_repos (
+        repo TEXT NOT NULL, day TEXT NOT NULL, stars INTEGER, forks INTEGER, release TEXT, pushed_at TEXT,
+        PRIMARY KEY (repo, day));
+    """,
+    # 8: his Instagram accounts, read-only: one line per account per day, and each recent post's numbers
+    """
+    CREATE TABLE ig_daily (
+        account TEXT NOT NULL, day TEXT NOT NULL, followers INTEGER, views INTEGER, reach INTEGER, engaged INTEGER,
+        interactions INTEGER, PRIMARY KEY (account, day));
+    CREATE TABLE ig_media (
+        id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT, caption TEXT, permalink TEXT, posted_at INTEGER,
+        views INTEGER, reach INTEGER, likes INTEGER, comments INTEGER, shares INTEGER, saved INTEGER,
+        avg_watch_s REAL, read_at INTEGER);
+    CREATE INDEX ig_media_by_account ON ig_media (account, posted_at);
+    """,
+    # 9: LinkedIn drafts: a picture, a time to post it, what it was made from, the code check's notes, his results
+    """
+    ALTER TABLE drafts ADD COLUMN image TEXT;
+    ALTER TABLE drafts ADD COLUMN scheduled_at INTEGER;
+    ALTER TABLE drafts ADD COLUMN source TEXT;
+    ALTER TABLE drafts ADD COLUMN checks TEXT;
+    ALTER TABLE drafts ADD COLUMN results TEXT;
+    """,
+    # 10: the scout: what each watch has already sent (a clip, a story, a job), so nothing comes twice
+    """
+    CREATE TABLE scout_seen (
+        watch TEXT NOT NULL, key TEXT NOT NULL, first_seen INTEGER NOT NULL, PRIMARY KEY (watch, key));
+    """,
+    # 11: learning (step 6): his rules for each place Vidur writes, and the clips he picked for ClipKaro
+    """
+    CREATE TABLE rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, place TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
+        via TEXT, made_at INTEGER);
+    CREATE TABLE picks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, watch TEXT NOT NULL, key TEXT NOT NULL, title TEXT, channel_id TEXT,
+        channel TEXT, category TEXT, at INTEGER NOT NULL);
+    CREATE INDEX picks_by_watch ON picks (watch, at);
+    """,
+    # 12: the Instagram auto-DM on one post (4 Dec 2026): each comment seen, and whether its private message went
+    """
+    CREATE TABLE autodm_sent (
+        comment_id TEXT PRIMARY KEY, media_id TEXT, user_id TEXT, username TEXT, text TEXT, commented_at INTEGER,
+        sent_at INTEGER, ok INTEGER, error TEXT, public_reply_id TEXT, state TEXT NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX autodm_by_media ON autodm_sent (media_id, state);
+    """,
+    # 13: auto-DMs have names (4 Dec 2026, "Oracle auto DM off"): which one each comment was seen by
+    """
+    ALTER TABLE autodm_sent ADD COLUMN job TEXT;
+    CREATE INDEX autodm_by_job ON autodm_sent (job, state);
+    """,
+    # 14: the Intelligent auto-DM (5 Dec 2026): per comment its label (wants_it, praise, question, abuse …), what was
+    # done (dm, reply, hide), the public reply's text, whether the AI wrote it, and the writes it took (for the hourly
+    # budget, which counts every DM, reply and hide)
+    """
+    ALTER TABLE autodm_sent ADD COLUMN label TEXT;
+    ALTER TABLE autodm_sent ADD COLUMN actions TEXT;
+    ALTER TABLE autodm_sent ADD COLUMN reply_text TEXT;
+    ALTER TABLE autodm_sent ADD COLUMN ai INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE autodm_sent ADD COLUMN writes INTEGER NOT NULL DEFAULT 0;
+    UPDATE autodm_sent SET writes = 1 + (public_reply_id IS NOT NULL), label = 'wants_it',
+        actions = CASE WHEN public_reply_id IS NULL THEN 'dm' ELSE 'dm,reply' END WHERE state = 'sent';
+    UPDATE autodm_sent SET writes = tries WHERE state = 'failed';
+    CREATE INDEX autodm_by_time ON autodm_sent (sent_at);
+    """,
+]
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open the database (making it if needed) and bring it up to the newest layout."""
+    if str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=30)
+    conn.row_factory = sqlite3.Row
+    if str(path) != ":memory:":
+        conn.execute("PRAGMA journal_mode=WAL")   # the chat and a timed job can use the file at the same time
+    migrate(conn)
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    have = conn.execute("PRAGMA user_version").fetchone()[0]
+    if have > len(MIGRATIONS):
+        raise RuntimeError(f"This database is from a newer Vidur (layout {have}; this code knows {len(MIGRATIONS)}).")
+    for n in range(have, len(MIGRATIONS)):
+        conn.executescript("BEGIN;" + MIGRATIONS[n] + f"PRAGMA user_version = {n + 1}; COMMIT;")
+    return len(MIGRATIONS)
+
+
+def save_channel(conn, c: dict, now: int, day: str | None = None) -> None:
+    """Add or update one channel. With `day`, today's numbers are also kept in the history."""
+    conn.execute(
+        """INSERT INTO channels (id, slug, name, handle, role, niche, subscribers, total_views, video_count, updated_at)
+           VALUES (:id, :slug, :name, :handle, :role, :niche, :subscribers, :total_views, :video_count, :now)
+           ON CONFLICT (id) DO UPDATE SET
+             slug = excluded.slug, name = excluded.name, role = excluded.role, niche = excluded.niche,
+             handle = COALESCE(excluded.handle, handle),
+             subscribers = COALESCE(excluded.subscribers, subscribers),
+             total_views = COALESCE(excluded.total_views, total_views),
+             video_count = COALESCE(excluded.video_count, video_count), updated_at = excluded.updated_at""",
+        {"handle": None, "subscribers": None, "total_views": None, "video_count": None, **c, "now": now})
+    if day and c.get("subscribers") is not None:
+        conn.execute("INSERT OR REPLACE INTO channel_stats VALUES (?, ?, ?, ?, ?)",
+                     (c["id"], day, c["subscribers"], c.get("total_views"), c.get("video_count")))
+
+
+def save_video(conn, v: dict, now: int) -> bool:
+    """Add or update one video, and note its views now if they moved. Returns True for a video not seen before."""
+    is_new = conn.execute("SELECT 1 FROM videos WHERE id = ?", (v["id"],)).fetchone() is None
+    conn.execute(
+        """INSERT INTO videos (id, channel_id, kind, title, published_at, duration_s, views, likes, comments, status,
+                               first_seen, updated_at)
+           VALUES (:id, :channel_id, :kind, :title, :published_at, :duration_s, :views, :likes, :comments, :status,
+                   :now, :now)
+           ON CONFLICT (id) DO UPDATE SET
+             kind = excluded.kind, title = excluded.title, status = excluded.status,
+             published_at = COALESCE(excluded.published_at, published_at),
+             duration_s = COALESCE(excluded.duration_s, duration_s),
+             views = COALESCE(excluded.views, views), likes = COALESCE(excluded.likes, likes),
+             comments = COALESCE(excluded.comments, comments), updated_at = excluded.updated_at""",
+        {"duration_s": None, "likes": None, "comments": None, "status": None, "views": None, **v, "now": now})
+    if v.get("views") is not None:
+        _note_views(conn, v["id"], v["views"], v.get("published_at"), now)
+    return is_new
+
+
+def _note_views(conn, video_id: str, views: int, published_at: int | None, now: int) -> None:
+    """Keep views over time without filling the disk: hourly for a video's first 14 days, daily after that."""
+    last = conn.execute("SELECT at, views FROM video_views WHERE video_id = ? ORDER BY at DESC LIMIT 1",
+                        (video_id,)).fetchone()
+    if last is not None:
+        young = published_at is not None and now - published_at < 14 * DAY
+        gap = 50 * 60 if young else 23 * 3600
+        if views == last["views"] or now - last["at"] < gap:
+            return
+    conn.execute("INSERT OR REPLACE INTO video_views VALUES (?, ?, ?)", (video_id, now, views))
+
+
+def save_items(conn, source: str, topic: str, items: list[dict], now: int) -> int:
+    """Add collected items (news, trends, calendar entries). Returns how many were new."""
+    new = 0
+    for it in items:
+        extra = json.dumps(it["extra"], ensure_ascii=False) if it.get("extra") is not None else None
+        known = conn.execute("SELECT id FROM items WHERE source = ? AND topic = ? AND key = ?",
+                             (source, topic, it["key"])).fetchone()
+        if known is None:
+            conn.execute(
+                """INSERT INTO items (source, topic, key, title, url, publisher, published_at, happens_at, extra,
+                                      first_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (source, topic, it["key"], it["title"], it.get("url"), it.get("publisher"), it.get("published_at"),
+                 it.get("happens_at"), extra, now))
+            new += 1
+        elif it.get("happens_at") is not None:   # a calendar entry can move: keep its newest date
+            conn.execute("UPDATE items SET title = ?, happens_at = ?, extra = ? WHERE id = ?",
+                         (it["title"], it["happens_at"], extra, known["id"]))
+    return new
+
+
+def log_run(conn, part: str, started_at: int, seconds: float, ok: bool, note: str) -> None:
+    conn.execute("INSERT INTO runs (part, started_at, seconds, ok, note) VALUES (?, ?, ?, ?, ?)",
+                 (part, started_at, round(seconds, 2), int(ok), note[:500]))
+
+
+def last_runs(conn) -> list[sqlite3.Row]:
+    """The newest run of each part of the collect."""
+    return conn.execute(
+        "SELECT part, started_at, seconds, ok, note FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY part) "
+        "ORDER BY part").fetchall()
+
+
+def prune(conn, now: int, keep_days: int) -> int:
+    """Drop news and trends older than keep_days, and calendar entries that long past. Returns rows removed."""
+    cut = now - keep_days * DAY
+    n = conn.execute("DELETE FROM items WHERE source IN ('news', 'trends') AND COALESCE(published_at, first_seen) < ?",
+                     (cut,)).rowcount
+    n += conn.execute("DELETE FROM items WHERE source = 'calendar' AND happens_at < ?", (cut,)).rowcount
+    n += conn.execute("DELETE FROM runs WHERE started_at < ?", (cut,)).rowcount
+    n += conn.execute("DELETE FROM items WHERE source = 'topicnews' AND COALESCE(published_at, first_seen) < ?",
+                      (now - max(keep_days, 120) * DAY,)).rowcount      # kept longer: the rating check reads it
+    return n
+
+
+def get_meta(conn, key: str, default=None):
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else default
+
+
+def set_meta(conn, key: str, value) -> None:
+    conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+
+
+def counts(conn) -> dict:
+    return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("channels", "videos", "video_views", "items", "runs")}

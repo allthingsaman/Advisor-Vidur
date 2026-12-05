@@ -1,0 +1,98 @@
+# Vidur
+
+**A personal AI advisor for a YouTube creator. He lives in your Telegram and runs on your own server.**
+
+Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agent), a free, open-source assistant,
+plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
+even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
+
+*Version 1.0.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+and he replies in the language you write in.*
+
+## His four jobs
+
+| Job | What you get |
+|---|---|
+| **Content analyst** | Video ideas for each of your channels, rated from numbers you can see (demand, timing, gap, fit). A script pack for the idea you take: the numbers, the headlines with links, your voice card, the task. Hot-topic alerts, a title check, a 9 AM daily report and a weekly plan file (HTML for the phone, Markdown for another AI agent) |
+| **Publisher** | LinkedIn posts in your voice, written from your real work (git commits, releases, your best videos), with a picture card. Posts for your Telegram channel. **Nothing goes out without your `/post` command or your own two-tap Post button** |
+| **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply |
+| **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills, each with its link |
+
+He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## How it works
+
+```
+You (Telegram) ──► Hermes, on your server ──► the Vidur plugin: persona, tools, commands, guards
+                                                   │
+                         Vidur's core (plain Python) + one SQLite database on the server
+                                                   │
+                  YouTube · news · trends · release calendars · free AI models · LinkedIn · Instagram
+```
+
+- **Your machine, your data.** There is no Vidur server, and the makers receive nothing. Keys live in your own key file.
+- **Read-only where it can be.** The YouTube connection can't upload, edit or delete.
+- **No terminal for the AI.** A guard blocks the terminal, files, code, the browser and sending messages; Vidur's own
+  tools are all the AI gets. Publishing is done by code, on your command.
+- **Free to run.** Free AI models (Groq, Gemini and others, in a key pool that rests a key when it reaches its daily
+  cap), the free YouTube API quota, and a free cloud server are enough.
+
+## Try the core on a laptop
+
+The core runs and is tested without Hermes, without internet and without keys. It needs Python 3.11 or newer and one
+library, PyYAML.
+
+```
+pip install pyyaml
+mkdir -p private && cp settings/vidur.example.yaml private/vidur.yaml   # then fill it in: your name, your channels
+python -m vidur check        read your settings and say what's wrong
+python -m vidur collect      read every source into the database (needs a YOUTUBE_API_KEY)
+python -m vidur ideas        this week's ideas with ratings
+python -m vidur pack M11     write the brief for one idea
+python -m vidur week         the plan for the next 7 days, as HTML and Markdown
+python -m unittest           all tests: no internet, no keys
+```
+
+## Run him for real
+
+1. **A server** that stays on (a free cloud server works), with [Hermes Agent](https://github.com/NousResearch/hermes-agent)
+   installed and talking to your own Telegram bot.
+2. **Keys** in `~/.hermes/.env` on the server: your Telegram bot token, at least one free AI key (Groq or Gemini), a
+   YouTube Data API key. Optional: a Google sign-in app (read-only YouTube Analytics), a LinkedIn app (posting), a Meta
+   app (Instagram), a Tavily key (web search for the auto-DM's answers), Adzuna (India's job sites).
+   `python3 scripts/send-keys.py NAME …` copies keys from your laptop's key file to the server without showing them.
+3. **Settings:** your filled-in `vidur.yaml` goes to `~/.hermes/vidur/vidur.yaml` on the server.
+4. **Your persona:** copy `docs/persona.md` to `private/persona.md` and make section 9 yours (the example is a
+   made-up creator).
+5. **Deploy:** `VIDUR_HOST=<your ssh host> scripts/deploy.sh --restart` copies the plugin, the timed-job scripts and the
+   persona, and checks them on the server.
+6. **Sign-ins:** `scripts/connect-linkedin.sh` and `scripts/connect-instagram.sh <channel>` run the sign-in on the
+   server, so the passes stay there. The Vidur tab in Hermes' configuration page has a Setup checklist with live tests.
+
+## The guides
+
+| Guide | What's inside |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | How Vidur works, the path of a message and of a post, and why nothing is published without your command |
+| [docs/capabilities.md](docs/capabilities.md) | What each of the four jobs gives you, and every command |
+| [docs/ideas.md](docs/ideas.md) | The watch list, how a rating is made, the rating check, the script pack, the weekly plan, posting times, the audit |
+| [docs/persona.md](docs/persona.md) | Who Vidur is, how he talks, the habits he avoids, and the persona file |
+| [docs/building.md](docs/building.md) | How the code is laid out, the tools, the commands, the tab, the database and the tests |
+| [docs/roadmap.md](docs/roadmap.md) | How version 1 was built, step by step, and ideas for later |
+
+## Your own website (needed once, for Google)
+
+Google lets your Google app leave "Testing" only when it has a home page and a privacy policy link.
+The `docs/` folder has the pages (`index.md`, `privacy.md`, `terms.md`). Put them online for free with GitHub Pages:
+
+1. Put your copy of this repo on GitHub under your account, as a public repo.
+2. Go to the repo's **Settings** → **Pages** → **Source: Deploy from a branch**. Pick branch **main**
+   and folder **/docs**, then press **Save**.
+3. A minute later your site is at `https://<github-user>.github.io/<repo>/`. The privacy policy is at
+   `…/<repo>/privacy.html` and the terms are at `…/<repo>/terms.html`.
+
+In the Google app, **Authorized domains** then takes `<github-user>.github.io`.
+
+## Licence
+
+MIT: use it, change it, share it. See [LICENSE](LICENSE).

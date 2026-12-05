@@ -1,0 +1,384 @@
+# What Vidur can do
+
+Vidur's four jobs, what to say to him, what comes free with Hermes, and what he won't do.
+How it works inside is in [architecture.md](architecture.md). His character is in [persona.md](persona.md).
+
+*2 Dec 2026, updated 3 Dec. Built so far: the core code; the content analyst's watch list, ideas with ratings, rating check and*
+*script pack; ideas, packs, hot alerts and the title check on Telegram; the weekly plan file, the audit, comments and the hit rate*
+*([ideas.md](ideas.md)). The other jobs are still a plan. When each part arrives is in [roadmap.md](roadmap.md).*
+
+## In simple words
+
+Vidur lives on your Telegram. He has four jobs:
+
+| Job | In one line | Arrives in |
+|---|---|---|
+| **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | Steps 1–2 |
+| **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 (built 3 Dec 2026; Instagram waits for your sign-in) |
+| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post` | Built 4 Dec 2026 (step 4) |
+| **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | Step 5 |
+
+Behind all four: **he learns** from your marks and results, and **everything about you is a setting**.
+
+---
+
+## What you can say (examples)
+
+| You say | Vidur does |
+|---|---|
+| *"Aaj ke ideas do"* | The top ideas per channel, with format and deadline |
+| *"G1 ka pack bhejo"* | The full video pack for idea G1 |
+| *"Is topic pe Short banau ya long?"* | Format advice with the reason |
+| `/titlecheck <title> \| <thumbnail>` | Checks the title and thumbnail text against plain rules and what works in the niche (built 3 Dec 2026). Better pairs come from Claude Code in the pack |
+| `/week` | The plan for the next 7 days as a file: what to make each day and when to post it (it also comes every Saturday at 7 PM; built 3 Dec 2026) |
+| `/audit gaming` | The channel's last 28 days, ending in one fix |
+| `/comments` | What viewers asked for, corrected and asked in your comments |
+| `/hitrate` | Did the ideas you took become videos, and did they hit |
+| `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026) |
+| *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
+| *A voice note with a thought* | A LinkedIn draft built from your own words |
+| `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
+| *"Is hafte ka hisaab do"*, `/score` | The scoreboard: the last 7 days per channel, Instagram, GitHub; and your goals (built 3 Dec 2026) |
+| `/monetise` | Both YouTube bars per channel, the date you get there at this pace, what 1 Feb needs a day (built 3 Dec 2026) |
+| `/goals`, `/target gaming: 5 shorts a week` | This week's goals (Sunday to Saturday) and how far along; set or drop one (built 3 Dec 2026) |
+| `/weekreview` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
+| *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
+| *"Aaj ke clips dikhao"*, `/clips` | Today's Clip Scout list (`/clips new` for a new one; built 4 Dec 2026) |
+| `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026) |
+| *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
+| `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
+| *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
+| *"Ye AI jaisa laga"*, `/rule linkedin: 'journey' mat likho` | Saves what was wrong as a rule (in the chat it asks for your yes first; built 4 Dec 2026) |
+| `/clip 3` | Clip Scout's video 3 as a ready line for ClipKaro, remembered as your pick (built 4 Dec 2026) |
+| `/learned` | What Vidur has learned about you: your rules, the ideas you take, the clips you pick, your LinkedIn results |
+| `/autodm <reel link>`, `/autodm`, `/autodm oracle`, `/autodm off <reel link>`, `/autodm oracle off` | The Intelligent auto-DM: start one from a reel's link (or say "auto DM this reel <link>"); the list with Stop buttons; how one is going. Askers get your DM and reply, praise a thank-you, questions a short AI reply, abuse and others' links are hidden (built 4 Dec 2026, intelligent in 0.17.0) |
+
+---
+
+## Job 1: Content analyst
+
+**For:** each of your YouTube channels (for example a movie, a gaming and an anime channel), and Reels from the same ideas.
+
+### Your plan (1 Dec 2026): Shorts first
+**The goal right now is audience:** bring the channels back to life and build viewers for the new ones.
+
+**An example first goal: get two of your channels monetised.**
+- Today's bar: **1,000 subscribers** and **4,000 watch hours** in 12 months (or 10 million Shorts views in 90 days).
+- **From 1 Feb 2027 YouTube doubles it for new channels:** 8,000 hours, or 20 million Shorts views. Vidur tracks both lines.
+- **Views in the Shorts feed don't count as watch hours.** Long videos and streams do. So Shorts bring the subscribers, and
+  long videos and streams bring the hours.
+
+| | Each week, per channel |
+|---|---|
+| **Short ideas** | **7** (one a day; your target, 2 Dec 2026) |
+| **Long-video ideas** | **2–4** |
+| **Your 3:1 rule** | Of every 4 ideas, **3 core** (what should bring the most views) and **1 explore** (an experiment to widen the channel, so it isn't stuck on one topic) |
+
+- **A gaming channel:** your streams give you videos and clips already. Vidur's job there is **variety**: ideas beyond whichever game is working right now, so it stays a gaming channel, not a one-game channel.
+- **Core and explore come from the data, per channel:** core = what does best on that channel and the channels it watches; explore = the rest of its niche. Vidur already reads all three channels and the channels each one watches.
+- **Shorts come two ways:** ideas made as Shorts from the start, and clips cut from your long videos and streams with your clipping tool.
+  Vidur marks which long ideas will clip well.
+
+### What you get
+- **The morning brief (7 AM):** top ideas per channel, today's deadlines, and what's releasing soon.
+- **Hot alerts (built 3 Dec 2026):** a video in your niche taking off with a Hindi gap, or big news no channel has covered yet,
+  with a 2-day deadline. In the 7 AM brief, and at 2 PM and 8 PM only when something is hot ([ideas.md](ideas.md), section 7).
+- **Ideas on Telegram (built 3 Dec 2026):** `/ideas`, `/idea G12`, and "G12 liya" to take one: Vidur saves your mark and makes its pack.
+- **Viral finder:** videos that beat their own channel's normal by a wide margin, and what they have in common.
+- **Idea cards:** the idea, why now, the data, the **Hindi gap**, core or explore (your 3:1 rule), the deadline,
+  **the format**, and how sure Vidur is.
+- **The video pack** (on request, about a minute):
+  - **5 hooks, the best 2 word for word,** with scores;
+  - titles and thumbnail text, checked for phone and desktop length;
+  - the plan with timing;
+  - **the full script word for word** at your speed (230 words a minute, measured from 24 of your videos), in your voice;
+  - a **Short script**;
+  - a description draft;
+  - every number with its source.
+- **The weekly plan (built 3 Dec 2026), every Saturday at 7 PM, as a file:** what worked this week, the best times to post
+  (from what worked in your niche and on your channel), and for the coming week, day by day, which video to make and
+  when to post each video and Short, sized to your hours (2 a day per channel; a guide, never a reason to drop a good idea).
+  An HTML to read on the phone and a .md to give another AI agent ([ideas.md](ideas.md), sections 11 and 12).
+- **A channel audit** with one fix per channel, **comments** turned into ideas ("viewers ne maanga"), and **Vidur's hit rate**
+  (sections 13 to 15). Reply drafts for comments are not built: Vidur never replies to a comment.
+
+### Format advice: what the numbers say about a Shorts-first plan
+**For your goal, Shorts first is the right call:** Shorts are how new viewers find a channel. Three things from the 2026 data to keep in mind:
+
+| What the data says | What Vidur does with it |
+|---|---|
+| **Shorts bring discovery; long videos bring nearly all the money.** Shorts pay a small fraction per view | Fine for now, since audience is the goal. Vidur tells you when a channel is ready to lean on long videos |
+| Channels posting Shorts had much stronger long videos than channels with none, but **at 35+ Shorts a month the gain was gone** | Your 7 a week is about 30 a month: just under that line. Vidur keeps it there |
+| A vendor study found **gaming channels grow better on long videos** than on Shorts | For a gaming channel, the stream videos stay the base and Shorts are the hook |
+| **A Short over 1 minute with any copyright claim is blocked worldwide** | Shorts with movie or anime footage stay **under 60 seconds** |
+| Instagram and Facebook now **cut the reach of accounts that mostly re-upload** others' videos; clips with added analysis count as original | Reels get your voice or your take on top, never a bare clip |
+
+For every idea Vidur says **Short, long or both, and why**. Once a month he checks the mix against your real results and tells you bluntly if it isn't working.
+*These numbers come from large studies of mostly English channels. No Hindi-only study exists, so your own results outrank them.*
+
+### How mistakes are kept out
+- **Ratings are made by code, not by an AI,** and tested on last month against a pass mark fixed beforehand.
+  Every idea list says whether the ratings passed ([ideas.md](ideas.md), section 4).
+- **Scripts (your decision, 2 Dec 2026):** until Vidur has a strong model, he writes a **script pack** (the idea, the numbers,
+  the headlines with their links, your voice card, the task), and **Claude Code on your laptop checks the facts and writes the script**.
+- Later, on the server: a second model checks every pack; code forces a rewrite when a number has no source, the timing is off,
+  or a line sounds machine-made.
+
+---
+
+## Job 2: Business advisor and analyst
+
+**The analyst (numbers):**
+- **The scoreboard:** for each channel, uploads, views, subscribers and the best and worst video against your normal;
+  your GitHub projects (stars, releases); LinkedIn numbers you send.
+- **Your private numbers (your yes, 2 Dec 2026):** read-only connections to your **3 YouTube channels** and your
+  **2 Instagram accounts**. They add how many people click, how long they watch, where viewers come from, and how the
+  same clip does on Reels and on Shorts. Vidur reads through them and never posts. The one thing he sends on Instagram
+  is the Intelligent auto-DM on a reel whose link you sent him (Job 3).
+- **The monetisation tracker:** subscribers and watch hours against the bar, and the pace needed to get there.
+- **Goals:** you set a few (for example *"Arjun Movies: 2 long videos a week"*, *"LinkedIn: 3 posts a week"*).
+  Vidur tracks them and tells you plainly where you're behind.
+- **The weekly business review (Sunday):** what worked, what didn't, the one decision waiting on you, and next week's plan sized to your hours.
+- **Opportunity watch:** things worth acting on in your field (a release date, a trend, a paid clipping campaign, a programme you qualify for).
+
+**The advisor (judgment):** ask him anything: *"ye karu ya wo?"* He answers the way [persona.md](persona.md) describes:
+- **one recommendation**;
+- the reason and the numbers behind it;
+- the risk;
+- what would change his mind.
+
+**An honest limit:** free AI models are decent at reasoning from numbers and weak at deep business judgment.
+Vidur's advice is as good as the data he has. **For a decision that costs real money or months, use "Claude se check karao".**
+
+---
+
+## Job 3: Publisher (LinkedIn first)
+
+**The goal:** grow your LinkedIn audience as a builder, with posts that sound like you.
+
+### How it works (built 4 Dec 2026)
+1. **You ask:** `/linkedin`, `/linkedin ClipKaro ne 160 clips nikaale` (your own words come first), or in the chat
+   *"LinkedIn ke liye kuch likho"*.
+2. **Vidur starts from something real,** a numbered list of material gathered by code:
+   - **what you built in your `Vishwakarma` projects** (the work log, below), one line per project;
+   - what you shipped publicly (your public GitHub releases of the last 3 weeks);
+   - a video of yours that beat your normal 3 times or more.
+   The post must be about one of those lines. Your profile card is only background, never the topic.
+3. **The free AI writes the draft** in your LinkedIn voice (the voice card), and two checks read it:
+   - **a code check** for what sounds generated: the ban list (*thrilled, journey, game-changer, Introducing…, not just X
+     but Y …*), long dashes, emoji at a line start, more than 3 hashtags, more than 5 list lines, a link in the post, a
+     length outside 900–2,000 characters, **a number or a person's name that isn't in your material**;
+   - **a fact check by a second free AI** (the checker): any claim your material doesn't back up (a story, a feature,
+     a thank-you).
+   A draft that fails is written once more with the problems named. What is still wrong shows under the draft as
+   **"Check before posting"**. Where a fact is missing he leaves a gap like `[number?]` or `[what was hard?]` for you.
+4. **You get "Draft #7" on Telegram** exactly as it would be posted, with its picture and its character count.
+5. **You post it** (`/post 7`), **time it** (`/post 7 5pm`, `/post 7 kal 10am`), or drop it (`/skip 7`). A draft is
+   never edited: for a different one, ask again (`/linkedin <what to change>`).
+6. **Two to seven days later** the morning brief asks for its numbers (`/result 7 1200 views 35 likes 4 comments`).
+   They are kept with the post, for step 6 to learn what works for you.
+
+### Who he writes as
+You're a software engineer who builds his own AI tools and runs channels. Vidur keeps a **private profile card** made from
+your LinkedIn profile and resume, so posts fit your real experience.
+
+### The work log: from your laptop to Vidur
+Vidur lives on the server and can't see your laptop. So:
+- `scripts/worklog.sh sync` reads the last 7 days of **git commit lines** of every project in your `Vishwakarma` folder
+  (merges and "wip" left out, a long line cut to its first sentence) into one file, `private/worklog.md`, and sends only
+  that file to the server. Your code never leaves the laptop. `scripts/worklog.sh install` does it every day at 21:00;
+- a note by hand: `python3 -m vidur worklog add "ClipKaro: round logos for every brand"`;
+- Vidur reads the last 14 days of it for each draft.
+
+### The image
+Every post gets an image, because posts with real pictures reach more people and generated art is the fastest way to
+look AI-made:
+1. **A clean card drawn by code** comes with every draft: a big line, a small line and your name, 1200 x 1200, dark
+   with an amber bar. The text is always spelled right, because nothing generates it as a picture.
+2. **A real screenshot is better:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
+   last hour and keeps his own copy.
+
+An AI-generated picture is not built (it would look AI-made, the thing we avoid).
+
+### What he follows (from 2026 studies of millions of posts)
+- **2–4 posts a week.** More than about 7 a week lowers the reach of each one.
+- **A picture or a swipeable document with a real screenshot** reaches more people than plain text or video.
+- **Text of 1,000+ characters** does better than a few short lines. The first line has to earn the "see more".
+- **No link in the post body** (it cuts reach by about a fifth to a quarter).
+- **Weekday afternoons,** roughly 3–8 pm, then adjusted to your own results.
+- **Three hashtags or fewer.** No reshares, no "comment YES" bait.
+- **Posts that read as AI-written got 22–45% less engagement** in detector-based studies. This is why the persona work matters.
+
+### The limits you should know
+- **You approve every post.** LinkedIn's rules forbid automated posting, and the design makes it impossible anyway.
+- **LinkedIn doesn't let a personal app read results.** So you send Vidur the numbers or a screenshot.
+- **You reconnect LinkedIn every 60 days** (2 minutes; Vidur reminds you).
+- **No auto-comments, no auto-likes, no hidden browser.** All three can get an account restricted. (The Instagram
+  auto-DM is different: Instagram's official private reply and comment replies, only on a reel you started it for.)
+- **A blunt expectation:** no study promises a follower count. Growth on LinkedIn is slow and steady; reach per post has fallen for most creators since 2024.
+
+### Your Telegram channel (built 3 Dec 2026)
+- **Each morning's brief ends with a ready post** for your channel: the day's most watched
+  new gaming videos from the channels Vidur watches, each with its link.
+- **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **He cannot post it.**
+- **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
+  **`/skip 3`** drops it. `/post` refuses a draft you haven't seen, or one that changed after you saw it.
+
+### The Intelligent auto-DM, Instagram reels (built 4 Dec 2026; intelligent in 0.17.0, 5 Dec 2026)
+- **Your wish:** for a reel like the Oracle free server guide, everyone who asks gets your DM with the link while you
+  sleep, and every other comment gets the right answer: a thank-you, a short reply, or hidden.
+- **Start it with the link:** send the reel's link and say "auto DM this reel" (or `/autodm <link>`). Vidur finds which
+  of your accounts posted it, reads the caption's keyword (`Comment "Guide" For …`), and sends you a card with a
+  suggested DM and reply: **[Use suggested] [Use default] [Stop]**. Or send your own: "DM: … Reply: …", used exactly as
+  you wrote them. If the caption has no link, the suggested DM holds `[your link]` until you send it. With no choice in
+  5 minutes, the default texts go. It only starts for a link you sent yourself.
+- **What each comment gets:**
+  - asks for it (the keyword, link, guide, bhejo, chahiye, mujhe bhi, 🙌, a small typo): your DM, then your public
+    reply (DM first), once per person;
+  - praise (nice, op, mast): a thank-you in turn, plus "Want anything more? DM me 📩";
+  - a question or anything else: a short public reply the free AI writes from the caption and your DM, checked by code
+    (no outside links, prices, dates or promises; a bad one becomes "Thanks for your comment! DM me if you need more
+    help 📩");
+  - abuse, 🖕, someone else's link, spam: hidden, no reply.
+- **They don't need to follow you.** It uses Instagram's own private reply: once per comment, within 7 days of it. If
+  they don't follow you, it lands in their message requests.
+- **Never twice,** and no public reply under a comment you already answered.
+- **2 days** unless you set it. 3 hours before the end a card asks: **[+12 hours] [+1 day] [+2 days] [Let it end]**.
+- **Stop:** `/autodm` lists them with a Stop button each; `/autodm off <link>`, or "Oracle auto DM off" in the chat.
+  Ask "is the oracle auto-DM working?" and Vidur answers from its numbers.
+- **Instagram's limit:** Vidur finds it by himself: 20 writes an hour to start, 10 more after each clean hour, up to
+  120, half after a refusal, with a pause of 15 minutes or more. You hear about it only if a pause is an hour or longer.
+- **Several accounts:** each connected Instagram account works through the same Meta app.
+- **Web search (0.17.1):** for a question the caption can't answer, Vidur looks it up first (Tavily, at most 20
+  searches a day), so "Wrong info, only 2/12 is free" gets a checked answer. Only the comment and the reel's topic go
+  out.
+- The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
+
+### Later
+- **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
+- **Threads and Bluesky:** free, if you want them.
+- **Carousels made for you** from a post's points, drawn by code.
+
+---
+
+## Job 4: Scout
+
+**The goal:** each day, only what is new and worth your time, at a fixed hour. Built 4 Dec 2026 (Vidur 0.10.0).
+
+Every watch sends **once a day at its time**, and **nothing it sent comes again** (it remembers for 30 days). A list
+with nothing new isn't sent at all. Times and on/off change from Telegram with `/watches`; the list itself comes again
+any time with its command (the day's list, or `new` for what came after it).
+
+| Watch | Time | Command | Where it looks |
+|---|---|---|---|
+| **Clip Scout** | 8 AM | `/clips` | YouTube searches, India, Hindi, the last 24 hours, sorted by views |
+| **Tech news** | 10 AM | `/news` | Hacker News front page and Google News |
+| **Jobs** | 11 AM | `/jobs` | Remotive, Himalayas, Remote OK; company job boards you name; Adzuna India once you add its free key |
+| **Your own** (W1, W2 …) | your time | `/watches W1` | Hacker News search and Google News, English and Hindi |
+
+- **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 3),
+  **Mysteries** (top 5) and the **Open Feed** (top 5: any long video taking off, for your clipping campaigns channel).
+  - Code leaves out what can't be clipped: Shorts and videos under 8 minutes; YouTube's categories for music, film,
+    shows, how-to and style (cooking, fashion); songs, episodes, serials, vlogs by title; a spoken language other
+    than Hindi or English; recorded live streams (selling, cooking, prayers), except gaming; your own videos.
+  - The free AI gives the rest a score from 0 to 10 for "can good clips be cut from it"; under 7 is dropped. Each
+    video comes with its views, length, age, one line on the moment worth clipping, and "subscribers se 10x views"
+    when it beat its channel's size. When the AI can't answer, the list comes on views alone and says so.
+  - It costs about 400 of the day's 3,000 YouTube points (4 searches).
+  - *The first list carries one warning, once: these are other people's videos. Clips without permission can bring a
+    copyright claim, and YouTube holds back pay on reused content. Add your own take, or use clipping campaigns
+    where the creator pays.*
+- **Tech news:** the 7 top stories. The same story from many sites is one item; it ranks by how many sites carry it,
+  Hacker News points (100 or more) and freshness, with a nudge for your topics (AI agents, open models, developer
+  tools, YouTube for creators). The free AI adds one line per story on why it matters to you, from your profile card.
+- **Jobs:** only jobs new since the last list. A job counts when its title names one of your roles (full stack,
+  backend, software engineer …), or it asks for 3 of your skills; titles above your level (staff, lead, director …)
+  are left out; it must be remote and open to India (worldwide, India, Asia), or in one of your cities; and no
+  older than 14 days. The same job on two boards comes once. Each shows the place, the pay when given, how old it is,
+  which of your skills it asks for, and the link. **Vidur never applies;** Indeed and LinkedIn Jobs can't be read by a
+  program, so they aren't in it.
+- **Your own watch:** say *"roz 9 baje GTA 6 ki khabar bhejo"* and he shows a sample list and asks first; it starts
+  after your yes. `/watches add GTA 6 9am` starts it at once. Up to 10.
+
+---
+
+## Working with your other tools (2 Dec 2026)
+
+Vidur is one part of your suite. **He stays standalone:** he runs without the other tools and shares no code with them.
+**And everything he makes is ready to hand over:**
+
+| Vidur gives | It goes to | For |
+|---|---|---|
+| A clip pick: `/clip 3` gives the video's link (and your brand, if `scout.clips.clipkaro_brand` is set), ready to paste into a Claude Code chat in your ClipKaro folder, which takes a pasted link as it is | **ClipKaro** | Open Feed and your own channels |
+| The full script, word for word, with timing (`Scripts/<channel>/…md`, written by Claude Code from the pack) | **You on camera**, or **Tulika AI** with your voice on days you can't record (the script file is its input until Tulika has its own) | Any video |
+| The EditKaro brief next to the script (`…-editkaro.md`): the project name and EditKaro's kind of video (review, explainer, talking-head; a vertical Short), the B-roll at each script time, the on-screen text, and a one-line start: `edit this video: "<recording>" --name <name>. Read the brief … first.` | **EditKaro** | The edit |
+| The title, description (with chapters) and tags, inside the EditKaro brief as one block in PostKaro's own `post.json` "text" format, so EditKaro's post step hands them to PostKaro with the finished video | **PostKaro** | Posting |
+
+After you post, Vidur reads the results on YouTube and Instagram himself and learns from them.
+*Fixed on 4 Dec 2026 (step 6), from what each tool reads today: ClipKaro takes a link pasted into its chat, EditKaro
+a recording and its kind of video, PostKaro a `post.json` (EditKaro writes it after the edit). Vidur still shares no
+code with any of them, and runs without them.*
+
+---
+
+## Setup, settings and learning
+
+- **The first meeting:** he asks what to call you, your language, what you want help with, your channels, goals and hours.
+- **Changing anything:** by message, or on the **Vidur tab** of the configuration page (built 4 Dec 2026): Setup shows
+  what is ready and what is missing and runs live tests; Connections signs in to LinkedIn; You holds the settings file
+  (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
+- **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
+  and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (with a second tap, "Yes, post
+  #7 now") / ✖ Skip on a draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
+  when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
+- **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
+  everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is
+  in English. Titles and script hooks stay in Hinglish. Details: [building.md](building.md), "The language line".
+- **Keys and connections** (the Telegram token, AI keys, LinkedIn) are entered on the configuration page, never in chat.
+- **Learning (built 4 Dec 2026):** the AI itself doesn't get smarter; what grows is **what Vidur knows about you**,
+  kept in his database, all of it shown by `/learned` and in the Sunday review:
+  - **Your rules.** Drafts are never edited (a change is a new draft), so your corrections become rules: `/rule
+    linkedin: 'journey' word kabhi mat likho`, `/rule clips: political videos mat bhejo`. Each is for one place
+    (linkedin, script, news, clips) or for every place he writes for you (no place named). From then on every AI
+    prompt of that place carries it, and the packs list your script rules for Claude Code. Said in the chat ("ye AI
+    jaisa laga, …"), the rule waits for your yes. `/rule` lists them, `/rule drop 2` removes one.
+  - **Your picks.** The ideas you take ("G12 liya") and the clips you pick (`/clip 3`). Clip Scout puts videos from
+    channels you picked first and shows its judge your last picks as examples of your taste.
+  - **Your results.** The hit rate of the ideas you took, and your LinkedIn numbers (`/result`): after 3 posts with
+    numbers, the writer is told which post did best and from what kind of material.
+  - What it needs: it starts at zero (no idea taken and no LinkedIn result yet on 4 Dec), and says so until there is
+    enough (5 ideas for a taste line, 3 posts for a LinkedIn pattern).
+
+---
+
+## Free with Hermes
+
+- Chat about anything; quick web research.
+- Voice notes in, and voice replies if you turn them on (`/voice on`).
+- Reminders: *"Kal 10 baje yaad dilana ki thumbnail banana hai."*
+- Search of your past chats.
+- WhatsApp, Discord and other chat apps later, with the same Vidur.
+
+| Command | What it does |
+|---|---|
+| `/post 7`, `/post 7 5pm`, `/skip 7`, `/drafts` | Publish now or at a time, drop, or list drafts (Vidur's) |
+| `/linkedin`, `/photo 7`, `/result 7 …` | A LinkedIn draft, your screenshot on it, its numbers (Vidur's) |
+| `/approve`, `/deny` | Allow or refuse a risky action |
+| `/memory pending` | What Vidur wants to remember; then approve or reject |
+| `/voice on`, `/voice off` | Voice replies |
+| `/update` | Update Hermes |
+
+---
+
+## What Vidur won't do
+
+| He won't | Why |
+|---|---|
+| Publish anything without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. The one job that sends by itself is the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
+| Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit |
+| Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
+| Apply for a job or contact anyone | Your yes first |
+| Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the connections you make) |
+| Read Indeed, or X's feed | Blocked, or paid |
+| Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |
+| Handle passwords or private details in chat | The free AI services may keep what they're sent |

@@ -1,0 +1,10 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "nextPageToken": "EAAaBlBUOkNBVQ",
+  "items": [
+    {"kind": "youtube#playlistItem", "id": "x1", "contentDetails": {"videoId": "vid00000001", "videoPublishedAt": "2027-01-09T12:00:00Z"}},
+    {"kind": "youtube#playlistItem", "id": "x2", "contentDetails": {"videoId": "vid00000002", "videoPublishedAt": "2027-01-05T12:00:00Z"}},
+    {"kind": "youtube#playlistItem", "id": "x3", "contentDetails": {}}
+  ],
+  "pageInfo": {"totalResults": 210, "resultsPerPage": 50}
+}

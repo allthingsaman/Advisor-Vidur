@@ -1,0 +1,5 @@
+{"data": {"Page": {"pageInfo": {"hasNextPage": true}, "airingSchedules": [
+  {"episode": 12, "airingAt": 1799600400, "media": {"id": 9001, "isAdult": false, "popularity": 150000, "format": "TV", "countryOfOrigin": "JP", "title": {"romaji": "Tensai Ryourinin", "english": "The Genius Cook"}}},
+  {"episode": 3, "airingAt": 1799686800, "media": {"id": 9002, "isAdult": false, "popularity": 4000, "format": "TV", "countryOfOrigin": "JP", "title": {"romaji": "Chiisana Mise", "english": null}}},
+  {"episode": 5, "airingAt": 1799690400, "media": {"id": 9003, "isAdult": true, "popularity": 90000, "format": "TV", "countryOfOrigin": "JP", "title": {"romaji": "Otona no Anime", "english": "Grown-up Show"}}}
+]}}}

@@ -1,0 +1,2 @@
+{"candidates": [{"content": {"parts": [{"text": "{\"ok\": true, "}, {"text": "\"problems\": []}"}], "role": "model"}, "finishReason": "STOP"}],
+ "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 9, "totalTokenCount": 39}, "modelVersion": "gemini-3.5-flash"}

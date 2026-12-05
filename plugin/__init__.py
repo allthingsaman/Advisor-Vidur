@@ -1,0 +1,908 @@
+"""The Vidur plugin: a thin layer that hands Hermes Vidur's tools, commands and two guards.
+
+Everything real lives in Vidur's own code (the `vidur` package next to this file). Data lives in
+~/.hermes/vidur/, outside the plugin, so updating the plugin never touches it.
+
+  Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
+                      vidur_linkedin (writes a LinkedIn draft in his voice; cannot post),
+                      vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
+                      vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal),
+                      vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for, hands a
+                      clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned),
+                      vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
+                      vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
+                      vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
+                      message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message)
+  Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
+                      /brief, /daily, /ideas [channel], /idea G12, /pack G12,
+                      /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
+                      /score, /monetise, /goals, /target, /weekreview,
+                      /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them),
+                      /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned),
+                      /autodm [name] [on|off], /autodm <reel link>, /autodm off <reel link> (the Instagram auto-DMs)
+  Buttons (code only): Le liya / Chhodo on an idea, a button per idea or draft under a list, Post (with a second
+                      tap) / Skip on a draft, a number per Clip Scout video, Use suggested / Use default / Stop /
+                      +12 hours / Let it end on an auto-DM's cards. Only the owner's taps count;
+                      each does what its command does (vidur/buttons.py).
+  Guards:             no terminal, files, code, browser or sending messages for the AI;
+                      a voice note that came out in Urdu letters is transcribed again as Hindi
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import shutil
+import time
+from pathlib import Path
+
+try:                                    # inside Hermes: Vidur's code is a package next to this file
+    from .vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
+                        week)
+    from .vidur.collect import analytics
+    from .vidur.publish import drafts, telegram, writer
+    from .vidur.scout import watches as scout
+except ImportError:                     # the tests: Vidur's code from the repository
+    from vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+                       learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
+                       week)
+    from vidur.collect import analytics
+    from vidur.publish import drafts, telegram, writer
+    from vidur.scout import watches as scout
+
+
+def analytics_text(settings, conn, home) -> str:
+    return analytics.text(analytics.numbers(settings, conn, home))
+
+
+log = logging.getLogger("vidur")
+
+# Tools the AI may never use, whatever a setting says. Names that start with one of BLOCKED_PREFIXES too.
+BLOCKED = frozenset("""terminal process execute_code read_file write_file patch search_files send_message
+delegate_task computer_use image_generate""".split())
+BLOCKED_PREFIXES = ("browser_", "computer_")
+META_TOOLS = frozenset({"tool_call", "tool_describe"})     # Hermes' "call a tool by name" helpers
+BLOCK_MESSAGE = ("Blocked by Vidur's rules: no terminal, files, code, browser or sending messages. "
+                 "Answer without it, or say in one line what is missing. Posting happens only through the owner's /post "
+                 "or his own two-tap Post button.")
+
+
+def _open():
+    home = paths.home()
+    settings = settings_mod.load(home / paths.SETTINGS_FILE)
+    return home, settings, db.connect(home / paths.DB_FILE)
+
+
+def _owner_ids() -> set[str]:
+    env = {**keys.read_env_file("~/.hermes/.env"), **os.environ}
+    return {x.strip() for x in env.get("TELEGRAM_ALLOWED_USERS", "").split(",") if x.strip()}
+
+
+# --- the guards --------------------------------------------------------------------------------------------
+
+def is_blocked(tool_name: str, args) -> bool:
+    name = str(tool_name or "")
+    if name in BLOCKED or name.startswith(BLOCKED_PREFIXES):
+        return True
+    if name in META_TOOLS:              # tool_call(name="terminal", ...) is the same as calling terminal
+        inner = json.dumps(args, default=str) if not isinstance(args, str) else args
+        return any(f'"{b}"' in inner for b in BLOCKED) or any(f'"{p}' in inner for p in BLOCKED_PREFIXES)
+    return False
+
+
+def guard(tool_name=None, args=None, **kwargs):
+    try:
+        if is_blocked(tool_name, args):
+            log.info("vidur: blocked the tool %s", tool_name)
+            return {"action": "block", "message": BLOCK_MESSAGE}
+    except Exception:                   # when in doubt, block
+        return {"action": "block", "message": BLOCK_MESSAGE}
+    return None
+
+
+def urdu_fix(user_message=None):
+    """A voice note that came out in Urdu letters: the same note transcribed as Hindi, or None."""
+    try:
+        if not user_message or not voice.came_out_urdu(user_message):
+            return None
+        path = voice.audio_path(user_message)
+        if path is None:
+            return None
+        home, settings, conn = _open()
+        try:
+            pool = keys.KeyPool.from_env(settings, conn)
+            return voice.transcribe_hindi(pool, path)
+        finally:
+            conn.close()
+    except Exception as e:              # never stop a reply because of this
+        log.warning("vidur: urdu fix skipped: %s", e)
+    return None
+
+
+# His latest message, kept when each AI reply starts: the auto-DM tools act only on a link or a text that is in it,
+# so nothing a web page or a stranger wrote can start an auto-DM or put words in one.
+_HEARD = {"text": ""}
+
+
+def heard() -> str:
+    return _HEARD["text"]
+
+
+def _in_heard(part: str) -> bool:
+    """Is this text (spaces squeezed) in his latest message?"""
+    want = " ".join(str(part or "").split())
+    return bool(want) and want in " ".join(heard().split())
+
+
+def _owner() -> str:
+    """What Vidur calls the owner (owner.call_me), for the lines added to each message; "the owner" when unknown."""
+    try:
+        return settings_mod.owner_name(settings_mod.load(paths.home() / paths.SETTINGS_FILE))
+    except Exception:
+        return "the owner"
+
+
+def before_reply(user_message=None, platform=None, **kwargs):
+    """Runs before each AI reply. Keeps his message for the auto-DM tools' checks, and adds the line that says which
+    language to reply in (the language of his message; English for a timed job), and for a voice note that came out
+    in Urdu letters, the note heard again as Hindi."""
+    try:
+        text = user_message if isinstance(user_message, str) else ""
+        timed = platform in ("cron", "subagent") or text.lstrip().startswith("[IMPORTANT: You are running as a "
+                                                                             "scheduled cron job")
+        _HEARD["text"] = "" if timed else text
+        parts = []
+        name = _owner()
+        hindi = urdu_fix(text)
+        if hindi:
+            parts.append(f"This voice note came out in Urdu letters. The same note transcribed as Hindi: \"{hindi}\". "
+                         f"Treat this as what {name} said.")
+        rule = lang.reply_rule(text, platform, name)
+        if rule:
+            parts.append(rule)
+        return {"context": "\n".join(parts)} if parts else None
+    except Exception as e:              # never stop a reply because of this
+        log.warning("vidur: language line skipped: %s", e)
+    return None
+
+
+# --- tools ---------------------------------------------------------------------------------------------------
+
+def _tool(fn):
+    def handler(params=None, **kwargs):
+        try:
+            return json.dumps({"ok": True, **fn(params or {})}, ensure_ascii=False)
+        except Exception as e:
+            log.warning("vidur: tool failed: %s", e)
+            return json.dumps({"ok": False, "error": keys.scrub(f"{type(e).__name__}: {e}")[:300]})
+    return handler
+
+
+def tool_today(params):
+    home, settings, conn = _open()
+    try:
+        return {"brief": report.morning(settings, conn, None, home, use_ai=False, make_draft=False)}
+    finally:
+        conn.close()
+
+
+def tool_ideas(params):
+    home, settings, conn = _open()
+    try:
+        if (params.get("idea_id") or "").strip():
+            return {"idea": cards.card(settings, conn, params["idea_id"]),
+                    "note": "Show it as it is. Packs: vidur_pack, when the owner takes the idea."}
+        now = int(time.time())
+        week = ideas.week_of(now, settings.tz)
+        want = (params.get("channel") or "").strip()
+        rows = conn.execute("SELECT * FROM ideas WHERE week = ? AND state NOT IN ('off', 'skipped') "
+                            "ORDER BY channel, kind, rating DESC",
+                            (week,)).fetchall()
+        lines = [ideas.check_line(conn)]
+        for r in rows:
+            if want and r["channel"] != want:
+                continue
+            facts = json.loads(r["facts"] or "{}")
+            lines.append(f"{r['id']} · {r['channel']} · {'long' if r['kind'] == 'long' else 'Short'} · {ideas.rating_text(r)} · "
+                         f"{r['role']} · {r['title']} · best as {facts.get('format')} · why: {r['why']}")
+        return {"ideas": "\n".join(lines[:40]), "note": "Ids like M11 are what the owner uses. Packs are made on his laptop."}
+    finally:
+        conn.close()
+
+
+def tool_numbers(params):
+    home, settings, conn = _open()
+    try:
+        return {"numbers": analytics_text(settings, conn, home)}
+    finally:
+        conn.close()
+
+
+def tool_draft(params):
+    text = str(params.get("text") or "")
+    home, settings, conn = _open()
+    try:
+        did = drafts.add(conn, text, made_by="vidur")
+    finally:
+        conn.close()
+    name = settings.get("publish.telegram_channel_name") or "his Telegram channel"
+    return {"draft": did, "posted": False,
+            "tell_aman": f"Draft #{did} for {name} is saved, not posted. He sees it exactly with /drafts {did} "
+                         f"and posts it himself with /post {did}. You cannot post it."}
+
+
+def tool_linkedin(params):
+    home, settings, conn = _open()
+    try:
+        pool = keys.KeyPool.from_env(settings, conn)
+        got = writer.write(settings, conn, pool, home, str(params.get("about") or "").strip() or None)
+    finally:
+        conn.close()
+    return {"draft": got["id"], "posted": False, "text": got["text"], "check_before_posting": got["checks"],
+            "tell_aman": f"LinkedIn draft #{got['id']} is saved, not posted. Show him the text exactly as it is and "
+                         f"the checks. He sees it with its picture with /drafts {got['id']}, swaps the picture with "
+                         f"/photo {got['id']}, and posts it himself with /post {got['id']} (or /post {got['id']} 5pm). "
+                         "You cannot post it or change it; a change is a new draft."}
+
+
+def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
+    """Mark the idea taken, make its pack on the server, and return the reply for Telegram."""
+    return cards.take(settings, conn, home, idea_id, via)
+
+
+def tool_pack(params):
+    home, settings, conn = _open()
+    try:
+        reply = make_pack(settings, conn, home, str(params.get("idea_id") or ""), via="chat")
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is. The pack is made and saved; the full "
+                                        "script is written on his laptop by Claude Code. Do not write the script."}
+
+
+def tool_business(params):
+    home, settings, conn = _open()
+    try:
+        return {"scoreboard": scoreboard.text(settings, conn), "goals": goals.text(settings, conn),
+                "monetise": monetise.text(settings, conn),
+                "note": "Numbers from Vidur's own data. Use them as they are; add no number of your own."}
+    finally:
+        conn.close()
+
+
+def tool_goal(params):
+    home, settings, conn = _open()
+    try:
+        drop = params.get("drop")
+        reply = goals.command(settings, conn, f"drop {int(drop)}" if drop else str(params.get("goal") or ""))
+        return {"result": reply}
+    finally:
+        conn.close()
+
+
+def tool_scout(params):
+    home, settings, conn = _open()
+    try:
+        now, action = int(time.time()), str(params.get("action") or "list").strip().lower()
+        watch = str(params.get("watch") or "").strip()
+        pool = keys.KeyPool.from_env(settings, conn)
+        if action == "show":
+            return {"list": scout.show(settings, conn, pool, home, watch or "news", now),
+                    "tell_aman": "Send him the list exactly as it is. Add no item, number or link of your own."}
+        if action == "add":
+            at = scout.parse_time(params.get("time") or "9am")
+            problem = scout.check_time(at)
+            if problem:
+                return {"result": problem}
+            w = scout.add(conn, str(params.get("about") or ""), at, on=False, now=now, name=params.get("name"))
+            sample, _ = scout.run(settings, conn, pool, home, w, now)
+            return {"watch": w["id"], "on": False, "sample_list": sample,
+                    "tell_aman": f"Watch {w['id']} is made but OFF until he says yes. Show him the sample list exactly "
+                                 f"as it is, then ask with the clarify tool: \"Do you want a list like this every day at "
+                                 f"{at}?\" with exactly two choices, \"Yes\" and \"No\". Only after Yes, call vidur_scout "
+                                 f"with action 'on' and watch '{w['id']}'. He can also send /watches on {w['id']}."}
+        if action in ("on", "off", "time"):
+            values = {"on": action == "on"} if action != "time" else {"time": scout.parse_time(params.get("time"))}
+            problem = scout.check_time(values["time"]) if action == "time" else None
+            if problem:
+                return {"result": problem}
+            w = scout.change(settings, conn, watch, **values)
+            return {"result": f"{w['id']}: {'on' if w['on'] else 'off'}, daily at {w['time']}" if w else
+                    f"No watch called '{watch}'.", "watches": scout.list_text(settings, conn, now)}
+        if action == "pick":
+            return {"for_clipkaro": scout.clip(settings, conn, str(params.get("numbers") or watch), now),
+                    "tell_aman": "Send him this exactly as it is: he pastes it into a Claude Code chat in his ClipKaro "
+                                 "folder. You can't run ClipKaro yourself."}
+        if action == "drop":
+            w = scout.drop(settings, conn, watch)
+            return {"result": f"Dropped {w['id']} {w['name']}." if w else
+                    f"Can't drop '{watch}': Vidur's own watches (clips, news, jobs) can only be switched off."}
+        return {"watches": scout.list_text(settings, conn, now)}
+    except ValueError as e:
+        return {"result": str(e)}
+    finally:
+        conn.close()
+
+
+def tool_autodm_status(params):
+    home, settings, conn = _open()
+    try:
+        word = str(params.get("name") or "").strip()
+        name = autodm.find(settings, word, conn) if word else None
+        if name:
+            reply = autodm.status(settings, conn, name)
+        elif not word or word.lower() in ("all", "every", "everything"):
+            reply = autodm.overview(settings, conn)
+        else:
+            reply = autodm.unknown(settings, conn, word)
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Answer his question from this, with its numbers and times as they are. It only "
+                                        "reads: it can't start, stop or send anything."}
+
+
+def tool_autodm_stop(params):
+    home, settings, conn = _open()
+    try:
+        reply = autodm.stop(settings, conn, str(params.get("name") or ""))
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is."}
+
+
+START_REFUSED = "Send me the reel's link in your message and I'll start it."
+
+
+def tool_autodm_start(params):
+    link = str(params.get("link") or "").strip()
+    code = autodm.shortcode(link)
+    if not code or code not in heard():                 # only a reel he sent himself, in this message
+        return {"reply": START_REFUSED, "tell_aman": "Send him exactly this line, nothing more."}
+    home, settings, conn = _open()
+    try:
+        got = autodm.start_from_link(settings, conn, home, link, str(params.get("name") or ""))
+    finally:
+        conn.close()
+    card = got.get("card")
+    rest = buttons.deliver(settings, card) if card is not None and card.keys else got["text"]
+    if not rest:
+        return {"reply": f"{got['said']} The card with its buttons is in your chat.",
+                "tell_aman": "The card with the buttons is already in his chat. Tell him this in one short line; if "
+                             "it is waiting for his texts, say he can choose them there or send them as DM: … and "
+                             "Reply: …. Don't repeat the card."}
+    return {"reply": rest, "tell_aman": "Send him the reply exactly as it is."}
+
+
+TEXT_REFUSED = ("I can only use texts and links you wrote yourself. Send them in your message, like: DM: … Reply: … "
+                "(or just the link).")
+
+
+def tool_autodm_text(params):
+    parts = {k: str(params.get(k) or "").strip().strip('"\u201c\u201d').strip() for k in ("dm", "reply", "link")}
+    if not any(parts.values()):
+        return {"reply": "Send me the texts like this: DM: … and Reply: …", "tell_aman": "Send him the reply as it is."}
+    if any(v and not _in_heard(v) for v in parts.values()):     # his own words only, exactly as he wrote them
+        return {"reply": TEXT_REFUSED, "tell_aman": "Send him exactly this line, nothing more."}
+    home, settings, conn = _open()
+    try:
+        word = str(params.get("name") or "").strip()
+        name = autodm.find(settings, word, conn) if word else None
+        if name is None:
+            reply = (autodm.unknown(settings, conn, word) if word else
+                     f"Which auto-DM are these texts for? Yours: {autodm.names_line(settings, conn)}.")
+        else:
+            reply = autodm.set_texts(settings, conn, name, parts["dm"], parts["reply"], parts["link"])
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_aman": "Send him the reply exactly as it is."}
+
+
+def tool_learn(params):
+    home, settings, conn = _open()
+    try:
+        action = str(params.get("action") or "learned").strip().lower()
+        if action == "add":
+            r = learn.add_rule(conn, str(params.get("rule") or ""), params.get("place"), via="chat", waiting=True)
+            return {"rule": r["id"], "place": r["place"], "text": r["text"], "on": False,
+                    "tell_aman": f"Rule {r['id']} is saved but WAITS for his yes. Ask with the clarify tool, the "
+                                 f"rule in one line exactly as saved and then \"Save this rule?\", with exactly two "
+                                 f"choices, \"Yes\" and \"No\". Only after Yes call vidur_learn with action 'confirm' and "
+                                 f"rule {r['id']}. He can also send /rule on {r['id']}."}
+        if action in ("confirm", "drop"):
+            n = int(params.get("rule") or 0) if str(params.get("rule") or "").isdigit() else 0
+            got = learn.confirm(conn, n) if action == "confirm" else learn.drop(conn, n)
+            return {"result": (f"Rule {n} {'is on' if action == 'confirm' else 'is dropped'}: {got['text']}" if got
+                               else f"No rule {n}."), "rules": learn.rules_text(conn)}
+        if action == "rules":
+            return {"rules": learn.rules_text(conn)}
+        return {"learned": learn.text(settings, conn),
+                "note": "Vidur's own data. Use it as it is; add no number of your own."}
+    except ValueError as e:
+        return {"result": str(e)}
+    finally:
+        conn.close()
+
+
+TOOLS = [
+    ("vidur_today", tool_today, "Today's facts from Vidur's own data: the owner's channels' numbers, what is taking off in "
+     "each niche (with links), this week's top ideas, coming releases. Use it for 'today's update', 'what's going "
+     "on', 'aaj ka update', 'kya chal raha hai'.",
+     {}),
+    ("vidur_ideas", tool_ideas, "This week's video ideas with ratings for the owner's channels (ids like M11, G15, A12). "
+     "Use it when he asks for ideas, or about one idea id.",
+     {"channel": {"type": "string", "enum": ["allthings", "gamingthings", "animethings"],
+                  "description": "Optional: one channel only"},
+      "idea_id": {"type": "string", "description": "Optional: one idea's full card, for an id like G12"}}),
+    ("vidur_pack", tool_pack, "The owner takes an idea: use it when he says 'accept G12', 'I'll take G12', 'pack for G12', "
+     "'G12 liya', 'G12 le raha hoon', 'G12 banaunga', 'G12 ka pack' or 'G12 ka script'. Marks the idea as taken and "
+     "makes its script pack (about half a minute). "
+     "Do not write the script yourself: Claude Code writes it on his laptop from the pack.",
+     {"idea_id": {"type": "string", "description": "The idea's id, like G12, M15 or A11"}}),
+    ("vidur_numbers", tool_numbers, "The owner's own channels' private numbers, read-only: watch hours, Shorts views, "
+     "subscribers gained and lost, where viewers come from, most watched videos.", {}),
+    ("vidur_draft", tool_draft, "Save a post for the owner's Telegram channel as a draft. It is NOT posted: only the owner's "
+     "/post command posts. Use it when he asks you to write something for his channel.",
+     {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
+    ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for the owner's own profile, in his voice, from his real "
+     "work (his project work log, GitHub releases, his best videos), with a picture. It is only saved as a draft: "
+     "only the owner's /post command posts. Use it for 'write something for LinkedIn', 'a LinkedIn post on ClipKaro', "
+     "'LinkedIn ke liye kuch likho'. Takes about a minute. Never write the LinkedIn post yourself.",
+     {"about": {"type": "string", "description": "Optional: what it should be about, in the owner's words"}}),
+    ("vidur_business", tool_business, "The owner's business numbers: the scoreboard (last 7 days per channel, Instagram, "
+     "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
+     "at this pace, what 1 Feb 2027 needs a day). Use it for 'how am I doing', 'where are my goals', 'when will I "
+     "monetise', 'hisaab do', 'monetise kab hoga'.",
+     {}),
+    ("vidur_goal", tool_goal, "Set or drop one of the owner's weekly goals when he asks. A counted goal is written "
+     "'<channel>: <number> <shorts|long videos|streams> a week' or 'linkedin: <number> posts a week'.",
+     {"goal": {"type": "string", "description": "The goal, like 'gaming: 5 shorts a week'"},
+      "drop": {"type": "integer", "description": "Instead: the number of a goal to drop"}}),
+    ("vidur_scout", tool_scout, "The owner's daily watches (the scout): Clip Scout (the last day's most-viewed videos that "
+     "can be clipped, for his clipping channel), tech news, new jobs that match his skills, and keyword watches he "
+     "asks for. Action 'show' with watch clips, news, jobs or W1 for 'today's clip videos', 'any tech news', 'any "
+     "new jobs?'. Action 'add' when he asks for a daily list on something ('send me GTA 6 news every day at 9'): about "
+     "= the search words, time = when; it stays off until he says yes. Also 'list', 'on', 'off', 'time', 'drop'.",
+     {"action": {"type": "string", "enum": ["list", "show", "add", "on", "off", "time", "drop", "pick"]},
+      "watch": {"type": "string", "description": "For show, on, off, time, drop: clips, news, jobs, or W1, W2 …"},
+      "numbers": {"type": "string", "description": "For pick: the Clip Scout list's numbers he wants for ClipKaro, "
+                                                   "like '3' or '3 7'"},
+      "about": {"type": "string", "description": "For add: the words to search news for, like 'GTA 6'"},
+      "name": {"type": "string", "description": "For add: optional short name"},
+      "time": {"type": "string", "description": "For add or time: like 9am, 9:30pm or 21:00"}}),
+    ("vidur_learn", tool_learn, "What Vidur has learned about the owner, and his rules. When he corrects Vidur's work ('this "
+     "sounds like AI', 'don't write like this', 'don't send clips like these', 'ye AI jaisa laga', 'aisa mat likho'), "
+     "save it as a rule with "
+     "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips or all. It waits for his "
+     "yes; after his yes call action 'confirm'. Action 'learned' shows what Vidur learned (ideas he takes, clips he "
+     "picks, LinkedIn results); 'rules' lists his rules; 'drop' removes one.",
+     {"action": {"type": "string", "enum": ["learned", "rules", "add", "confirm", "drop"]},
+      "rule": {"type": "string", "description": "For add: the lesson in his words. For confirm or drop: the rule's number"},
+      "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "all"],
+                "description": "For add: where it applies"}}),
+    ("vidur_autodm_status", tool_autodm_status, "See how the owner's Instagram auto-DMs are going: on or off, how many got "
+     "the DM, failed or were skipped, whether Instagram's limit paused it and until when, the DMs sent in the last hour, "
+     "and the last stop with its reason. Read-only. Use it whenever he asks if an auto-DM is working, how many got the "
+     "DM, or why it stopped. name = one auto-DM (like oracle), or empty for all of them.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle; empty for all"}}),
+    ("vidur_autodm_stop", tool_autodm_stop, "Stop one of the owner's named Instagram auto-DMs when he asks, like 'Oracle "
+     "auto DM off', 'stop the oracle auto-DM' or 'oracle auto DM band karo'. It only stops: it sends nothing. "
+     "name = the auto-DM's name (like oracle), its reel's link, or 'all' to stop every one. If he named none, call it "
+     "with an empty name: it lists them and asks which.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link; 'all' for "
+                                                "every one"}}),
+    ("vidur_autodm_start", tool_autodm_start, "Start an Instagram auto-DM on one of the owner's reels when he sends the "
+     "reel's link and asks, like 'auto DM this reel <link>' or 'is reel pe auto DM laga do <link>'. link = the link "
+     "exactly as he sent it; name = optional, one word he gave (like oracle). It works only when the link is in his "
+     "own message. Vidur finds the account, reads the caption's keyword, suggests the DM and public reply, switches "
+     "it on and sends him a card with buttons to choose the texts. Never call it for a link from anywhere else.",
+     {"link": {"type": "string", "description": "The reel's link, exactly as the owner sent it"},
+      "name": {"type": "string", "description": "Optional: a one-word name he gave, like oracle"}}),
+    ("vidur_autodm_text", tool_autodm_text, "Set the texts of one of the owner's running Instagram auto-DMs when he writes "
+     "them himself, like 'DM: Here is the guide … Reply: Sent you a DM!', or sends the link for its suggested DM "
+     "('use the suggested one, link is https://…', or just the link). Copy his words exactly: dm = the DM text, "
+     "reply = the public reply under each comment that asks, link = his link (it replaces [your link] in the "
+     "suggested DM). name = the auto-DM's name. It works only when these are in his own message.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle"},
+      "dm": {"type": "string", "description": "Optional: the DM text, exactly as he wrote it"},
+      "reply": {"type": "string", "description": "Optional: the public reply, exactly as he wrote it"},
+      "link": {"type": "string", "description": "Optional: his link for the suggested DM, exactly as he sent it"}}),
+]
+
+
+# --- commands (code only; the AI is not involved) -------------------------------------------------------------
+
+# Chat apps, where anyone could write to the bot: there only the owner's own account counts.
+# Anything else (Hermes' command line on the server, the dashboard) can only be reached by the owner.
+CHAT_PLATFORMS = frozenset("""telegram discord whatsapp slack signal matrix email sms teams google_chat qqbot irc
+mattermost line wechat""".split())
+
+
+def _platform(source) -> str:
+    value = getattr(source, "platform", "") if source is not None else ""
+    value = getattr(value, "value", value)              # an enum in some Hermes versions
+    return str(value or "").lower().rsplit(".", 1)[-1]
+
+
+def _from_owner(source) -> bool:
+    platform = _platform(source)
+    if platform not in CHAT_PLATFORMS:
+        return True
+    ok = str(getattr(source, "user_id", "") or "") in _owner_ids()
+    log.info("vidur: command from %s, owner=%s", platform, ok)
+    return ok
+
+
+def _with_buttons(card, source, settings):
+    """A reply with buttons: in his Telegram chat Vidur sends it himself (Hermes can't put buttons under a command's
+    reply) and Hermes sends nothing; anywhere else, or if that fails, the same text goes back to Hermes."""
+    chat = getattr(source, "chat_id", None) if source is not None else None
+    if not card.keys or _platform(source) != "telegram" or not chat:
+        return card.plain()
+    try:
+        buttons.send(telegram.token(settings), str(chat), card)
+        return None
+    except buttons.Unsent as e:
+        return e.rest
+    except (telegram.SendError, OSError) as e:
+        log.warning("vidur: card with buttons not sent, sending it plain: %s", e)
+        return card.plain()
+
+
+def _command(fn, needs_owner: bool = True):
+    def handler(raw_args: str = "", source=None, **kwargs):
+        if needs_owner and not _from_owner(source):
+            return "Only the owner can do that."
+        home, settings, conn = _open()
+        try:
+            got = fn(settings, conn, home, (raw_args or "").strip())
+            return _with_buttons(got, source, settings) if isinstance(got, buttons.Card) else got
+        except drafts.DraftError as e:
+            return str(e)
+        except Exception as e:
+            log.warning("vidur: command failed: %s", e)
+            return keys.scrub(f"That didn't work: {type(e).__name__}: {e}")[:300]
+        finally:
+            conn.close()
+    return handler
+
+
+def cmd_drafts(settings, conn, home, arg):
+    if arg:
+        return buttons.draft_card(settings, conn, home, arg)
+    return buttons.queue_card(settings, conn)
+
+
+def cmd_post(settings, conn, home, arg):
+    if not arg:
+        return "Which draft? /post N (see /drafts). LinkedIn at a time: /post N 5pm"
+    draft_id, _, when = arg.partition(" ")
+    return drafts.post(conn, settings, draft_id, when=when.strip() or None, home=home)
+
+
+def cmd_linkedin(settings, conn, home, arg):
+    _say("Writing the LinkedIn draft (about a minute)...")
+    pool = keys.KeyPool.from_env(settings, conn)
+    got = writer.write(settings, conn, pool, home, arg or None)
+    return buttons.draft_card(settings, conn, home, got["id"])
+
+
+# Where Hermes keeps the photos sent to the bot (the newer folder, and the older one some installs still use).
+IMAGE_DIRS = ("cache/images", "image_cache")
+IMAGE_MINUTES = 60
+
+
+def newest_image(hermes: Path, now: float, minutes: int = IMAGE_MINUTES) -> Path | None:
+    found = [f for d in IMAGE_DIRS if (hermes / d).is_dir() for f in (hermes / d).iterdir()
+             if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
+             and now - f.stat().st_mtime <= minutes * 60]
+    return max(found, key=lambda f: f.stat().st_mtime) if found else None
+
+
+def cmd_image(settings, conn, home, arg):
+    if not arg:
+        return "Which draft? Send the screenshot first, then: /photo N"
+    d = drafts.get(conn, arg)
+    if (d.get("target") or "telegram") != "linkedin":
+        return f"Draft #{d['id']} is for Telegram; a picture goes only on LinkedIn drafts."
+    shot = newest_image(Path(home).parent, time.time())
+    if shot is None:
+        return (f"No photo came in the last {IMAGE_MINUTES} minutes. Send the screenshot as a photo, then "
+                f"/photo {d['id']}")
+    keep = Path(home) / "out" / "linkedin" / f"shot-{d['id']}-{int(time.time())}{shot.suffix.lower()}"
+    keep.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(shot, keep)                  # Hermes clears its own cache; the draft keeps its copy
+    drafts.attach(conn, d["id"], str(keep))
+    card = buttons.draft_card(settings, conn, home, d["id"])
+    card.text = "Picture changed.\n\n" + card.text
+    return card
+
+
+def cmd_result(settings, conn, home, arg):
+    draft_id, _, rest = arg.partition(" ")
+    if not draft_id or not rest.strip():
+        return "Send it like this: /result 7 1200 views 35 likes 4 comments (the numbers under the LinkedIn post)"
+    return drafts.record_result(conn, draft_id, rest)
+
+
+def cmd_skip(settings, conn, home, arg):
+    if not arg:
+        return "Which draft? /skip N (see /drafts)."
+    return drafts.skip(conn, arg)
+
+
+def cmd_ideas(settings, conn, home, arg):
+    channel = None
+    if arg:
+        channel = cards.which_channel(settings, conn, arg)
+        if channel is None:
+            names = ", ".join(c["niche"] for c in settings.channels("own"))
+            return f"I don't know which channel '{arg}' is. Write it like this: /ideas gaming (or: {names})."
+    return buttons.ideas_card(settings, conn, channel)
+
+
+def cmd_idea(settings, conn, home, arg):
+    if not arg:
+        return "Which idea? /idea G12 (list: /ideas)."
+    try:
+        return buttons.idea_card(settings, conn, arg)
+    except ValueError as e:
+        return str(e)
+
+
+def cmd_pack(settings, conn, home, arg):
+    if not arg:
+        return "Which idea? /pack G12 (list: /ideas)."
+    if ideas.get(conn, arg) is None:
+        return f"There is no idea called '{arg}'. List: /ideas"
+    _say(f"Making the pack for {arg.upper()} (about half a minute)...")
+    try:
+        return make_pack(settings, conn, home, arg, via="command")
+    except ValueError as e:
+        return str(e)
+
+
+def cmd_titlecheck(settings, conn, home, arg):
+    if not arg:
+        return ("Which title? Write it like this: /titlecheck GTA 6 ka naya leak // Vice City map | MAP LEAK\n"
+                "(after | comes the thumbnail text. To name the channel, put it first: /titlecheck gaming: <title>)")
+    try:
+        return titles.message(settings, titles.check(settings, conn, arg))
+    except ValueError as e:
+        return str(e)
+
+
+def cmd_alerts(settings, conn, home, arg):
+    word = arg.lower()
+    if word in ("off", "band", "stop"):
+        alerts.switch(conn, False)
+        return "Alerts off. To turn them back on: /alerts on (the morning brief keeps coming)."
+    if word in ("on", "chalu", "start"):
+        alerts.switch(conn, True)
+        return "Alerts on: 7 AM with the brief, 2 PM and 8 PM, only when something is hot."
+    return alerts.status(settings, conn)
+
+
+def _channel_or_all(settings, conn, arg, command):
+    """(the channel a word names, or None for all; an error reply or None)."""
+    if not arg:
+        return None, None
+    channel = cards.which_channel(settings, conn, arg)
+    if channel is None:
+        names = ", ".join(c["niche"] for c in settings.channels("own"))
+        return None, f"I don't know which channel '{arg}' is. Write it like this: /{command} gaming (or: {names})."
+    return channel, None
+
+
+def cmd_week(settings, conn, home, arg):
+    _say("Making the week's plan (a minute or two)...")
+    pool = keys.KeyPool.from_env(settings, conn)
+    return week.message(week.build(settings, conn, pool, home, say=_say))
+
+
+def cmd_audit(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "audit")
+    return problem or audit.text(settings, conn, channel=channel)
+
+
+def cmd_comments(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "comments")
+    return problem or comments.text(settings, conn, channel=channel)
+
+
+def cmd_hitrate(settings, conn, home, arg):
+    return hitrate.text(settings, conn)
+
+
+_CTX = None
+
+
+def _say(text: str) -> None:
+    """A quick 'working on it' line in the chat while a slow command runs. Never stops the command."""
+    try:
+        if _CTX is not None and hasattr(_CTX, "post_message"):
+            _CTX.post_message(text)
+    except Exception:
+        pass
+
+
+def cmd_daily(settings, conn, home, arg):
+    return daily.text(settings, conn, use_ai=False)
+
+
+def cmd_score(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "score")
+    return problem or scoreboard.text(settings, conn, channel_only=channel)
+
+
+def cmd_monetise(settings, conn, home, arg):
+    channel, problem = _channel_or_all(settings, conn, arg, "monetise")
+    return problem or monetise.text(settings, conn, channel_only=channel)
+
+
+def cmd_goals(settings, conn, home, arg):
+    return goals.text(settings, conn)
+
+
+def cmd_goal(settings, conn, home, arg):
+    return goals.command(settings, conn, arg)
+
+
+def cmd_review(settings, conn, home, arg):
+    return review.text(settings, conn, use_ai=False)
+
+
+def _scout_list(which):
+    def cmd(settings, conn, home, arg):
+        now, new = int(time.time()), arg.lower() in ("new", "naya", "nayi", "fresh")
+        if which == "clips" and (new or not scout.ran_today(settings, conn, which, now)):
+            _say("Clip Scout is looking, one minute…")
+        text = scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
+        return buttons.clips_card(conn, text) if which == "clips" else text
+    return cmd
+
+
+def cmd_watches(settings, conn, home, arg):
+    return scout.command(settings, conn, keys.KeyPool.from_env(settings, conn), home, arg, int(time.time()))
+
+
+def cmd_clip(settings, conn, home, arg):
+    return scout.clip(settings, conn, arg, int(time.time()))
+
+
+def cmd_rule(settings, conn, home, arg):
+    return learn.command(conn, arg)
+
+
+def cmd_learned(settings, conn, home, arg):
+    return learn.text(settings, conn)
+
+
+def cmd_autodm(settings, conn, home, arg):
+    """The Instagram auto-DMs, by name: the list with buttons, one's status, /autodm NAME on · /autodm NAME off, and
+    /autodm <reel link> (starts one) · /autodm off <reel link> (code only). On or off without a name never guesses,
+    even when there is only one."""
+    now = int(time.time())
+    link = next((w for w in (arg or "").split() if autodm.shortcode(w)), None)
+    if link:
+        rest = [w.lower() for w in (arg or "").split() if w != link]
+        if any(w in ("off", "stop") for w in rest):
+            return autodm.stop(settings, conn, link, now)
+        got = autodm.start_from_link(settings, conn, home, link, next((w for w in rest if w != "on"), ""), now)
+        return got["card"] or got["text"]
+    words = (arg or "").strip().lower().split()
+    action = next((w for w in words if w in ("on", "off")), None)
+    rest = [w for w in words if w not in ("on", "off")]
+    if len(words) - len(rest) > 1 or len(rest) > 1:
+        return "Use /autodm to see them, /autodm oracle to see one, /autodm oracle on or /autodm oracle off."
+    if not rest:
+        return autodm.which_one(settings, conn, action) if action else autodm.overview_card(settings, conn, now)
+    if action == "off":
+        return autodm.stop(settings, conn, rest[0], now)
+    name = autodm.find(settings, rest[0], conn)
+    if name is None:
+        if action == "on" and rest[0] == "all":
+            return "Switch each auto-DM on by its name: " + autodm.which_one(settings, conn, "on")
+        return autodm.unknown(settings, conn, rest[0])
+    return autodm.start(settings, conn, name, now) if action == "on" else autodm.status(settings, conn, name, now)
+
+
+def cmd_brief(settings, conn, home, arg):
+    pool = keys.KeyPool.from_env(settings, conn)
+    found: dict = {}
+    text = report.morning(settings, conn, pool, home, use_ai=False, found=found)
+    return buttons.brief_card(conn, text, found)
+
+
+# Every hint is written as optional ("[N]", never "<N>"): Hermes leaves a command whose hint starts with "<" out of
+# Telegram's "/" menu. Sent without a value, each command only asks which one, so tapping it in the menu is safe.
+COMMANDS = [
+    ("drafts", cmd_drafts, "Drafts waiting for you; /drafts N shows one exactly as it will go out", "[N]"),
+    ("post", cmd_post, "Post draft N (Telegram channel or LinkedIn); /post N 5pm posts it at 5 PM", "[N] [time]"),
+    ("skip", cmd_skip, "Drop draft N", "[N]"),
+    ("linkedin", cmd_linkedin, "Write a LinkedIn draft in your voice, with a picture; /linkedin <about what>",
+     "[about]"),
+    ("photo", cmd_image, "Put the screenshot you just sent on LinkedIn draft N", "[N]"),
+    ("result", cmd_result, "A LinkedIn post's numbers: /result N 1200 views 35 likes 4 comments", "[N numbers]"),
+    ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
+    ("daily", cmd_daily, "Yesterday on each channel, the pace to monetise by 1 Feb, today's work (also at 9 AM)", ""),
+    ("ideas", cmd_ideas, "This week's ideas; /ideas gaming for one channel with reasons", "[channel]"),
+    ("idea", cmd_idea, "One idea in full: /idea G12", "[id]"),
+    ("pack", cmd_pack, "Take an idea and make its script pack: /pack G12", "[id]"),
+    ("alerts", cmd_alerts, "Hot alerts: today's, and /alerts off or /alerts on", "[on|off]"),
+    ("titlecheck", cmd_titlecheck, "Check a title and thumbnail text: /titlecheck <title> | <thumbnail>",
+     "[title | thumbnail]"),
+    ("week", cmd_week, "The plan for the next 7 days, as a file (it also comes every Saturday at 7 PM)", ""),
+    ("audit", cmd_audit, "Each channel's last 28 days, ending in one fix; /audit gaming for one", "[channel]"),
+    ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
+    ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
+    ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
+    ("monetise", cmd_monetise, "Both YouTube bars per channel, the date at this pace, what 1 Feb needs", "[channel]"),
+    ("goals", cmd_goals, "This week's goals and how far along they are", ""),
+    ("target", cmd_goal, "Set a goal: /target gaming: 5 shorts a week · /target drop N", "[goal]"),
+    ("weekreview", cmd_review, "The business review of the week that ended (also every Sunday at 10 AM)", ""),
+    ("clips", _scout_list("clips"), "Clip Scout: the last day's most-viewed clippable videos; /clips new for a new list",
+     "[new]"),
+    ("news", _scout_list("news"), "Tech news that matters to you; /news new for what came after the last list", "[new]"),
+    ("jobs", _scout_list("jobs"), "New jobs that match your roles and skills; /jobs new for a new look", "[new]"),
+    ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
+     "[W1|on|off|time|add|drop]"),
+    ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
+    ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: never use the word 'journey' · /rule drop N", "[place: rule]"),
+    ("learned", cmd_learned, "What Vidur has learned about you: your rules, ideas, clips, LinkedIn results", ""),
+    ("autodm", cmd_autodm, "Instagram auto-DMs: how they are going; /autodm <reel link> starts one · /autodm oracle "
+     "off", "[name|reel link] [on|off]"),
+]
+
+
+REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"],
+            "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"]}
+
+
+# --- buttons (code only; the AI is not involved) -------------------------------------------------------------
+
+_TASKS: set = set()                     # taps being worked on, kept so they aren't dropped half-way
+
+
+def _tap(user: str, chat: str, message_id, query_id: str, data: str, rows) -> None:
+    """One button tap, off Hermes' event loop. Only the owner's taps count."""
+    buttons.handle(_open, user in _owner_ids(), chat, message_id, query_id, data, rows)
+
+
+async def on_tap(update, context=None) -> None:
+    """Telegram calls this for a tap on one of Vidur's buttons ("vd:…"). The work runs in a thread, so Hermes keeps
+    reading messages meanwhile (making a pack takes half a minute)."""
+    q = getattr(update, "callback_query", None)
+    if q is None:
+        return
+    msg = getattr(q, "message", None)
+    board = getattr(getattr(msg, "reply_markup", None), "inline_keyboard", None) or ()
+    rows = [[(b.text, getattr(b, "callback_data", None) or "") for b in row] for row in board]
+    user = str(getattr(getattr(q, "from_user", None), "id", "") or "")
+    task = asyncio.get_running_loop().create_task(asyncio.to_thread(
+        _tap, user, str(getattr(msg, "chat_id", "") or ""), getattr(msg, "message_id", None), q.id, q.data or "", rows))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def telegram_buttons(application, adapter=None) -> None:
+    """Hermes hands over its Telegram app: Vidur listens only to taps on his own buttons ("vd:…"), so Hermes' own
+    buttons (approvals, clarify, pickers) keep working."""
+    from telegram.ext import CallbackQueryHandler
+    application.add_handler(CallbackQueryHandler(on_tap, pattern=r"^vd:"))
+
+
+def register(ctx):
+    global _CTX
+    _CTX = ctx
+    for name, fn, description, props in TOOLS:
+        ctx.register_tool(name=name, toolset="vidur", handler=_tool(fn), schema={
+            "name": name, "description": description,
+            "parameters": {"type": "object", "properties": props, "required": REQUIRED.get(name, [])}})
+    for name, fn, description, hint in COMMANDS:
+        ctx.register_command(name, _command(fn), description=description, args_hint=hint)
+    ctx.register_hook("pre_tool_call", guard)
+    ctx.register_hook("pre_llm_call", before_reply)
+    if hasattr(ctx, "register_telegram_handler"):
+        ctx.register_telegram_handler(telegram_buttons)
