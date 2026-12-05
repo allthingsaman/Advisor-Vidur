@@ -12,16 +12,17 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
                       vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
-                      message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message)
-  Commands, code only: /drafts [N], /post N [time], /skip N, /linkedin [about], /photo N, /result N,
+                      message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message),
+                      vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post)
+  Commands, code only: /drafts [N], /post N [time], /skip N, /fill N <his words>, /linkedin [about], /photo N, /result N,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
                       /score, /monetise, /goals, /target, /weekreview,
                       /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them),
                       /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned),
                       /autodm [name] [on|off], /autodm <reel link>, /autodm off <reel link> (the Instagram auto-DMs)
-  Buttons (code only): Le liya / Chhodo on an idea, a button per idea or draft under a list, Post (with a second
-                      tap) / Skip on a draft, a number per Clip Scout video, Use suggested / Use default / Stop /
+  Buttons (code only): Le liya / Chhodo on an idea, a button per idea or draft under a list, Post (one tap) / Skip on a
+                      draft, a number per Clip Scout video, Use suggested / Use default / Stop /
                       +12 hours / Let it end on an auto-DM's cards. Only the owner's taps count;
                       each does what its command does (vidur/buttons.py).
   Guards:             no terminal, files, code, browser or sending messages for the AI;
@@ -244,7 +245,8 @@ def tool_linkedin(params):
             "tell_aman": f"LinkedIn draft #{got['id']} is saved, not posted. Show him the text exactly as it is and "
                          f"the checks. He sees it with its picture with /drafts {got['id']}, swaps the picture with "
                          f"/photo {got['id']}, and posts it himself with /post {got['id']} (or /post {got['id']} 5pm). "
-                         "You cannot post it or change it; a change is a new draft."}
+                         "You cannot post it. When he answers one of its [gaps], use vidur_fill with his words; any "
+                         "other change is a new draft."}
 
 
 def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
@@ -399,6 +401,36 @@ def tool_autodm_text(params):
     return {"reply": reply, "tell_aman": "Send him the reply exactly as it is."}
 
 
+FILL_REFUSED = ("I can only put your own words into a draft's gap. Send them in your message, like: "
+                "/fill 10 getting the deploy key right took three tries")
+
+
+def tool_fill(params):
+    answer = str(params.get("answer") or "").strip().strip('"\u201c\u201d').strip()
+    if not answer or not _in_heard(answer):             # his own words only, exactly as he wrote them
+        return {"reply": FILL_REFUSED, "tell_aman": "Send him exactly this line, nothing more."}
+    home, settings, conn = _open()
+    try:
+        raw = str(params.get("draft") or "").strip().lstrip("#")
+        did = int(raw) if raw.isdigit() else writer.open_gap_draft(conn)
+        if did is None:
+            return {"reply": "No draft is waiting with a [gap] to fill. See /drafts.",
+                    "tell_aman": "Send him the reply exactly as it is."}
+        try:
+            writer.fill(settings, conn, keys.KeyPool.from_env(settings, conn), did, answer)
+        except drafts.DraftError as e:
+            return {"reply": str(e), "tell_aman": "Send him the reply exactly as it is."}
+        card = buttons.draft_card(settings, conn, home, did)
+    finally:
+        conn.close()
+    rest = buttons.deliver(settings, card)
+    if not rest:
+        return {"reply": f"Draft #{did} now has your answer. Its new card, with Post and Skip, is in your chat.",
+                "tell_aman": "The new draft card with its buttons is already in his chat. Tell him this in one short "
+                             "line. Don't repeat the card. It is NOT posted: only his Post button or /post posts it."}
+    return {"reply": rest, "tell_aman": "Send him the reply exactly as it is. It is NOT posted."}
+
+
 def tool_learn(params):
     home, settings, conn = _open()
     try:
@@ -442,6 +474,12 @@ TOOLS = [
      {"idea_id": {"type": "string", "description": "The idea's id, like G12, M15 or A11"}}),
     ("vidur_numbers", tool_numbers, "The owner's own channels' private numbers, read-only: watch hours, Shorts views, "
      "subscribers gained and lost, where viewers come from, most watched videos.", {}),
+    ("vidur_fill", tool_fill, "The owner answers a gap in one of his drafts: the part in square brackets that ends "
+     "with a question mark, like [what was hard?] or [number?]. Use it when he tells you what goes in a draft's gap. "
+     "Pass his answer copied exactly from his message, and the draft number if he gave one. Vidur rewrites the draft "
+     "with his answer and sends him its new card. It is NOT posted: only his Post button or /post posts it.",
+     {"answer": {"type": "string", "description": "His answer, copied exactly from his message"},
+      "draft": {"type": "string", "description": "Optional: the draft's number, like 10"}}),
     ("vidur_draft", tool_draft, "Save a post for the owner's Telegram channel as a draft. It is NOT posted: only the owner's "
      "/post command posts. Use it when he asks you to write something for his channel.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
@@ -579,6 +617,22 @@ def cmd_post(settings, conn, home, arg):
         return "Which draft? /post N (see /drafts). LinkedIn at a time: /post N 5pm"
     draft_id, _, when = arg.partition(" ")
     return drafts.post(conn, settings, draft_id, when=when.strip() or None, home=home)
+
+
+def cmd_fill(settings, conn, home, arg):
+    """/fill N <his words>: his answer to draft N's [gap?]. /fill <his words>: the newest draft with a gap."""
+    first, _, rest = (arg or "").strip().partition(" ")
+    if first.lstrip("#").isdigit():
+        did, answer = int(first.lstrip("#")), rest
+    else:
+        did, answer = writer.open_gap_draft(conn), arg or ""
+        if did is None:
+            return "No draft is waiting with a [gap] to fill. See /drafts."
+    if not answer.strip():
+        return f"Write your answer after the number: /fill {did} <what goes in the gap>"
+    _say(f"Putting your answer into draft #{did}...")
+    writer.fill(settings, conn, keys.KeyPool.from_env(settings, conn), did, answer)
+    return buttons.draft_card(settings, conn, home, did)
 
 
 def cmd_linkedin(settings, conn, home, arg):
@@ -821,6 +875,8 @@ COMMANDS = [
     ("drafts", cmd_drafts, "Drafts waiting for you; /drafts N shows one exactly as it will go out", "[N]"),
     ("post", cmd_post, "Post draft N (Telegram channel or LinkedIn); /post N 5pm posts it at 5 PM", "[N] [time]"),
     ("skip", cmd_skip, "Drop draft N", "[N]"),
+    ("fill", cmd_fill, "Your answer to a draft's [gap]: /fill N <your words>; Vidur rewrites it and shows it again",
+     "[N] [your words]"),
     ("linkedin", cmd_linkedin, "Write a LinkedIn draft in your voice, with a picture; /linkedin <about what>",
      "[about]"),
     ("photo", cmd_image, "Put the screenshot you just sent on LinkedIn draft N", "[N]"),
@@ -857,7 +913,7 @@ COMMANDS = [
 
 
 REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"],
-            "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"]}
+            "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"], "vidur_fill": ["answer"]}
 
 
 # --- buttons (code only; the AI is not involved) -------------------------------------------------------------

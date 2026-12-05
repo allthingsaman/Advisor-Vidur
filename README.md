@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.1.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.2.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -24,7 +24,24 @@ and he replies in the language you write in.*
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
 
-## New in 1.1.0: Vidur's own posts
+## New in 1.2: real pictures, square posts
+
+- **A real picture behind every Instagram post.** For a film, a series or a person, the picture comes from The Movie
+  Database (with a free TMDB key); for a game, from its store page; otherwise from the story's own news page or the
+  web search. Other people's social media posts and small, blurry pictures are never used.
+- **Never posted as found.** The picture is cropped to a 1080 x 1080 square and Vidur draws his own layers over it: the
+  account's name, the headline, one line, the source and his round mark in the bottom-right corner.
+- **Five looks, taking turns:** the photo full and the text over it, the photo on top and the text below, the photo
+  framed on a blurred copy of itself, one big number from the story, or text only. A tall poster is always framed, and
+  a small picture is never stretched. With no good picture, the post still goes out as a text card.
+- **Credits in every caption.** The caption names the news sources and where the picture came from, and ends with
+  the story's own popular hashtags (five at most, Instagram's limit).
+- **LinkedIn cards with pictures too.** A post about one of your projects gets the biggest picture of that project's
+  README on GitHub (a screenshot, say); a post on the day's tech news gets the article's own picture. The credit is on
+  the card. With no fitting picture it is the clean text card, as before.
+- **He learns which look works.** The Sunday review names the look that reached the most people.
+
+## New in 1.1: Vidur's own posts
 
 - **One tap.** The 📤 Post button under a draft posts it at once. No second "are you sure" tap.
 - **Instagram posts from the day's news**, at the times you set for each account (three a day works well). Each one
@@ -34,19 +51,27 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
   its time.
 - **A LinkedIn card every evening** (never before 7 PM), written from the day's real work in your own projects, or
   from the day's tech news when there was no work. It posts only when you tap Post.
+- **Gaps are yours.** Where the material doesn't say something (like what was hard), the draft leaves a gap in square
+  brackets. Answer it with `/fill 7 <your words>`, or in the chat, and he rewrites the post with your words. Tap Post
+  without answering and the gap is left out. A gap never goes out.
 - **Signed and marked.** Every post he writes ends with his signature, and every card carries his round picture.
 - **He learns from reach.** Each post's reach is saved, and the Sunday review shows which kinds of post and which
   times did best, so he leans toward them.
 
 ## See him
 
-The cards are drawn by Vidur's own code, with no design tool and no paid service. These two are examples:
+The posts are drawn by Vidur's own code, with no design tool and no paid service. Three of the five looks, from real
+news (the first two are the same story in two looks; the account name is made up):
 
 <p>
-  <img src="docs/images/card-instagram.jpg" width="41%" alt="An example Instagram card: the account name, a bold headline, one line on why it matters, the source and date, and Vidur's round picture in the corner">
-  &nbsp;
-  <img src="docs/images/card-linkedin.png" width="52%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner">
+  <img src="docs/images/post-split.jpg" width="32%" alt="An example Instagram post in the split look: the film's picture on the top half, the account name over it, the headline, one line and the source on the account's colour below, and Vidur's round picture in the corner">
+  <img src="docs/images/post-framed.jpg" width="32%" alt="An example Instagram post in the framed look: the film's picture whole, with rounded corners, on a blurred copy of itself, the headline, one line and the source below, and Vidur's round picture in the corner">
+  <img src="docs/images/card-instagram.jpg" width="32%" alt="An example Instagram post in the number look: the account name, one big number from the story, a bold headline, one line, the source and date, and Vidur's round picture in the corner">
 </p>
+
+And the clean LinkedIn card, for a post with no fitting picture:
+
+<p><img src="docs/images/card-linkedin.png" width="40%" alt="An example LinkedIn card: a bold headline, one line, your name, and Vidur's round picture in the corner"></p>
 
 The Vidur tab on Hermes' own configuration page: a setup checklist with live tests, your connections, your settings,
 the post queue and the persona. It can't post anything; posting stays on Telegram.
@@ -92,7 +117,8 @@ python -m unittest           all tests: no internet, no keys
    installed and talking to your own Telegram bot.
 2. **Keys** in `~/.hermes/.env` on the server: your Telegram bot token, at least one free AI key (Groq or Gemini), a
    YouTube Data API key. Optional: a Google sign-in app (read-only YouTube Analytics), a LinkedIn app (posting), a Meta
-   app (Instagram), a Tavily key (web search for the auto-DM's answers), Adzuna (India's job sites).
+   app (Instagram), a Tavily key (web search for the auto-DM's answers and the Instagram posts), a TMDB key (film and
+   series pictures for the Instagram posts), Adzuna (India's job sites).
    `python3 scripts/send-keys.py NAME …` copies keys from your laptop's key file to the server without showing them.
 3. **Settings:** your filled-in `vidur.yaml` goes to `~/.hermes/vidur/vidur.yaml` on the server.
 4. **Your persona:** copy `docs/persona.md` to `private/persona.md` and make section 9 yours (the example is a

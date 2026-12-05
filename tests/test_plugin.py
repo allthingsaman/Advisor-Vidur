@@ -95,12 +95,12 @@ class PluginHome(Base):
 class Plugin(PluginHome):
     def test_what_hermes_gets(self):
         self.assertEqual(sorted(self.ctx.tools), ["vidur_autodm_start", "vidur_autodm_status", "vidur_autodm_stop",
-                                                  "vidur_autodm_text", "vidur_business", "vidur_draft", "vidur_goal",
+                                                  "vidur_autodm_text", "vidur_business", "vidur_draft", "vidur_fill", "vidur_goal",
                                                   "vidur_ideas", "vidur_learn", "vidur_linkedin", "vidur_numbers",
                                                   "vidur_pack", "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
         self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "autodm", "brief", "clip", "clips", "comments",
-                                                     "daily", "drafts", "goals", "hitrate", "idea", "ideas", "jobs",
+                                                     "daily", "drafts", "fill", "goals", "hitrate", "idea", "ideas", "jobs",
                                                      "learned", "linkedin", "monetise", "news", "pack", "photo", "post",
                                                      "result", "rule", "score", "skip", "target", "titlecheck",
                                                      "watches", "week", "weekreview"])

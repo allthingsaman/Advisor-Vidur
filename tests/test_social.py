@@ -29,6 +29,14 @@ WRITTEN = {"same_story": True, "headline": "Delhi street food festival opens",
            "hashtags": ["#DelhiFood", "street food"], "second_source": "Food Times"}
 
 
+def jpeg(width: int, height: int, colour="#3366AA") -> bytes:
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), colour).save(buf, "JPEG")
+    return buf.getvalue()
+
+
 def png(path: Path, colour="#AA3355") -> Path:
     from PIL import Image
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,7 +83,14 @@ class Social(Base):
         self.net.on("news.google.com", body=rss([("Mumbai vada pav prices rise", "Mumbai Mirror", PLAN - 7200)]))
         self.net.on("api.tavily.com", body={"results": [
             {"title": "Delhi food fest opens", "url": "https://foodtimes.example/x",
-             "content": "The Delhi street food festival opened with 200 stalls."}]})
+             "content": "The Delhi street food festival opened with 200 stalls."}],
+            "images": ["https://lookaside.instagram.com/seo/x.jpg"]})
+        # the story's own page has a lead picture (1.2.0); the second source's page has none
+        self.net.on("news.example/a", body='<html><head><meta content="https://img.example/fest.jpg" '
+                                           'property="og:image"></head></html>')
+        self.net.on("foodtimes.example", body="<html><head><title>Food fest</title></head></html>")
+        self.photo = jpeg(1600, 900)
+        self.net.on("img.example/fest.jpg", lambda call: net.Response(200, self.photo))
         self.written = dict(WRITTEN)
         self.picks = [{"pick": 1, "kind": "launch", "search": "Delhi street food festival 200 stalls"}]
         self.asked = fake_groq(self.net, self.ai)
@@ -167,20 +182,25 @@ class Making(Social):
         self.assertEqual((d["target"], d["account"], d["state"], d["scheduled_at"]),
                          ("instagram", "riyacooks", "scheduled", SLOT))
         self.assertTrue(d["text"].startswith("Delhi's street food festival opened today with 200 stalls"))
-        self.assertIn("Source: Daily Food, Food Times", d["text"])
+        self.assertIn("\n\nSource: Daily Food, Food Times\nPicture: news.example\n\n", d["text"], "the sources and the "
+                      "picture credited (6 Dec 2026)")
         self.assertIn("#DelhiFood #streetfood #food #india #recipes", d["text"], "the story's tags, then the account's")
         self.assertTrue(d["text"].endswith("\n\n- Vidur (Riya's AI Advisor)"), "signed")
         self.assertEqual(d["card_ref"], "111:501", "where the preview card is, for later")
         from PIL import Image
         with Image.open(d["image"]) as img:
-            self.assertEqual((img.size, img.format), ((1080, 1350), "JPEG"))
+            self.assertEqual((img.size, img.format), ((1080, 1080), "JPEG"), "square (1.2.0)")
         p = self.conn.execute("SELECT * FROM ig_posts WHERE draft_id = 1").fetchone()
         self.assertEqual((p["kind"], p["story"], p["slot_at"]), ("launch", STORY, SLOT))
+        self.assertEqual((p["picture"], p["layout"]), ("news.example", "photo"), "the story page's own picture")
+        self.assertEqual(list((self.home / "out" / "instagram" / "photos").iterdir()), [], "only the post is kept")
+        self.assertNotIn("instagram.com", " ".join(self.net.urls()), "no one else's post as a picture")
         self.assertTrue(p["image_url"].startswith("https://raw.githubusercontent.com/"))
         methods = [m for m, _ in self.tg]
         self.assertEqual(methods, ["sendPhoto", "sendMessage"], "the picture, then the text with its buttons")
         text = self.tg[1][1]["text"]
         self.assertIn("post #1 goes out at 10:00 AM unless you tap Skip", text)
+        self.assertIn("The picture: news.example · look: photo", text)
         self.assertEqual([b["callback_data"] for b in self.tg[1][1]["reply_markup"]["inline_keyboard"][0]],
                          ["vd:dp:1", "vd:ds:1"])
         self.assertEqual(self.tg[1][1]["reply_markup"]["inline_keyboard"][0][0]["text"], "📤 Post #1 now")
@@ -188,7 +208,7 @@ class Making(Social):
         self.assertEqual(websearch.used_today(self.s, self.conn, PLAN, "websearch_day:igpost"), 1)
         self.assertEqual(websearch.used_today(self.s, self.conn, PLAN), 0, "the auto-DM's searches are apart")
         tavily = json.loads(next(c["body"] for c in self.net.calls if "tavily" in c["url"]))
-        self.assertEqual((tavily["topic"], tavily["days"]), ("news", 2))
+        self.assertEqual((tavily["topic"], tavily["days"], tavily["include_images"]), ("news", 2, True))
 
     def test_no_second_source_tries_the_next_story_then_leaves_the_slot(self):
         self.written = {**WRITTEN, "same_story": False}
@@ -295,7 +315,7 @@ class Cards(Social):
             self.assertEqual((r > 150, b < 120), (True, True), "the mark sits in the bottom-right corner")
         out = card.render(self.s, {"big": "x", "out": str(self.home / "ig.jpg"), "size": list(card.INSTAGRAM)})
         with Image.open(out) as img:
-            self.assertEqual((img.size, img.format), ((1080, 1350), "JPEG"))
+            self.assertEqual((img.size, img.format), ((1080, 1080), "JPEG"))
 
     def test_the_mark_is_the_bots_telegram_photo_fetched_once(self):
         (self.home / card.MARK_FILE).unlink()

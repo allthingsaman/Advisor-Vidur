@@ -1,5 +1,6 @@
 """The pictures Vidur draws by code: a LinkedIn post's card when he hasn't sent a screenshot (1200 x 1200 PNG), and an
-Instagram post's card (1080 x 1350 JPEG, the account's own colours). A big line, a small line, a footer, and Vidur's
+Instagram post (1080 x 1080 JPEG, the account's own colours; since 1.2.0 over a photo of the story, in one of the LOOKS,
+see post()). A big line, a small line, a footer, and Vidur's
 round picture (his Telegram photo) as a watermark in the bottom-right corner (his word, 5 Dec 2026). The text is
 always spelled right, because nothing generates it as an image.
 
@@ -11,13 +12,19 @@ Its font is the one Pillow carries (Aileron), so no font has to be installed.
 """
 from __future__ import annotations
 
+import functools
 import json
+import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 SIZE = 1200
-INSTAGRAM = (1080, 1350)         # 4:5, the tallest a feed picture can be
+INSTAGRAM = (1080, 1080)         # 1:1 (his word, 5 Dec 2026, Vidur 1.2.0)
+LOOKS = ("photo", "split", "framed", "number", "text")
+PHOTO_LOOKS = ("photo", "split", "framed")
+TRIM = 0.08                     # the bottom of a photo left out (news sites' watermarks sit there)
 MARK_FILE = "vidur-mark.jpg"
 COLOURS = {"bg": "#0F172A", "fg": "#F8FAFC", "muted": "#CBD5E1", "accent": "#F59E0B"}
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]       # the folder that holds the vidur package
@@ -108,9 +115,13 @@ def render(settings, spec: dict) -> str | None:
     spec = {"colours": settings.get("linkedin.card_colours") or None, **spec}
     try:
         import PIL  # noqa: F401
-        return _draw_spec(spec)
     except ImportError:
         pass
+    else:
+        try:
+            return _draw_spec(spec)
+        except (OSError, ValueError):
+            return None
     py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
     if not py.is_file():
         return None
@@ -119,7 +130,243 @@ def render(settings, spec: dict) -> str | None:
     return spec["out"] if r.returncode == 0 and Path(spec["out"]).is_file() else None
 
 
+# --- an Instagram post in one of its looks (1.2.0) -------------------------------------------------------------
+
+def _font(size: int):
+    from PIL import ImageFont
+    return ImageFont.load_default(size=size)
+
+
+def _fit(d, text: str, width: int, max_lines: int, big: int, small: int, step: int = 4):
+    """The largest font size, from big down to small, at which the text fits in max_lines lines."""
+    for fs in range(big, small - 1, -step):
+        lines = _wrap(d, text, _font(fs), width)
+        if len(lines) <= max_lines:
+            return _font(fs), fs, lines
+    lines = _wrap(d, text, _font(small), width)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1].rstrip(" .,;:") + "…"
+    return _font(small), small, lines
+
+
+def _block(d, big: str, small: str, width: int, try_: tuple) -> tuple[list, int, bool]:
+    """The headline and the small line laid out: ([(text, font, colour key, y, bold)], height, whether a line had to
+    be cut short)."""
+    (top_size, low_size), max_big, small_size, max_small = try_
+    bf, bs, bl = _fit(d, big, width, max_big, top_size, low_size)
+    cut = bool(bl) and bl[-1].endswith("…")
+    rows, y = [], 0
+    for line in bl:
+        rows.append((line, bf, "fg", y, True))
+        y += int(bs * 1.16)
+    if small and max_small:
+        sf = _font(small_size)
+        sl = _wrap(d, small, sf, width)
+        if len(sl) > max_small:
+            sl = sl[:max_small]
+            sl[-1] = sl[-1].rstrip(" .,;:") + "…"
+            cut = True
+        y += 18
+        for line in sl:
+            rows.append((line, sf, "small", y, False))
+            y += int(small_size * 1.3)
+    return rows, y, cut
+
+
+def _fit_block(d, big: str, small: str, width: int, room: int, tries: list) -> tuple[list, int]:
+    """The first way of laying out the text that fits the room with nothing cut short (else the last way)."""
+    for try_ in tries:
+        rows, height, cut = _block(d, big, small, width, try_)
+        if height <= room and not cut:
+            break
+    return rows, height
+
+
+def _draw_rows(d, rows: list, x: int, top: int, colours: dict) -> None:
+    for text, font, key, dy, bold in rows:
+        fill = colours[key]
+        d.text((x, top + dy), text, font=font, fill=fill, **({"stroke_width": 2, "stroke_fill": fill} if bold else {}))
+
+
+def _footer(d, footer: str, x: int, bottom: int, room: int, colour: str) -> int:
+    """The source line (two lines at most), ending at bottom. Returns its top."""
+    if not footer:
+        return bottom
+    f = _font(30)
+    lines = _wrap(d, footer, f, room)[:2]
+    top = bottom - 40 * len(lines)
+    for k, line in enumerate(lines):
+        d.text((x, top + 40 * k), line, font=f, fill=colour)
+    return top
+
+
+def _label(d, x: int, y: int, label: str, colours: dict, on_photo: bool) -> int:
+    """The account's name with the accent bar above it. Returns where it ends."""
+    d.rectangle([x, y, x + 64, y + 7], fill=colours["accent"])
+    if label:
+        d.text((x, y + 20), label.upper(), font=_font(30), fill="#FFFFFF" if on_photo else colours["accent"])
+    return y + 60
+
+
+def _cover(img, w: int, h: int, focus: float = 0.5):
+    """The picture scaled to fill w x h, cropped around `focus` (0 the top, 1 the bottom)."""
+    from PIL import Image
+    s = max(w / img.width, h / img.height)
+    rw, rh = max(w, round(img.width * s)), max(h, round(img.height * s))
+    img = img.resize((rw, rh), Image.LANCZOS)
+    x, y = (rw - w) // 2, round((rh - h) * focus)
+    return img.crop((x, y, x + w, y + h))
+
+
+def _contain(img, w: int, h: int):
+    from PIL import Image
+    s = min(w / img.width, h / img.height)
+    return img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS)
+
+
+def _fade(img, colour: str, start: int, end: int, a0: int, a1: int) -> None:
+    """Lay the colour over the picture from row start (opacity a0, 0-255) to row end (a1); beyond, a0 and a1."""
+    from PIL import Image
+    w, h = img.size
+    col = Image.new("L", (1, h))
+    span = max(1, end - start)
+    col.putdata([a0 if y <= start else a1 if y >= end else round(a0 + (a1 - a0) * (y - start) / span)
+                 for y in range(h)])
+    img.paste(Image.new("RGB", (w, h), colour), (0, 0), col.resize((w, h)))
+
+
+def post(spec: dict) -> str:
+    """Draw an Instagram post in its look: "photo" (the photo fills the square, the text over a fade at the bottom),
+    "split" (the photo on top, the account's colour with the text below), "framed" (the photo whole, on a blurred and
+    darkened copy of itself), "number" (one big number from the story, the headline under it) or "text" (no photo).
+    Every look has the account's name, the headline, the small line, the source and Vidur's round mark. A photo look
+    whose photo can't be opened raises ValueError (the caller then asks for the text look, so the record is right)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    c = {**COLOURS, **(spec.get("colours") or {})}
+    w, h = (int(x) for x in (spec.get("size") or INSTAGRAM))
+    look = spec.get("layout") if spec.get("layout") in LOOKS else "text"
+    photo = None
+    if spec.get("photo") and look != "text":
+        try:
+            with Image.open(spec["photo"]) as p:
+                photo = p.convert("RGB")
+        except OSError:
+            photo = None
+    if photo is not None and photo.height > 200:          # most news sites put their watermark along the bottom
+        photo = photo.crop((0, 0, photo.width, photo.height - round(photo.height * TRIM)))
+    if photo is None and look in PHOTO_LOOKS:
+        raise ValueError(f"the photo for the '{look}' look could not be opened")
+    big, small = str(spec.get("big") or ""), str(spec.get("small") or "")
+    m = round(w * 0.074)
+    width = w - 2 * m
+    mark = spec.get("mark") if spec.get("mark") and Path(spec["mark"]).is_file() else None
+    mark_size, mark_gap = round(w * 0.11), round(m * 0.6)
+    room = width - (mark_size + 30 if mark else 0)
+    bottom = h - round(m * 0.75)
+    block_bottom = min(bottom - 60, h - mark_gap - mark_size - 30) if mark else bottom - 60
+    on_photo = {"fg": "#FFFFFF", "small": "#E8E8E8"}
+    on_panel = {"fg": c["fg"], "small": c["muted"]}
+
+    if look == "photo":
+        img = _cover(photo, w, h, 0.3 if photo.height > photo.width else 0.5)
+        _fade(img, "#000000", 0, round(h * 0.26), 175, 0)
+        _fade(img, c["bg"], round(h * 0.28), h, 0, 245)
+        d = ImageDraw.Draw(img)
+        _label(d, m, m, spec.get("label", ""), c, True)
+        rows, height = _fit_block(d, big, small, width, round(h * 0.48), [
+            ((88, 56), 3, 38, 3), ((76, 46), 3, 36, 2), ((64, 40), 4, 34, 2), ((56, 36), 4, 32, 1)])
+        _draw_rows(d, rows, m, block_bottom - height, on_photo)
+    elif look == "split":
+        ph = round(h * 0.52)
+        img = Image.new("RGB", (w, h), c["bg"])
+        img.paste(_cover(photo, w, ph, 0.35), (0, 0))
+        _fade(img, c["bg"], ph - 240, ph, 0, 255)
+        _fade(img, "#000000", 0, round(h * 0.2), 160, 0)
+        d = ImageDraw.Draw(img)
+        _label(d, m, m, spec.get("label", ""), c, True)
+        rows, height = _fit_block(d, big, small, width, block_bottom - ph - 10, [
+            ((76, 50), 3, 34, 2), ((66, 44), 3, 32, 2), ((58, 40), 3, 30, 2), ((50, 34), 3, 28, 2),
+            ((44, 30), 3, 28, 1)])
+        _draw_rows(d, rows, m, block_bottom - height, on_panel)
+    elif look == "framed":
+        img = Image.blend(_cover(photo, w, h).filter(ImageFilter.GaussianBlur(36)), Image.new("RGB", (w, h), c["bg"]), 0.55)
+        d = ImageDraw.Draw(img)
+        top = _label(d, m, round(m * 0.6), spec.get("label", ""), c, False) + 16
+        fg = _contain(photo, width, round(h * 0.44))
+        x = (w - fg.width) // 2
+        shadow = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(shadow).rounded_rectangle([x + 6, top + 12, x + fg.width + 6, top + fg.height + 12], 22, fill=170)
+        img.paste(Image.new("RGB", (w, h), "#000000"), (0, 0), shadow.filter(ImageFilter.GaussianBlur(16)))
+        corners = Image.new("L", fg.size, 0)
+        ImageDraw.Draw(corners).rounded_rectangle([0, 0, fg.width - 1, fg.height - 1], 22, fill=255)
+        img.paste(fg, (x, top), corners)
+        d = ImageDraw.Draw(img)
+        rows, height = _fit_block(d, big, small, width, block_bottom - (top + fg.height + 36), [
+            ((72, 50), 3, 34, 2), ((62, 42), 3, 32, 2), ((54, 38), 3, 30, 2), ((46, 32), 3, 28, 2),
+            ((40, 30), 3, 28, 1)])
+        _draw_rows(d, rows, m, block_bottom - height, on_photo)
+    elif look == "number":
+        if photo is not None:
+            img = Image.blend(_cover(photo, w, h).filter(ImageFilter.GaussianBlur(30)), Image.new("RGB", (w, h), c["bg"]), 0.72)
+        else:
+            img = Image.new("RGB", (w, h), c["bg"])
+        d = ImageDraw.Draw(img)
+        top = _label(d, m, m, spec.get("label", ""), c, photo is not None) + 30
+        rows, height = _fit_block(d, big, small, width, round(h * 0.36), [
+            ((70, 46), 3, 34, 2), ((60, 40), 3, 32, 2), ((50, 34), 3, 30, 2), ((44, 30), 3, 28, 1)])
+        block_top = block_bottom - height
+        number = str(spec.get("number") or big)
+        nf, ns, _ = _fit(d, number, width, 1, 230, 80, step=10)
+        ny = max(top, block_top - int(ns * 1.15) - 30)
+        d.text((m, ny), number, font=nf, fill=c["accent"], stroke_width=3, stroke_fill=c["accent"])
+        _draw_rows(d, rows, m, block_top, on_photo if photo is not None else on_panel)
+    else:
+        img = Image.new("RGB", (w, h), c["bg"])
+        d = ImageDraw.Draw(img)
+        top = _label(d, m, m, spec.get("label", ""), c, False) + 50
+        rows, height = _fit_block(d, big, small, width, block_bottom - top, [
+            ((100, 60), 5, 42, 3), ((84, 50), 5, 38, 3), ((70, 44), 6, 34, 3), ((58, 36), 6, 30, 3)])
+        _draw_rows(d, rows, m, top + max(0, round((block_bottom - top - height) * 0.35)), on_panel)
+    _footer(d, str(spec.get("footer") or ""), m, bottom, room, c["accent"])
+    if mark:
+        _mark(img, mark, mark_size, mark_gap)
+    out = spec["out"]
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    img.save(out, "JPEG", quality=90, optimize=True)
+    return out
+
+
+# What the card's font can't draw (found on the first real run, 5 Dec 2026: "Take‑Two" with a non-breaking hyphen
+# showed a box): the plain form of the character, or nothing.
+SWAP = {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-",
+        "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\u2007": " ", "\u200b": "", "\u2022": "·", "\u00d7": "x",
+        "\u2032": "'", "\u2033": '"', "\u20b9": "Rs "}
+
+
+@functools.lru_cache(maxsize=1024)
+def _ink(ch: str) -> bytes:
+    from PIL import Image, ImageDraw
+    im = Image.new("L", (64, 64))
+    ImageDraw.Draw(im).text((8, 8), ch, font=_font(32), fill=255)
+    return im.tobytes()
+
+
+def drawable(text: str) -> str:
+    """The text with every character the font can't draw swapped for its plain form (é → e, – → -) or left out."""
+    out = []
+    for ch in str(text or ""):
+        ch = SWAP.get(ch, ch)
+        if len(ch) == 1 and ord(ch) > 126 and _ink(ch) == _ink("\uffff"):
+            ch = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode()
+        out.append(ch)
+    return re.sub(r" {2,}", " ", "".join(out)).strip()
+
+
 def _draw_spec(s: dict) -> str:
+    s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
+    if s.get("layout"):
+        return post(s)
     return draw(s["big"], s.get("small", ""), s.get("footer", ""), s["out"], s.get("colours"),
                 tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"))
 

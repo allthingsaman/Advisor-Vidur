@@ -16,6 +16,7 @@ import time
 from . import db, keys, net
 from .words import cut
 
+OWN_PAGES = re.compile(r"^https?://([\w-]+\.)*tavily\.com(/|$)", re.I)
 URL = "https://api.tavily.com/search"
 KEY = "TAVILY_API_KEY"
 META = "websearch_day"
@@ -68,32 +69,49 @@ def search(settings, conn, query: str, cap: int, now: int | None = None, environ
     ran, else "no key", "cap" (the day's searches are used), "empty" or the failure, safe to show.
     `counter` keeps a day's count apart per use (the auto-DM's, the Instagram posts'); `news_days` > 0 searches only
     news of the last that many days."""
+    results, _, why = search_full(settings, conn, query, cap, now, environ, counter, news_days)
+    return results, why
+
+
+def search_full(settings, conn, query: str, cap: int, now: int | None = None, environ: dict | None = None,
+                counter: str = META, news_days: int = 0, images: bool = False) -> tuple[list[dict], list[str], str]:
+    """Like search(), and with `images` also the addresses of the pictures the search found (same one search):
+    (results, image addresses, why)."""
     now = int(now if now is not None else time.time())
     q = query_of(query)
     if not q:
-        return [], "empty"
+        return [], [], "empty"
     k = key(settings, environ)
     if not k:
-        return [], "no key"
+        return [], [], "no key"
     if used_today(settings, conn, now, counter) >= int(cap or 0):
-        return [], "cap"
+        return [], [], "cap"
     _count(settings, conn, now, counter)                # counted when tried: a free plan's searches are few
     ask = {"query": q, "search_depth": "basic", "max_results": RESULTS, "include_answer": False}
     if news_days:
         ask.update(topic="news", days=int(news_days))
+    if images:
+        ask["include_images"] = True
     try:
         r = net.post_json(URL, ask, {"Authorization": f"Bearer {k}"}, timeout=20)
         data = r.json() if r.status == 200 else None
     except net.NetError as e:
-        return [], keys.scrub(f"the search failed: {e}")[:160]
+        return [], [], keys.scrub(f"the search failed: {e}")[:160]
     if not isinstance(data, dict):
-        return [], f"the search failed (HTTP {r.status})"
+        return [], [], f"the search failed (HTTP {r.status})"
     out = []
     for x in data.get("results") or []:
+        if isinstance(x, dict) and OWN_PAGES.search(str(x.get("url") or "")):
+            continue                                    # the search service's own pages are never a source (5 Dec 2026)
         if isinstance(x, dict) and (x.get("content") or x.get("title")):
             out.append({"title": cut(str(x.get("title") or ""), 120), "url": str(x.get("url") or ""),
                         "content": cut(re.sub(r"\s+", " ", str(x.get("content") or "")), SNIPPET)})
-    return out[:RESULTS], ""
+    pictures = []
+    for x in data.get("images") or []:
+        url = x if isinstance(x, str) else str(x.get("url") or "") if isinstance(x, dict) else ""
+        if url.startswith("http"):
+            pictures.append(url)
+    return out[:RESULTS], pictures[:8], ""
 
 
 def notes(results: list[dict]) -> str:

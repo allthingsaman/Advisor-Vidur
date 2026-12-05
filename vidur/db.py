@@ -183,6 +183,11 @@ MIGRATIONS = [
         story_url TEXT, image_url TEXT, media_id TEXT, permalink TEXT, posted_at INTEGER);
     CREATE INDEX ig_posts_by_account ON ig_posts (account, slot_at);
     """,
+    # 16: where each Instagram post's photo came from and its look (Vidur 1.2.0)
+    """
+    ALTER TABLE ig_posts ADD COLUMN picture TEXT;
+    ALTER TABLE ig_posts ADD COLUMN layout TEXT;
+    """,
 ]
 
 

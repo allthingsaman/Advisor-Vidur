@@ -119,14 +119,14 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/autodm.py` | **The Intelligent auto-DM** (4 Dec 2026; intelligent in 0.17.0, 5 Dec): starts from a reel link, the 5-minute text choice, reads the comments and DMs, replies, thanks or hides each one, the limit finder, the extend card, `/autodm`'s texts and the brief's line (section 3.5) |
 | `vidur/autodm_sort.py` | **How a comment is sorted** (5 Dec 2026): the caption's keyword, other people's links, abuse, asking words and typos, praise, promotion; the free AI for the rest and the checks on what it writes; the suggested texts (section 3.5) |
 | `vidur/review.py` | **The Sunday business review:** goals hit and missed, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, and the one decision (the free AI's two lines, number-checked) |
-| `vidur/publish/` | The posts: `drafts` (the queue and the `/post` gate), `telegram`, `linkedin`, `writer` (LinkedIn drafts), `card` (the picture cards, with Vidur's mark), `igpost` (Instagram posts with a preview card), `media` (the pictures' public address), `linkedin_day` (the day's LinkedIn card) (section 3.6) |
+| `vidur/publish/` | The posts: `drafts` (the queue and the `/post` gate), `telegram`, `linkedin`, `writer` (LinkedIn drafts), `card` (the picture cards, with Vidur's mark, and the Instagram looks), `picture` (an Instagram post's photo), `igpost` (Instagram posts with a preview card), `media` (the pictures' public address), `linkedin_day` (the day's LinkedIn card) (section 3.6) |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 491 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 539 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -218,6 +218,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/drafts` | Drafts waiting; `/drafts 3` shows draft 3 exactly as it will go out (a LinkedIn draft with its picture) |
 | `/post 3`, `/post 3 5pm` | Posts draft 3 to its place (your Telegram channel or your LinkedIn profile) now or at that time (`17:30`, `kal 10am`), **only exactly as you last saw it**, and never twice |
 | `/skip 3` | Drops draft 3 (a timed one too) |
+| `/fill 3 <your words>` | Your answer to draft 3's gap (`[what was hard?]`, `[number?]`): Vidur rewrites the draft with it and shows it again. `/fill <your words>` takes the newest draft with a gap. In the chat, the AI's `vidur_fill` tool does the same, only with words from your own message (1.1.1) |
 | `/linkedin`, `/linkedin <about what>` | Writes a LinkedIn draft in your voice from your work log, GitHub releases and best videos, with a picture card |
 | `/photo 3` | Puts the screenshot you just sent (the newest photo of the last hour) on LinkedIn draft 3 |
 | `/result 3 1200 views 35 likes 4 comments` | Saves a LinkedIn post's numbers (LinkedIn doesn't give them to a personal app) |
@@ -244,11 +245,11 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/autodm`, `/autodm <reel link>`, `/autodm off <reel link>`, `/autodm oracle`, `/autodm oracle on`, `/autodm oracle off`, `/autodm all off` | The Intelligent auto-DMs: the list with Stop buttons, start one from a reel's link, how one is going, and your switch (section 3.5) |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 30 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 31 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
-`/idea`, `/pack`, `/post`, `/skip`, `/photo` and `/result` only ask which one.
+`/idea`, `/pack`, `/post`, `/skip`, `/fill`, `/photo` and `/result` only ask which one.
 
 **The two guards:**
 - **No terminal, files, code, browser or sending messages for the AI.** Those tool groups are switched off for Telegram,
@@ -281,7 +282,8 @@ Step 5 (4 Dec) put `/clips`, `/news` and `/jobs` after `/daily`, and `/watches` 
 `config.yaml` this time: only the menu list changed, and the old list is the one above without those four; the timed
 jobs' file backup is `cron/jobs.json.before-scout-<date-time>`, the settings' is `vidur/vidur.yaml.before-scout-<date-time>`).
 Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end (backup `config.yaml.before-step6`).
-The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`.
+The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`. Vidur 1.1.1 (5 Dec) put `/fill` after `/skip`
+(backup `config.yaml.before-fill`).
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.
@@ -433,7 +435,7 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
 | An hour before each time (`times`, his time zone; `instagram.posts.preview_minutes`) | The stories of the last 24 hours: the news Vidur collects for the account's channels (`news_from`) and the account's own Google News searches (`searches`), the same story from several sites as one. Code drops rumours, leaks, spoilers, politics, religion and crime (a word list), and any story an account posted in the last 14 days |
 | | The free AI picks the story that fits the account's `topic` best (once Instagram's numbers come in, it leans toward the kinds of story that reached most people), or none |
 | | One Tavily search (the news of the last 2 days) for a second source; the AI writes the picture's headline and line and the caption from the story and the search only, and says whether the search backs the story. No second source: the next story (two tries a slot) |
-| | Code checks the words (no number the sources don't have, the lengths, the word list), draws the card (1080 x 1350 JPEG, the account's `colours`, the account's name on top, the source at the bottom, Vidur's round mark), puts it online (`vidur/publish/media.py`) and saves the draft: the caption, "Source: …", 3 to 5 hashtags, the signature |
+| | Code checks the words (no number the sources don't have, the lengths, the word list), finds the photo and draws the post in one of its looks (1080 x 1080 JPEG since 1.2.0, the account's `colours`, the account's name, the headline, the source, Vidur's round mark; see "The photo and the look" below), puts it online (`vidur/publish/media.py`) and saves the draft: the caption, "Source: …", 3 to 5 hashtags, the signature |
 | | **The preview card on Telegram:** the picture, the caption whole, "post #N goes out at 10:00 AM unless you tap Skip", with **📤 Post #N now · ✖ Skip #N**. The draft counts as seen and is timed for its slot |
 | At its time | The timed job `vidur-publish` posts it, exactly as shown (the same code as `/post N 10am`): Instagram makes the post from the picture's address, then publishes it. The preview card's buttons become **📤 #N posted · open** (a link); no extra message. A refused post fails once, with what to fix |
 
@@ -452,6 +454,50 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
   Instagram's id). The hourly collect reads each post's reach (`ig_media`); the Sunday review's "INSTAGRAM POSTS BY VIDUR"
   shows the posts of the week, the ones he skipped, the best kind of story and the best time (4 weeks).
 
+**The photo and the look (Vidur 1.2.0, 5 Dec 2026).** *His words: "You can use anything on internet, image, a image from
+TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our layers to it like text, our logo."*
+- **Where the photo comes from** (`vidur/publish/picture.py`), in the order of `instagram.posts.picture_from`
+  (`[tmdb, steam, article, search]`): the AI names what the story is about (`subject`, and `subject_kind`: movie, tv,
+  game, person or other). **tmdb:** a film's or series' backdrop, else its poster, or a person's photo, from The Movie
+  Database, only when the name matches and `TMDB_API_KEY` is set (the v3 key or the v4 read token; no key: skipped).
+  **steam:** a game's hero art, then two screenshots, from the Steam store (no key). **article:** the lead picture
+  (`og:image`) of the story's own page and of the search results' pages (two pages at most). **search:** the pictures
+  the same Tavily search found (`include_images`, no extra search).
+- **Never used:** Instagram, Facebook, X, Pinterest, TikTok, Threads and Reddit pictures (other people's posts, with
+  their text and watermarks), Google's redirect links, the search service's own pages and logo, a site's logo, icon or
+  stand-in picture (`logo`, `favicon`, `placeholder`, `icon`, `default` in its address), anything that isn't a JPEG, PNG
+  or WebP, anything smaller than 640 x 360 or bigger than 15 MB. A TMDB or Steam result is used only when its name is the
+  subject, as whole words with the same numbers ("GTA VI" is never "Vice City" or "GTA V"), the exact name first. Six downloads a post at most. The size is read from the file's header, so the plain
+  Hermes Python needs no Pillow; the drawing runs in Vidur's own Python (`linkedin.card_python`).
+- **The looks** (`card.post`): **photo** (the photo fills the square; a dark fade on top for the name, the account's colour
+  fading up from the bottom for the text), **split** (the photo on the top half, the text on the account's colour below),
+  **framed** (the photo whole, with rounded corners and a shadow, on a blurred and darkened copy of itself), **number**
+  (one big number from the story in the accent colour, the headline under it, on the blurred photo or the plain colour)
+  and **text** (no photo). Every look has the account's name, the headline, the small line, the source and date, and
+  Vidur's round mark bottom right; the text never runs under the mark, and a size is chosen at which nothing is cut.
+  The bottom 8% of every photo is left out (news sites put their watermark there), and any letter the card's font can't
+  draw (long dashes, accented letters) is swapped for its plain form instead of showing a box.
+- **Which look** (`igpost.choose_look`): a tall picture (a poster) is always framed; a picture under 900 px is never
+  stretched over the whole square (split or framed); a big wide one can take any photo look. The number look joins in only
+  when the AI's `big_number` has digits that are in the sources. Looks take turns per account (the last ones are kept in
+  `igpost_looks`). No photo, or a photo that can't be drawn: the text look (or number). The photo is deleted once the post
+  is drawn; only the post is kept.
+- **The caption** (his word, 6 Dec 2026: "mention the source, credit them, use viral hashtags"): after the 2 to 4
+  sentences, "Source: <the story's site>, <the second source>" and "Picture: <credit>" (TMDB, the game's publisher from
+  the Steam store, the news site's own name from its `og:site_name`, or the site of the picture; IMDb's picture server is
+  credited as IMDb), then five hashtags: the story's own first (the film, game, phone or star), then the biggest tags of
+  its topic (Instagram allows five since December 2025). TMDB is tried three times when the connection drops (from the
+  free server it drops about 1 call in 4), and its backdrops come at their original size.
+- **LinkedIn cards** (`writer._photo_card`, 1.2.0, his word: "for LinkedIn you can also use images"): a draft about
+  one of his projects gets the biggest picture of that project's README on GitHub (`picture.from_repo`: his repo of the
+  same name, or the one that has it, like Vidur → Advisor-Vidur; `business.github_user`); a draft on the day's tech news
+  gets the article's own picture (its link from the scout's tech news list). Drawn 1200 x 1200 in a photo look (their own
+  turn, `_linkedin` in `igpost_looks`), his name on top, "<project> · Picture: <credit>" at the bottom. Nothing fitting:
+  the plain card, as before. `/photo N` still puts his own screenshot on it.
+- **The record:** `ig_posts.picture` (where the photo came from, like "TMDB · Star Harbour: Part Two" or "news.example") and
+  `ig_posts.layout` (database layout 16). The preview card says "The picture: … · look: …". The Sunday review adds the
+  best look once two looks have reach numbers.
+
 **The day's LinkedIn draft** (`vidur/publish/linkedin_day.py`): at `linkedin.daily_time` (19:00; an earlier time counts as
 19:00, his rule) the job writes one draft and sends its card with its picture, **📤 Post #N · ✖ Skip #N**. One tap posts it;
 nothing posts without it (LinkedIn's rules). It is written from the new work in the work log (his own projects' git
@@ -466,10 +512,10 @@ sees and what goes out. Empty: no line.
 **Vidur's mark:** the bot's own Telegram profile photo, fetched once (`vidur-mark.jpg` in his data folder), drawn as a
 circle with a thin white ring in the bottom-right corner of every card Vidur draws (LinkedIn and Instagram).
 
-- Code: `vidur/publish/igpost.py`, `media.py`, `linkedin_day.py`, `card.py`, the publish calls in `vidur/instagram.py`,
+- Code: `vidur/publish/igpost.py`, `picture.py`, `media.py`, `linkedin_day.py`, `card.py`, the publish calls in `vidur/instagram.py`,
   the job `scripts/server/vidur_social.py` (every 5 minutes, 8 AM to 10 PM, no AI agent). Database layout 15 (`ig_posts`,
-  and a draft's `account` and `card_ref`). Tested without internet against a pretend Instagram, Telegram, GitHub and
-  Tavily: `tests/test_social.py`.
+  and a draft's `account` and `card_ref`; 16 adds the photo's source and the look). Tested without internet against a pretend
+  Instagram, Telegram, GitHub, Tavily, TMDB and Steam: `tests/test_social.py`, `tests/test_pictures.py`.
 
 ## 4. Three ways Vidur's code gets called
 
@@ -616,7 +662,11 @@ News and trends older than 30 days are dropped (a setting).
   and review; step 4's LinkedIn sign-in and posting, timed posts, results, the work log, the picture card and the
   writer's checks, and the publish gate (332 tests on 4 Dec 2026); the auto-DM; the one-tap Post button, the signature,
   Instagram posts against a pretend Instagram, GitHub and Tavily, the daily LinkedIn card and the cards' mark (491 tests
-  on 5 Dec 2026).
+  on 5 Dec 2026); gaps (a gap line or a gap's sentence left out on posting, his answer filled in with the other lines
+  kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (509 tests on
+  5 Dec 2026); the posts' photos and looks (TMDB, Steam, the story's page and the search's pictures, the social and size
+  filters, the looks taking turns, every look a square with the mark, the text card when a photo fails, the captions' credits, README pictures for LinkedIn cards, TMDB tried
+  again; 539 tests on 5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 

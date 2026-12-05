@@ -183,12 +183,17 @@ photo) in the bottom-right corner.
      but Y …*), long dashes, emoji at a line start, more than 3 hashtags, more than 5 list lines, a link in the post, a
      length outside 900–2,000 characters, **a number or a person's name that isn't in your material**;
    - **a fact check by a second free AI** (the checker): any claim your material doesn't back up (a story, a feature,
-     a thank-you).
+     a thank-you). When the checker can't answer, it is asked again after 20 seconds, then a model of another service
+     is asked (1.1.1); only when all three fail does the card say the check couldn't run.
    A draft that fails is written once more with the problems named. What is still wrong shows under the draft as
-   **"Check before posting"**. Where a fact is missing he leaves a gap like `[number?]` or `[what was hard?]` for you.
+   **"Check before posting"**.
+   **Gaps (1.1.1):** where a fact is missing he leaves a gap in square brackets for you, like `[what was hard?]` on a
+   line of its own, or `[number?]`. Answer it with `/fill 7 <your words>` (or just tell him in the chat) and he rewrites
+   the post with your answer and shows it to you again. Tap Post without answering and the gap is left out: the line,
+   or the sentence it sits in. A gap never goes out.
 4. **You get "Draft #7" on Telegram** exactly as it would be posted, with its picture and its character count.
-5. **You post it** (`/post 7`), **time it** (`/post 7 5pm`, `/post 7 kal 10am`), or drop it (`/skip 7`). A draft is
-   never edited: for a different one, ask again (`/linkedin <what to change>`).
+5. **You post it** (`/post 7`), **time it** (`/post 7 5pm`, `/post 7 kal 10am`), or drop it (`/skip 7`). Apart from
+   your answers to its gaps, a draft is never edited: for a different one, ask again (`/linkedin <what to change>`).
 6. **Two to seven days later** the morning brief asks for its numbers (`/result 7 1200 views 35 likes 4 comments`).
    They are kept with the post, for step 6 to learn what works for you.
 
@@ -211,7 +216,10 @@ look AI-made:
 1. **A clean card drawn by code** comes with every draft: a big line, a small line and your name, 1200 x 1200, dark
    with an amber bar, Vidur's round picture in the corner. The text is always spelled right, because nothing generates
    it as a picture.
-2. **A real screenshot is better:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
+2. **A real picture when one fits (1.2.0):** a post about one of your projects is drawn over the biggest picture of
+   that project's README on GitHub (a screenshot of it, say); a post on the day's tech news over the article's own
+   picture, with the credit on the card.
+3. **Your own screenshot is best:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
    last hour and keeps his own copy.
 
 An AI-generated picture is not built (it would look AI-made, the thing we avoid).
@@ -248,10 +256,16 @@ last 24 hours:
   the last 14 days. Every post needs a **second source**: one web search finds the story on another site, or it is dropped.
 - **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
   story and the second source; code checks that no number appears that the sources don't have. The caption ends with
-  "Source: …", 3 to 5 hashtags and the signature.
-- **The picture:** a card drawn by code, 1080 x 1350, in the account's own colours (for example navy and sky blue, or
-  black and magenta), the account's name on top, the headline, one line, the source, Vidur's round picture. No film
-  stills or posters (they belong to others).
+  "Source: …" (the news sites), "Picture: …" (where the picture came from), five hashtags (the story's own first, like
+  #GTA6, then its topic's biggest, like #GamingNews) and the signature.
+- **The picture (1.2.0):** a 1080 x 1080 square drawn by code over a real photo of the story: the film's or series'
+  backdrop or poster from TMDB (with your TMDB key), a game's art from its store page, else the lead picture of the news
+  page or a picture the web search found (never someone's social media post, never a small blurry one). The photo is
+  never posted as found (your word: "make it 1:1, add our layers"): it is cropped, and on it go the account's name, the
+  headline, one line, the source, and Vidur's round picture bottom right, in the account's own colours. **Five looks
+  take turns:** photo (full, text over it), split (photo on top, text below), framed (the photo on a blurred copy of
+  itself; a tall poster always gets this), number (one big number from the story) and text (no photo found). The
+  preview card says where the photo came from and which look it is.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
@@ -404,7 +418,7 @@ code with any of them, and runs without them.*
 | Command | What it does |
 |---|---|
 | `/post 7`, `/post 7 5pm`, `/skip 7`, `/drafts` | Publish now or at a time, drop, or list drafts (Vidur's) |
-| `/linkedin`, `/photo 7`, `/result 7 …` | A LinkedIn draft, your screenshot on it, its numbers (Vidur's) |
+| `/linkedin`, `/photo 7`, `/fill 7 …`, `/result 7 …` | A LinkedIn draft, your screenshot on it, your answer to its gap, its numbers (Vidur's) |
 | `/approve`, `/deny` | Allow or refuse a risky action |
 | `/memory pending` | What Vidur wants to remember; then approve or reject |
 | `/voice on`, `/voice off` | Voice replies |
