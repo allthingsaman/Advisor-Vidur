@@ -28,11 +28,10 @@ import os
 import re
 import threading
 import time
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import cards, db, ideas, keys, marks, net
+from . import cards, db, ideas, keys, marks
 from .publish import drafts, telegram
 from .scout import watches
 
@@ -217,23 +216,7 @@ def markup(rows: Keys) -> dict:
 
 
 def _photo(tok: str, chat: str, path: str) -> None:
-    boundary = uuid.uuid4().hex
-    p = Path(path)
-    kind = {".png": "image/png", ".webp": "image/webp"}.get(p.suffix.lower(), "image/jpeg")
-    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n{chat}\r\n"
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{p.name}\"\r\n"
-            f"Content-Type: {kind}\r\n\r\n").encode() + p.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-    try:
-        r = net.request("POST", telegram.API.format(token=tok, method="sendPhoto"),
-                        {"Content-Type": f"multipart/form-data; boundary={boundary}"}, body, timeout=60)
-    except net.NetError as e:
-        raise telegram.SendError(keys.scrub(f"Telegram could not be reached: {e}")) from None
-    try:
-        data = r.json()
-    except net.NetError:
-        data = {}
-    if r.status != 200 or not data.get("ok"):
-        raise telegram.SendError(keys.scrub(f"Telegram refused the picture: {data.get('description') or r.status}"))
+    telegram.send_photo(tok, chat, path)
 
 
 def send(tok: str, chat: str, card: Card) -> list:

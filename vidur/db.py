@@ -188,6 +188,10 @@ MIGRATIONS = [
     ALTER TABLE ig_posts ADD COLUMN picture TEXT;
     ALTER TABLE ig_posts ADD COLUMN layout TEXT;
     """,
+    # 17: the same post on his Telegram channel (Vidur 1.3.0): its link, or "failed: why"
+    """
+    ALTER TABLE ig_posts ADD COLUMN channel_ref TEXT;
+    """,
 ]
 
 

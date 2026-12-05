@@ -486,7 +486,8 @@ TOOLS = [
     ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for the owner's own profile, in his voice, from his real "
      "work (his project work log, GitHub releases, his best videos), with a picture. It is only saved as a draft: "
      "only the owner's /post command posts. Use it for 'write something for LinkedIn', 'a LinkedIn post on ClipKaro', "
-     "'LinkedIn ke liye kuch likho'. Takes about a minute. Never write the LinkedIn post yourself.",
+     "'LinkedIn ke liye kuch likho', and when he answers Vidur's 7 PM question about today's LinkedIn post with an "
+     "idea (pass his idea as 'about'). Takes about a minute. Never write the LinkedIn post yourself.",
      {"about": {"type": "string", "description": "Optional: what it should be about, in the owner's words"}}),
     ("vidur_business", tool_business, "The owner's business numbers: the scoreboard (last 7 days per channel, Instagram, "
      "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "

@@ -261,7 +261,7 @@ def tags(answer: dict, cfg: dict) -> list[str]:
 
 
 def caption_of(answer: dict, story: dict, second: str, cfg: dict, signature: str, photo: dict | None = None) -> str:
-    """The caption, the sources and the picture's credit (his word, 6 Dec 2026: "mention the source, credit them"),
+    """The caption, the sources and the picture's credit (his word, 5 Dec 2026: "mention the source, credit them"),
     the story's hashtags and the signature."""
     sources = list(dict.fromkeys(x for x in [sorted(story["sources"])[0] if story["sources"] else "", second] if x))
     parts = [str(answer["caption"]).strip()]
@@ -505,8 +505,41 @@ def publish(settings, conn, home, d: dict) -> dict:
     return got
 
 
-def after_post(settings, conn, d: dict, link: str, environ: dict | None = None) -> bool:
-    """Change the preview card's buttons to "📤 Posted · open" (a link). True when that worked."""
+def channel_link(channel: str, message_id) -> str:
+    """The public link of a message in a channel known by its @username (a channel known by its id has none)."""
+    channel = str(channel or "")
+    return f"https://t.me/{channel[1:]}/{message_id}" if channel.startswith("@") and message_id else ""
+
+
+def to_channel(settings, conn, home, d: dict, environ: dict | None = None) -> str:
+    """The same post on his Telegram channel (his word, 5 Dec 2026: "what you are posting on Instagram, you could post
+    the same thing on that Telegram channel as well"), for an account with `channel: true`: the same picture and caption,
+    right after it went out on Instagram. Returns the channel post's link ('' when not sent or no link). A failure never
+    touches the Instagram post: it is kept as "failed: …" in ig_posts.channel_ref, and the timed job says so once."""
+    from . import telegram
+    p = conn.execute("SELECT * FROM ig_posts WHERE draft_id = ?", (d["id"],)).fetchone()
+    slug = d.get("account") or (p["account"] if p else None)
+    cfg = accounts_set(settings).get(str(slug)) or (settings.get("instagram.posts.accounts") or {}).get(str(slug)) or {}
+    chat = str(settings.get("publish.telegram_channel") or "")
+    if not p or cfg.get("channel") is not True or not chat or p["channel_ref"]:
+        return ""
+    image = d.get("image") or ""
+    try:
+        if not image or not Path(image).is_file():
+            raise telegram.SendError("the post's picture is no longer on the server")
+        got = telegram.send_photo(telegram.token(settings, environ), chat, image, drafts.without_gaps(d["text"])[0])
+        link = channel_link(chat, got.get("message_id"))
+        ref = link or f"sent:{got.get('message_id') or ''}"
+    except telegram.SendError as e:
+        link, ref = "", f"failed: {e}"[:300]
+    conn.execute("UPDATE ig_posts SET channel_ref = ? WHERE draft_id = ?", (ref, d["id"]))
+    conn.commit()
+    return link
+
+
+def after_post(settings, conn, d: dict, link: str, environ: dict | None = None, channel: str = "") -> bool:
+    """Change the preview card's buttons to "📤 Posted · open" (a link), and "Channel · open" when it also went to his
+    Telegram channel. True when that worked."""
     from . import telegram
     ref = d.get("card_ref") or ""
     chat, _, mid = ref.rpartition(":")
@@ -514,6 +547,8 @@ def after_post(settings, conn, d: dict, link: str, environ: dict | None = None) 
         return False
     row = [{"text": f"📤 #{d['id']} posted · open", "url": link}] if link.startswith("https://") else \
         [{"text": f"📤 #{d['id']} posted", "callback_data": "vd:ok"}]
+    if channel.startswith("https://"):
+        row.append({"text": "✈ Channel · open", "url": channel})
     try:
         telegram.call(telegram.token(settings, environ), "editMessageReplyMarkup",
                       {"chat_id": chat, "message_id": int(mid), "reply_markup": {"inline_keyboard": [row]}})

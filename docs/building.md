@@ -126,7 +126,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 540 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 563 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -299,7 +299,11 @@ numbers in plain words ("about 78 lakh"). In order:
 4. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
 5. **This week's top ideas**, one long and one Short per channel.
 6. **Coming releases.**
-7. **A ready post for your Telegram channel**, shown whole. It goes out only with `/post N` or its Post button.
+7. **A ready post for your Telegram channel**, shown whole. Since 1.3.0 (his word, 5 Dec 2026: "apart from LinkedIn,
+   I don't think anywhere needs my approval") it goes out by itself an hour later (`report.CHANNEL_WAIT`, through the
+   timed job `vidur-publish`); `/skip N` or its Skip button stops it, `/post N` or its Post button sends it at once.
+   A channel post asked for in the chat (`vidur_draft`) still goes out only on his tap: the AI never gets a way to
+   publish.
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
@@ -349,6 +353,8 @@ with its time in `marks` (like "taken"), so later learning can use it.
 - A button carries only "vd:<what>:<value>" (at most 64 bytes), so cards keep working after a restart.
 - **Posting stays yours:** the Post button is code, not the AI, only your tap counts, and it posts through the same
   `/post` code: only exactly the text you saw, never twice. The AI still has no publish tool and can't press a button.
+  (What posts by itself after a preview, Vidur's Instagram posts, their channel copies and the brief's channel post,
+  is made and posted by code, never by the AI: section 3.6.)
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.
 
@@ -438,6 +444,7 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
 | | Code checks the words (no number the sources don't have, the lengths, the word list), finds the photo and draws the post in one of its looks (1080 x 1080 JPEG since 1.2.0, the account's `colours`, the account's name, the headline, the source, Vidur's round mark; see "The photo and the look" below), puts it online (`vidur/publish/media.py`) and saves the draft: the caption, "Source: …", 3 to 5 hashtags, the signature |
 | | **The preview card on Telegram:** the picture, the caption whole, "post #N goes out at 10:00 AM unless you tap Skip", with **📤 Post #N now · ✖ Skip #N**. The draft counts as seen and is timed for its slot |
 | At its time | The timed job `vidur-publish` posts it, exactly as shown (the same code as `/post N 10am`): Instagram makes the post from the picture's address, then publishes it. The preview card's buttons become **📤 #N posted · open** (a link); no extra message. A refused post fails once, with what to fix |
+| Right after (1.3.0, accounts with `channel: true`) | The same picture and caption go to his Telegram channel (`publish.telegram_channel`, `igpost.to_channel`; a caption over Telegram's 1,024 characters follows the picture as a message). The preview card gets a second link, **✈ Channel · open**. A refused channel post never touches the Instagram post: it is kept in `ig_posts.channel_ref` as "failed: …" and the job says so once; a post goes to the channel once at most |
 
 - **The picture's public address** (`vidur/publish/media.py`): Instagram takes a picture only by a public address. Each
   card goes into an empty public GitHub repo of his (`instagram.media.repo`, `vidur-media`), through a deploy key on the
@@ -482,7 +489,7 @@ TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our l
   when the AI's `big_number` has digits that are in the sources. Looks take turns per account (the last ones are kept in
   `igpost_looks`). No photo, or a photo that can't be drawn: the text look (or number). The photo is deleted once the post
   is drawn; only the post is kept.
-- **The caption** (his word, 6 Dec 2026: "mention the source, credit them, use viral hashtags"): after the 2 to 4
+- **The caption** (his word, 5 Dec 2026: "mention the source, credit them, use viral hashtags"): after the 2 to 4
   sentences, "Source: <the story's site>, <the second source>" and "Picture: <credit>" (TMDB, the game's publisher from
   the Steam store, the news site's own name from its `og:site_name`, or the site of the picture; IMDb's picture server is
   credited as IMDb), then five hashtags: the story's own first (the film, game, phone or star), then the biggest tags of
@@ -491,7 +498,10 @@ TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our l
 - **LinkedIn cards** (`writer._photo_card`, 1.2.0, his word: "for LinkedIn you can also use images"): a draft about
   one of his projects gets the biggest picture of that project's README on GitHub (`picture.from_repo`: his repo of the
   same name, or the one that has it, like Vidur → Advisor-Vidur; `business.github_user`); a draft on the day's tech news
-  gets the article's own picture (its link from the scout's tech news list). Drawn 1200 x 1200 in a photo look (their own
+  gets the article's own picture (its link from the scout's tech news list); a draft from his own idea (1.3.0) that is
+  about a film, series, game, person or product (the writer's `subject` and `subject_kind`) gets that thing's picture
+  (TMDB, Steam, then one Tavily search with its pictures; 4 searches a day at most, counted as
+  `websearch_day:linkedin`). README screenshots are always framed. Drawn 1200 x 1200 in a photo look (their own
   turn, `_linkedin` in `igpost_looks`), his name on top, "<project> · Picture: <credit>" at the bottom. Nothing fitting:
   the plain card, as before. `/photo N` still puts his own screenshot on it.
 - **The record:** `ig_posts.picture` (where the photo came from, like "TMDB · Star Harbour: Part Two" or "news.example") and
@@ -502,8 +512,11 @@ TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our l
 19:00, his rule) the job writes one draft and sends its card with its picture, **📤 Post #N · ✖ Skip #N**. One tap posts it;
 nothing posts without it (LinkedIn's rules). It is written from the new work in the work log (his own projects' git
 history, sent from the laptop at 18:30; company work is never in it; release lines like "Vidur 1.1.0" lead), the lines no
-earlier daily card used. On a day with no new work: a professional take on one of the day's tech stories from the scout's
-tech news list. One card a day; a day with neither gets one line.
+earlier daily card used. On a day with no new work (1.3.0, his word, 5 Dec 2026: "you could ask me for the idea like
+what to post today"), `linkedin.when_no_work` decides: `ask` (the default) sends him one message asking for the day's
+idea; he answers with `/linkedin <idea>` or in the chat (the `vidur_linkedin` tool, his idea as `about`), and the draft
+card comes with its picture, waiting for his tap. `news` writes a professional take on one of the day's tech stories from
+the scout's tech news list instead (a day with no news either gets one line). One card or one question a day.
 
 **The signature** (`publish.signature`, default `- Vidur ({owner}'s AI Advisor)`): the last line of every post Vidur writes
 himself (LinkedIn drafts, Telegram channel drafts, Instagram posts), added when the draft is saved, so it is part of what he
@@ -514,7 +527,7 @@ circle with a thin white ring in the bottom-right corner of every card Vidur dra
 
 - Code: `vidur/publish/igpost.py`, `picture.py`, `media.py`, `linkedin_day.py`, `card.py`, the publish calls in `vidur/instagram.py`,
   the job `scripts/server/vidur_social.py` (every 5 minutes, 8 AM to 10 PM, no AI agent). Database layout 15 (`ig_posts`,
-  and a draft's `account` and `card_ref`; 16 adds the photo's source and the look). Tested without internet against a pretend
+  and a draft's `account` and `card_ref`; 16 adds the photo's source and the look; 17 adds `channel_ref`). Tested without internet against a pretend
   Instagram, Telegram, GitHub, Tavily, TMDB and Steam: `tests/test_social.py`, `tests/test_pictures.py`.
 
 ## 4. Three ways Vidur's code gets called
@@ -666,7 +679,10 @@ News and trends older than 30 days are dropped (a setting).
   kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (509 tests on
   5 Dec 2026); the posts' photos and looks (TMDB, Steam, the story's page and the search's pictures, the social and size
   filters, the looks taking turns, every look a square with the mark, the text card when a photo fails, the captions' credits, README pictures for LinkedIn cards, TMDB tried
-  again; 540 tests on 5 Dec 2026).
+  again; 540 tests on 5 Dec 2026); the channel copy of an Instagram post (sent, the ✈ link, refused and said once,
+  never twice, off without `channel: true`, a long caption), the brief's channel post going out by itself unless
+  skipped, the LinkedIn question on a day with no work, and the picture for a post from his own idea (563 tests on
+  5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 

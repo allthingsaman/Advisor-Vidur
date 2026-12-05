@@ -24,6 +24,7 @@ GAMING_WORDS = frozenset("""game games gaming gameplay gamer gta bgmi pubg freef
 nintendo switch steam valorant fortnite cod warzone esports pmgc bgms tournament walkthrough playthrough mission boss
 speedrun glitch mod mods update patch trailer console pc controller live stream streamer clash coc ludo""".split())
 LIMIT = 3900                 # Telegram takes 4,096 characters; a little room is kept
+CHANNEL_WAIT = 3600          # the brief's channel post goes out by itself an hour later, unless skipped
 ADVISOR_SYSTEM = (
     "You are Vidur, {owner}'s blunt business and content advisor. Write at most two short lines of advice for his "
     "morning, in plain, simple English. Respectful, fully blunt, no praise, "
@@ -244,8 +245,10 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
             did = drafts.add(conn, post, made_by="morning brief", now=now, signature=signature(settings))
             post = drafts.get(conn, did)["text"]
             name = settings.get("publish.telegram_channel_name") or settings.get("publish.telegram_channel")
-            draft_part = (f"DRAFT #{did} FOR YOUR CHANNEL ({name}), it goes out exactly as shown:\n\n{post}\n\n"
-                          f"To post: /post {did}    To skip: /skip {did}")
+            at = now + CHANNEL_WAIT
+            when = dt.datetime.fromtimestamp(at, settings.tz).strftime("%I:%M %p").lstrip("0")
+            draft_part = (f"POST #{did} FOR YOUR CHANNEL ({name}) goes out by itself at {when}, exactly as shown "
+                          f"(skip it: /skip {did}; now: /post {did}):\n\n{post}")
 
     # The draft is never cut: anything that has to go to fit Telegram's limit comes off the facts.
     hot_part = ""
@@ -260,6 +263,8 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     if draft_part:
         text += "\n\n" + draft_part
         drafts.mark_shown(conn, did, now)
+        conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (now + CHANNEL_WAIT, did))
+        conn.commit()
     if found is not None:
         found.update(ideas=[i for i in top_ids if i in text], draft=did)
     return text

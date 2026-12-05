@@ -276,7 +276,10 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
     conn.commit()
     if d.get("target") == "instagram":                 # its preview card's buttons become "Posted · open"
         from . import igpost
-        igpost.after_post(settings, conn, d, str(result.get("link") or ""))
+        chan = igpost.to_channel(settings, conn, home, {**d, "text": text})   # the same post on his channel (1.3.0)
+        igpost.after_post(settings, conn, d, str(result.get("link") or ""), channel=chan)
+        if chan:
+            ref = f"{ref} (and on your Telegram channel: {chan})"
     tail = ""
     if d.get("target") == "linkedin":
         tail = (" Put any link in the first comment, not in the post. In 2 days Vidur asks for its numbers "
@@ -295,6 +298,11 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
         try:
             line = post(conn, settings, r["id"], send=send, now=now, home=home)
             if get(conn, r["id"]).get("card_ref") == "posted":
+                failed = conn.execute("SELECT channel_ref FROM ig_posts WHERE draft_id = ? AND channel_ref LIKE "
+                                      "'failed:%'", (r["id"],)).fetchone()
+                if failed:                        # on Instagram, but the channel copy didn't go: said once
+                    out.append(f"Post #{r['id']} went out on Instagram, but not on your Telegram channel: "
+                               f"{failed[0][8:]}")
                 continue                          # an Instagram post: its preview card now says so, with the link
             out.append(line)
         except DraftError as e:                   # failed once is enough: it isn't tried again every 5 minutes

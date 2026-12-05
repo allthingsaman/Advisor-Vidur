@@ -94,7 +94,9 @@ DEFAULTS = {
         "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20},
         # Posts Vidur makes himself (vidur/publish/igpost.py): per account (its slug, as connected) its times (HH:MM),
         # its topic, the channels whose collected news count (news_from), its own Google News searches, hashtags and
-        # card colours; the preview card comes preview_minutes before each time; web searches a day (second sources).
+        # card colours; channel: true also puts each of its posts on publish.telegram_channel, the same picture and
+        # caption, right after Instagram (1.3.0); the preview card comes preview_minutes before each time; web
+        # searches a day (second sources).
         # picture_from (1.2.0): where each post's photo is looked for, in order (vidur/publish/picture.py); none
         # found: the text card.
         "posts": {"preview_minutes": 60, "searches_per_day": 8, "accounts": {},
@@ -106,7 +108,10 @@ DEFAULTS = {
     # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
     # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
-                 "card_colours": None, "work_folder": "", "daily_time": ""},
+                 "card_colours": None, "work_folder": "", "daily_time": "",
+                 # a day with no new work: "ask" him for the day's idea at the daily time (his word, 5 Dec 2026), or
+                 # "news" (a professional take on a tech story, as before)
+                 "when_no_work": "ask"},
     # The scout (step 5): three watches of its own, each sent once a day at its time, plus any watch made by message.
     "scout": {
         # Clip Scout: the most-viewed clippable videos of the last day, per category (one YouTube search = 100 points
@@ -377,6 +382,8 @@ def check(data) -> list[str]:
     daily = section("linkedin").get("daily_time")
     if daily not in (None, "") and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(daily)):
         p.append("linkedin.daily_time must be a time like 19:00, or empty for no daily card.")
+    if section("linkedin").get("when_no_work") not in (None, "ask", "news"):
+        p.append("linkedin.when_no_work must be ask (Vidur asks you for the day's idea) or news (a take on tech news).")
     return p
 
 
@@ -412,6 +419,8 @@ def _check_ig_posts(posts, med) -> list[str]:
         for key in ("searches", "hashtags", "news_from"):
             if a.get(key) is not None and (not isinstance(a[key], list) or not all(isinstance(x, str) for x in a[key])):
                 p.append(f"{where}.{key} must be a list of words in quotes.")
+        if a.get("channel") is not None and not isinstance(a.get("channel"), bool):
+            p.append(f"{where}.channel must be true (its posts also go to publish.telegram_channel) or false.")
         colours = a.get("colours")
         if colours is not None and (not isinstance(colours, dict) or not all(
                 k in ("bg", "fg", "muted", "accent") and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v))

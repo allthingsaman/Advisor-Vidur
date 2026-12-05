@@ -1,5 +1,6 @@
 """The morning brief: its layout, the channel draft, the two lines of advice and their number check."""
 import calendar
+import datetime as dt
 import re
 
 from vidur import db, report
@@ -32,7 +33,7 @@ class Brief(Base):
         self.assertTrue(text.startswith("Vidur · morning update · Sun 10 Jan"))
         self.assertIn("WHAT'S WORKING IN GAMING (watched channels, last 3 days)", text)
         self.assertIn("2. GTA 6 Money Glitch #shorts #gta6\nTadka Lab · 9,000 views · 9.0x their normal\nhttps://youtu.be/hit", text)
-        self.assertNotIn("Train", text.split("DRAFT #1 FOR YOUR CHANNEL")[0], "the gaming section shows only videos about games")
+        self.assertNotIn("Train", text.split("POST #1 FOR YOUR CHANNEL")[0], "the gaming section shows only videos about games")
         self.assertNotRegex(text, r"\d{5,}|\d{1,3}(,\d{2,3}){2,}", "no raw big numbers anywhere")
         self.assertIn("COMING UP\n\n1. Street Food Festival · 15 Jan (in 5 days)", text.replace("niche: cooking", ""))
         self.assertLess(len(text), 4096)
@@ -40,8 +41,12 @@ class Brief(Base):
     def test_the_channel_draft_holds_only_gaming_and_is_shown_whole(self):
         text = self.brief(gaming_settings(signature="- Vidur ({owner}'s AI Advisor)"), use_ai=False)
         d = drafts.get(self.conn, 1)
-        self.assertIn(f"DRAFT #1 FOR YOUR CHANNEL (Riya), it goes out exactly as shown:\n\n{d['text']}\n\nTo post: /post 1", text)
-        self.assertEqual(d["state"], "shown", "printed whole, so it counts as seen")
+        at = dt.datetime.fromtimestamp(NOW + report.CHANNEL_WAIT, gaming_settings().tz).strftime("%I:%M %p").lstrip("0")
+        self.assertIn(f"POST #1 FOR YOUR CHANNEL (Riya) goes out by itself at {at}, exactly as shown (skip it: /skip 1; "
+                      f"now: /post 1):\n\n{d['text']}", text)
+        self.assertTrue(d["shown_hash"], "printed whole, so it counts as seen")
+        self.assertEqual((d["state"], d["scheduled_at"]), ("scheduled", NOW + 3600),
+                         "his word, 5 Dec 2026: the channel needs no approval; it goes out an hour later by itself")
         self.assertIn("1. PMGC Finals Day 1\nDesi Rasoi · about 45 lakh views\nhttps://youtu.be/big", d["text"])
         self.assertIn("2. GTA 6 Money Glitch\nTadka Lab", d["text"], "hashtags come off titles in the post")
         self.assertNotIn("Train", d["text"], "a gaming channel's video that isn't about games stays out")
@@ -79,4 +84,18 @@ class Brief(Base):
         text = self.brief(s, use_ai=False)
         self.assertLess(len(text), 4096)
         self.assertIn("(For the rest, ask", text)
-        self.assertTrue(text.rstrip().endswith("To skip: /skip 1"), "the draft stays whole at the end")
+        self.assertTrue(text.rstrip().endswith(drafts.get(self.conn, 1)["text"]), "the draft stays whole at the end")
+
+    def test_the_channel_post_goes_out_by_itself_unless_skipped(self):
+        self.brief(use_ai=False)
+        sent = []
+        send = lambda text: sent.append(text) or {"id": 5, "link": "https://t.me/riyacooks/5"}
+        self.assertEqual(drafts.publish_due(gaming_settings(), self.conn, now=NOW + 3500, send=send), [])
+        out = drafts.publish_due(gaming_settings(), self.conn, now=NOW + 3600, send=send)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Posted draft #1. https://t.me/riyacooks/5", out[0])
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "posted")
+        self.brief(use_ai=False)                      # the next day's draft, skipped in time: never posted
+        drafts.skip(self.conn, 2)
+        self.assertEqual(drafts.publish_due(gaming_settings(), self.conn, now=NOW + 7200, send=send), [])
+        self.assertEqual(len(sent), 1)

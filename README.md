@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.2.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.3.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -18,11 +18,26 @@ and he replies in the language you write in.*
 | Job | What you get |
 |---|---|
 | **Content analyst** | Video ideas for each of your channels, rated from numbers you can see (demand, timing, gap, fit). A script pack for the idea you take: the numbers, the headlines with links, your voice card, the task. Hot-topic alerts, a title check, a 9 AM daily report and a weekly plan file (HTML for the phone, Markdown for another AI agent) |
-| **Publisher** | LinkedIn posts in your voice, written from your real work (git commits, releases, your best videos), with a picture card; a draft card every evening, one tap to post. Posts for your Telegram channel. **Nothing goes to LinkedIn or the channel without your `/post` command or your own Post button.** Instagram posts from checked news of the day, a few a day per account, each shown to you on Telegram an hour before with a Skip button. Every post he writes is signed, and every card carries his round picture |
+| **Publisher** | LinkedIn posts in your voice, written from your real work (git commits, releases, your best videos), with a picture card; a draft card every evening, one tap to post; on a day with no new work he asks you for the day's idea. **Nothing goes to LinkedIn without your `/post` command or your own Post button.** Instagram posts from checked news of the day, a few a day per account, each shown to you on Telegram an hour before with a Skip button, and the same posts on your Telegram channel if you want. Every post he writes is signed, and every card carries his round picture |
 | **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply |
 | **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills, each with its link |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.3: your Telegram channel runs by itself
+
+- **The same posts on your Telegram channel.** Set `channel: true` on an Instagram account, and each of its posts also
+  goes to your Telegram channel right after Instagram: the same picture, the same caption. When it goes, the preview
+  card gets a second link, **✈ Channel · open**. If the channel refuses it, he tells you once; the Instagram post
+  stays as it is.
+- **The morning channel post goes out by itself.** The post for your channel in the morning brief now goes out an
+  hour later on its own. `/skip N` stops it; `/post N` sends it at once.
+- **Only LinkedIn waits for your tap.** LinkedIn's rules forbid automated posting, so a LinkedIn draft still goes out
+  only when you tap Post.
+- **A day with no new work: he asks you.** At the LinkedIn time, if your projects had no new work, he asks what
+  today's post should be about. Answer with `/linkedin <your idea>`, or just tell him in the chat, and he writes the
+  post with a picture for your OK. A post about a film, a game or a product gets that thing's picture. (Set
+  `linkedin.when_no_work: news` to get a post on the day's tech news instead, as before.)
 
 ## New in 1.2: real pictures, square posts
 
