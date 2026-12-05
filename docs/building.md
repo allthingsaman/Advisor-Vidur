@@ -593,9 +593,8 @@ That would make "hand heavy work to Claude Code" automatic. An idea for later, n
 
 ## 11. Open-sourcing
 
-**The public project needs its own unique name.** "Vidur" is fine as your assistant's private name, but in public it's taken:
-an Indian company sells an "AI assistant" called Vidur, and Microsoft has an open-source AI project with that name.
-The persona's name stays a setting, so everyone names their own.
+**Public since 5 December 2026** as **Advisor-Vidur** (MIT licence, version 1.0.0), under a repo name of its own.
+The persona's name stays a setting, so everyone names their own. The public history starts fresh at 1.0.0.
 
 | Goes public | Stays private |
 |---|---|

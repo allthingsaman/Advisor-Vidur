@@ -77,4 +77,3 @@ we stop and rethink before building more.
 | **A public address for the configuration page** | With a password and HTTPS, for people who can't use SSH |
 | **Retention coach** | Send your retention file; Vidur replies with the one fix |
 | **A LinkedIn Page** for your tools | Needs LinkedIn's company approval |
-| **Open-source release** | Under a unique public name ([building.md](building.md), section 11) |
