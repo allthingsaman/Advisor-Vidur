@@ -141,14 +141,16 @@ class Sources(Base):
                                ("https://img.news.example/f.png", "img.news.example")])
 
     def test_the_web_search_returns_its_pictures_in_the_same_one_search(self):
-        self.net.on("api.tavily.com", body={"results": [{"title": "A", "url": "https://a.example", "content": "x"}],
+        self.net.on("api.tavily.com", body={"results": [{"title": "A", "url": "https://a.example", "content": "x"},
+                                                        {"title": "Tavily knowledge", "content": "about a company",
+                                                         "url": "https://tavily.com/knowledge/company/x"}],
                                             "images": ["https://img.example/1.jpg", {"url": "https://img.example/2.jpg"},
                                                        "not-a-link"] + [f"https://img.example/{n}.jpg"
                                                                         for n in range(3, 12)]})
         s = settings()
         results, images, why = websearch.search_full(s, self.conn, "ember crown dlc", 5, NOW,
                                                      environ={"TAVILY_API_KEY": "tvly-FAKE"}, images=True)
-        self.assertEqual((why, len(results)), ("", 1))
+        self.assertEqual((why, [r["url"] for r in results]), ("", ["https://a.example"]), "never the service's own page")
         self.assertEqual(images[:2], ["https://img.example/1.jpg", "https://img.example/2.jpg"])
         self.assertEqual(len(images), 8, "eight pictures at most")
         self.assertIn('"include_images": true', self.net.calls[-1]["body"].decode())

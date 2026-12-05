@@ -16,6 +16,7 @@ import time
 from . import db, keys, net
 from .words import cut
 
+OWN_PAGES = re.compile(r"^https?://([\w-]+\.)*tavily\.com(/|$)", re.I)
 URL = "https://api.tavily.com/search"
 KEY = "TAVILY_API_KEY"
 META = "websearch_day"
@@ -100,6 +101,8 @@ def search_full(settings, conn, query: str, cap: int, now: int | None = None, en
         return [], [], f"the search failed (HTTP {r.status})"
     out = []
     for x in data.get("results") or []:
+        if isinstance(x, dict) and OWN_PAGES.search(str(x.get("url") or "")):
+            continue                                    # the search service's own pages are never a source (5 Dec 2026)
         if isinstance(x, dict) and (x.get("content") or x.get("title")):
             out.append({"title": cut(str(x.get("title") or ""), 120), "url": str(x.get("url") or ""),
                         "content": cut(re.sub(r"\s+", " ", str(x.get("content") or "")), SNIPPET)})

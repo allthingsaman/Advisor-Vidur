@@ -464,8 +464,10 @@ TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our l
   (`og:image`) of the story's own page and of the search results' pages (two pages at most). **search:** the pictures
   the same Tavily search found (`include_images`, no extra search).
 - **Never used:** Instagram, Facebook, X, Pinterest, TikTok, Threads and Reddit pictures (other people's posts, with
-  their text and watermarks), Google's redirect links, anything that isn't a JPEG, PNG or WebP, anything smaller than
-  640 x 360 or bigger than 15 MB. Six downloads a post at most. The size is read from the file's header, so the plain
+  their text and watermarks), Google's redirect links, the search service's own pages and logo, a site's logo, icon or
+  stand-in picture (`logo`, `favicon`, `placeholder`, `icon`, `default` in its address), anything that isn't a JPEG, PNG
+  or WebP, anything smaller than 640 x 360 or bigger than 15 MB. A TMDB or Steam result is used only when its name is the
+  subject, as whole words with the same numbers ("GTA VI" is never "Vice City" or "GTA V"), the exact name first. Six downloads a post at most. The size is read from the file's header, so the plain
   Hermes Python needs no Pillow; the drawing runs in Vidur's own Python (`linkedin.card_python`).
 - **The looks** (`card.post`): **photo** (the photo fills the square; a dark fade on top for the name, the account's colour
   fading up from the bottom for the text), **split** (the photo on the top half, the text on the account's colour below),
@@ -473,6 +475,8 @@ TMDB, from Google search. Just don't paste it plainly ... make it 1:1, add our l
   (one big number from the story in the accent colour, the headline under it, on the blurred photo or the plain colour)
   and **text** (no photo). Every look has the account's name, the headline, the small line, the source and date, and
   Vidur's round mark bottom right; the text never runs under the mark, and a size is chosen at which nothing is cut.
+  The bottom 8% of every photo is left out (news sites put their watermark there), and any letter the card's font can't
+  draw (long dashes, accented letters) is swapped for its plain form instead of showing a box.
 - **Which look** (`igpost.choose_look`): a tall picture (a poster) is always framed; a picture under 900 px is never
   stretched over the whole square (split or framed); a big wide one can take any photo look. The number look joins in only
   when the AI's `big_number` has digits that are in the sources. Looks take turns per account (the last ones are kept in
