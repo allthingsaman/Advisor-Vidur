@@ -424,7 +424,7 @@ to send me a message on Telegram" (5 Dec 2026).*
 ### 3.6 Vidur's own posts (5 Dec 2026, Vidur 1.1.0)
 
 *His words: "For Instagram, I would say 3 posts on my each Instagram account", "Preview card with skip", "For LinkedIn,
-it will be only one post after 7 p.m.", and every post Vidur writes is signed "- Vidur (Aman's AI Advisor)".*
+it will be only one post after 7 p.m.", and every post Vidur writes is signed "- Vidur (<his name>'s AI Advisor)".*
 
 **Instagram posts** (`vidur/publish/igpost.py`), for each account in `instagram.posts.accounts`:
 

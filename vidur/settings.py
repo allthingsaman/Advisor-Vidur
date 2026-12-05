@@ -390,7 +390,7 @@ def _check_ig_posts(posts, med) -> list[str]:
             p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")
     accounts = posts.get("accounts") or {}
     if not isinstance(accounts, dict):
-        return p + ["instagram.posts.accounts must list accounts by their name (like gamingthings:)."]
+        return p + ["instagram.posts.accounts must list accounts by their name (like mychannel:)."]
     for slug, a in accounts.items():
         where = f"instagram.posts.accounts.{slug}"
         if not isinstance(a, dict):

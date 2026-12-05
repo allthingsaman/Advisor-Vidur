@@ -157,7 +157,7 @@ Vidur's advice is as good as the data he has. **For a decision that costs real m
 **The goal:** grow your LinkedIn audience as a builder, with posts that sound like you; keep your Instagram accounts
 posting every day with fresh, checked news.
 
-**Every post Vidur writes himself ends with his signature,** `- Vidur (Aman's AI Advisor)` (your name from your settings;
+**Every post Vidur writes himself ends with his signature,** `- Vidur (<your name>'s AI Advisor)` (your name from your settings;
 `publish.signature` changes it or turns it off). Every card he draws carries his round picture (your bot's Telegram
 photo) in the bottom-right corner.
 
@@ -237,10 +237,11 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 ### Instagram posts by Vidur (built 5 Dec 2026)
 **Three posts a day on each account** (your word: "3 posts on my each Instagram account"), each from a news story of the
 last 24 hours:
-- **ALL THINGS:** films and series popular in India (Indian, and big Hollywood titles with an Indian fan base): box
-  office, release dates, trailers, OTT releases, casting. **Gaming Things:** gaming and tech news: launches, updates,
-  reviews, consoles, PC and phone hardware, prices in India.
-- **Times:** 10 AM, 3 PM and 8 PM; Gaming Things half an hour later. You can change them (`instagram.posts.accounts`).
+- **Each account has its topic,** in a sentence of yours: for example films and series popular in India (Indian, and
+  big Hollywood titles with an Indian fan base: box office, release dates, trailers, OTT releases, casting), or gaming
+  and tech news (launches, updates, reviews, consoles, PC and phone hardware, prices in India).
+- **Times:** yours, per account (for example 10 AM, 3 PM and 8 PM, and a second account half an hour later;
+  `instagram.posts.accounts`).
 - **Where the stories come from:** the news Vidur collects every hour for each channel, plus each account's own news
   searches. The same story from several sites counts as one.
 - **What never goes:** rumours, leaks, spoilers, politics, religion, crime, and a story already posted on any account in
@@ -248,8 +249,8 @@ last 24 hours:
 - **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
   story and the second source; code checks that no number appears that the sources don't have. The caption ends with
   "Source: …", 3 to 5 hashtags and the signature.
-- **The picture:** a card drawn by code, 1080 x 1350, in the account's own colours (ALL THINGS navy and sky blue, Gaming
-  Things black and magenta), the account's name on top, the headline, one line, the source, Vidur's round picture. No film
+- **The picture:** a card drawn by code, 1080 x 1350, in the account's own colours (for example navy and sky blue, or
+  black and magenta), the account's name on top, the headline, one line, the source, Vidur's round picture. No film
   stills or posters (they belong to others).
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.

@@ -355,7 +355,7 @@ and how much of each free limit was used today.
 |---|---|---|
 | Every hour, 6 AM–9 PM | Collect | A: script only |
 | Every few minutes | Publish any post you scheduled for now, and each Instagram post at its time | A: script only |
-| An hour before each Instagram post (10 AM, 3 PM, 8 PM; Gaming Things half an hour later) | **The post and its preview card** with Post now and Skip (built 5 Dec 2026) | A: script, plus two small AI calls and one web search |
+| An hour before each Instagram post (each account's own times, three a day) | **The post and its preview card** with Post now and Skip (built 5 Dec 2026) | A: script, plus two small AI calls and one web search |
 | 7:00 PM | **The day's LinkedIn draft card** with Post and Skip (built 5 Dec 2026) | A: script, plus the writer and the checker |
 | 7:00 AM | **Morning brief:** top ideas, deadlines, releases, what's in the post queue | B: with the AI |
 | 9:00 AM | **The daily channel report:** yesterday on each channel, the pace to monetise by 1 Feb 2027, today's plan (built 3 Dec 2026) | A: script only, plus two checked lines of advice |
