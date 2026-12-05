@@ -43,14 +43,14 @@ def _day(settings, now: int) -> str:
     return dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
 
 
-def used_today(settings, conn, now: int | None = None) -> int:
+def used_today(settings, conn, now: int | None = None, counter: str = META) -> int:
     now = int(now if now is not None else time.time())
-    got = db.get_meta(conn, META) or {}
+    got = db.get_meta(conn, counter) or {}
     return int(got.get("n") or 0) if isinstance(got, dict) and got.get("day") == _day(settings, now) else 0
 
 
-def _count(settings, conn, now: int) -> None:
-    db.set_meta(conn, META, {"day": _day(settings, now), "n": used_today(settings, conn, now) + 1})
+def _count(settings, conn, now: int, counter: str = META) -> None:
+    db.set_meta(conn, counter, {"day": _day(settings, now), "n": used_today(settings, conn, now, counter) + 1})
     conn.commit()
 
 
@@ -62,10 +62,12 @@ def query_of(*parts: str) -> str:
     return re.sub(r"\s+", " ", text).strip()[:QUERY_MAX]
 
 
-def search(settings, conn, query: str, cap: int, now: int | None = None,
-           environ: dict | None = None) -> tuple[list[dict], str]:
+def search(settings, conn, query: str, cap: int, now: int | None = None, environ: dict | None = None,
+           counter: str = META, news_days: int = 0) -> tuple[list[dict], str]:
     """(results, why). Results: up to 3 of {"title", "url", "content"} (content cut short). why is "" when the search
-    ran, else "no key", "cap" (the day's searches are used), "empty" or the failure, safe to show."""
+    ran, else "no key", "cap" (the day's searches are used), "empty" or the failure, safe to show.
+    `counter` keeps a day's count apart per use (the auto-DM's, the Instagram posts'); `news_days` > 0 searches only
+    news of the last that many days."""
     now = int(now if now is not None else time.time())
     q = query_of(query)
     if not q:
@@ -73,12 +75,14 @@ def search(settings, conn, query: str, cap: int, now: int | None = None,
     k = key(settings, environ)
     if not k:
         return [], "no key"
-    if used_today(settings, conn, now) >= int(cap or 0):
+    if used_today(settings, conn, now, counter) >= int(cap or 0):
         return [], "cap"
-    _count(settings, conn, now)                         # counted when tried: a free plan's searches are few
+    _count(settings, conn, now, counter)                # counted when tried: a free plan's searches are few
+    ask = {"query": q, "search_depth": "basic", "max_results": RESULTS, "include_answer": False}
+    if news_days:
+        ask.update(topic="news", days=int(news_days))
     try:
-        r = net.post_json(URL, {"query": q, "search_depth": "basic", "max_results": RESULTS,
-                                "include_answer": False}, {"Authorization": f"Bearer {k}"}, timeout=20)
+        r = net.post_json(URL, ask, {"Authorization": f"Bearer {k}"}, timeout=20)
         data = r.json() if r.status == 200 else None
     except net.NetError as e:
         return [], keys.scrub(f"the search failed: {e}")[:160]

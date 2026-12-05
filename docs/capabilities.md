@@ -152,9 +152,23 @@ Vidur's advice is as good as the data he has. **For a decision that costs real m
 
 ---
 
-## Job 3: Publisher (LinkedIn first)
+## Job 3: Publisher (LinkedIn, Instagram, your Telegram channel)
 
-**The goal:** grow your LinkedIn audience as a builder, with posts that sound like you.
+**The goal:** grow your LinkedIn audience as a builder, with posts that sound like you; keep your Instagram accounts
+posting every day with fresh, checked news.
+
+**Every post Vidur writes himself ends with his signature,** `- Vidur (<your name>'s AI Advisor)` (your name from your settings;
+`publish.signature` changes it or turns it off). Every card he draws carries his round picture (your bot's Telegram
+photo) in the bottom-right corner.
+
+### The day's LinkedIn post, 7 PM (built 5 Dec 2026)
+- **At 7 PM a card comes** with the day's draft, its picture, **📤 Post** and **✖ Skip**. One tap posts it. Never
+  earlier than 7 PM, one a day, and nothing goes out without your tap.
+- **What it is written from:** your new work of the day in the work log (your own `Vishwakarma` projects only, never
+  company work; a release like "Vidur 1.1.0" comes first). On a day with no new work: a professional take on one of
+  the day's tech stories from the morning tech news list.
+- `linkedin.daily_time` sets the time (an earlier time counts as 7 PM); empty switches the card off. `/linkedin` still
+  writes one whenever you ask.
 
 ### How it works (built 4 Dec 2026)
 1. **You ask:** `/linkedin`, `/linkedin ClipKaro ne 160 clips nikaale` (your own words come first), or in the chat
@@ -186,7 +200,8 @@ your LinkedIn profile and resume, so posts fit your real experience.
 Vidur lives on the server and can't see your laptop. So:
 - `scripts/worklog.sh sync` reads the last 7 days of **git commit lines** of every project in your `Vishwakarma` folder
   (merges and "wip" left out, a long line cut to its first sentence) into one file, `private/worklog.md`, and sends only
-  that file to the server. Your code never leaves the laptop. `scripts/worklog.sh install` does it every day at 21:00;
+  that file to the server. Your code never leaves the laptop. `scripts/worklog.sh install` does it every day at 18:30,
+  in time for the 7 PM card;
 - a note by hand: `python3 -m vidur worklog add "ClipKaro: round logos for every brand"`;
 - Vidur reads the last 14 days of it for each draft.
 
@@ -194,7 +209,8 @@ Vidur lives on the server and can't see your laptop. So:
 Every post gets an image, because posts with real pictures reach more people and generated art is the fastest way to
 look AI-made:
 1. **A clean card drawn by code** comes with every draft: a big line, a small line and your name, 1200 x 1200, dark
-   with an amber bar. The text is always spelled right, because nothing generates it as a picture.
+   with an amber bar, Vidur's round picture in the corner. The text is always spelled right, because nothing generates
+   it as a picture.
 2. **A real screenshot is better:** send it on Telegram as a photo, then `/photo 7`. Vidur takes the newest photo of the
    last hour and keeps his own copy.
 
@@ -210,12 +226,38 @@ An AI-generated picture is not built (it would look AI-made, the thing we avoid)
 - **Posts that read as AI-written got 22–45% less engagement** in detector-based studies. This is why the persona work matters.
 
 ### The limits you should know
-- **You approve every post.** LinkedIn's rules forbid automated posting, and the design makes it impossible anyway.
+- **You approve every LinkedIn post** with one tap. LinkedIn's rules forbid automated posting, and the design makes it
+  impossible anyway.
 - **LinkedIn doesn't let a personal app read results.** So you send Vidur the numbers or a screenshot.
 - **You reconnect LinkedIn every 60 days** (2 minutes; Vidur reminds you).
 - **No auto-comments, no auto-likes, no hidden browser.** All three can get an account restricted. (The Instagram
   auto-DM is different: Instagram's official private reply and comment replies, only on a reel you started it for.)
 - **A blunt expectation:** no study promises a follower count. Growth on LinkedIn is slow and steady; reach per post has fallen for most creators since 2024.
+
+### Instagram posts by Vidur (built 5 Dec 2026)
+**Three posts a day on each account** (your word: "3 posts on my each Instagram account"), each from a news story of the
+last 24 hours:
+- **Each account has its topic,** in a sentence of yours: for example films and series popular in India (Indian, and
+  big Hollywood titles with an Indian fan base: box office, release dates, trailers, OTT releases, casting), or gaming
+  and tech news (launches, updates, reviews, consoles, PC and phone hardware, prices in India).
+- **Times:** yours, per account (for example 10 AM, 3 PM and 8 PM, and a second account half an hour later;
+  `instagram.posts.accounts`).
+- **Where the stories come from:** the news Vidur collects every hour for each channel, plus each account's own news
+  searches. The same story from several sites counts as one.
+- **What never goes:** rumours, leaks, spoilers, politics, religion, crime, and a story already posted on any account in
+  the last 14 days. Every post needs a **second source**: one web search finds the story on another site, or it is dropped.
+- **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
+  story and the second source; code checks that no number appears that the sources don't have. The caption ends with
+  "Source: …", 3 to 5 hashtags and the signature.
+- **The picture:** a card drawn by code, 1080 x 1350, in the account's own colours (for example navy and sky blue, or
+  black and magenta), the account's name on top, the headline, one line, the source, Vidur's round picture. No film
+  stills or posters (they belong to others).
+- **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
+  **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
+- **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
+  Sunday review shows the best kind of story and the best time, and Vidur leans toward the kinds that reached most people.
+- **Before the first post:** an empty public GitHub repo (`vidur-media`) holds the pictures for a week (Instagram fetches
+  a picture only from a public address), with a deploy key from the server that can write to that one repo only.
 
 ### Your Telegram channel (built 3 Dec 2026)
 - **Each morning's brief ends with a ready post** for your channel: the day's most watched
@@ -328,8 +370,8 @@ code with any of them, and runs without them.*
   what is ready and what is missing and runs live tests; Connections signs in to LinkedIn; You holds the settings file
   (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
 - **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
-  and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (with a second tap, "Yes, post
-  #7 now") / ✖ Skip on a draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
+  and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (one tap, from 5 Dec 2026) / ✖ Skip on a
+  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
   when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
 - **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
   everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is

@@ -55,6 +55,15 @@ class Defaults(unittest.TestCase):
         self.assertEqual(S.owner_name(S.Settings({"owner": {"call_me": " Riya "}})), "Riya")
         self.assertEqual(S.owner_name(S.Settings({})), "the owner")
 
+    def test_the_signature_names_the_owner_and_can_be_turned_off(self):
+        self.assertEqual(S.signature(S.Settings({"owner": {"call_me": "Riya"}})), "- Vidur (Riya's AI Advisor)")
+        self.assertEqual(S.signature(S.Settings({})), "- Vidur (AI Advisor)", "no name: no \"'s\"")
+        self.assertEqual(S.signature(S.Settings({"publish": {"signature": ""}})), "", "empty: no line")
+        self.assertEqual(S.signature(S.Settings({"owner": {"call_me": "Riya"}, "publish": {"signature": "~ {owner}"}})),
+                         "~ Riya")
+        bad = S.check(S._merge(S.DEFAULTS, {"publish": {"signature": "a\nb"}}))
+        self.assertTrue(any("publish.signature" in x for x in bad))
+
     def test_a_key_written_on_stays_on(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "vidur.yaml"

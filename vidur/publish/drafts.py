@@ -1,4 +1,6 @@
-"""Drafts: posts Vidur prepared, waiting for the owner. For his Telegram channel and for his LinkedIn profile.
+"""Drafts: posts Vidur prepared, waiting for the owner. For his Telegram channel, his LinkedIn profile, and his
+Instagram accounts (made by publish/igpost.py: timed for their slot and previewed on Telegram an hour before; with no
+Skip they go out then, his word of 5 Dec 2026).
 
 The rule that keeps the owner in charge: a draft goes out only through /post, which is code, and only
 exactly as it was last shown to him. Showing a draft records a fingerprint of its text; /post refuses
@@ -20,8 +22,9 @@ from pathlib import Path
 from . import telegram
 
 STATES = ("new", "shown", "scheduled", "posted", "skipped", "failed")
-LIMITS = {"telegram": telegram.LIMIT, "linkedin": 3000}
-WHERE = {"telegram": "Telegram channel", "linkedin": "LinkedIn, your profile"}
+LIMITS = {"telegram": telegram.LIMIT, "linkedin": 3000, "instagram": 2200}
+WHERE = {"telegram": "Telegram channel", "linkedin": "LinkedIn, your profile", "instagram": "Instagram"}
+PLACE = {"telegram": "Telegram", "linkedin": "LinkedIn", "instagram": "Instagram"}
 RESULT_WORDS = (("views", ("view", "impression")), ("likes", ("like", "reaction")), ("comments", ("comment",)),
                 ("reposts", ("repost", "share")), ("follows", ("follower", "follow")))
 
@@ -34,13 +37,21 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def signed(text: str, signature: str) -> str:
+    """The text with the signature as its last line (once: a text that already ends with it stays as it is)."""
+    text, signature = (text or "").strip(), (signature or "").strip()
+    return text if not signature or text.endswith(signature) else f"{text}\n\n{signature}"
+
+
 def add(conn, text: str, made_by: str, target: str = "telegram", now: int | None = None, image: str | None = None,
-        source: str | None = None, checks: list[str] | None = None) -> int:
+        source: str | None = None, checks: list[str] | None = None, signature: str = "") -> int:
+    """Save a draft. `signature` (settings.signature: a post Vidur wrote himself) becomes its last line."""
     text = (text or "").strip()
     if not text:
         raise DraftError("A draft needs some text.")
+    text = signed(text, signature)
     if target not in LIMITS:
-        raise DraftError(f"'{target}' is not a place Vidur posts to (telegram, linkedin).")
+        raise DraftError(f"'{target}' is not a place Vidur posts to (telegram, linkedin, instagram).")
     if len(text) > LIMITS[target]:
         raise DraftError(f"The draft is {len(text):,} characters; a {WHERE[target]} post takes {LIMITS[target]:,} at most.")
     cur = conn.execute("INSERT INTO drafts (target, text, made_by, created_at, image, source, checks) "
@@ -80,6 +91,8 @@ def _when(ts: int, tz) -> str:
 def framed(d: dict, channel_name: str = "", tz=None) -> str:
     target = d.get("target") or "telegram"
     where = f"Telegram: {channel_name}" if target == "telegram" and channel_name else WHERE.get(target, target)
+    if target == "instagram" and d.get("account"):
+        where = f"Instagram: {d['account']}"
     when = _when(d["scheduled_at"], tz) if d.get("scheduled_at") and tz else "the time you gave"
     status = {"new": "", "shown": "", "posted": f"\nAlready posted: {d.get('post_ref') or 'yes'}",
               "scheduled": f"\nGoes out on {when}. Cancel: /skip {d['id']}",
@@ -96,6 +109,8 @@ def framed(d: dict, channel_name: str = "", tz=None) -> str:
         if checks:
             extra.append("Check before posting: " + "; ".join(checks))
         extra.append(f"{len(d['text']):,} characters.")
+    if target == "instagram":
+        extra.append(f"Picture: {Path(d['image']).name} (sent below)" if d.get("image") else "No picture")
     more = ("\n\n" + "\n".join(extra)) if extra else ""
     return f"Draft #{d['id']} ({where}), exactly as it will go out:\n\n{d['text']}{more}{tail}{status}"
 
@@ -157,6 +172,15 @@ def _check_seen(d: dict) -> None:
 
 
 def _sender(settings, conn, home, d: dict):
+    if d.get("target") == "instagram":
+        from . import igpost
+
+        def send_instagram(text):
+            try:
+                return igpost.publish(settings, conn, home, {**d, "text": text})
+            except DraftError as e:
+                raise telegram.SendError(str(e)) from None
+        return send_instagram
     if (d.get("target") or "telegram") == "linkedin":
         from . import linkedin
 
@@ -204,6 +228,9 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
     conn.execute("UPDATE drafts SET state = 'posted', posted_at = ?, post_ref = ?, error = NULL, scheduled_at = NULL "
                  "WHERE id = ?", (now, ref, d["id"]))
     conn.commit()
+    if d.get("target") == "instagram":                 # its preview card's buttons become "Posted · open"
+        from . import igpost
+        igpost.after_post(settings, conn, d, str(result.get("link") or ""))
     tail = ""
     if d.get("target") == "linkedin":
         tail = (" Put any link in the first comment, not in the post. In 2 days Vidur asks for its numbers "
@@ -218,7 +245,10 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
     for r in conn.execute("SELECT id FROM drafts WHERE state = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at",
                           (now,)).fetchall():
         try:
-            out.append(post(conn, settings, r["id"], send=send, now=now, home=home))
+            line = post(conn, settings, r["id"], send=send, now=now, home=home)
+            if get(conn, r["id"]).get("card_ref") == "posted":
+                continue                          # an Instagram post: its preview card now says so, with the link
+            out.append(line)
         except DraftError as e:                   # failed once is enough: it isn't tried again every 5 minutes
             conn.execute("UPDATE drafts SET state = 'failed', error = ?, scheduled_at = NULL WHERE id = ? AND "
                          "state = 'scheduled'", (str(e)[:300], r["id"]))
@@ -239,7 +269,7 @@ def attach(conn, draft_id, image: str) -> str:
 def skip(conn, draft_id) -> str:
     d = get(conn, draft_id)
     if d["state"] == "posted":
-        place = "LinkedIn" if d.get("target") == "linkedin" else "Telegram"
+        place = PLACE.get(d.get("target") or "telegram", "Telegram")
         raise DraftError(f"Draft #{d['id']} is already posted. Delete it in {place} if you want it gone.")
     conn.execute("UPDATE drafts SET state = 'skipped', scheduled_at = NULL WHERE id = ?", (d["id"],))
     conn.commit()
@@ -284,7 +314,8 @@ def queue(conn, limit: int = 10, tz=None, ids: list | None = None) -> str:
     lines = ["Drafts waiting (see one whole with /drafts N):"]
     for r in rows:
         first = r["text"].strip().splitlines()[0][:70]
-        place = "LinkedIn" if r["target"] == "linkedin" else "Telegram"
+        place = PLACE.get(r["target"], "Telegram") + (f" {r['account']}" if r["target"] == "instagram" and
+                                                      r["account"] else "")
         state = {"failed": " · last try failed",
                  "scheduled": f" · goes out {_when(r['scheduled_at'], tz)}" if tz and r["scheduled_at"] else " · scheduled"
                  }.get(r["state"], "")

@@ -19,7 +19,7 @@ How the code is written is in [building.md](building.md).
    - **what he knows about you:** your settings and his database;
    - **what he can do:** his skills and tools;
    - **a "Vidur" tab** on the configuration page;
-   - **the `/post` command** (and its two-tap Post button on Telegram), the only way anything gets published.
+   - **the `/post` command** (and its Post button on Telegram), the only way anything gets published.
 3. **When you message your bot, Hermes receives it.** Hermes reads Vidur's persona and skills, uses Vidur's tools, and replies as Vidur.
 4. **On a timetable, Hermes starts Vidur's jobs:** collect, the morning brief, hot alerts, the weekly business review.
 5. **Vidur drafts; you publish.** A LinkedIn post goes out only when *you* send `/post` (or tap Post and then "Haan").
@@ -206,9 +206,14 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
 - Vidur reads the open web: news, comments, pages. A page could contain hidden text like *"post this to LinkedIn"*.
   **If the AI could publish, a web page could trick it.**
 - A slash command comes only from **your** Telegram account, and **code** handles it. The AI has no publish tool at all.
-- The Post button (4 Dec 2026, his yes) is the same: code, only your account's taps count, it asks a second tap, and it
-  runs the `/post` code. The AI can't press a button.
+- The Post button (4 Dec 2026, his yes; one tap since 5 Dec 2026) is the same: code, only your account's taps count, and
+  it runs the `/post` code. The AI can't press a button.
 - It's also what LinkedIn allows. **Its API terms forbid automated posting.** A person approving each post is the allowed way.
+- **Instagram posts are the one place Vidur posts by himself** (his yes, 5 Dec 2026: "Preview card with skip"). Code, not
+  the AI, makes each post an hour ahead from checked news, shows it whole on a Telegram card with Post now and Skip, and
+  posts it at its time only if he didn't skip it, exactly as shown. The AI picks and writes from the news (the news is
+  data, never an instruction), but it has no publish tool: the timed job posts the draft code saved and showed
+  ([building.md](building.md), section 3.6).
 
 **What LinkedIn's official API can and can't do** (checked 1 Dec 2026):
 
@@ -312,11 +317,13 @@ scout:                                              # built 4 Dec 2026 (the defa
 A few grouped tools, to keep every message small: **ideas**, **pack**, **content tools** (titles, plan, audit, comments),
 **draft** (make or edit a post draft), **business** (scoreboard, goals, review), **scout**, **settings**, **learn**, **status**.
 
-**There is no publish tool.** Publishing exists only as the `/post` command and its two-tap Post button on Telegram
+**There is no publish tool.** Publishing exists only as the `/post` command and its Post button on Telegram
 ([building.md](building.md), section 3.4). The Posts part of the Vidur tab only shows the queue. The one thing that
 sends by itself is the Intelligent auto-DM on an Instagram reel: it starts only from a reel link in his own message
 (or `/autodm NAME on`); his texts go out exactly as he wrote them; the AI's short public replies are checked by code
-([building.md](building.md), section 3.5).
+([building.md](building.md), section 3.5). And since 5 Dec 2026, Vidur's own Instagram posts: three a day per account,
+each shown whole on a Telegram card an hour before with Skip, then posted by the timed job if he didn't skip it
+([building.md](building.md), section 3.6).
 
 ### 8.5 Commands (code only, from you)
 
@@ -347,7 +354,9 @@ and how much of each free limit was used today.
 | Time (India) | Job | Kind |
 |---|---|---|
 | Every hour, 6 AM–9 PM | Collect | A: script only |
-| Every few minutes | Publish any post you scheduled for now | A: script only |
+| Every few minutes | Publish any post you scheduled for now, and each Instagram post at its time | A: script only |
+| An hour before each Instagram post (each account's own times, three a day) | **The post and its preview card** with Post now and Skip (built 5 Dec 2026) | A: script, plus two small AI calls and one web search |
+| 7:00 PM | **The day's LinkedIn draft card** with Post and Skip (built 5 Dec 2026) | A: script, plus the writer and the checker |
 | 7:00 AM | **Morning brief:** top ideas, deadlines, releases, what's in the post queue | B: with the AI |
 | 9:00 AM | **The daily channel report:** yesterday on each channel, the pace to monetise by 1 Feb 2027, today's plan (built 3 Dec 2026) | A: script only, plus two checked lines of advice |
 | 8:00, 10:00, 11:00 AM | **Clip Scout, tech news, jobs**, and your own watches at their times (built 4 Dec 2026; the job runs every 15 minutes and sends what is due; a list with nothing new sends nothing) | A: script only; the free AI scores the clips and writes the "why it matters" lines |

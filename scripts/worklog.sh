@@ -4,7 +4,7 @@
 # The projects are the git folders inside linkedin.work_folder (private/vidur.yaml).
 #
 #   scripts/worklog.sh sync       read the last 7 days of git history now and send the work log
-#   scripts/worklog.sh install    do that every day at 21:00 (a timer of your own user, no sudo; a missed run is
+#   scripts/worklog.sh install    do that every day at 18:30 (a timer of your own user, no sudo; a missed run is
 #                                 caught up at the next login)
 #   scripts/worklog.sh status     when it ran last and when it runs next
 #   scripts/worklog.sh remove     switch the daily run off
@@ -42,7 +42,7 @@ UNIT
 Description=Vidur's work log, once a day
 
 [Timer]
-OnCalendar=*-*-* 21:00:00
+OnCalendar=*-*-* 18:30:00
 Persistent=true
 RandomizedDelaySec=300
 

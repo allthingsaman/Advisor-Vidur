@@ -4,7 +4,7 @@ presses a button, and no tool of the AI's can.
 Buttons are in these places, and nowhere else:
   an idea card (/idea G12, a hot alert, a card opened from a list)   ✅ Accept · ✖ Reject
   a list of ideas (/ideas, the morning brief's top ideas)            one button per idea, which opens its card
-  a draft card (/drafts 7, /linkedin, /photo, the brief's draft)     📤 Post #7 (then a second tap) · ✖ Skip #7
+  a draft card (/drafts 7, /linkedin, /photo, the brief's draft)     📤 Post #7 · ✖ Skip #7
   the drafts list (/drafts)                                          one button per draft, which opens its card
   the Clip Scout list (the morning list, /clips)                     one button per number, the same as /clip N
   an Instagram auto-DM started from a reel's link                    ✅ Use suggested · Use default · ⏹ Stop
@@ -12,9 +12,9 @@ Buttons are in these places, and nowhere else:
   the auto-DM list (/autodm)                                         ⏹ Stop <name> · Details <name>
 (The "are you sure?" questions in chat are Hermes' own clarify buttons: the AI asks with its clarify tool.)
 
-Every button does what its command does, through the same code: "Accept" is /pack, "Post" is /post after a second
-tap ("Yes, post now"), "Skip" is /skip, a number is /clip N. The commands stay as they are. Labels and notes are in
-English (his word, 4 Dec 2026).
+Every button does what its command does, through the same code: "Accept" is /pack, "Post" is /post N in one tap (his
+word, 5 Dec 2026: "change it all the posts to one tab"), "Skip" is /skip, a number is /clip N. The commands stay as
+they are. Labels and notes are in English (his word, 4 Dec 2026).
 
 A button carries "vd:<what>:<value>" (Telegram allows 64 bytes), so a card still works after a restart. Only the
 owner's taps count. Hermes can't put buttons under a command's reply or a timed job's message, so Vidur sends these
@@ -111,12 +111,8 @@ def draft_row(d: dict) -> list:
     if d["state"] not in WAITING:
         return []
     n = d["id"]
-    return [(f"📤 Post #{n}", f"vd:dp:{n}"), (f"✖ Skip #{n}", f"vd:ds:{n}")]
-
-
-def confirm_row(d: dict) -> list:
-    n = d["id"]
-    return [(f"✅ Yes, post #{n} now", f"vd:dy:{n}"), ("Cancel", f"vd:dn:{n}")]
+    post = f"📤 Post #{n} now" if d["state"] == "scheduled" else f"📤 Post #{n}"
+    return [(post, f"vd:dp:{n}"), (f"✖ Skip #{n}", f"vd:ds:{n}")]
 
 
 def queue_keys(ids: list) -> Keys:
@@ -357,7 +353,7 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             return Reply("That channel is no longer in the settings. List: /ideas", alert=True)
         return Reply(send=[ideas_card(settings, conn, own)])
 
-    if what in ("dp", "dy", "dn", "ds", "do"):          # a draft
+    if what in ("dp", "dy", "dn", "ds", "do"):          # a draft (dy and dn: the second tap of cards before 1.1.0)
         d = _draft(conn, value)
         if d is None:
             return Reply(f"There is no draft #{value}. List: /drafts", alert=True)
@@ -369,9 +365,6 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         if d["state"] == "skipped":
             return Reply(f"Draft #{n} was skipped, so it can't be posted now.", alert=True,
                          row=[(f"✖ #{n} skipped", OK)])
-        where = "your LinkedIn" if d.get("target") == "linkedin" else "your Telegram channel"
-        if what == "dp":
-            return Reply(f"#{n} goes to {where}. Sure? Tap once more below.", row=confirm_row(d))
         if what == "dn":
             return Reply("OK, not posted.", row=draft_row(d))
         if what == "ds":

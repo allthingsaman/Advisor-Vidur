@@ -58,7 +58,7 @@ Vidur/
     collect/                 ← youtube, news, trends, calendars, github, jobs, feeds
     score/                   ← outliers, hindi_gap, format, rank
     content/                 ← ideas, pack, titles, plan, audit, comments
-    publish/                 ← drafts, queue, linkedin, (later) x
+    publish/                 ← drafts, queue, linkedin, instagram posts, cards, (later) x
     business/                ← scoreboard, goals, review
     scout/                   ← clips, news, jobs, watches (built 4 Dec 2026)
     checks/                  ← facts, timing, deai (the AI-sounding check)
@@ -119,13 +119,14 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/autodm.py` | **The Intelligent auto-DM** (4 Dec 2026; intelligent in 0.17.0, 5 Dec): starts from a reel link, the 5-minute text choice, reads the comments and DMs, replies, thanks or hides each one, the limit finder, the extend card, `/autodm`'s texts and the brief's line (section 3.5) |
 | `vidur/autodm_sort.py` | **How a comment is sorted** (5 Dec 2026): the caption's keyword, other people's links, abuse, asking words and typos, praise, promotion; the free AI for the rest and the checks on what it writes; the suggested texts (section 3.5) |
 | `vidur/review.py` | **The Sunday business review:** goals hit and missed, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, and the one decision (the free AI's two lines, number-checked) |
+| `vidur/publish/` | The posts: `drafts` (the queue and the `/post` gate), `telegram`, `linkedin`, `writer` (LinkedIn drafts), `card` (the picture cards, with Vidur's mark), `igpost` (Instagram posts with a preview card), `media` (the pictures' public address), `linkedin_day` (the day's LinkedIn card) (section 3.6) |
 | `scripts/laptop-timer.sh` | Runs the collect twice a day on a laptop (a timer of your own user, no admin rights) |
 | `vidur/cli.py` | The commands below |
 | `settings/vidur.example.yaml` | An example with made-up channels, every setting explained |
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 297 tests with made-up sample data |
+| `tests/` | 491 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -158,7 +159,7 @@ python -m vidur linkedin ["about what"]       write a LinkedIn draft (saved only
 python -m vidur publish-due                   post the timed drafts whose time has come (the job vidur-publish runs it)
 python -m vidur scout [clips|news|jobs|W1]    the watches, or one watch's list now (nothing sent or remembered; --no-ai)
 python -m vidur learned | rule ["place: words"]   what Vidur learned; your rules (rule drop N, rule on N)
-scripts/worklog.sh sync | install | status | remove        the work log: read git history, send it to the server (daily 21:00)
+scripts/worklog.sh sync | install | status | remove        the work log: read git history, send it to the server (daily 18:30)
 python3 scripts/send-keys.py NAME ...         send named keys from your key file to the server (names only on screen)
 python -m unittest          all tests: no internet, no keys, about two seconds
 scripts/laptop-timer.sh install | status | now | remove     the twice-a-day collect on a laptop
@@ -179,7 +180,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | What | Where on the server | What it does |
 |---|---|---|
 | **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes ten tools, thirty commands and two guards (below) |
-| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube, Instagram and LinkedIn passes, locked), `cards/` (the on-camera voice card, the LinkedIn voice card, the profile card; all locked), `worklog.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans), `out/linkedin/` (picture cards and your screenshots), `venv/` (a small Python with Pillow that draws the picture cards: Hermes' own Python has none) |
+| **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube, Instagram and LinkedIn passes, locked), `cards/` (the on-camera voice card, the LinkedIn voice card, the profile card; all locked), `worklog.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans), `out/linkedin/` (picture cards and your screenshots), `out/instagram/` (the Instagram posts' cards), `media-repo/` (the picture repo's copy: the last 7 days), `vidur-mark.jpg` (Vidur's mark: the bot's photo), `venv/` (a small Python with Pillow that draws the picture cards: Hermes' own Python has none). The picture repo's deploy key: `~/.ssh/vidur_media` |
 | **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
 | **The hot alerts** (`scripts/server/vidur_alerts.py`) | Hermes timed job `vidur-alerts`, 2:00 PM and 8:00 PM | Sends what is hot; sends nothing when nothing is ([ideas.md](ideas.md), section 7) |
@@ -187,6 +188,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | **The daily report** (`scripts/server/vidur_daily.py`) | Hermes timed job `vidur-daily`, 9:00 AM (job id `513893b65a7f`, made 3 Dec 2026 with `--no-wrap-response`) | Yesterday on each channel, whether it is on pace for YouTube's bar by 1 Feb 2027 and what is needed a day, and today's part of the weekly plan (the plan is saved in the database each time it is made). Laid out by code; the free AI adds two lines of advice on top, dropped when they carry a number the report doesn't have |
 | **The business review** (`scripts/server/vidur_review.py`) | Hermes timed job `vidur-review`, Sunday 10:00 AM (made 3 Dec 2026 with `--no-wrap-response`; first run Sun 6 Dec) | The week that ended, Sunday to Saturday: goals, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, the one decision. Laid out by code; the decision line is the free AI's, dropped when it carries a number the review doesn't have |
 | **Timed posts** (`scripts/server/vidur_publish.py`) | Hermes timed job `vidur-publish`, every 5 minutes (from 4 Dec 2026) | Posts each draft you timed with `/post N 5pm` when its time comes, checked once more against the text you saw. Sends a message only when it posted something or a post failed; a failed one is not tried again |
+| **Vidur's own posts** (`scripts/server/vidur_social.py`) | Hermes timed job `vidur-social`, every 5 minutes, 8 AM to 10 PM (made 5 Dec 2026 with `--no-wrap-response`) | An hour before each Instagram posting time, the post and its preview card (with Skip); at 7 PM the day's LinkedIn draft card. Prints only when a slot gets no post, there is no LinkedIn draft, or the setup misses something (once a day) (section 3.6) |
 | **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
 | **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points) |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2.3 ([persona.md](persona.md), section 9; 2.3 is the auto-DM's publish rule, sent with it). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
@@ -295,7 +297,7 @@ numbers in plain words ("about 78 lakh"). In order:
 4. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
 5. **This week's top ideas**, one long and one Short per channel.
 6. **Coming releases.**
-7. **A ready post for your Telegram channel**, shown whole. It goes out only with `/post N` or its two-tap Post button.
+7. **A ready post for your Telegram channel**, shown whole. It goes out only with `/post N` or its Post button.
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
@@ -311,8 +313,10 @@ and Post / Skip for the channel draft (section 3.4).
 |---|---|---|
 | An idea card: `/idea G12`, each hot alert (2 PM, 8 PM, and inside the 7 AM brief), a card opened from a list | **✅ Accept · ✖ Reject** | Accept = `/pack G12` (or "G12 liya"): the mark, then the pack (half a minute; the button says it is working). Reject = a new mark, "skipped" (below) |
 | A list of ideas: `/ideas gaming`, the brief's top ideas | One button per idea (G12, M15 …) | Opens that idea's card. `/ideas` for all channels has a button per channel instead |
-| A draft card: `/drafts 7`, `/linkedin`, `/photo 7`, the brief's channel draft | **📤 Post #7 · ✖ Skip #7** | Post asks a second tap: **✅ Yes, post #7 now · Cancel**. Yes = `/post 7` (now; a time still needs `/post 7 5pm`). Skip = `/skip 7` |
+| A draft card: `/drafts 7`, `/linkedin`, `/photo 7`, the brief's channel draft | **📤 Post #7 · ✖ Skip #7** | Post = `/post 7` in one tap (5 Dec 2026; a card from before keeps its **✅ Yes, post #7 now · Cancel**) (now; a time still needs `/post 7 5pm`). Skip = `/skip 7` |
 | The drafts list: `/drafts` | One button per draft | Opens that draft's card |
+| An Instagram post's preview card, an hour before its time (section 3.6) | **📤 Post #7 now · ✖ Skip #7** | With no tap it goes out at its time. Post now = `/post 7`; Skip = `/skip 7`. After the post: **📤 #7 posted · open** |
+| The day's LinkedIn card, 7 PM (section 3.6) | **📤 Post #7 · ✖ Skip #7** | The same as any draft card: one tap posts it |
 | The Clip Scout list: 8 AM, `/clips` | One button per number | = `/clip N`. The button gets a ✓; a tap on an older list says so instead |
 | A "save this?" question in the chat (a watch or a rule saved from chat) | **Yes · No** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
 
@@ -341,7 +345,7 @@ with its time in `marks` (like "taken"), so later learning can use it.
   (the pack's reply, the ClipKaro line, a card) comes as a new message. A second tap on the same button while it works,
   or on an old card, does nothing twice.
 - A button carries only "vd:<what>:<value>" (at most 64 bytes), so cards keep working after a restart.
-- **Posting stays yours:** the Post button is code, not the AI, it needs your second tap, and it posts through the same
+- **Posting stays yours:** the Post button is code, not the AI, only your tap counts, and it posts through the same
   `/post` code: only exactly the text you saw, never twice. The AI still has no publish tool and can't press a button.
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.
@@ -417,6 +421,56 @@ to send me a message on Telegram" (5 Dec 2026).*
   (every 5 minutes, no AI agent). Each comment is a row in `autodm_sent` with its label, actions, reply text and writes
   (database layout 14). Tested without internet: `tests/test_autodm.py`.
 
+### 3.6 Vidur's own posts (5 Dec 2026, Vidur 1.1.0)
+
+*His words: "For Instagram, I would say 3 posts on my each Instagram account", "Preview card with skip", "For LinkedIn,
+it will be only one post after 7 p.m.", and every post Vidur writes is signed "- Vidur (<his name>'s AI Advisor)".*
+
+**Instagram posts** (`vidur/publish/igpost.py`), for each account in `instagram.posts.accounts`:
+
+| When | What happens |
+|---|---|
+| An hour before each time (`times`, his time zone; `instagram.posts.preview_minutes`) | The stories of the last 24 hours: the news Vidur collects for the account's channels (`news_from`) and the account's own Google News searches (`searches`), the same story from several sites as one. Code drops rumours, leaks, spoilers, politics, religion and crime (a word list), and any story an account posted in the last 14 days |
+| | The free AI picks the story that fits the account's `topic` best (once Instagram's numbers come in, it leans toward the kinds of story that reached most people), or none |
+| | One Tavily search (the news of the last 2 days) for a second source; the AI writes the picture's headline and line and the caption from the story and the search only, and says whether the search backs the story. No second source: the next story (two tries a slot) |
+| | Code checks the words (no number the sources don't have, the lengths, the word list), draws the card (1080 x 1350 JPEG, the account's `colours`, the account's name on top, the source at the bottom, Vidur's round mark), puts it online (`vidur/publish/media.py`) and saves the draft: the caption, "Source: …", 3 to 5 hashtags, the signature |
+| | **The preview card on Telegram:** the picture, the caption whole, "post #N goes out at 10:00 AM unless you tap Skip", with **📤 Post #N now · ✖ Skip #N**. The draft counts as seen and is timed for its slot |
+| At its time | The timed job `vidur-publish` posts it, exactly as shown (the same code as `/post N 10am`): Instagram makes the post from the picture's address, then publishes it. The preview card's buttons become **📤 #N posted · open** (a link); no extra message. A refused post fails once, with what to fix |
+
+- **The picture's public address** (`vidur/publish/media.py`): Instagram takes a picture only by a public address. Each
+  card goes into an empty public GitHub repo of his (`instagram.media.repo`, `vidur-media`), through a deploy key on the
+  server that can write to that one repo only (`scripts/media-key.sh` makes it and prints the line to paste under the
+  repo's Settings → Deploy keys, with write access). Pictures older than 7 days are taken out and the repo always holds
+  a single commit, so it never grows. Before any AI call of the day, `git ls-remote` checks that the repo answers; if not,
+  one line a day says what is missing and no slot is worked on.
+- **Limits:** about 6 Instagram posts a day (Instagram allows 50 a day per account), about 6 Tavily searches a day
+  (`instagram.posts.searches_per_day`, 8 at most; counted apart from the auto-DM's), about 12 small AI calls a day.
+  The server: a few seconds of work per post (one picture, one git push), well inside the free server.
+- **Needs** `instagram_content_publish` in the login configuration (his pass has it). Reach per post needs
+  `instagram_manage_insights`.
+- **What reached people:** each post is a row in `ig_posts` (its slot, its kind of story, the story, the picture's address,
+  Instagram's id). The hourly collect reads each post's reach (`ig_media`); the Sunday review's "INSTAGRAM POSTS BY VIDUR"
+  shows the posts of the week, the ones he skipped, the best kind of story and the best time (4 weeks).
+
+**The day's LinkedIn draft** (`vidur/publish/linkedin_day.py`): at `linkedin.daily_time` (19:00; an earlier time counts as
+19:00, his rule) the job writes one draft and sends its card with its picture, **📤 Post #N · ✖ Skip #N**. One tap posts it;
+nothing posts without it (LinkedIn's rules). It is written from the new work in the work log (his own projects' git
+history, sent from the laptop at 18:30; company work is never in it; release lines like "Vidur 1.1.0" lead), the lines no
+earlier daily card used. On a day with no new work: a professional take on one of the day's tech stories from the scout's
+tech news list. One card a day; a day with neither gets one line.
+
+**The signature** (`publish.signature`, default `- Vidur ({owner}'s AI Advisor)`): the last line of every post Vidur writes
+himself (LinkedIn drafts, Telegram channel drafts, Instagram posts), added when the draft is saved, so it is part of what he
+sees and what goes out. Empty: no line.
+
+**Vidur's mark:** the bot's own Telegram profile photo, fetched once (`vidur-mark.jpg` in his data folder), drawn as a
+circle with a thin white ring in the bottom-right corner of every card Vidur draws (LinkedIn and Instagram).
+
+- Code: `vidur/publish/igpost.py`, `media.py`, `linkedin_day.py`, `card.py`, the publish calls in `vidur/instagram.py`,
+  the job `scripts/server/vidur_social.py` (every 5 minutes, 8 AM to 10 PM, no AI agent). Database layout 15 (`ig_posts`,
+  and a draft's `account` and `card_ref`). Tested without internet against a pretend Instagram, Telegram, GitHub and
+  Tavily: `tests/test_social.py`.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
@@ -448,7 +502,7 @@ ctx.register_command("post", handle_post)      # code only; there is NO publish 
 ```
 `handle_post` checks that the message came from your Telegram account, takes the draft **exactly as it was shown to you**,
 and either posts it or schedules it. A second guard blocks any attempt to reach the publisher from the terminal tool.
-The two-tap Post button (section 3.4) runs this same code after your second tap.
+The Post button (section 3.4) runs this same code when you tap it.
 
 ### A skill, inside
 A skill is short. It says **when** to use a tool and **how to present** the result:
@@ -483,7 +537,7 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | **Setup** | A checklist: the settings file, the persona, the Telegram bot, the free AI keys, the YouTube key, your YouTube connections, LinkedIn, the hourly collect, Vidur's timed jobs (with last and next run). Each item says what to do when it isn't ready | Nothing. **Run live tests** makes one small call each: Telegram's getMe, one tiny AI answer, one YouTube point, LinkedIn's "who is this pass for". Nothing is sent or posted |
 | **Connections** | LinkedIn (name, days left), your YouTube and Instagram connections (read-only), the Telegram channel `/post` uses | LinkedIn only: sign in (open LinkedIn's page, then paste the address the browser lands on; the address works once, within 15 minutes) and sign out (with a confirm). YouTube and Instagram are connected with their commands, as before |
 | **You** | About you, goals, your channels, watches, cards | The settings file: **Check** reads it the way Vidur does; **Save** checks first, keeps the old file as `vidur.yaml.before-tab-<time>`, and keeps it locked (600). Goals and watches still change by message |
-| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` (or its two-tap Post button) on Telegram publishes (a line that doesn't move): the tab has no post button and its API no posting route |
+| **Posts** | The drafts: waiting, timed, posted (with your results), skipped; open one to read it whole | Nothing. Only `/post` (or its Post button) on Telegram publishes (a line that doesn't move): the tab has no post button and its API no posting route |
 | **Persona** | The persona file (`~/.hermes/SOUL.md`), when it changed, how many backups | The text: Save keeps the old one as `SOUL.md.before-tab-<time>` and runs `hermes sessions refresh-prompts`, so open chats use it from their next message |
 
 - **Where the code is:** the page is plain JavaScript (`plugin/dashboard/dist/index.js`, no build step) on the page's own
@@ -560,7 +614,9 @@ News and trends older than 30 days are dropped (a setting).
   the weekly plan (its week, the schedule rules, both files, a hostile title escaped), posting times, the audit,
   comments (no names kept, the AI told they are data) and the hit rate; step 3's goals, tracker, scoreboard, Instagram
   and review; step 4's LinkedIn sign-in and posting, timed posts, results, the work log, the picture card and the
-  writer's checks, and the publish gate (332 tests on 4 Dec 2026).
+  writer's checks, and the publish gate (332 tests on 4 Dec 2026); the auto-DM; the one-tap Post button, the signature,
+  Instagram posts against a pretend Instagram, GitHub and Tavily, the daily LinkedIn card and the cards' mark (491 tests
+  on 5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 

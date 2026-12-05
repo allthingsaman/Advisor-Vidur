@@ -68,3 +68,29 @@ def can_post(tok: str, chat: str) -> tuple[bool, str]:
     if member.get("status") == "creator" or (member.get("status") == "administrator" and member.get("can_post_messages")):
         return True, f"the bot is an admin of {chat} and may post"
     return False, f"the bot is \"{member.get('status')}\" in {chat}, without the right to post messages"
+
+
+FILE = "https://api.telegram.org/file/bot{token}/{path}"
+
+
+def bot_photo(tok: str, out: str) -> str:
+    """Save the bot's own profile photo (the largest size) to `out`: Vidur's watermark on the cards he draws."""
+    me = call(tok, "getMe", {})
+    got = call(tok, "getUserProfilePhotos", {"user_id": me["id"], "limit": 1})
+    photos = got.get("photos") or []
+    if not photos or not photos[0]:
+        raise SendError("The bot has no profile photo: set one with BotFather (/setuserpic).")
+    best = max(photos[0], key=lambda p: (p.get("width") or 0) * (p.get("height") or 0))
+    path = call(tok, "getFile", {"file_id": best["file_id"]}).get("file_path")
+    if not path:
+        raise SendError("Telegram gave no file for the bot's photo.")
+    try:
+        r = net.get(FILE.format(token=tok, path=path), timeout=30)
+    except net.NetError as e:
+        raise SendError(keys.scrub(f"Telegram could not be reached: {e}")) from None
+    if r.status != 200 or not r.body:
+        raise SendError(f"The bot's photo could not be downloaded (HTTP {r.status}).")
+    from pathlib import Path
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_bytes(r.body)
+    return out

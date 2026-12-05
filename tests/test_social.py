@@ -1,0 +1,447 @@
+"""Vidur's own posts (5 Dec 2026): Instagram posts with a preview card an hour before, the daily LinkedIn card, the
+picture cards with Vidur's round mark, the picture repo, and what reached people. All against a pretend Instagram,
+Telegram, GitHub, Tavily and AI: no internet, no keys."""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import subprocess
+import tempfile
+import urllib.parse
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from vidur import db, net, settings as S, websearch
+from vidur.publish import card, drafts, igpost, linkedin_day, media
+
+from .helpers import NOW, Base, fake_groq, niche_settings, pool, rss
+
+IST = ZoneInfo("Asia/Kolkata")
+SLOT = int(dt.datetime(2027, 1, 10, 10, 0, tzinfo=IST).timestamp())
+PLAN = SLOT - 3600 + 120                  # 9:02 AM: the preview time has come
+JPEG = b"\xff\xd8\xff\xe0fake-jpeg"
+STORY = "Delhi street food festival opens with 200 stalls"
+WRITTEN = {"same_story": True, "headline": "Delhi street food festival opens",
+           "line": "The festival has 200 stalls this year.",
+           "caption": "Delhi's street food festival opened today with 200 stalls from across the country. "
+                      "Food lovers can visit all weekend and try dishes from every corner of India.",
+           "hashtags": ["#DelhiFood", "street food"], "second_source": "Food Times"}
+
+
+def png(path: Path, colour="#AA3355") -> Path:
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (300, 300), colour).save(path, "JPEG")
+    return path
+
+
+class Social(Base):
+    def setUp(self):
+        super().setUp()
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("no Pillow in this Python")
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(self.home)]))
+        (self.home / "keys.env").write_text("TELEGRAM_BOT_TOKEN=9:FAKEFAKEFAKEFAKE\nTELEGRAM_HOME_CHANNEL=111\n"
+                                            "TAVILY_API_KEY=tvly-FAKE\n")
+        os.environ["VIDUR_KEYS_FILE"] = str(self.home / "keys.env")
+        self.addCleanup(lambda: os.environ.pop("VIDUR_KEYS_FILE", None))
+        png(self.home / card.MARK_FILE)
+        key = self.home / "deploy_key"
+        key.write_text("pretend key")
+        self.s = niche_settings()
+        self.s.data["instagram"]["posts"] = {"preview_minutes": 60, "searches_per_day": 8, "accounts": {
+            "riyacooks": {"times": ["10:00", "20:00"], "topic": "Street food and recipes from India.",
+                          "searches": ["street food India"], "hashtags": ["#food", "#india", "#recipes"],
+                          "colours": {"bg": "#06192A", "accent": "#1EA7FF"}}}}
+        self.s.data["instagram"]["media"] = {"repo": "git@github.com:riya/vidur-media.git",
+                                             "url": "https://raw.githubusercontent.com/riya/vidur-media/main",
+                                             "key": str(key), "keep_days": 7}
+        db.set_meta(self.conn, "instagram_accounts", {"riyacooks": {"user_id": "77", "username": "riya.cooks"}})
+        self.passes.data["instagram:riyacooks"] = "SUAT-tok"
+        db.save_items(self.conn, "news", "riyacooks", [
+            {"key": "a", "title": STORY, "url": "https://news.example/a", "publisher": "Daily Food",
+             "published_at": PLAN - 5 * 3600},
+            {"key": "b", "title": "Rumour: a chef leaks the festival menu", "url": "https://news.example/b",
+             "publisher": "Gossip", "published_at": PLAN - 3600},
+            {"key": "c", "title": "Minister visits food stalls in Delhi", "url": "https://news.example/c",
+             "publisher": "Politics Now", "published_at": PLAN - 3600},
+            {"key": "d", "title": "Old story about biryani", "url": "https://news.example/d", "publisher": "X",
+             "published_at": PLAN - 3 * 86400}], PLAN)
+        self.conn.commit()
+        self.net.on("news.google.com", body=rss([("Mumbai vada pav prices rise", "Mumbai Mirror", PLAN - 7200)]))
+        self.net.on("api.tavily.com", body={"results": [
+            {"title": "Delhi food fest opens", "url": "https://foodtimes.example/x",
+             "content": "The Delhi street food festival opened with 200 stalls."}]})
+        self.written = dict(WRITTEN)
+        self.picks = [{"pick": 1, "kind": "launch", "search": "Delhi street food festival 200 stalls"}]
+        self.asked = fake_groq(self.net, self.ai)
+        self.tg: list[tuple[str, dict]] = []
+        self.net.on("api.telegram.org", self.telegram)
+        self.graph: list[tuple[str, str, dict]] = []
+        self.refuse_post = None
+        self.net.on("graph.facebook.com", self.instagram)
+        self.put_calls = []
+        self.check = media.setup_problem         # git ls-remote is not run in a test
+
+    # the pretend services
+    def ai(self, system, prompt):
+        if "You pick" in system:
+            return self.picks.pop(0) if len(self.picks) > 1 else self.picks[0]
+        if "You write one Instagram post" in system:
+            return self.written
+        if "You write LinkedIn posts" in system:
+            return {"material": 1, "post": "I shipped round logos today. " * 40 + "\n\n#ClipKaro",
+                    "card_big": "Round logos", "card_small": "A plain line.", "project": "ClipKaro"}
+        return {"unsupported": []}
+
+    def telegram(self, call):
+        method = call["url"].rsplit("/", 1)[-1]
+        body = json.loads(call["body"]) if call["body"] and call["body"][:1] == b"{" else {}
+        self.tg.append((method, body))
+        result = {"message_id": 501} if method == "sendMessage" else True
+        return net.Response(200, json.dumps({"ok": True, "result": result}).encode())
+
+    def instagram(self, call):
+        path = urllib.parse.urlsplit(call["url"]).path.split("/", 2)[-1]
+        form = {k: v[0] for k, v in urllib.parse.parse_qs((call["body"] or b"").decode()).items()}
+        self.graph.append((call["method"], path, form or call["query"]))
+        if call["method"] == "POST" and path == "77/media":
+            if self.refuse_post:
+                return net.Response(403, json.dumps({"error": {"message": "no permission", "code": 10}}).encode())
+            return net.Response(200, b'{"id": "C1"}')
+        if path == "C1":
+            return net.Response(200, b'{"status_code": "FINISHED"}')
+        if path == "77/media_publish":
+            return net.Response(200, b'{"id": "M1"}')
+        if path == "M1":
+            return net.Response(200, b'{"permalink": "https://www.instagram.com/p/abc/"}')
+        return net.Response(404, b'{"error": {"message": "unknown"}}')
+
+    def put(self, settings, home, path, now):
+        self.put_calls.append(path)
+        return f"https://raw.githubusercontent.com/riya/vidur-media/main/2027-01-10/{Path(path).name}"
+
+    def plan(self, now=PLAN):
+        return igpost.run(self.s, self.conn, self.home, pool(self.conn), now=now, put=self.put, check=self.check)
+
+
+class Slots(Social):
+    def test_slots_come_due_an_hour_before_and_only_once(self):
+        self.assertEqual(igpost.slots(self.s, self.s.get("instagram.posts.accounts.riyacooks"),
+                                      dt.date(2027, 1, 10))[0], SLOT)
+        self.assertEqual(igpost.due(self.s, self.conn, SLOT - 3601), [], "too early")
+        self.assertEqual(igpost.due(self.s, self.conn, PLAN), [("riyacooks", SLOT)])
+        self.assertEqual(igpost.due(self.s, self.conn, SLOT - 10 * 60), [], "too late to preview it properly")
+        self.s.data["instagram"]["posts"]["accounts"]["riyacooks"]["on"] = False
+        self.assertEqual(igpost.due(self.s, self.conn, PLAN), [], "an account switched off")
+
+    def test_the_word_list_keeps_rumours_politics_religion_and_crime_out(self):
+        for t in ("GTA 6 leak shows the map", "Minister cuts ribbon", "Temple run festival", "Actor arrested",
+                  "Reportedly, a sequel"):
+            self.assertTrue(igpost.no_go(t), t)
+        for t in ("God of War Ragnarok gets a PC update", "Death Stranding 2 review", "Avengers advance booking"):
+            self.assertEqual(igpost.no_go(t), "", t)
+
+    def test_stories_are_of_the_last_day_without_the_no_go_ones_or_old_posts(self):
+        got = [s["title"] for s in igpost.stories(self.s, self.conn, "riyacooks",
+                                                  self.s.get("instagram.posts.accounts.riyacooks"), PLAN)]
+        self.assertIn(STORY, got)
+        self.assertIn("Mumbai vada pav prices rise", got, "the account's own search")
+        self.assertFalse({"Rumour: a chef leaks the festival menu", "Minister visits food stalls in Delhi",
+                          "Old story about biryani"} & set(got))
+        self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, story) VALUES (9, 'other', ?, ?)",
+                          (PLAN - 86400, "Delhi street food festival opens with 200 stalls today"))
+        got = [s["title"] for s in igpost.stories(self.s, self.conn, "riyacooks",
+                                                  self.s.get("instagram.posts.accounts.riyacooks"), PLAN)]
+        self.assertNotIn(STORY, got, "never the same story twice, on any account")
+
+
+class Making(Social):
+    def test_a_post_is_made_previewed_and_timed_for_its_slot(self):
+        self.assertEqual(self.plan(), [], "the card went with its buttons: nothing to print")
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["target"], d["account"], d["state"], d["scheduled_at"]),
+                         ("instagram", "riyacooks", "scheduled", SLOT))
+        self.assertTrue(d["text"].startswith("Delhi's street food festival opened today with 200 stalls"))
+        self.assertIn("Source: Daily Food, Food Times", d["text"])
+        self.assertIn("#DelhiFood #streetfood #food #india #recipes", d["text"], "the story's tags, then the account's")
+        self.assertTrue(d["text"].endswith("\n\n- Vidur (Riya's AI Advisor)"), "signed")
+        self.assertEqual(d["card_ref"], "111:501", "where the preview card is, for later")
+        from PIL import Image
+        with Image.open(d["image"]) as img:
+            self.assertEqual((img.size, img.format), ((1080, 1350), "JPEG"))
+        p = self.conn.execute("SELECT * FROM ig_posts WHERE draft_id = 1").fetchone()
+        self.assertEqual((p["kind"], p["story"], p["slot_at"]), ("launch", STORY, SLOT))
+        self.assertTrue(p["image_url"].startswith("https://raw.githubusercontent.com/"))
+        methods = [m for m, _ in self.tg]
+        self.assertEqual(methods, ["sendPhoto", "sendMessage"], "the picture, then the text with its buttons")
+        text = self.tg[1][1]["text"]
+        self.assertIn("post #1 goes out at 10:00 AM unless you tap Skip", text)
+        self.assertEqual([b["callback_data"] for b in self.tg[1][1]["reply_markup"]["inline_keyboard"][0]],
+                         ["vd:dp:1", "vd:ds:1"])
+        self.assertEqual(self.tg[1][1]["reply_markup"]["inline_keyboard"][0][0]["text"], "📤 Post #1 now")
+        self.assertEqual(self.plan(PLAN + 300), [], "the slot is done: nothing again")
+        self.assertEqual(websearch.used_today(self.s, self.conn, PLAN, "websearch_day:igpost"), 1)
+        self.assertEqual(websearch.used_today(self.s, self.conn, PLAN), 0, "the auto-DM's searches are apart")
+        tavily = json.loads(next(c["body"] for c in self.net.calls if "tavily" in c["url"]))
+        self.assertEqual((tavily["topic"], tavily["days"]), ("news", 2))
+
+    def test_no_second_source_tries_the_next_story_then_leaves_the_slot(self):
+        self.written = {**WRITTEN, "same_story": False}
+        self.picks = [{"pick": 1, "kind": "launch", "search": "x"}, {"pick": 1, "kind": "price", "search": "y"}]
+        self.assertEqual(self.plan(), [])
+        self.assertEqual(len([c for c in self.net.calls if "tavily" in c["url"]]), 2, "two stories tried")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM drafts").fetchone()[0], 0)
+        self.plan(PLAN + 300)
+        out = self.plan(PLAN + 600)
+        self.assertEqual(len(out), 1)
+        self.assertIn("no Instagram post on @riya.cooks at 10:00 AM", out[0])
+        self.assertEqual(self.plan(PLAN + 900), [], "told once")
+
+    def test_numbers_the_sources_dont_have_are_caught(self):
+        facts = "STORY: 200 stalls"
+        self.assertEqual(igpost.check(WRITTEN, facts), [])
+        self.assertIn("numbers not in the sources: 500",
+                      igpost.check({**WRITTEN, "caption": WRITTEN["caption"] + " Over 500 chefs."}, facts))
+        self.assertTrue(any("leaks" in x for x in igpost.check({**WRITTEN, "line": "The menu leaks."}, facts)))
+
+    def test_without_the_picture_repo_it_waits_and_says_so_once_a_day(self):
+        self.s.data["instagram"]["media"]["repo"] = ""
+        out = self.plan()
+        self.assertEqual(len(out), 1)
+        self.assertIn("Instagram posts are waiting: the picture repo is not set", out[0])
+        self.assertEqual(self.plan(PLAN + 300), [])
+        self.assertEqual(self.asked, [], "no AI call while it can't post")
+
+
+class Posting(Social):
+    def made(self):
+        self.plan()
+        self.tg.clear()
+        return drafts.get(self.conn, 1)
+
+    def test_with_no_tap_it_posts_at_its_time_and_the_card_says_posted(self):
+        self.made()
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT - 60), [], "not before its time")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [],
+                         "posted quietly: the preview card itself says so")
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["state"], d["post_ref"]), ("posted", "https://www.instagram.com/p/abc/"))
+        posted = [g for g in self.graph if g[0] == "POST"]
+        self.assertEqual(posted[0][1], "77/media")
+        self.assertEqual(posted[0][2]["image_url"],
+                         self.conn.execute("SELECT image_url FROM ig_posts").fetchone()[0])
+        self.assertEqual(posted[0][2]["caption"], d["text"], "exactly the caption he was shown")
+        self.assertEqual(posted[1], ("POST", "77/media_publish", {"creation_id": "C1"}))
+        self.assertEqual(self.tg[0][0], "editMessageReplyMarkup")
+        self.assertEqual(self.tg[0][1]["reply_markup"]["inline_keyboard"][0][0],
+                         {"text": "📤 #1 posted · open", "url": "https://www.instagram.com/p/abc/"})
+        p = self.conn.execute("SELECT media_id, permalink FROM ig_posts").fetchone()
+        self.assertEqual(tuple(p), ("M1", "https://www.instagram.com/p/abc/"))
+
+    def test_skip_stops_it_and_post_now_posts_it_at_once(self):
+        from vidur import buttons
+        self.made()
+        drafts.skip(self.conn, 1)
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [])
+        self.assertEqual(self.graph, [], "a skipped post never reaches Instagram")
+        self.conn.execute("UPDATE drafts SET state = 'scheduled' WHERE id = 1")
+        r = buttons.tap(self.s, self.conn, self.home, "vd:dp:1", PLAN + 600)
+        self.assertEqual(r.job, ("post", 1), "one tap on Post now")
+        done = buttons.finish(self.s, self.conn, self.home, r.job)
+        self.assertIn("Posted draft #1. https://www.instagram.com/p/abc/", done.send[0].text)
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [], "never twice")
+
+    def test_a_refused_post_fails_once_and_says_what_to_fix(self):
+        self.made()
+        self.refuse_post = True
+        out = drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60)
+        self.assertEqual(len(out), 1)
+        self.assertIn("instagram_content_publish", out[0])
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "failed")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 400), [], "not tried again")
+
+
+class Reach(Social):
+    def test_the_best_kinds_and_times_come_from_reach(self):
+        for n, (kind, hour, reach) in enumerate([("launch", 10, 900), ("launch", 20, 1100), ("price", 10, 200),
+                                                 ("price", 20, 300)], 1):
+            at = int(dt.datetime(2027, 1, 8, hour, 0, tzinfo=IST).timestamp())
+            self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, kind, story, media_id, posted_at) "
+                              "VALUES (?, 'riyacooks', ?, ?, 's', ?, ?)", (n, at, kind, f"M{n}", at))
+            self.conn.execute("INSERT INTO ig_media (id, account, reach) VALUES (?, 'riyacooks', ?)", (f"M{n}", reach))
+        got = igpost.learned(self.conn, "riyacooks", NOW, tz=IST)
+        self.assertEqual(got["kinds"][0], ("launch", 1000, 2))
+        self.assertEqual(got["times"][0], ("20:00", 700, 2))
+        self.assertIn("launch (1,000 people on average, 2 posts)", igpost.hint(self.conn, "riyacooks", NOW))
+        line = igpost.review_lines(self.s, self.conn, NOW)[0]
+        self.assertIn("@riya.cooks: 4 posts by Vidur this week", line)
+        self.assertIn("Best kind of story (4 weeks): launch", line)
+        self.assertIn("Best time: 20:00", line)
+
+
+class Cards(Social):
+    def test_both_cards_carry_the_round_mark_and_the_right_size(self):
+        from PIL import Image
+        out = card.draw("Big line here", "Small line.", "Riya · ClipKaro", str(self.home / "li.png"),
+                        mark=str(self.home / card.MARK_FILE))
+        with Image.open(out) as img:
+            self.assertEqual(img.size, (1200, 1200))
+            r, g, b = img.convert("RGB").getpixel((1200 - 79 - 66, 1200 - 79 - 66))
+            self.assertEqual((r > 150, b < 120), (True, True), "the mark sits in the bottom-right corner")
+        out = card.render(self.s, {"big": "x", "out": str(self.home / "ig.jpg"), "size": list(card.INSTAGRAM)})
+        with Image.open(out) as img:
+            self.assertEqual((img.size, img.format), ((1080, 1350), "JPEG"))
+
+    def test_the_mark_is_the_bots_telegram_photo_fetched_once(self):
+        (self.home / card.MARK_FILE).unlink()
+        photo = (self.home / "p.jpg")
+        png(photo)
+
+        def tg(call):
+            method = call["url"].rsplit("/", 1)[-1]
+            if "/file/bot" in call["url"]:
+                return net.Response(200, photo.read_bytes())
+            result = {"getMe": {"id": 42}, "getUserProfilePhotos": {"photos": [[
+                {"file_id": "small", "width": 160, "height": 160}, {"file_id": "big", "width": 640, "height": 640}]]},
+                "getFile": {"file_path": "photos/f.jpg"}}[method]
+            return net.Response(200, json.dumps({"ok": True, "result": result}).encode())
+        self.net.on("api.telegram.org", tg)
+        got = card.mark_of(self.s, self.home)
+        self.assertEqual(got, str(self.home / card.MARK_FILE))
+        self.assertIn('"file_id": "big"', next(c["body"].decode() for c in self.net.calls if "getFile" in c["url"]))
+        n = len(self.net.calls)
+        card.mark_of(self.s, self.home)
+        self.assertEqual(len(self.net.calls), n, "kept, not fetched again")
+
+    def test_no_photo_means_no_mark_and_one_try_a_day(self):
+        (self.home / card.MARK_FILE).unlink()
+        self.net.on("api.telegram.org", lambda call: net.Response(200, json.dumps({"ok": True, "result": (
+            {"id": 42} if "getMe" in call["url"] else {"photos": []})}).encode()))
+        self.assertIsNone(card.mark_of(self.s, self.home))
+        n = len(self.net.calls)
+        self.assertIsNone(card.mark_of(self.s, self.home))
+        self.assertEqual(len(self.net.calls), n, "tried again only tomorrow")
+
+
+class Repo(Social):
+    def git(self):
+        calls, made = [], []
+
+        def run(cmd, **kw):
+            calls.append(cmd[3:])
+            code = 1 if cmd[3:5] == ["rev-parse", "--verify"] and not made else 0
+            if "commit" in cmd:
+                made.append(1)
+            if cmd[3] == "init":
+                (Path(cmd[2]) / ".git").mkdir()
+            return subprocess.CompletedProcess(cmd, code, "", "")
+        return calls, run
+
+    def test_pictures_go_to_the_repo_as_one_commit_and_old_ones_leave(self):
+        calls, run = self.git()
+        old = self.home / media.WORK / "2026-12-30"
+        old.mkdir(parents=True)
+        (old / "x.jpg").write_bytes(JPEG)
+        pic = self.home / "out" / "a.jpg"
+        pic.parent.mkdir(parents=True)
+        pic.write_bytes(JPEG)
+        url = media.put(self.s, self.home, str(pic), NOW, run=run,
+                        fetch=lambda url, timeout: net.Response(200, JPEG), wait=lambda s: None)
+        self.assertEqual(url, "https://raw.githubusercontent.com/riya/vidur-media/main/2027-01-10/a.jpg")
+        self.assertFalse(old.exists(), "a picture older than a week is taken out")
+        self.assertTrue((self.home / media.WORK / "2027-01-10" / "a.jpg").is_file())
+        self.assertEqual(calls[0], ["init", "-q", "-b", "main"])
+        self.assertIn(["push", "-q", "-f", "origin", "main"], calls)
+        self.assertNotIn("--amend", next(c for c in calls if "commit" in c), "the first commit")
+        calls.clear()
+        media.put(self.s, self.home, str(pic), NOW, run=run, fetch=lambda url, timeout: net.Response(200, JPEG),
+                  wait=lambda s: None)
+        self.assertIn("--amend", next(c for c in calls if "commit" in c), "then always the same one commit")
+
+    def test_the_repo_is_checked_without_changing_it(self):
+        seen = []
+
+        def run(cmd, **kw):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 128, "", "ERROR: Repository not found.\nfatal: no")
+        got = media.can_push(self.s, run=run)
+        self.assertEqual(seen[0][:2], ["git", "ls-remote"])
+        self.assertIn("git could not reach the picture repo (ERROR: Repository not found.)", got)
+        self.assertEqual(media.can_push(self.s, run=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", "")), "")
+
+    def test_what_is_missing_is_said_plainly(self):
+        self.assertEqual(media.setup_problem(self.s), "")
+        self.s.data["instagram"]["media"]["key"] = str(self.home / "nope")
+        self.assertIn("run scripts/media-key.sh", media.setup_problem(self.s))
+        self.s.data["instagram"]["media"]["url"] = "http://x"
+        self.assertIn("https://", media.setup_problem(self.s))
+
+
+class LinkedInDay(Social):
+    def setUp(self):
+        super().setUp()
+        self.s.data["linkedin"]["daily_time"] = "19:00"
+        self.s.data["linkedin"]["card_python"] = str(self.home / "no-python")
+        self.s.data["ai"]["checker"] = {"service": "groq", "model": "openai/gpt-oss-120b"}
+        self.sent = []
+
+    def at(self, hour, minute=0, day=10):
+        return int(dt.datetime(2027, 1, day, hour, minute, tzinfo=IST).timestamp())
+
+    def deliver(self, settings, c):
+        self.sent.append(c)
+        return ""
+
+    def day(self, now):
+        return linkedin_day.run(self.s, self.conn, pool(self.conn), self.home, now=now, deliver=self.deliver)
+
+    def test_one_card_a_day_after_7_pm_from_new_work(self):
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- Fix a typo\n"
+                                              "- v2.17: round logos for every brand\n")
+        self.assertEqual(self.day(self.at(18, 55)), [], "never before 7 PM")
+        self.assertEqual(self.day(self.at(19, 0)), [])
+        self.assertEqual(len(self.sent), 1)
+        c = self.sent[0]
+        self.assertTrue(c.text.startswith("Your LinkedIn post for today (from today's work). One tap on Post sends it."))
+        self.assertEqual(c.keys, [[("📤 Post #1", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")]])
+        self.assertIn("Work log, ClipKaro (2027-01-10): v2.17: round logos for every brand; Fix a typo",
+                      drafts.get(self.conn, 1)["source"], "a release line leads")
+        self.assertEqual(self.day(self.at(19, 5)), [], "one a day")
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "shown", "it waits for his tap")
+
+    def test_no_new_work_means_todays_tech_news_and_neither_means_a_line(self):
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos\n")
+        db.set_meta(self.conn, "linkedin_day", {"day": "2027-01-09", "used": ["2027-01-10·ClipKaro"]})
+        db.set_meta(self.conn, "watch_last:news", {"at": self.at(9), "text": (
+            "Vidur · Tech news · Sun 10 Jan\n\n1. Python 3.15 is out\n   Hacker News · 800 points · 3 hours ago\n")})
+        self.day(self.at(19, 0))
+        self.assertIn("no new work today, so a take on today's tech news", self.sent[0].text)
+        self.assertIn("Python 3.15 is out (Hacker News)", drafts.get(self.conn, 1)["source"])
+        db.set_meta(self.conn, "watch_last:news", {})
+        out = self.day(self.at(19, 0, day=11))
+        self.assertEqual(out, ["Vidur · no LinkedIn draft today: no new work in the work log today, and no tech news "
+                               "list today."])
+
+    def test_a_daily_time_before_7_pm_counts_as_7_pm(self):
+        self.s.data["linkedin"]["daily_time"] = "17:30"
+        self.assertEqual(linkedin_day.time_of(self.s), (19, 0))
+        self.s.data["linkedin"]["daily_time"] = ""
+        self.assertFalse(linkedin_day.due(self.s, self.conn, self.at(20)))
+
+
+class Settings(Base):
+    def test_the_posting_settings_are_checked(self):
+        bad = S.check(S._merge(S.DEFAULTS, {"instagram": {"posts": {"accounts": {"x": {
+            "times": ["25:00"], "colours": {"bg": "blue"}}}}, "media": {"url": "http://a"}},
+            "linkedin": {"daily_time": "7pm"}}))
+        text = " ".join(bad)
+        for part in ("instagram.posts.accounts.x.times", "instagram.posts.accounts.x.topic",
+                     "instagram.posts.accounts.x.colours", "instagram.media.url", "linkedin.daily_time"):
+            self.assertIn(part, text)
+        self.assertEqual(S.check(S._merge(S.DEFAULTS, {})), [], "off by default")

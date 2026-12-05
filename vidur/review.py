@@ -11,6 +11,7 @@ import datetime as dt
 import time
 
 from . import channels as channels_mod, db, goals, hitrate, instagram, learn, monetise, report, scoreboard
+from .publish import igpost
 from .daily import _uploads
 
 REVIEW_SYSTEM = (
@@ -82,6 +83,9 @@ def facts_text(settings, conn, now: int) -> tuple[str, dict]:
     ig = instagram.board_lines(settings, conn, board_now)
     if ig and instagram.accounts(conn):
         lines += [""] + ig
+    posts = igpost.review_lines(settings, conn, board_now)
+    if posts:
+        lines += ["", "INSTAGRAM POSTS BY VIDUR"] + posts
     lines += ["", "MONETISE (by 1 Feb 2027)"]
     for own in settings.channels("own"):
         m = monetise.channel(settings, conn, own, now)

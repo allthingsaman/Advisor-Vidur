@@ -287,7 +287,9 @@ class Writer(LinkedInBase):
                           else next(answers))
         got = writer.write(self.s, self.conn, pool(self.conn), self.tmp, now=NOW)
         d = drafts.get(self.conn, got["id"])
-        self.assertEqual((d["target"], d["made_by"], d["state"], d["text"]), ("linkedin", "vidur", "new", CLEAN))
+        self.assertEqual((d["target"], d["made_by"], d["state"], d["text"]),
+                         ("linkedin", "vidur", "new", CLEAN + "\n\n- Vidur (Riya's AI Advisor)"), "signed by Vidur")
+        self.assertEqual(got["text"], d["text"], "what he is shown is what goes out")
         self.assertIsNone(d["checks"])
         self.assertTrue(got["from"].startswith("Work log, ClipKaro"))
         prompts = [m["content"] for b in asked for m in b["messages"] if m["role"] == "user"]

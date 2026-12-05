@@ -10,7 +10,8 @@
    is written once more with the problems named; what is still wrong is shown with the draft as "Check before posting".
 4. The picture: a card drawn by code (publish/card.py). He can swap it for a screenshot with /photo N.
 
-It is saved as a draft for LinkedIn. Only his /post publishes it.
+It is saved as a draft for LinkedIn, with the signature line (publish.signature) at its end. Only his /post or his
+Post button publishes it.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ import re
 import time
 from pathlib import Path
 
-from .. import ai, channels as channels_mod, learn, worklog
+from .. import ai, channels as channels_mod, learn, settings as settings_mod, worklog
 from ..score import outliers
 from . import card, drafts
 
@@ -172,10 +173,12 @@ def check(text: str, facts: str) -> list[str]:
     return found
 
 
-def write(settings, conn, pool, home, about: str | None = None, now: int | None = None) -> dict:
-    """Write one LinkedIn draft and save it. Returns {"id", "text", "image", "checks", "from", "by"}."""
+def write(settings, conn, pool, home, about: str | None = None, now: int | None = None,
+          items: list[str] | None = None) -> dict:
+    """Write one LinkedIn draft and save it. Returns {"id", "text", "image", "checks", "from", "by"}. `items`, when
+    given, is the material to write from instead of the usual (the daily card: today's work, or today's tech news)."""
     now = int(now or time.time())
-    items = material(settings, conn, home, now, about)
+    items = list(items) if items else material(settings, conn, home, now, about)
     if not items:
         raise drafts.DraftError("No material yet: the work log is empty, there is no recent GitHub release, and no "
                                 "video is above its normal. Give me something to write about: "
@@ -237,11 +240,13 @@ def write(settings, conn, pool, home, about: str | None = None, now: int | None 
     name = settings.get("linkedin.name") or settings.get("owner.call_me") or ""
     image = card.render(settings, {"big": big or project or "What I built this week", "small": small,
                                    "footer": " · ".join(x for x in (name, project) if x),
+                                   "mark": card.mark_of(settings, home),
                                    "out": str(Path(home) / "out" / "linkedin" / f"card-{now}.png")})
     try:
         source = items[int(got.get("material")) - 1][:200]
     except (TypeError, ValueError, IndexError):
         source = ""
     did = drafts.add(conn, text, made_by="vidur", target="linkedin", now=now, image=image, source=source,
-                     checks=problems)
+                     checks=problems, signature=settings_mod.signature(settings))
+    text = drafts.get(conn, did)["text"]
     return {"id": did, "text": text, "image": image, "checks": problems, "from": source, "by": by}

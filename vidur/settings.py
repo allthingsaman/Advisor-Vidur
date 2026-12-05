@@ -75,7 +75,8 @@ DEFAULTS = {
     },
     "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
-    "publish": {"telegram_channel": "", "telegram_channel_name": ""},
+    # "signature" is the last line of every post Vidur writes himself ({owner} is owner.call_me; empty: no line).
+    "publish": {"telegram_channel": "", "telegram_channel_name": "", "signature": "- Vidur ({owner}'s AI Advisor)"},
     "keys": {"file": ""},
     # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
     "business": {"github_user": ""},
@@ -90,11 +91,19 @@ DEFAULTS = {
         "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
         "public_reply": "Thanks for your comment! I've sent you a DM 📩",
         "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20}},
+        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20},
+        # Posts Vidur makes himself (vidur/publish/igpost.py): per account (its slug, as connected) its times (HH:MM),
+        # its topic, the channels whose collected news count (news_from), its own Google News searches, hashtags and
+        # card colours; the preview card comes preview_minutes before each time; web searches a day (second sources).
+        "posts": {"preview_minutes": 60, "searches_per_day": 8, "accounts": {}},
+        # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
+        # the deploy key on the server, and how many days a picture stays
+        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
-    # Hermes' own has no Pillow, the card's colours, and (laptop only) the folder whose git projects feed the work log
+    # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
+    # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)
     "linkedin": {"api_version": "202609", "name": "", "card_python": "~/.hermes/vidur/venv/bin/python",
-                 "card_colours": None, "work_folder": ""},
+                 "card_colours": None, "work_folder": "", "daily_time": ""},
     # The scout (step 5): three watches of its own, each sent once a day at its time, plus any watch made by message.
     "scout": {
         # Clip Scout: the most-viewed clippable videos of the last day, per category (one YouTube search = 100 points
@@ -137,6 +146,14 @@ CONFIDENCES = ("normal", "low")
 def owner_name(settings) -> str:
     """What Vidur calls the owner in his prompts: owner.call_me, or "the owner" when it is not set."""
     return str(settings.get("owner.call_me") or "").strip() or "the owner"
+
+
+def signature(settings) -> str:
+    """The last line of every post Vidur writes himself (publish.signature, his word 5 Dec 2026). With no owner.call_me
+    "{owner}'s " is left out: "- Vidur (AI Advisor)"."""
+    text = " ".join(str(settings.get("publish.signature") or "").split())
+    name = str(settings.get("owner.call_me") or "").strip()
+    return text.replace("{owner}'s ", f"{name}'s " if name else "").replace("{owner}", name or "the owner")
 
 
 class SettingsError(Exception):
@@ -319,6 +336,9 @@ def check(data) -> list[str]:
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
+    sign = (data.get("publish") or {}).get("signature", "") if isinstance(data.get("publish"), dict) else ""
+    if not isinstance(sign, str) or len(sign) > 100 or "\n" in sign:
+        p.append("publish.signature must be one line of 100 characters or fewer (empty: no signature).")
     plan = section("plan")
 
     def number(v, low=0):
@@ -350,6 +370,53 @@ def check(data) -> list[str]:
             p.append(f"instagram.{key} must be text, in quotes.")
     p += _check_autodm(ig.get("autodm") or {})
     p += _check_autodm_defaults(ig.get("autodm_defaults"))
+    p += _check_ig_posts(ig.get("posts"), ig.get("media"))
+    daily = section("linkedin").get("daily_time")
+    if daily not in (None, "") and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(daily)):
+        p.append("linkedin.daily_time must be a time like 19:00, or empty for no daily card.")
+    return p
+
+
+def _check_ig_posts(posts, med) -> list[str]:
+    """instagram.posts (the posts Vidur makes himself) and instagram.media (where their pictures go online)."""
+    p = []
+    if posts is None:
+        return p
+    if not isinstance(posts, dict):
+        return ["instagram.posts must be a block of lines."]
+    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 30)):
+        v = posts.get(key)
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
+            p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")
+    accounts = posts.get("accounts") or {}
+    if not isinstance(accounts, dict):
+        return p + ["instagram.posts.accounts must list accounts by their name (like mychannel:)."]
+    for slug, a in accounts.items():
+        where = f"instagram.posts.accounts.{slug}"
+        if not isinstance(a, dict):
+            p.append(f"{where} must be a block of lines (times, topic …).")
+            continue
+        times = a.get("times") or []
+        if not isinstance(times, list) or len(times) > 6 or \
+                not all(re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(x)) for x in times):
+            p.append(f"{where}.times must be a list of up to 6 times like \"10:00\".")
+        if not str(a.get("topic") or "").strip():
+            p.append(f"{where}.topic must say in a sentence what the account posts about.")
+        for key in ("searches", "hashtags", "news_from"):
+            if a.get(key) is not None and (not isinstance(a[key], list) or not all(isinstance(x, str) for x in a[key])):
+                p.append(f"{where}.{key} must be a list of words in quotes.")
+        colours = a.get("colours")
+        if colours is not None and (not isinstance(colours, dict) or not all(
+                k in ("bg", "fg", "muted", "accent") and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(v))
+                for k, v in colours.items())):
+            p.append(f"{where}.colours takes bg, fg, muted and accent, each like \"#1EA7FF\".")
+    if isinstance(med, dict):
+        url = str(med.get("url") or "")
+        if url and not url.startswith("https://"):
+            p.append("instagram.media.url must start with https://")
+        keep = med.get("keep_days")
+        if keep is not None and (not isinstance(keep, int) or isinstance(keep, bool) or not 1 <= keep <= 60):
+            p.append("instagram.media.keep_days must be a whole number of days from 1 to 60.")
     return p
 
 

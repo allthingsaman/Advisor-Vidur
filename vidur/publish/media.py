@@ -1,0 +1,126 @@
+"""The public address Instagram fetches a post's picture from (his yes, 5 Dec 2026).
+
+Instagram's API takes a picture only by a public address. Vidur puts each card in an empty public GitHub repo of the
+owner's that nothing else uses (instagram.media.repo, like git@github.com:<user>/vidur-media.git), through a deploy key
+on the server that can write to that one repo and nothing else (instagram.media.key; scripts/media-key.sh makes it and
+prints what to paste into the repo's Settings → Deploy keys, with "Allow write access" ticked).
+
+Each picture goes in a folder of its day. Pictures older than instagram.media.keep_days (7) are taken out, and the repo
+always holds a single commit (each push replaces it), so it never grows. The address is instagram.media.url plus the
+file's path (https://raw.githubusercontent.com/<user>/vidur-media/main/<day>/<file>).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from .. import keys, net
+
+WORK = "media-repo"
+DAY_DIR = re.compile(r"\d{4}-\d{2}-\d{2}")
+README = ("# Pictures for Instagram posts\n\nVidur puts the picture of each Instagram post here, so Instagram can fetch "
+          "it. Pictures older than a week are taken out by themselves.\n")
+
+
+class MediaError(Exception):
+    """The picture could not be put online. The text says why, safe to show."""
+
+
+def setup_problem(settings) -> str:
+    """'' when pictures can be put online, else what is missing, in plain words."""
+    repo = str(settings.get("instagram.media.repo") or "").strip()
+    url = str(settings.get("instagram.media.url") or "").strip()
+    if not repo or not url:
+        return ("the picture repo is not set: make an empty public GitHub repo (like vidur-media), run "
+                "scripts/media-key.sh, add the key it prints as a deploy key with write access, then set "
+                "instagram.media.repo and instagram.media.url")
+    if not url.startswith("https://"):
+        return "instagram.media.url must start with https://"
+    if not key_file(settings).is_file():
+        return f"the deploy key {key_file(settings)} is not on this machine: run scripts/media-key.sh"
+    return ""
+
+
+def key_file(settings) -> Path:
+    return Path(str(settings.get("instagram.media.key") or "~/.ssh/vidur_media")).expanduser()
+
+
+def _env(settings) -> dict:
+    return {**os.environ, "GIT_SSH_COMMAND": f"ssh -i {key_file(settings)} -o IdentitiesOnly=yes "
+                                             "-o StrictHostKeyChecking=accept-new -o BatchMode=yes"}
+
+
+def can_push(settings, run=subprocess.run) -> str:
+    """'' when the repo answers to the deploy key (git ls-remote, no change made), else why not, in plain words."""
+    problem = setup_problem(settings)
+    if problem:
+        return problem
+    try:
+        r = run(["git", "ls-remote", str(settings.get("instagram.media.repo")).strip()], env=_env(settings),
+                capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"git could not reach the picture repo ({type(e).__name__})"
+    if r.returncode != 0:
+        why = [x for x in (r.stderr or r.stdout or "").strip().splitlines() if not x.startswith("Warning:")]
+        return ("git could not reach the picture repo (" + keys.scrub(why[0] if why else f"exit {r.returncode}")[:160]
+                + "): make sure the repo exists and has the deploy key from scripts/media-key.sh, with write access")
+    return ""
+
+
+def _git(work: Path, args: list, env: dict, run, timeout: int = 60) -> subprocess.CompletedProcess:
+    r = run(["git", "-C", str(work), *args], env=env, capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        raise MediaError(keys.scrub(f"git {args[0]} failed: {(r.stderr or r.stdout or '').strip()[:200]}"))
+    return r
+
+
+def put(settings, home, path: str, now: int | None = None, run=subprocess.run, fetch=net.get,
+        wait=time.sleep) -> str:
+    """Put one picture online and return its public address, once it answers. Raises MediaError."""
+    problem = setup_problem(settings)
+    if problem:
+        raise MediaError(problem)
+    now = int(now or time.time())
+    src = Path(path)
+    if not src.is_file():
+        raise MediaError(f"The picture {src.name} is missing.")
+    work = Path(home) / WORK
+    work.mkdir(parents=True, exist_ok=True)
+    today = dt.datetime.fromtimestamp(now, settings.tz).date()
+    keep = max(1, int(settings.get("instagram.media.keep_days") or 7))
+    for d in work.iterdir():                              # the week's pictures stay, older ones go
+        if d.is_dir() and DAY_DIR.fullmatch(d.name) and d.name < (today - dt.timedelta(days=keep)).isoformat():
+            shutil.rmtree(d)
+    dest = work / today.isoformat() / src.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dest)
+    (work / "README.md").write_text(README, encoding="utf-8")
+    env = _env(settings)
+    repo = str(settings.get("instagram.media.repo")).strip()
+    if not (work / ".git").exists():
+        _git(work, ["init", "-q", "-b", "main"], env, run)
+        _git(work, ["remote", "add", "origin", repo], env, run)
+    else:
+        _git(work, ["remote", "set-url", "origin", repo], env, run)
+    _git(work, ["add", "-A"], env, run)
+    has_head = run(["git", "-C", str(work), "rev-parse", "--verify", "-q", "HEAD"], env=env, capture_output=True,
+                   text=True, timeout=30).returncode == 0
+    _git(work, ["-c", "user.name=Vidur", "-c", "user.email=vidur@users.noreply.github.com", "commit", "-q",
+                *(["--amend"] if has_head else []), "-m", f"Pictures for Instagram posts (the last {keep} days)"],
+         env, run)
+    _git(work, ["push", "-q", "-f", "origin", "main"], env, run, timeout=120)
+    url = str(settings.get("instagram.media.url")).strip().rstrip("/") + f"/{today.isoformat()}/{src.name}"
+    for _ in range(12):                                   # a new file answers within seconds; give it a minute
+        try:
+            r = fetch(url, timeout=20)
+            if r.status == 200 and r.body[:3] == b"\xff\xd8\xff":
+                return url
+        except net.NetError:
+            pass
+        wait(5)
+    raise MediaError(f"The picture was pushed but its address does not answer yet: {url}")

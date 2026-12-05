@@ -130,6 +130,8 @@ class Plugin(PluginHome):
         got = self.tool("vidur_draft", text="Aaj ka post")
         self.assertEqual((got["draft"], got["posted"]), (1, False))
         self.assertIn("You cannot post it", got["tell_aman"])
+        self.assertIn("Aaj ka post\n\n- Vidur (AI Advisor)\n\n", self.command("drafts", "1"),
+                      "a post Vidur writes carries his signature (this owner has no call_me)")
         self.assertFalse(self.tool("vidur_draft", text="  ")["ok"])
         self.assertEqual(self.net.calls, [], "no tool reached the internet")
 
