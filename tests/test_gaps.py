@@ -123,6 +123,16 @@ class Fill(Base):
         self.assertIn("\n\nthe corners\n\n", text, "his words, exactly as he wrote them, in the gap's place")
         self.assertIn("his own words", got["by"])
 
+    def test_a_line_only_tidied_by_vidur_counts_as_kept(self):
+        dashed = POST.replace("Try it and tell me what breaks.", "Try it \u2013 tell me what \u201cbreaks\u201d.")
+        self.conn.execute("UPDATE drafts SET text = ? WHERE id = ?", (dashed + "\n\n" + SIGN, self.did))
+        got, asked = self.fill(ai=lambda system, prompt: {"post": POST.replace(
+            "[what was hard?]", "The corners were the hard part.").replace(
+            "Try it and tell me what breaks.", 'Try it, tell me what "breaks".')})
+        self.assertEqual(len(asked), 1, "accepted the first time")
+        self.assertNotIn("his own words", got["by"])
+        self.assertIn("The corners were the hard part.", drafts.get(self.conn, self.did)["text"])
+
     def test_with_no_ai_his_words_still_go_in(self):
         self.net.on("api.groq.com", lambda call: net.Response(400, b'{"error": {"message": "bad"}}'))
         writer.fill(self.s, self.conn, pool(self.conn), self.did, "the corners")

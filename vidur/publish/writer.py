@@ -284,6 +284,14 @@ FILL_SYSTEM = (
     'Answer only with JSON: {"post": "the whole post with the gaps filled"}')
 
 
+def _same(text: str) -> str:
+    """A text as the fill check compares it: tidied (long dashes as commas), plain quotes, spaces squeezed."""
+    text = tidy(text)
+    for a, b in (("\u2019", "'"), ("\u2018", "'"), ("\u201c", '"'), ("\u201d", '"')):
+        text = text.replace(a, b)
+    return " ".join(text.split())
+
+
 def _plain_fill(text: str, answer: str) -> str:
     """Without the AI: his words go in the first gap exactly as he wrote them; any other gap is left out."""
     first = drafts.gaps(text)[0]
@@ -310,14 +318,14 @@ def fill(settings, conn, pool, draft_id, answer: str, now: int | None = None) ->
     signed = bool(signature) and body.rstrip().endswith(signature)
     if signed:
         body = body.rstrip()[:-len(signature)].rstrip()
-    keep = [x.strip() for x in body.splitlines() if x.strip() and not drafts.GAP.search(x)]
+    keep = [_same(x) for x in body.splitlines() if x.strip() and not drafts.GAP.search(x)]
     allowed = _numbers(body) | _numbers(answer)
 
     def problems_of(new: str) -> list[str]:
         found = []
         if drafts.GAP.search(new):
             found.append("a gap is still in it")
-        lost = [x for x in keep if x not in new]
+        lost = [x for x in keep if x not in _same(new)]
         if lost:
             found.append("lines that had no gap were changed: " + " | ".join(x[:50] for x in lost[:3]))
         extra = sorted(_numbers(new) - allowed)

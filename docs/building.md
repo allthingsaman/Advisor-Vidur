@@ -126,7 +126,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 508 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 509 tests with made-up sample data (5 Dec 2026) |
 
 **By hand, from this folder:**
 ```
@@ -619,7 +619,7 @@ News and trends older than 30 days are dropped (a setting).
   writer's checks, and the publish gate (332 tests on 4 Dec 2026); the auto-DM; the one-tap Post button, the signature,
   Instagram posts against a pretend Instagram, GitHub and Tavily, the daily LinkedIn card and the cards' mark (491 tests
   on 5 Dec 2026); gaps (a gap line or a gap's sentence left out on posting, his answer filled in with the other lines
-  kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (508 tests on
+  kept, his own words when the AI can't, `/fill` and the chat tool) and the fact check asked again (509 tests on
   5 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
