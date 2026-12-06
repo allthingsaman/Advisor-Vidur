@@ -758,9 +758,28 @@ class Buttons(AutoDM):
         self.assertEqual(len(autodm.notices(self.s, self.conn, {"jobs": {}}, end + DAY - 2 * HOUR)), 1,
                          "a new end: asked again")
         r = self.tap("vd:al:oracle", end + DAY - HOUR)
-        self.assertEqual(r.row, [("OK, it ends Wed 13 Jan 6:30 AM", buttons.OK)])
+        self.assertEqual(r.row, [("+12 hours", "vd:ae:oracle:12"), ("+1 day", "vd:ae:oracle:24"),
+                                 ("+2 days", "vd:ae:oracle:48"), ("OK, it ends Wed 13 Jan 6:30 AM", buttons.OK)],
+                         "a tap on Let it end by mistake can be taken back (6 Dec 2026)")
         self.assertTrue(self.tap("vd:ae:oracle:7").alert, "only 12, 24 or 48 hours")
         self.assertEqual(self.oracle(self.go(end + DAY + 1))["note"], "ended")
+
+    def test_more_time_from_the_chat_and_on_again_after_it_ended(self):
+        self.switch_on()
+        end = NOW + 2 * DAY
+        self.assertEqual(autodm.extend_chat(self.s, self.conn, "Oracle auto DM", 24, end - HOUR),
+                         "'oracle' now runs until Wed 13 Jan 6:30 AM.", "his word, 6 Dec 2026: one more day")
+        self.assertEqual(autodm.end_of(self.s, self.conn, "oracle", autodm.jobs(self.s)["oracle"]), end + DAY)
+        self.assertIn("Which one?", autodm.extend_chat(self.s, self.conn, "", 24, end))
+        self.assertIn("No auto-DM called 'netflix'", autodm.extend_chat(self.s, self.conn, "netflix", 24, end))
+        self.assertEqual(self.oracle(self.go(end + DAY + 1))["note"], "ended")
+        self.assertFalse(autodm.state(self.conn, "oracle")["on"])
+        again = end + DAY + HOUR
+        self.assertEqual(autodm.extend_chat(self.s, self.conn, "oracle", 48, again),
+                         "'oracle' is on again and runs until Fri 15 Jan 7:30 AM.")
+        self.assertTrue(autodm.state(self.conn, "oracle")["on"])
+        self.assertEqual(autodm.end_of(self.s, self.conn, "oracle", autodm.jobs(self.s)["oracle"]), again + 2 * DAY)
+        self.assertNotEqual(self.oracle(self.go(again + DAY))["note"], "ended", "it runs again")
 
     def test_the_list_has_stop_and_details_for_each(self):
         self.s = make_settings(linux={"account": "riyacooks", "post": POST2, "message": DM2})

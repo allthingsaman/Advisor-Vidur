@@ -13,6 +13,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned),
                       vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
+                      vidur_autodm_extend ("keep oracle one more day": more time, or on again after it ended),
                       vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
                       message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message),
                       vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post),
@@ -389,6 +390,15 @@ def tool_autodm_stop(params):
     return {"reply": reply, "tell_owner": "Send him the reply exactly as it is."}
 
 
+def tool_autodm_extend(params):
+    home, settings, conn = _open()
+    try:
+        reply = autodm.extend_chat(settings, conn, str(params.get("name") or ""), params.get("hours") or 24)
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_owner": "Send him the reply exactly as it is."}
+
+
 START_REFUSED = "Send me the reel's link in your message and I'll start it."
 
 
@@ -651,6 +661,14 @@ TOOLS = [
      "with an empty name: it lists them and asks which.",
      {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link; 'all' for "
                                                 "every one"}}),
+    ("vidur_autodm_extend", tool_autodm_extend, "Give one of the owner's named Instagram auto-DMs more time when he "
+     "asks, like 'keep the oracle auto DM one more day', 'run oracle 2 more days' or 'oracle auto DM ek din aur "
+     "chalao' (the same as the +12 hours / +1 day / +2 days buttons). hours = how much longer: 24 for a day (the "
+     "default), 48 for two days, up to 720. One that already ended or was stopped is switched on again for that long. "
+     "name = the auto-DM's name (like oracle) or its reel's link; empty if he named none (it asks which). It only "
+     "changes the end time: it sends nothing.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link"},
+      "hours": {"type": "integer", "description": "How many more hours: 24 = one day (default), 48 = two days"}}),
     ("vidur_autodm_start", tool_autodm_start, "Start an Instagram auto-DM on one of the owner's reels when he sends the "
      "reel's link and asks, like 'auto DM this reel <link>' or 'is reel pe auto DM laga do <link>'. link = the link "
      "exactly as he sent it; name = optional, one word he gave (like oracle). It works only when the link is in his "

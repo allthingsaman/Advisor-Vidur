@@ -15,6 +15,7 @@ provides_tools:
   - vidur_learn
   - vidur_autodm_status
   - vidur_autodm_stop
+  - vidur_autodm_extend
   - vidur_autodm_start
   - vidur_autodm_text
 provides_hooks:

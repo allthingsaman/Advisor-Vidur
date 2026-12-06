@@ -437,7 +437,9 @@ to send me a message on Telegram" (5 Dec 2026).*
 - **How long:** 2 days unless set (`instagram.autodm_defaults.days`), never more than 30 days after it started. 3 hours
   before the end he gets a card: **[+12 hours] [+1 day] [+2 days] [Let it end]**; at the end, one line.
 - **Stop and list:** `/autodm` lists them all, each with a Stop button. `/autodm off <link>`, `/autodm oracle off`,
-  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). A run checks the switch before every write,
+  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). More time from the chat, "keep the oracle auto DM one more day" (`vidur_autodm_extend`, 1.9.0, his word, 6 Dec
+  2026, after a tap on Let it end by mistake): the hours he asks (24 a day), like the buttons; one that ended or was
+  stopped is switched on again for that long. Let it end keeps the more-time buttons, so a wrong tap can be undone. A run checks the switch before every write,
   so off works at once.
 - **Asking how it is going:** `vidur_autodm_status` (read-only) gives what `/autodm oracle` shows: on or off, until
   when, DMs sent, replies, thank-yous, hidden, the AI's last replies, a pause, the writes in the last hour.
