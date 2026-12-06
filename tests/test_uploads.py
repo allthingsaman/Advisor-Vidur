@@ -1,9 +1,9 @@
 """His new uploads on his Telegram channel (Vidur 1.4.0, his word, 6 Dec 2026: "post something from my channel"):
 each new video or Short of a channel in publish.channel_from goes out once, by itself, after the hourly collect."""
 from vidur import db
-from vidur.publish import drafts, uploads
+from vidur.publish import drafts, nudges, uploads
 
-from .helpers import NOW, OWN, W1, Base, niche_settings, seed_niche, seed_video
+from .helpers import DAY, NOW, OWN, W1, Base, niche_settings, seed_niche, seed_video
 
 
 def channel_settings(**publish):
@@ -72,3 +72,49 @@ class Uploads(Base):
         self.assertEqual(uploads.run(channel_settings(), self.conn, now=NOW + 7200, send=self.send), [],
                          "a refused one isn't tried every hour")
         self.assertEqual(self.sent, [])
+
+    def test_a_long_video_asks_for_hype_only_where_it_helps(self):
+        self.go()
+        seed_video(self.conn, "long1", OWN, kind="long", age_days=0.04, title="Poori Kahani")
+        seed_video(self.conn, "short1", OWN, kind="short", age_days=0.04, title="Ek Short")
+        self.go(now=NOW + 3600)
+        long_post, short_post = sorted(self.sent, key=lambda t: "Short" in t)
+        self.assertIn("https://youtu.be/long1\n\nEnjoyed it? Hype it on YouTube this week (the Hype button under the "
+                      "video): it helps the channel get found.", long_post, "5,000 subscribers: Hype helps")
+        self.assertNotIn("Hype", short_post, "Shorts can't be hyped")
+        self.assertNotIn("Hype", uploads.text_of("Big", {"kind": "long", "id": "x", "title": "T"}, 600_000))
+        self.assertNotIn("Hype", uploads.text_of("New", {"kind": "long", "id": "x", "title": "T"}, 499))
+
+
+class Nudges(Base):
+    """1.7.0: Test & Compare and auto-dubbing reminders in his private chat, and the winner 14 days later."""
+
+    def setUp(self):
+        super().setUp()
+        seed_niche(self.conn)
+
+    def test_test_and_compare_dubbing_and_the_winner(self):
+        s = niche_settings()
+        seed_video(self.conn, "before", OWN, kind="long", age_days=0.1, title="Pehle Wala")
+        self.assertEqual(nudges.run(s, self.conn, NOW), [], "the first run only notes what is there")
+        seed_video(self.conn, "v1", OWN, kind="long", age_days=0.02, title="Biryani Ki Kahani #food", now=NOW + 3600)
+        seed_video(self.conn, "s1", OWN, kind="short", age_days=0.02, title="Ek Short", now=NOW + 3600)
+        got = nudges.run(s, self.conn, NOW + 3600)
+        self.assertEqual(len(got), 1, "long videos only")
+        self.assertTrue(got[0].startswith("Vidur · Your new video is up: Biryani Ki Kahani (Riya Cooks)\n\n"
+                                          "• Test & Compare: in YouTube Studio on a computer"), got[0])
+        self.assertNotIn("dubbing", got[0], "a cooking channel")
+        self.assertEqual(nudges.run(s, self.conn, NOW + 7200), [], "once")
+        self.assertEqual(nudges.run(s, self.conn, NOW + 13 * DAY), [])
+        winner = nudges.run(s, self.conn, NOW + 3600 + 14 * DAY)
+        self.assertEqual(len(winner), 1)
+        self.assertIn('Vidur · Test & Compare: 14 days on "Biryani Ki Kahani" (Riya Cooks)', winner[0])
+        self.assertIn("https://studio.youtube.com/video/v1/edit", winner[0])
+        self.assertEqual(nudges.run(s, self.conn, NOW + 15 * DAY), [], "the winner reminder comes once")
+
+    def test_anime_and_gaming_long_videos_get_the_dubbing_line(self):
+        s = niche_settings(niche="anime")
+        nudges.run(s, self.conn, NOW)
+        seed_video(self.conn, "a1", OWN, kind="long", age_days=0.01, title="Naruto Ki Kahani", now=NOW + 3600)
+        got = nudges.run(s, self.conn, NOW + 3600)
+        self.assertIn("• Auto-dubbing: check in Studio that automatic dubbing is on for it", got[0])

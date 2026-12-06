@@ -4,6 +4,7 @@ nothing is new, and an empty output sends no message.
 
 The Clip Scout list has a button per video (the same as /clip N), so Vidur sends it himself and prints nothing; if that
 send fails, it prints the list and Hermes sends it the old way. The other lists have no buttons and go as before.
+After the jobs list come the day's follow-up cards on his applications (1.7.0, vidur/scout/followup.py).
 """
 import os
 import sys
@@ -27,3 +28,12 @@ if text:
     out = buttons.deliver(settings, card)
     if out:
         print(out)
+if which.get("watch") == "jobs":     # 1.7.0: follow-ups on his applications, once a day after the jobs list
+    from vidur.scout import followup  # noqa: E402
+    try:
+        for card in followup.run(settings, conn, home, int(time.time())):
+            out = buttons.deliver(settings, card)
+            if out:
+                print(out)
+    except Exception as e:
+        print(keys.scrub(f"Vidur · job follow-ups could not be made ({type(e).__name__}: {e})")[:300])

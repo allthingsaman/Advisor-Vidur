@@ -335,6 +335,21 @@ class YamlAutoDM(AutoDM):
         self.assertEqual(self.oracle(self.go(NOW + 3601))["sent"], 1, "the next hour has room again")
         self.assertEqual(self.sent_to, ["c2", "c1"])
 
+    def test_every_call_to_meta_is_counted_and_a_busy_hour_stops_the_writes(self):
+        import time as _time
+        from vidur import instagram
+        self.switch_on()
+        day, hour = instagram._hour_key(self.s, _time.time())
+        self.conn.execute("INSERT INTO usage (day, service, key_name, calls) VALUES (?, 'instagram', ?, ?)",
+                          (day, hour, instagram.GRAPH_HOUR_SAFE))
+        got = self.oracle(self.go())
+        self.assertEqual((got["sent"], got["note"]), (0, "Instagram's hourly budget is nearly used: more next hour"))
+        self.conn.execute("UPDATE usage SET calls = 0 WHERE service = 'instagram'")
+        before = len(self.net.calls)
+        self.assertGreater(self.oracle(self.go(NOW + 60))["sent"], 0)
+        graph = len([c for c in self.net.calls[before:] if c["url"].startswith(instagram.GRAPH)])
+        self.assertEqual(instagram.calls_this_hour(self.conn, self.s), graph, "reads and writes, every one")
+
     def test_off_or_not_set_up_sends_nothing(self):
         self.assertEqual(self.go(), {"jobs": {}, "note": "nothing on"}, "off until he switches it on")
         self.assertEqual(self.net.calls, [])

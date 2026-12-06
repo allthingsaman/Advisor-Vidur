@@ -77,20 +77,121 @@ class Tracker(Base):
         self.assertEqual(monetise.reach_day(old, newest, 10, 90, 150), newest + dt.timedelta(days=15),
                          "the first 10 days only make up for what leaves")
 
+    def setUp(self):
+        super().setUp()
+        self.s = niche_settings()
+        seed_niche(self.conn)                      # 16 uploads in the last 90 days
+
     def test_the_tracker_text(self):
-        s = niche_settings()
-        seed_niche(self.conn)
         self.conn.execute("UPDATE channels SET subscribers = 985 WHERE id = ?", (OWN,))
         private(self.conn)
-        text = monetise.text(s, self.conn, NOW)
+        text = monetise.text(self.s, self.conn, NOW)
         self.assertIn("Vidur · monetise tracker · Sun 10 Jan (Google data up to Fri 8 Jan)", text)
-        self.assertIn("1. RIYA COOKS · Shorts focus", text)
-        self.assertIn("Subscribers 985 of 1,000 · +2 a day → about 18 Jan at this pace (before 1 Feb).", text)
-        self.assertIn("Shorts views (90 days) 60 hazaar of 1 crore (0.6%) · 1,000 a day → not within 3 years at this "
-                      "pace.", text, "90 days of 1,000 a day is never 1 crore")
-        self.assertIn("By 1 Feb (22 days): not at this pace. Needed: 4.1 lakh Shorts views a day (the Shorts views "
-                      "path is closer; 414 times today's pace).", text)
-        self.assertIn("First level (fan funding", text)
+        self.assertIn("A. Ad money, apply by 31 Jan 2027: 1,000 subscribers + 4,000 hours or 1 crore Shorts views.\n"
+                      "B. Ad money from 1 Feb 2027: 1,000 subscribers + 8,000 hours or 2 crore Shorts views.\n"
+                      "C. Fan funding and Shopping (no change): 500 subscribers + 3 uploads in 90 days + 3,000 hours "
+                      "or 30 lakh Shorts views.", text)
+        self.assertIn("qualified", text)
+        self.assertNotIn("public", text, "YouTube's word is qualified now")
+        self.assertIn("1. RIYA COOKS · Shorts focus\nSubscribers 985 (+2 a day) · watch hours 0 (0 a day) · Shorts views "
+                      "60 hazaar (1,000 a day)", text)
+        self.assertIn("• A, ad money by 31 Jan: not at this pace, so after 31 Jan the bar is B. Needed by 1 Feb (22 "
+                      "days): 4.1 lakh Shorts views a day (the Shorts views path is closer; 414 times today's pace).", text)
+        self.assertIn("• B, ad money from 1 Feb: not within 3 years at this pace: subscribers 985 of 1,000 → about 18 "
+                      "Jan, Shorts views 60 hazaar of 2 crore (0.3%) → not within 3 years.", text)
+        self.assertIn("• C, fan funding: not within 3 years at this pace: 500 subscribers ✓, Shorts views 60 hazaar of "
+                      "30 lakh (2.0%) → not within 3 years, 16 uploads in 90 days ✓.", text)
+        self.assertIn("Shorts ad money from 1 Feb needs 1 crore Shorts views in 90 days, even inside YPP: you have "
+                      "60 hazaar (0.6%).", text)
+        self.assertIn("Apply-ready (do these before a bar is met):\n• 2-Step Verification on", text)
+        self.assertIn("AdSense for YouTube", text)
+        self.assertNotIn("safe", text.lower(), "a date is never called safe")
+
+    def test_bar_a_on_track_says_not_guaranteed_and_apply_the_same_day(self):
+        self.conn.execute("UPDATE channels SET subscribers = 985 WHERE id = ?", (OWN,))
+        private(self.conn, days=365, kind="long", value=0, minutes=900)          # 15 hours a day, 5,475 in the window
+        text = monetise.text(self.s, self.conn, NOW)
+        self.assertIn("• A, ad money by 31 Jan: on track, about 18 Jan at this pace (not guaranteed: YouTube hasn't "
+                      "said how an application still waiting on 1 Feb is judged). Apply the same day: subscribers 985 "
+                      "of 1,000 → about 18 Jan, watch hours 5,500 of 4,000 (137%) ✓.", text)
+        self.assertIn("• B, ad money from 1 Feb: not within 3 years at this pace: subscribers 985 of 1,000 → about 18 "
+                      "Jan, watch hours 5,500 of 8,000 (68%) → not within 3 years.", text,
+                      "old hours leave as fast as new ones come: 8,000 never; the road further along is shown")
+        self.assertIn("• C, fan funding: already there: apply in Studio's Earn page:", text)
+        self.assertIn("Nearest: C, already there.", text)
+        self.assertEqual(monetise.verdict(monetise.channel(self.s, self.conn, self.s.channels("own")[0], NOW)),
+                         "By 1 Feb: on track for bar A (about 18 Jan at this pace; not guaranteed).")
+
+    def test_after_31_jan_only_bars_b_and_c(self):
+        private(self.conn, days=365, kind="long", value=0, minutes=1500)          # 25 hours a day
+        later = NOW + 30 * DAY                                                    # Tue 9 Feb 2027
+        text = monetise.text(self.s, self.conn, later)
+        self.assertNotIn("A. Ad money", text)
+        self.assertNotIn("• A,", text)
+        self.assertIn("• B, ad money from 1 Feb: already over it; it starts 1 Feb: 1,000 subscribers ✓, watch hours "
+                      "9,100 of 8,000 (114%) ✓.", text)
+        m = monetise.channel(self.s, self.conn, self.s.channels("own")[0], later)
+        self.assertEqual(monetise.verdict(m), "Bar B (8,000 hours or 2 crore Shorts views): already there.")
+
+    def test_a_channel_in_ypp_gets_the_terms_and_the_active_rule(self):
+        s = niche_settings(ypp=True)
+        private(self.conn)
+        text = monetise.text(s, self.conn, NOW)
+        self.assertIn("1. RIYA COOKS · Shorts focus · in YPP", text)
+        self.assertIn("• Terms: accept YouTube's updated YPP terms in Studio by 31 Jan 2027.", text)
+        self.assertIn("• Active channel rule (from 1 Feb 2027): 1,000 hours (365 days), or 10 lakh Shorts views (90 "
+                      "days), or 2 long videos or 5 Shorts uploaded in 90 days. You: 0 hours, 60 hazaar Shorts views, "
+                      "8 long and 8 Shorts in 90 days → active ✓", text)
+        self.assertNotIn("• B,", text, "the entry bars don't apply to a channel already in")
+        self.assertNotIn("Apply-ready", text)
+        self.assertIn("Shorts ad money from 1 Feb needs 1 crore", text)
+        self.conn.execute("UPDATE videos SET published_at = ? WHERE channel_id = ?", (NOW - 200 * DAY, OWN))
+        self.assertIn("8 long and 8 Shorts in 90 days → active ✓", text)
+        self.assertIn("0 long and 0 Shorts in 90 days → not active yet ✗", monetise.text(s, self.conn, NOW))
+        self.assertNotIn("Terms:", monetise.text(s, self.conn, NOW + 30 * DAY), "after 31 Jan it is too late to say")
+
+    def test_too_few_uploads_for_the_first_level(self):
+        self.conn.execute("UPDATE videos SET published_at = ? WHERE channel_id = ?", (NOW - 200 * DAY, OWN))
+        seed_video(self.conn, "new-1", OWN, kind="short", age_days=3)
+        private(self.conn, days=365, kind="long", value=0, minutes=900)
+        text = monetise.text(self.s, self.conn, NOW)
+        self.assertIn("• C, fan funding: the numbers are there: 500 subscribers ✓, watch hours 5,500 of 3,000 (182%) ✓, "
+                      "uploads 1 of 3 in 90 days: post 2 more.", text)
+        self.assertIn("Nearest: A, already there.", text, "5,000 subscribers: bar A is met first")
+
+    def test_studios_figure_shows_the_gap_and_a_safety_margin(self):
+        s = niche_settings(lean="long")
+        private(self.conn, days=365, kind="long", value=0, minutes=600)          # 10 hours a day: 3,650 now
+        own = s.channels("own")[0]
+        self.assertEqual(monetise.parse_studio("12 lakh shorts 3,500h", "long"), {"shorts": 1_200_000, "hours": 3500})
+        self.assertEqual(monetise.parse_studio("3500", "long"), {"hours": 3500})
+        self.assertEqual(monetise.parse_studio("12L", "long"), {"shorts": 1_200_000}, "1 lakh or more: Shorts views")
+        self.assertIn("Send what Studio's Earn page shows", monetise.save_studio(s, self.conn, own, "nothing", NOW))
+        text = monetise.text(s, self.conn, NOW)
+        self.assertIn("Once a week, send what it shows: /studio", text)
+        reply = monetise.save_studio(s, self.conn, own, "3,500 hours", NOW)
+        self.assertIn("Studio check (Sun 10 Jan): Studio 3,500 hours, Vidur 3,650 → Vidur reads 4.3% high. Safety "
+                      "margin: aim for 4,180 on Vidur's count (4,000 on Studio's).", reply)
+        text = monetise.text(s, self.conn, NOW + 2 * DAY)
+        self.assertIn("Studio check (Sun 10 Jan)", text)
+        self.assertNotIn("Once a week, send", text)
+        self.assertEqual(monetise.studio_missing(s, self.conn, NOW + 2 * DAY), [])
+        later = monetise.text(s, self.conn, NOW + 8 * DAY)
+        self.assertIn("That check is 8 days old: send this week's with /studio.", later)
+        self.assertEqual([o["slug"] for o in monetise.studio_missing(s, self.conn, NOW + 8 * DAY)], [own["slug"]])
+        monetise.save_studio(s, self.conn, own, "3,700", NOW)
+        self.assertIn("Vidur reads 1.4% low, so its dates are on the careful side.",
+                      monetise.text(s, self.conn, NOW))
+
+    def test_the_daily_goal_after_february_uses_the_new_bar(self):
+        from vidur import daily
+        private(self.conn, days=365, kind="long", value=0, minutes=600)
+        own = self.s.channels("own")[0]
+        self.assertEqual(daily.pace(self.s, self.conn, own, OWN, END, 5000)["bar"]["hours"], 4000, "by 1 Feb: bar A")
+        self.s.data["daily"] = {"goal_date": "2027-06-01"}
+        p = daily.pace(self.s, self.conn, own, OWN, END, 5000)
+        self.assertEqual(p["bar"]["hours"], 8000)
+        self.assertFalse(p["hours_ok"])
 
 
 class Board(Base):

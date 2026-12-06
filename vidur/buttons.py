@@ -10,6 +10,7 @@ Buttons are in these places, and nowhere else:
   an Instagram auto-DM started from a reel's link                    ✅ Use suggested · Use default · ⏹ Stop
   its "keep it going?" card, 3 hours before the end                  +12 hours · +1 day · +2 days · Let it end
   the auto-DM list (/autodm)                                         ⏹ Stop <name> · Details <name>
+  a job follow-up card (1.7.0)                                       ✉ Send · ✖ Skip · 💬 Got a reply
 (The "are you sure?" questions in chat are Hermes' own clarify buttons: the AI asks with its clarify tool.)
 
 Every button does what its command does, through the same code: "Accept" is /pack, "Post" is /post N in one tap (his
@@ -424,6 +425,19 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         if app["state"] == "skipped":
             return Reply(f"Skipped: {name}.", row=[(f"✖ Skipped{': ' + firm if firm else ''}", OK)])
         return Reply("This job is no longer waiting. List: /applied", alert=True)
+
+    if what in ("jr", "jn"):                            # a follow-up card (1.7.0): got a reply, or no follow-up
+        from .scout import followup
+        from .words import cut
+        row = conn.execute("SELECT * FROM job_apps WHERE id = ?", (int(value),)).fetchone() if value.isdigit() else None
+        if row is None:
+            return Reply("This application is no longer on the list. Your applications: /applied", alert=True)
+        name = f"{cut(row['title'] or 'the job', 40)} · {row['company'] or '?'}"
+        if what == "jn":
+            return Reply(f"OK, no follow-up for {name} this time.", row=[("✖ No follow-up", OK)])
+        followup.replied(conn, row["id"], now)
+        return Reply(f"Noted: {name} replied. No more follow-ups for it. Reply rate: /applied",
+                     row=[("💬 Reply noted", OK)])
 
     return Reply("This button is old. Use the command instead.", alert=True)
 

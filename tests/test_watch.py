@@ -153,6 +153,16 @@ class Finding(Base):
         self.assertEqual(self.state(HINDI)[0], "dropped")
         self.assertIsNone(watch.drop(self.conn, "nobody"))
 
+    def test_a_search_is_counted_apart_and_costs_no_points(self):
+        self.find(search=True)
+        rows = {r[0]: (r[1], r[2]) for r in self.conn.execute(
+            "SELECT service, SUM(calls), SUM(units) FROM usage GROUP BY service")}
+        self.assertEqual(rows["youtube_search"][0], 2)
+        searches = len(self.yt.searches)
+        others = rows["youtube"][0] - searches
+        self.assertEqual(rows["youtube"][1], others, "a search adds a call but no points: its allowance is its own")
+        self.assertEqual(cooking().get("limits.youtube.searches_per_day"), 90)
+
     def test_searches_stop_at_vidurs_own_cap(self):
         s = cooking()
         s.data["limits"]["youtube"]["searches_per_day"] = 1
@@ -243,10 +253,12 @@ class Ignoring(Base):
         yt.video(OWN, "pubg", views=500000, age_days=20, title="PUBG funny moments")
         s = cooking(ignore={"before": "2026-01-01", "words": ["pubg"]})
         youtube.collect(s, self.conn, pool(self.conn), NOW, "2027-01-10")
-        self.assertEqual(outliers.normal(self.conn, OWN, "long", NOW)[1], 13, "before the rule, all 13 count")
+        self.assertEqual(outliers.normal(self.conn, OWN, "long", NOW)[1], 7,
+                         "the 6 from 2024 are left out anyway: there are 5+ videos from after 24 Aug 2026")
         got = channels.tidy(s, self.conn)
         self.assertEqual(got["ignored"], 7)
         self.assertEqual(outliers.normal(self.conn, OWN, "long", NOW), (1000, 6))
         self.assertNotIn("pubg", [v["id"] for v in outliers.recent(self.conn, OWN, NOW, 60)])
         channels.tidy(cooking(), self.conn)
-        self.assertEqual(outliers.normal(self.conn, OWN, "long", NOW)[1], 13, "taking the rule away brings them back")
+        self.assertEqual(outliers.normal(self.conn, OWN, "long", NOW)[1], 7, "taking the rule away brings PUBG back")
+        self.assertIn("game0", [v["id"] for v in outliers.recent(self.conn, OWN, NOW, 1000)])

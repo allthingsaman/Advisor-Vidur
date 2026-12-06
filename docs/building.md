@@ -113,7 +113,11 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/hitrate.py` | **Vidur's hit rate:** each idea you took joined to its video, judged on day 7's views (section 15) |
 | `vidur/daily.py` | **The 9 AM daily report:** yesterday on each channel (views counted per video from Vidur's hourly notes), the pace to YouTube's bar on 1 Feb 2027 (the bar's own window on that day), and today's part of the weekly plan |
 | `vidur/goals.py` | **Goals (step 3):** weekly targets counted by code, Sunday to Saturday (uploads per channel and kind, posts per place); anything else kept as words. Until you set any: 7 Shorts and 2 long videos a week per channel |
-| `vidur/monetise.py` | **The monetisation tracker:** both bars per channel, the date at this pace (worked out day by day, old days leaving the bar's window), and what 1 Feb 2027 needs a day |
+| `vidur/monetise.py` | **The monetisation tracker:** three roads per channel since 1.7.0 (A: the old bar until 31 Jan 2027; B: the bar from 1 Feb 2027; C: the first level), the date at this pace (worked out day by day, old days leaving the bar's window), what a day needs, the active-channel rule, the Shorts pool, and Studio's own numbers from `/studio` (section 3.9) |
+| `vidur/videocheck.py` | **The 72-hour check** (1.7.0): each new video 3 to 7 days after it went up, against his own usual; one diagnosis and one fix (section 3.9) |
+| `vidur/health.py` | **The daily health card** (1.7.0): timed jobs, AI keys, YouTube and Meta limits, sign-ins, the machine, the scouts, Hermes' version; silent when all is well (section 3.9) |
+| `vidur/scout/hn.py`, `vidur/scout/followup.py` | Hacker News' monthly "Who is hiring?" thread as a job source; follow-ups on his applications (1.7.0, section 3.9) |
+| `vidur/publish/linkedin_file.py`, `vidur/publish/nudges.py` | LinkedIn's own analytics file (.xlsx, read with the standard library); the Studio nudges after a long upload (1.7.0, section 3.9) |
 | `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
 | `vidur/instagram.py` | **Instagram** (Meta's "Instagram API with Unified Login", `graph.facebook.com`, since 0.16.0: newer Meta apps can't use the older Instagram Login): the sign-in starts from the Login URL he copies from Meta's dashboard (`instagram.login_url`), the address is pasted back, and it runs on the server; the pass is a system-user token that never expires; a daily read of followers, views, reach and each recent post (views and reach need `instagram_manage_insights` in the login configuration) |
 | `vidur/autodm.py` | **The Intelligent auto-DM** (4 Dec 2026; intelligent in 0.17.0, 5 Dec): starts from a reel link, the 5-minute text choice, reads the comments and DMs, replies, thanks or hides each one, the limit finder, the extend card, `/autodm`'s texts and the brief's line (section 3.5) |
@@ -126,7 +130,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 563 tests with made-up sample data (5 Dec 2026) |
+| `tests/` | 646 tests with made-up sample data (6 Dec 2026, Vidur 1.7.0) |
 
 **By hand, from this folder:**
 ```
@@ -181,7 +185,7 @@ The collector reads each list, so "Short or long" is never a guess.
 |---|---|---|
 | **The plugin** (`plugin/` in this folder, with Vidur's code inside it) | `~/.hermes/plugins/vidur/` | Gives Hermes ten tools, thirty commands and two guards (below) |
 | **Vidur's data** | `~/.hermes/vidur/` | `vidur.yaml` (your settings), `vidur.db`, `connections.json` (the YouTube, Instagram and LinkedIn passes, locked), `cards/` (the on-camera voice card, the LinkedIn voice card, the profile card; all locked), `worklog.md`, `out/packs/`, `out/week/` (the newest 8 weekly plans), `out/linkedin/` (picture cards and your screenshots), `out/instagram/` (the Instagram posts' cards), `media-repo/` (the picture repo's copy: the last 7 days), `vidur-mark.jpg` (Vidur's mark: the bot's photo), `venv/` (a small Python with Pillow that draws the picture cards: Hermes' own Python has none). The picture repo's deploy key: `~/.ssh/vidur_media` |
-| **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message |
+| **The hourly collect** (`scripts/server/vidur_collect.py`) | Hermes timed job `vidur-collect`, at :40 past each hour, 6:40 AM to 9:40 PM | Reads every source (your comments once a day), labels new titles and sorts new comments (the free AI, only when there are new ones). No message, except the Studio nudges for a new long video (1.7.0) |
 | **The morning brief** (`scripts/server/vidur_brief.py`) | Hermes timed job `vidur-brief`, 7:00 AM | Works out this week's ideas and the morning's hot alerts, then sends the brief (section 3.3) |
 | **The hot alerts** (`scripts/server/vidur_alerts.py`) | Hermes timed job `vidur-alerts`, 2:00 PM and 8:00 PM | Sends what is hot; sends nothing when nothing is ([ideas.md](ideas.md), section 7) |
 | **The weekly plan** (`scripts/server/vidur_week.py`) | Hermes timed job `vidur-week`, Saturday 7:00 PM | Makes next week's ideas, then sends the plan as two files (an HTML and a .md) with a short message ([ideas.md](ideas.md), section 11). The files are copied to `~/.hermes/cache/documents/`, the folder Hermes sends files from; a `MEDIA:<path>` line in the job's output is what makes Hermes send one. Job id `bf5579845a3d`, made on 3 Dec 2026 with `--no-wrap-response`, so the message has no "Cronjob Response" header; first run Sat 5 Dec |
@@ -190,7 +194,9 @@ The collector reads each list, so "Short or long" is never a guess.
 | **Timed posts** (`scripts/server/vidur_publish.py`) | Hermes timed job `vidur-publish`, every 5 minutes (from 4 Dec 2026) | Posts each draft you timed with `/post N 5pm` when its time comes, checked once more against the text you saw. Sends a message only when it posted something or a post failed; a failed one is not tried again |
 | **Vidur's own posts** (`scripts/server/vidur_social.py`) | Hermes timed job `vidur-social`, every 5 minutes, 8 AM to 10 PM (made 5 Dec 2026 with `--no-wrap-response`) | An hour before each Instagram posting time, the post and its preview card (with Skip); at 7 PM the day's LinkedIn draft card. Prints only when a slot gets no post, there is no LinkedIn draft, or the setup misses something (once a day) (section 3.6) |
 | **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
-| **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points) |
+| **The health card** (`scripts/server/vidur_health.py`) | Hermes timed job `vidur-health`, 6:30 AM (1.7.0, made with `--no-wrap-response`) | Checks the timed jobs, Hermes' cron doctor and incidents, the AI keys, YouTube and Meta limits, the sign-ins, the disk and memory, the scouts and Hermes' version. Sends a card only when something is wrong (section 3.9) |
+| **The 72-hour check** (`scripts/server/vidur_videocheck.py`) | Hermes timed job `vidur-videocheck`, 12:20 PM (1.7.0, made with `--no-wrap-response`) | Up to 3 of his new videos that are 3 to 7 days old: a card each with the diagnosis and one fix. Nothing due, no message (section 3.9) |
+| **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points). After the jobs list come the day's follow-up cards on his applications (1.7.0) |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2.3 ([persona.md](persona.md), section 9; 2.3 is the auto-DM's publish rule, sent with it). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
 
@@ -205,6 +211,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
 | `vidur_mail` | An e-mail you ask for ("mail hr@company.com: …"), to an address typed in your message: shows its card with ✉ Send and ✖ Skip (1.6.0, section 3.8). **It cannot send** |
 | `vidur_linkedin` | Writes a LinkedIn draft in your voice with its picture ("LinkedIn ke liye kuch likho"). **It cannot post** |
+| `vidur_linkedin_numbers` | LinkedIn's analytics file you sent in the chat (.xlsx): saves each post's numbers on Vidur's drafts. Reads only a file in Hermes' document folder or Vidur's inbox (1.7.0, section 3.9). **Read-only** |
 | `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
 | `vidur_goal` | Sets or drops one goal when you ask in the chat |
 | `vidur_scout` | The scout: shows a watch's list ("aaj ke clips", "koi naya job?"); makes a keyword watch you ask for ("roz 9 baje GTA 6 ki khabar bhejo"), **off until your yes**; turns a watch on or off, changes its time, drops one; hands a Clip Scout video to ClipKaro ("3 number ClipKaro ko do") |
@@ -223,6 +230,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/linkedin`, `/linkedin <about what>` | Writes a LinkedIn draft in your voice from your work log, GitHub releases and best videos, with a picture card |
 | `/photo 3` | Puts the screenshot you just sent (the newest photo of the last hour) on LinkedIn draft 3 |
 | `/result 3 1200 views 35 likes 4 comments` | Saves a LinkedIn post's numbers (LinkedIn doesn't give them to a personal app) |
+| `/linkedin_numbers` | The newest LinkedIn analytics file (.xlsx) you sent this week: every post's numbers at once (1.7.0) |
 | `/ideas`, `/ideas gaming` | This week's ideas: all channels, or one with its reasons |
 | `/idea G12` | One idea in full, with links |
 | `/pack G12` | Same as saying "G12 liya": the mark, then the pack |
@@ -234,20 +242,21 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/hitrate` | Did the ideas you took become videos, and did they hit |
 | `/weekreview` | The business review of the week that ended (it also comes every Sunday at 10 AM) |
 | `/score`, `/score gaming` | The scoreboard: the last 7 days per channel, Instagram, GitHub |
-| `/monetise`, `/monetise anime` | Both YouTube bars, the date at this pace, what 1 Feb needs a day |
+| `/monetise`, `/monetise anime` | The three roads to YouTube's earning bar (1.7.0), the date at this pace, what a day needs |
+| `/studio gaming 12 lakh shorts 812 hours` | What Studio's Earn page shows, once a week: kept next to Vidur's count (1.7.0) |
 | `/goals` | This week's goals and how far along they are |
 | `/target gaming: 5 shorts a week`, `/target drop 3` | Set or drop a goal |
 | `/clips`, `/clips new` | Clip Scout: today's list again, or a new one with only what came after it (it also comes at 8 AM) |
 | `/news`, `/news new` | Tech news (10 AM) |
 | `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM): applied to by e-mail where the ad allows, the rest ready to apply with ✅ Applied / ✖ Skip (section 3.7) |
-| `/applied` | The jobs you applied to in the last 14 days, by Vidur's e-mail or by you |
+| `/applied`, `/applied reply 12` | The jobs you applied to in the last 14 days, how each ended, and your reply rate per source; job 12 replied (1.7.0) |
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
 | `/autodm`, `/autodm <reel link>`, `/autodm off <reel link>`, `/autodm oracle`, `/autodm oracle on`, `/autodm oracle off`, `/autodm all off` | The Intelligent auto-DMs: the list with Stop buttons, start one from a reel's link, how one is going, and your switch (section 3.5) |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 31 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 34 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -286,6 +295,8 @@ jobs' file backup is `cron/jobs.json.before-scout-<date-time>`, the settings' is
 Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end (backup `config.yaml.before-step6`).
 The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`. Vidur 1.1.1 (5 Dec) put `/fill` after `/skip`
 (backup `config.yaml.before-fill`). Vidur 1.5.0 (6 Dec) put `/applied` after `/jobs` (backup `config.yaml.before-applied`).
+Vidur 1.7.0 (6 Dec) put `/studio` after `/monetise` and `/linkedin_numbers` after `/result` (backup
+`config.yaml.before-1.7.0`).
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.
@@ -327,6 +338,7 @@ need to know"). Under it (from 4 Dec 2026): Accept / Reject for each hot idea an
 | The day's LinkedIn card, 7 PM (section 3.6) | **📤 Post #7 · ✖ Skip #7** | The same as any draft card: one tap posts it |
 | The Clip Scout list: 8 AM, `/clips` | One button per number | = `/clip N`. The button gets a ✓; a tap on an older list says so instead |
 | An e-mail you asked for in the chat (1.6.0) | **✉ Send · ✖ Skip** | Send goes out from your Gmail (the row says "✉ #N sent to …"); a refusal from Gmail puts the buttons back and says why |
+| A job follow-up card, after the jobs list (1.7.0) | **✉ Send · ✖ Skip · 💬 Got a reply** (applied by e-mail) or **💬 Got a reply · ✖ Skip** (applied himself) | Send and Skip are the e-mail card's (`vd:ms`, `vd:mx`); Got a reply (`vd:jr:<job>`) marks it replied and drops a waiting follow-up e-mail; Skip on his own (`vd:jn`) only answers |
 | The jobs list: 11 AM, `/jobs` (1.5.0) | **✅ Applied #N · ✖ Skip #N** for each ready job | Saved in `job_apps`; the row then says "✅ Applied: <company>" or "✖ Skipped: <company>". `/applied` lists them |
 | A "save this?" question in the chat (a watch or a rule saved from chat) | **Yes · No** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
 
@@ -588,6 +600,83 @@ His word, 6 Dec 2026: "it still help me when I need you to write a Gmail to some
 The AI only makes the card; it has no way to send (the same line as LinkedIn). The jobs watch's applications use the
 same `send_gmail`. Tests: `tests/test_mail.py`.
 
+### 3.9 Version 1.7.0 (6 Dec 2026): the 2027 bar, checks, jobs, follow-ups, LinkedIn's file, upload nudges
+
+From the research of 6 Dec 2026 on what similar tools do (his word: "go ahead with the do first list"). Every part is
+plain code unless it says the AI; tests in brackets.
+
+1. **The 2027 bar** (`monetise.py`, `collect/analytics.py`, `daily.py`). `BARS` holds three: "first level" (500
+   subscribers, 3 uploads in 90 days, 3,000 hours or 3 million Shorts views), "ad money" (1,000, 4,000 hours or 10
+   million) and "ad money from 1 Feb 2027" (8,000 hours or 20 million); `ad_bar(day)` picks by date. `/monetise` shows
+   roads A (until 31 Jan, `LAST_A`), B and C, the nearer road (a tie goes to the road further along), the
+   active-channel rule (1,000 hours, 1 million Shorts views, or 2 long videos or 5 Shorts in 90 days), the terms line
+   until 31 Jan, and the Shorts pool line for a Shorts channel. A channel with `ypp: true` is already in. Words:
+   "qualified watch hours" (`test_business.py`).
+2. **Studio's numbers** (`monetise.parse_studio`, `save_studio`, `studio_lines`; `/studio`). "12 lakh shorts 812
+   hours" (lakh, k, million, crore; a bare number of 1 lakh or more is Shorts views) is kept in meta (`studio`, by
+   channel, the last 12). `/monetise` shows Studio's exact numbers and "Safety margin: aim for X on
+   Vidur's count"; after 7 days the Sunday review asks again (`studio_missing`). A reach file whose click rates are
+   over 1 is read as percents and a notice is saved once. `score/outliers.normal_info` marks a normal that mixes
+   views from before 24 Aug 2026 (YouTube's first-frame view rule); the brief says so (`test_scores.py`).
+3. **The 72-hour check** (`videocheck.py`, table `video_checks`, layout 20; `vidur_videocheck.py`, 12:20 PM). For his
+   videos 72 hours to 7 days old: engaged views, impressions and click rate (reach file), the retention curve
+   (`elapsedVideoTimeRatio`: at 30 seconds, or at the end for a video of 60 seconds or less; the biggest drop of 2
+   points or more, the last 5% left out) and traffic sources, against his own usual (`usual`: his other videos of the
+   same kind in the last 90 days, at the same age, from the reach file; earlier checks for the rest).
+   `diagnose` picks one: packaging, hook, not found yet, fine or unclear; the free AI writes one fix (`report.advice`),
+   with a fixed line when it can't. Under 100 engaged views it waits until day 7; 3 a run (`test_videocheck.py`).
+4. **The health card** (`health.py`; `vidur_health.py`, 6:30 AM). Reads `~/.hermes/cron/jobs.json` (failed runs with
+   the streak, lost messages, overdue by more than 2 hours, one-time jobs that ended left out), `hermes cron doctor`
+   and `hermes cron incidents`, yesterday's usage (an AI service where every key rested or errors were over 20%;
+   YouTube at 90% of points or the search cap; Instagram's busiest hour at 180 calls or refusals), the sign-ins
+   (LinkedIn pass 14 days or less; "Google ended this sign-in" in the collect log means the Google app is in Testing;
+   a YouTube sign-in still working after 7 days means it is not; a Gmail login check), disk under 3 GB or 10%,
+   memory under 1 GB, a scout with nothing new 3 days running (`watch_counts:<id>`), Hermes' newest release on GitHub
+   (told once a version), LinkedIn's API version (retired about a year after its month), and saved notices. One line
+   per problem; nothing wrong, no message. `review_lines` gives the Sunday review the full picture
+   (`test_health.py`). *Why not Hermes' `context_from`, `--continuity` or monitor scripts:* they are for jobs that
+   run the AI; Vidur's jobs run scripts only and keep their own memory in the database, so the failure streaks,
+   the doctor and the incidents feed this card instead.
+5. **FDE boards** (`scout/jobs.py`). `FDE_BOARDS`: 24 company boards (10 Greenhouse, 2 Lever, 12 Ashby) read on top of
+   his own when `scout.jobs.fde` is on (the default); a starter board that is gone is skipped without a word. On a
+   starter Greenhouse board only titles that fit are read in full (`DETAILS_PER_BOARD`). `FDE_TITLE` counts the many
+   names of the role as "forward deployed". A place of just "India" counts as his. `asks_years` reads the years an ad
+   asks for; 2 or more beyond `scout.jobs.experience_years` is marked "stretch". Ashby's pay summary and Lever's salary
+   range are shown. The boards are read side by side (6 at a time) (`test_scout.py`).
+6. **Hacker News' "Who is hiring?"** (`scout/hn.py`, `scout.jobs.hn`, on by default). The newest thread by the
+   account "whoishiring" (`search_by_date`, skipped when older than 35 days), all its comments in one `/items/<id>`
+   call. Each top-level post's first line ("Company | Role | Place | REMOTE | pay") gives the company, the role (the
+   part with engineer, developer, full stack …) and the place; "no remote" isn't remote, and "US only" in the text is
+   added to the place, so it isn't open to India. "jobs [at] acme [dot] com" is made whole for `apply_email`. A post
+   stays fresh for 35 days (`max_days`; other boards 14) (`test_scout.py`).
+7. **Follow-ups** (`scout/followup.py`, `job_apps` columns from layout 21: `no_follow`, `follow_n`, `follow_at`,
+   `follow_mail`, `outcome`, `outcome_at`). After the jobs list, once a day: an applied job 7 to 10 days old, then 14
+   to 21, gets a "Follow up?" card (at most 5 a day, oldest first). By e-mail: a follow-up e-mail to the same address
+   is made with `mail.make` ("Re: <the application's subject>", a fixed text with the title, company and day) and
+   shown with ✉ Send / ✖ Skip / 💬 Got a reply; only his tap sends. Applied himself: the text and the link, with 💬 Got
+   a reply / ✖ Skip. Before each card `gone` checks the posting (Greenhouse and Lever's job address 404, the Ashby
+   board's list, else the job's own address 404 or 410; HN posts are never checked): gone means "likely closed". After
+   28 days with no reply: "closed". An ad that says "do not follow up" or "no calls" sets `no_follow` when it is saved.
+   `/applied` shows each job's number and how it ended, and the reply rate per source over 90 days;
+   `/applied reply 12` marks a reply (`test_apply.py`).
+8. **LinkedIn's file** (`publish/linkedin_file.py`). An .xlsx is a zip of XML files: `zipfile` and `ElementTree`
+   read it (10 MB on disk and 60 MB unzipped at most). Every table with a "Post URL" column is read (the TOP POSTS
+   sheet has two, by engagements and by impressions), and a one-post file of "label | value" rows; a rate column is
+   never a count. A row is matched to a posted LinkedIn draft by the number in its link, else by its day when that day
+   has one Vidur post and one row; numbers are merged into `drafts.results` (`views` = impressions). Hermes saves a
+   file sent in the chat in `~/.hermes/cache/documents/` and tells the AI the path ("[The user sent a document: …
+   It is saved at: …]"); the `vidur_linkedin_numbers` tool reads only a file there or in `~/.hermes/vidur/inbox/`.
+   `/linkedin_numbers` takes the newest from the last 7 days (`test_linkedin_file.py`).
+9. **Upload nudges** (`publish/uploads.py`, `publish/nudges.py`). A long video's channel post gets the Hype line when
+   its channel has 500 to 500,000 subscribers. After the hourly collect, each new long video on any of his channels
+   gets, in his own chat: Test & Compare, and 14 days later the reminder to read the winner (with the video's Studio
+   link); for a channel whose niche is anime or gaming, the auto-dubbing line. The first run only notes what is there
+   (`test_uploads.py`).
+10. **Sturdier.** Meta: every call to `graph.facebook.com` is counted per hour (`net.set_meter`, `instagram.metered`
+    on the collect, the auto-DM, Vidur's posts and the timed posts); the auto-DM stops writing for the hour at 180
+    calls (`GRAPH_HOUR_SAFE`), before Meta's 200. YouTube: a search costs no points from the main pool, only from
+    `limits.youtube.searches_per_day` (90 since 1.7.0), as Google's own search allowance now works.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
@@ -689,7 +778,8 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | `drafts`, `posts` | Post drafts (every version), what was published, where and when, and the results you sent |
 | `goals`, `scoreboard` | Your goals; weekly numbers per channel and project |
 | `watches`, `usage` | Your watches; free limits used today, per service and key |
-| `job_apps` | Every job Vidur applied to by e-mail or listed ready for you, with its fit, note and state (1.5.0) |
+| `job_apps` | Every job Vidur applied to by e-mail or listed ready for you, with its fit, note and state (1.5.0); its follow-ups and how it ended (replied, likely closed, closed) (1.7.0) |
+| `video_checks` | Each new video of yours, checked once 3 to 7 days after it went up: engaged views, click rate, how many stayed at 30 seconds, the diagnosis and the card (1.7.0) |
 | `mails` | Every e-mail you asked for in the chat: to, copy, subject, text, attachment, state (new, sent, skipped, replaced) (1.6.0) |
 
 *Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
@@ -742,7 +832,10 @@ News and trends older than 30 days are dropped (a setting).
   again; 540 tests on 5 Dec 2026); the channel copy of an Instagram post (sent, the ✈ link, refused and said once,
   never twice, off without `channel: true`, a long caption), the brief's channel post going out by itself unless
   skipped, the LinkedIn question on a day with no work, and the picture for a post from his own idea (563 tests on
-  5 Dec 2026).
+  5 Dec 2026); jobs applied to by e-mail and e-mails on one tap (1.5.0, 1.6.0); and 1.7.0's three roads to the bar,
+  Studio's numbers, the 72-hour check, the health card, the FDE boards, Hacker News' thread, follow-ups, LinkedIn's
+  file read from real .xlsx files, the Hype line and the Studio nudges, and Meta's hourly count (646 tests on
+  6 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 

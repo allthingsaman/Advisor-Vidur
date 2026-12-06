@@ -22,6 +22,7 @@ interactions for each day not read yet (up to 28 days back), and the numbers of 
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import os
 import re
 import secrets
@@ -103,6 +104,50 @@ def _save_account(conn, slug: str, info: dict | None) -> None:
         got[slug] = info
     db.set_meta(conn, "instagram_accounts", got)
     conn.commit()
+
+
+# --- counting every call to Meta (Vidur 1.7.0) -----------------------------------------------------------------
+# Meta's general budget is about 200 calls an hour per account, and reads count too (the "(#4) Application request
+# limit reached" of 5 Dec 2026 came after about 20 DMs plus the reads around them). Every call to graph.facebook.com
+# is counted per hour in the usage table (service "instagram", key_name "15h"); the auto-DM stops writing for the
+# hour at GRAPH_HOUR_SAFE, and the health card reports a busy hour and Meta's refusals.
+
+GRAPH_HOUR_SAFE = 180
+
+
+def _hour_key(settings, now: float) -> tuple[str, str]:
+    local = dt.datetime.fromtimestamp(now, settings.tz)
+    return local.date().isoformat(), f"{local.hour:02d}h"
+
+
+def count_call(conn, settings, status: int, now: float | None = None) -> None:
+    day, hour = _hour_key(settings, now or time.time())
+    conn.execute("INSERT OR IGNORE INTO usage (day, service, key_name) VALUES (?, 'instagram', ?)", (day, hour))
+    conn.execute("UPDATE usage SET calls = calls + 1, errors = errors + ?, last_error = CASE WHEN ? THEN ? ELSE "
+                 "last_error END WHERE day = ? AND service = 'instagram' AND key_name = ?",
+                 (int(status != 200), status != 200, f"HTTP {status}", day, hour))
+
+
+def calls_this_hour(conn, settings, now: float | None = None) -> int:
+    day, hour = _hour_key(settings, now or time.time())
+    row = conn.execute("SELECT calls FROM usage WHERE day = ? AND service = 'instagram' AND key_name = ?",
+                       (day, hour)).fetchone()
+    return row[0] if row else 0
+
+
+def metered(fn):
+    """Counts every call to Meta made while fn(settings, conn, ...) runs."""
+    @functools.wraps(fn)
+    def wrapper(settings, conn, *args, **kwargs):
+        def meter(method, url, status):
+            if url.startswith(GRAPH):
+                count_call(conn, settings, status)
+        old = net.set_meter(meter)
+        try:
+            return fn(settings, conn, *args, **kwargs)
+        finally:
+            net.set_meter(old)
+    return wrapper
 
 
 def _refused_insights(err: dict) -> bool:
@@ -393,6 +438,7 @@ def read_account(settings, conn, slug: str, info: dict, token: str, now: int) ->
     return {"days": days, "posts": posts, "no_insights": no_insights}
 
 
+@metered
 def collect(settings, conn, home, now: int) -> dict:
     got = accounts(conn)
     if not got:

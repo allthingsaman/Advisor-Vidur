@@ -30,7 +30,7 @@ import re
 import time
 from pathlib import Path
 
-from .. import ai, db, net, settings as settings_mod, websearch
+from .. import ai, db, instagram, net, settings as settings_mod, websearch
 from ..collect import news as gnews
 from ..scout import news as scout_news
 from ..words import plain
@@ -438,6 +438,7 @@ def send_preview(settings, conn, home, did: int, environ: dict | None = None) ->
         return c.plain()
 
 
+@instagram.metered
 def run(settings, conn, home, pool, now: int | None = None, search=True, put=media.put,
         send=send_preview, check=media.can_push) -> list[str]:
     """What the timed job does every 5 minutes: make and preview each slot that is due. Returns lines to print.

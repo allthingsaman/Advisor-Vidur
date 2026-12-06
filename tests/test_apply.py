@@ -64,7 +64,7 @@ class Apply(Base):
         self.settings.data["scout"]["jobs"].update(
             on=True, roles=["forward deployed", "full stack", "backend"], priority=["forward deployed", "full stack"],
             skills=["python", "react", "node", "aws", "django"], places=["remote", "noida"],
-            companies={"greenhouse": [], "lever": [], "ashby": []},
+            companies={"greenhouse": [], "lever": [], "ashby": []}, fde=False, hn=False,
             apply={"email": True, "per_day": 5, "min_fit": 7, "ready": 4, "resume": "cards/resume.pdf",
                    "sign_off": "Riya\nGitHub: https://github.com/riya"})
         self.fits = {"Forward Deployed Engineer": 9, "Full Stack Developer": 8, "Backend Engineer": 7,
@@ -290,6 +290,101 @@ class Apply(Base):
         self.assertIn("scout.jobs.apply.email must be true or false", problems)
         self.assertIn("scout.jobs.apply.per_day must be a number from 0 to 20", problems)
         self.assertIn("scout.jobs.apply.resume must be a file inside", problems)
+
+
+class FollowUps(Apply):
+    """1.7.0: a follow-up card at 7–10 days and at 14–21, "likely closed" when the posting is gone, "closed – no reply"
+    after 28 days, and his 💬 Got a reply."""
+
+    def start(self):
+        from vidur.scout import followup
+        self.f = followup
+        self.boards(remotive_job(4, "Backend Engineer", company="Orbit", text="python django. To apply, email your "
+                                 "resume to jobs@orbit.dev. Please do not follow up on your application."))
+        _, _, items = self.go()
+        buttons.tap(self.settings, self.conn, self.home, f"vd:ja:{items[0]['app']}", now=NOW + 60)   # Kite, by him
+        self.net.on("remotive.example/", body="<html>open</html>")
+        return self.apps()
+
+    def test_the_rounds_his_reply_and_closing(self):
+        apps = self.start()
+        self.assertEqual((apps["Nova"]["how"], apps["Kite"]["how"], apps["Orbit"]["no_follow"]), ("email", "card", 1))
+        self.assertEqual(self.f.run(self.settings, self.conn, self.home, NOW + 3 * DAY), [], "too early")
+
+        cards = self.f.run(self.settings, self.conn, self.home, NOW + 8 * DAY)
+        self.assertEqual(len(cards), 2, "Orbit's ad asked not to be followed up")
+        nova, kite = cards
+        self.assertTrue(nova.text.startswith("Vidur · Follow up? · Forward Deployed Engineer · Nova\nYou applied by "
+                                             "e-mail on Sun 10 Jan (8 days ago)"), nova.text)
+        self.assertIn("To: hiring@nova.dev\nSubject: Re: Application for Forward Deployed Engineer", nova.text)
+        self.assertIn("I applied for the Forward Deployed Engineer role on 10 Jan and wanted to follow up.", nova.text)
+        mid = self.conn.execute("SELECT follow_mail FROM job_apps WHERE id = ?", (apps["Nova"]["id"],)).fetchone()[0]
+        self.assertEqual(nova.keys, [[("✉ Send", f"vd:ms:{mid}"), ("✖ Skip", f"vd:mx:{mid}"),
+                                      ("💬 Got a reply", f"vd:jr:{apps['Nova']['id']}")]])
+        self.assertIn("If you know the recruiter or the hiring manager, send them this", kite.text)
+        self.assertEqual(kite.keys, [[("💬 Got a reply", f"vd:jr:{apps['Kite']['id']}"),
+                                      ("✖ Skip", f"vd:jn:{apps['Kite']['id']}")]])
+        self.assertEqual(self.f.run(self.settings, self.conn, self.home, NOW + 8 * DAY + 60), [], "once a round")
+        self.assertEqual(FakeSMTP.sent[-1]["To"], "jobs@orbit.dev", "nothing was sent by the follow-ups")
+
+        from vidur import mail
+        mail.send(self.settings, self.conn, self.home, mid, now=NOW + 8 * DAY, environ=ENV, smtp=FakeSMTP)
+        self.assertEqual((FakeSMTP.sent[-1]["To"], FakeSMTP.sent[-1]["Subject"]),
+                         ("hiring@nova.dev", "Re: Application for Forward Deployed Engineer | Riya"))
+        self.assertIn("OK, no follow-up", buttons.tap(self.settings, self.conn, self.home,
+                                                     f"vd:jn:{apps['Kite']['id']}", now=NOW + 9 * DAY).toast)
+        got = buttons.tap(self.settings, self.conn, self.home, f"vd:jr:{apps['Kite']['id']}", now=NOW + 9 * DAY)
+        self.assertEqual((got.toast[:12], got.row), ("Noted: Full ", [("💬 Reply noted", buttons.OK)]))
+
+        second = self.f.run(self.settings, self.conn, self.home, NOW + 15 * DAY)
+        self.assertEqual(len(second), 1, "Kite replied: no more for it")
+        self.assertIn("If the role has been filled, a one-line reply would help me a lot.", second[0].text)
+        self.assertIn("This is the last follow-up Vidur suggests for it.", second[0].text)
+        self.assertEqual(self.f.run(self.settings, self.conn, self.home, NOW + 21 * DAY), [])
+
+        end = self.f.run(self.settings, self.conn, self.home, NOW + 29 * DAY)
+        self.assertEqual(len(end), 1)
+        self.assertIn("Closed with no reply after 4 weeks:\n• Forward Deployed Engineer · Nova\n"
+                      "• Backend Engineer · Orbit", end[0].text)
+        listing = apply.applied_text(self.settings, self.conn, now=NOW + 29 * DAY, days=40)
+        self.assertIn(f"{apps['Kite']['id']}. Full Stack Developer · Kite\n• Sun 10 Jan, by you · 💬 replied", listing)
+        self.assertIn("by e-mail to hiring@nova.dev · closed – no reply", listing)
+        self.assertIn("Replies (last 90 days): 1 of 3 (33%). By source: Remotive 1 of 3", listing)
+        self.assertIn("replies: 1", apply.week_lines(self.conn, NOW, NOW + 10 * DAY)[0])
+
+    def test_a_posting_that_is_gone_and_the_reply_command(self):
+        apps = self.start()
+        self.net.on("remotive.example/2", status=410, body="gone")
+        cards = self.f.run(self.settings, self.conn, self.home, NOW + 8 * DAY)
+        self.assertEqual(len(cards), 2, "Nova's card, then the note")
+        self.assertIn("Likely closed (the posting is gone, so no follow-up):\n• Full Stack Developer · Kite",
+                      cards[-1].text)
+        self.assertEqual(apply.reply_command(self.settings, self.conn, "reply 999"),
+                         "There is no application number 999. List: /applied")
+        self.assertIn("Say it like this", apply.reply_command(self.settings, self.conn, "reply soon"))
+        got = apply.reply_command(self.settings, self.conn, f"reply #{apps['Nova']['id']}", now=NOW + 9 * DAY)
+        self.assertEqual(got, "Noted: Forward Deployed Engineer · Nova replied. No more follow-ups for it.")
+        self.assertEqual(self.conn.execute("SELECT state FROM mails ORDER BY id DESC").fetchone()[0], "skipped",
+                         "the follow-up e-mail that waited is dropped")
+
+    def test_which_boards_say_a_job_is_gone(self):
+        from vidur.scout import followup
+        row = lambda key, url="": {"key": key, "url": url}                       # noqa: E731
+        self.net.on("boards-api.greenhouse.io/v1/boards/acme/jobs/7", status=404, body="{}")
+        self.net.on("api.lever.co/v0/postings/kite/ab-1", body="{}")
+        self.net.on("api.ashbyhq.com/posting-api/job-board/nova", body={"jobs": [{"id": "x1"}]})
+        self.assertIs(followup.gone(row("acme (Greenhouse):7")), True)
+        self.assertIs(followup.gone(row("kite (Lever):ab-1")), False)
+        cache = {}
+        self.assertIs(followup.gone(row("nova (Ashby):x1"), cache), False)
+        self.assertIs(followup.gone(row("nova (Ashby):x2"), cache), True)
+        self.assertEqual(len(self.net.urls("ashbyhq")), 1, "one board list for all its jobs")
+        self.assertIsNone(followup.gone(row("HN Who is hiring:5", "https://news.ycombinator.com/item?id=5")))
+        def timeout(call):
+            raise TimeoutError("timed out")
+        self.net.on("down.example", answer=timeout)
+        self.assertIsNone(followup.gone(row("Remote OK:9", "https://down.example/9")), "no answer: can't tell")
+        self.assertEqual(followup.family("acme (Greenhouse)"), "Greenhouse boards")
 
 
 class Layout(Base):

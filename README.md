@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.6.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.7.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -23,6 +23,35 @@ and he replies in the language you write in.*
 | **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills. Where a job ad gives an e-mail address, he applies for you from your Gmail with your resume; every other job comes ready to apply, with a note written for it, and he keeps the list of what you applied to |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.7: ready for YouTube's 2027 bar, checks that catch problems early
+
+- **The monetise tracker knows the 2027 rules.** YouTube's bar for new channels doubles on 1 February 2027 (8,000 watch
+  hours or 20 million Shorts views). `/monetise` shows three roads: the old bar while you can still apply (until
+  31 January), the new bar, and the first level (500 subscribers). It also shows the "active channel" rule, the terms to
+  accept, and, for a Shorts channel, the Shorts creator pool (10 million Shorts views in 90 days).
+- **Your numbers match Studio's.** Once a week, send `/studio gaming 12 lakh shorts` with what Studio's Earn page
+  shows: Vidur keeps Studio's exact count next to his own, with a safety margin. A click rate in percent is read
+  right, and a normal that mixes views from before and after YouTube's 24 August 2026 view rule is marked.
+- **Every new video gets a check after 72 hours:** how many people engaged, the click rate, how many stayed past
+  30 seconds, and where the views came from, against your own usual. One line says what went wrong (the title and
+  thumbnail, the opening, or YouTube hasn't found it an audience yet) and one fix.
+- **A health card at 6:30 AM, only when something is wrong:** a timed job that failed or didn't run, an AI key pool
+  that ran dry, YouTube or Instagram near their limits, a sign-in about to run out, a full disk, a scout that found
+  nothing for three days, a newer Hermes. The Sunday review gets the full picture.
+- **Jobs:** Forward Deployed Engineer roles from a starter list of company boards that hire for them, with the many
+  names the role goes by; Hacker News' monthly "Who is hiring?" thread; pay where the board shows it; and jobs that ask
+  for more years than you have are marked "stretch" instead of hidden.
+- **Follow-ups on your applications:** a card at 7 to 10 days and at 14 to 21 days, with the follow-up e-mail ready
+  (one tap on ✉ Send) or the text to send yourself, and 💬 Got a reply. A posting that disappears is marked "likely
+  closed"; after 4 weeks with no reply, "closed". `/applied` shows your reply rate per source.
+- **LinkedIn's own numbers file:** export your analytics on LinkedIn (an .xlsx file) and send it in the chat, or
+  `/linkedin_numbers`: every post's numbers at once, instead of typing `/result` for each.
+- **After each upload:** a long video's channel post asks fans to Hype it in its first week (for channels with 500 or
+  more subscribers), and your own chat gets a Test & Compare reminder, a second one 14 days later to read the winner,
+  and an auto-dubbing reminder for anime and gaming videos.
+- **Sturdier:** Instagram calls are counted per hour so the auto-DM slows down before Meta's limit, and searches are
+  counted against YouTube's own search allowance.
 
 ## New in 1.6: e-mails from your Gmail
 

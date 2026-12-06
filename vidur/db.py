@@ -7,6 +7,7 @@ All times are stored as seconds since 1970, in UTC.
 from __future__ import annotations
 
 import json
+import time
 import sqlite3
 from pathlib import Path
 
@@ -207,6 +208,23 @@ MIGRATIONS = [
         attach TEXT, state TEXT NOT NULL, error TEXT, made_at INTEGER, sent_at INTEGER);
     CREATE INDEX mails_by_state ON mails (state, sent_at);
     """,
+    # 20: each new video of his, checked once 3 to 7 days after it went up (Vidur 1.7.0)
+    """
+    CREATE TABLE video_checks (
+        video_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, kind TEXT, checked_at INTEGER NOT NULL,
+        state TEXT NOT NULL, engaged INTEGER, impressions INTEGER, ctr REAL, at30 REAL, relative REAL,
+        subs INTEGER, diagnosis TEXT, text TEXT);
+    """,
+    # 21: follow-ups on his job applications (Vidur 1.7.0): rounds shown, the follow-up e-mail, and how it ended
+    # (replied, likely closed, closed)
+    """
+    ALTER TABLE job_apps ADD COLUMN no_follow INTEGER;
+    ALTER TABLE job_apps ADD COLUMN follow_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE job_apps ADD COLUMN follow_at INTEGER;
+    ALTER TABLE job_apps ADD COLUMN follow_mail INTEGER;
+    ALTER TABLE job_apps ADD COLUMN outcome TEXT;
+    ALTER TABLE job_apps ADD COLUMN outcome_at INTEGER;
+    """,
 ]
 
 
@@ -331,6 +349,14 @@ def get_meta(conn, key: str, default=None):
 
 def set_meta(conn, key: str, value) -> None:
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+
+
+def add_notice(conn, key: str, text: str, now: int | None = None) -> None:
+    """A one-time line for the next daily health card (health.py), kept until that card has shown it."""
+    notes = get_meta(conn, "notices", {}) or {}
+    if key not in notes:
+        notes[key] = {"text": text, "at": int(now or time.time())}
+        set_meta(conn, "notices", notes)
 
 
 def counts(conn) -> dict:

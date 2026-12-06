@@ -56,17 +56,33 @@ def set_transport(fn):
     return old
 
 
+_meter = None          # fn(method, url, status) after every call that got an answer (instagram.graph_meter counts Meta's)
+
+
+def set_meter(fn):
+    """Put a meter on every call; returns the one it replaces."""
+    global _meter
+    old, _meter = _meter, fn
+    return old
+
+
 def request(method: str, url: str, headers: dict | None = None, body: bytes | None = None,
             timeout: float = 25) -> Response:
     """Make one call. An HTTP error status comes back as a Response; only a failed connection raises."""
     h = {"User-Agent": USER_AGENT}
     h.update(headers or {})
     try:
-        return _transport(method, url, h, body, timeout)
+        r = _transport(method, url, h, body, timeout)
     except NetError:
         raise
     except Exception as e:  # a timeout, no connection, a broken reply
         raise NetError(keys.scrub(f"{type(e).__name__}: {e}")) from None
+    if _meter is not None:
+        try:
+            _meter(method, url, r.status)
+        except Exception:   # a meter never breaks a call
+            pass
+    return r
 
 
 def get(url: str, headers: dict | None = None, timeout: float = 25) -> Response:

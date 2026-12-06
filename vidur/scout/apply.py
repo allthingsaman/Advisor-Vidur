@@ -16,6 +16,8 @@ Apply in his accounts breaks their rules. So, at the jobs watch's time:
    The mail goes out from his own Gmail, so it is in his Sent folder and replies come to him.
 4. The rest that fit best come ready to apply: the link, the note, the points, with ✅ Applied and ✖ Skip buttons.
 5. Everything is kept in job_apps: /applied lists it, and the Sunday review counts it.
+6. Follow-ups (1.7.0): a card at 7 to 10 days and at 14 to 21, "likely closed" when the posting is gone,
+   "closed – no reply" after 28 days (scout/followup.py).
 
 Code sends the e-mail; the chat AI has no tool for it.
 """
@@ -42,6 +44,9 @@ NOT_TO = re.compile(r"no-?reply|donotreply|do-not-reply|example\.|privacy|abuse|
 BOARDS = ("remotive.", "himalayas.", "remoteok.", "adzuna.", "greenhouse.", "lever.co", "ashbyhq.", "indeed.",
           "naukri.", "instahyre.", "linkedin.")
 NO_MAIL = re.compile(r"(?:do not|don't|please don't|no) (?:e-?mail|send (?:your )?(?:cv|resume))", re.I)
+# an ad that asks not to be chased (1.7.0): no follow-up cards for it (scout/followup.py)
+NO_FOLLOW = re.compile(r"(?:do not|don't|please don't|please do not|no need to) (?:follow[\s-]*up|chase|call)|"
+                       r"no (?:follow[\s-]*ups?|calls)\b", re.I)
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 NOTE_LENGTH = (180, 900)
 NOTE_BANNED = ("deep expertise", "expert in", "specialize", "specialise", "passionate", "robust", "i am writing",
@@ -188,10 +193,10 @@ def _company_recent(conn, company: str, now: int) -> bool:
 
 def _save(conn, job: dict, a: dict, how: str, state: str, now: int, sent_to: str = "", error: str = "") -> int:
     conn.execute("INSERT OR IGNORE INTO job_apps (key, title, company, place, url, source, fit, why, note, how, sent_to, "
-                 "state, error, found_at, applied_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 "state, error, found_at, applied_at, no_follow) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (job["key"], job["title"], job["company"], job["place"], job["url"], job["source"], a.get("fit"),
                   a.get("why"), a.get("note"), how, sent_to or None, state, error or None, now,
-                  now if state == "applied" else None))
+                  now if state == "applied" else None, int(bool(NO_FOLLOW.search(job.get("text") or "")))))
     return conn.execute("SELECT id FROM job_apps WHERE key = ?", (job["key"],)).fetchone()[0]
 
 
@@ -245,14 +250,14 @@ def run(settings, conn, pool, home, now: int, already: set[str], environ: dict |
         for j, a, to in applied:
             n += 1
             out += ["", f"{n}. {cut(j['title'], 80)} · {j['company'] or '?'}",
-                    f"{_where(j)} · fit {a['fit']:g}/10", f"• Sent to {to}", j["url"]]
+                    f"{_where(j)} · fit {a['fit']:g}/10" + jobs.stretch_note(j), f"• Sent to {to}", j["url"]]
     if ready:
         out += ["", f"READY FOR YOU ({len(ready)}): open the link, apply, then tap ✅ Applied"]
         for j, a, to, app in ready:
             n += 1
             fit = f" · fit {a['fit']:g}/10" if a.get("fit") is not None else ""
             out += ["", f"{n}. {cut(j['title'], 80)} · {j['company'] or '?'}{fit}",
-                    _where(j) + (f" · {j['salary']}" if j["salary"] else "")
+                    _where(j) + (f" · {j['salary']}" if j["salary"] else "") + jobs.stretch_note(j)
                     + (f" · {ago(now - j['at'])}" if j["at"] else "") + f" · {j['source']}"]
             if a.get("why"):
                 out.append(f"• Why: {a['why']}")
@@ -313,27 +318,49 @@ def applied_text(settings, conn, now: int | None = None, days: int = 14) -> str:
     by_mail = sum(1 for r in rows if r["how"] == "email")
     out = [f"Vidur · Your job applications (last {days} days): {len(rows)} ({by_mail} by e-mail from Vidur, "
            f"{len(rows) - by_mail} by you)"]
-    for n, r in enumerate(rows, 1):
+    from .followup import OUTCOME, rate_lines
+    for r in rows:
         when = dt.datetime.fromtimestamp(r["applied_at"], settings.tz).strftime("%a %d %b")
         how = f"e-mail to {r['sent_to']}" if r["how"] == "email" else "you"
-        out.append(f"\n{n}. {cut(r['title'] or '', 70)} · {r['company'] or '?'}\n• {when}, by {how}\n{r['url']}")
+        state = OUTCOME.get(r["outcome"]) or (f"follow-up {r['follow_n']} suggested" if r["follow_n"] else "")
+        out.append(f"\n{r['id']}. {cut(r['title'] or '', 70)} · {r['company'] or '?'}\n• {when}, by {how}"
+                   + (f" · {state}" if state else "") + f"\n{r['url']}")
     if not rows:
         out.append("None yet.")
+    rate = rate_lines(conn, now)
+    if rate:
+        out += ["", *rate]
+    if rows:
+        out.append("Got a reply? /applied reply 12 (the job's number): no more follow-ups for it.")
     if waiting:
         out.append(f"\n{waiting} ready job{'' if waiting == 1 else 's'} still waiting for you: tap ✅ Applied or ✖ Skip "
                    "on the jobs lists (/jobs).")
     return "\n".join(out)
 
 
+def reply_command(settings, conn, arg: str, now: int | None = None) -> str:
+    """/applied reply 12: he got a reply for job 12."""
+    from .followup import replied
+    m = re.fullmatch(r"\s*reply\s+#?(\d+)\s*", arg or "", re.I)
+    if not m:
+        return "Say it like this: /applied reply 12 (the number /applied shows before the job)."
+    row = replied(conn, m.group(1), int(now or time.time()))
+    if row is None:
+        return f"There is no application number {m.group(1)}. List: /applied"
+    return f"Noted: {cut(row['title'] or 'the job', 60)} · {row['company'] or '?'} replied. No more follow-ups for it."
+
+
 def week_lines(conn, start: int, end: int) -> list[str]:
     """For the Sunday review: the week's applications."""
     rows = conn.execute("SELECT how, state FROM job_apps WHERE (applied_at BETWEEN ? AND ?) OR (state IN ('ready', "
                         "'skipped', 'failed') AND found_at BETWEEN ? AND ?)", (start, end, start, end)).fetchall()
+    replies = conn.execute("SELECT COUNT(*) FROM job_apps WHERE outcome = 'replied' AND outcome_at BETWEEN ? AND ?",
+                           (start, end)).fetchone()[0]
     if not rows:
-        return []
+        return [f"Replies to your applications this week: {replies}. List: /applied"] if replies else []
     mail = sum(1 for r in rows if r["state"] == "applied" and r["how"] == "email")
     you = sum(1 for r in rows if r["state"] == "applied" and r["how"] == "card")
     left = sum(1 for r in rows if r["state"] == "ready")
     skipped = sum(1 for r in rows if r["state"] == "skipped")
     return [f"Applied to {mail + you} (by e-mail from Vidur: {mail}, by you: {you}); not yet: {left}; skipped: "
-            f"{skipped}. List: /applied"]
+            f"{skipped}" + (f"; replies: {replies}" if replies else "") + ". List: /applied"]

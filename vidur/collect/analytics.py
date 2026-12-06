@@ -27,9 +27,25 @@ CHUNK_DAYS = 30           # days asked for in one call
 DAILY = "views,engagedViews,estimatedMinutesWatched,averageViewDuration,likes,comments,shares"
 CONTENT = {"shorts": "shorts", "videoondemand": "long", "livestream": "live", "story": "story"}
 
-# YouTube's bars for earning (YouTube Help, read 2 Dec 2026). Shown next to the numbers, never used to decide anything.
-BARS = {"first level": {"subscribers": 500, "hours": 3000, "shorts_views": 3_000_000},
-        "ad money": {"subscribers": 1000, "hours": 4000, "shorts_views": 10_000_000}}
+# YouTube's bars for earning (YouTube Help, read 2 Dec 2026, checked again 6 Dec 2026). Shown next to the numbers, never
+# used to decide anything. Channels that apply from 1 Feb 2027 need the higher ad money bar; the first level (fan
+# funding, Shopping) does not change. YouTube calls the hours and views "qualified" (until Aug 2026: "valid public").
+NEW_BAR_FROM = dt.date(2027, 2, 1)
+BARS = {"first level": {"subscribers": 500, "hours": 3000, "shorts_views": 3_000_000, "uploads": 3},
+        "ad money": {"subscribers": 1000, "hours": 4000, "shorts_views": 10_000_000},
+        "ad money from 1 Feb 2027": {"subscribers": 1000, "hours": 8000, "shorts_views": 20_000_000}}
+BAR_NAMES = {"first level": "first level (fan funding)", "ad money": "ad money (apply by 31 Jan 2027)",
+             "ad money from 1 Feb 2027": "ad money from 1 Feb 2027"}
+# From 1 Feb 2027, for channels already in YPP: Shorts ad money needs 1 crore qualified Shorts views in 90 days (a
+# channel short of it stays in YPP), and the "active channel" rule: 1,000 hours in 365 days, or 10 lakh Shorts views in
+# 90 days, or 2 long videos or 5 Shorts uploaded in 90 days. The new terms must be accepted in Studio by 31 Jan 2027.
+SHORTS_POOL = 10_000_000
+ACTIVE = {"hours": 1000, "shorts_views": 1_000_000, "long": 2, "shorts": 5}
+
+
+def ad_bar(day: dt.date) -> dict:
+    """The ad money bar for a channel that applies on `day`."""
+    return BARS["ad money from 1 Feb 2027" if day >= NEW_BAR_FROM else "ad money"]
 
 
 class BadQuery(Exception):
@@ -50,11 +66,13 @@ def _get(url: str, token: str, **params):
 
 
 def query(token: str, start: dt.date, end: dt.date, metrics: str, dimensions: str | None = None,
-          sort: str | None = None, max_results: int | None = None) -> list[dict]:
+          sort: str | None = None, max_results: int | None = None, filters: str | None = None) -> list[dict]:
     """One report for the signed-in channel. Each row comes back as {column name: value}."""
     params = {"ids": "channel==MINE", "startDate": start.isoformat(), "endDate": end.isoformat(), "metrics": metrics}
     if dimensions:
         params["dimensions"] = dimensions
+    if filters:
+        params["filters"] = filters
     if sort:
         params["sort"] = sort
     if max_results:
@@ -172,8 +190,11 @@ def read_reach(conn, token: str, channel_id: str) -> int:
 
 def save_reach(conn, channel_id: str, text: str) -> int:
     """One reach file (a table of rows per day and video, maybe split further) -> impressions and clicks
-    per day and video. The click rate of several rows is joined by their impressions."""
-    totals: dict[tuple, list] = {}
+    per day and video. The click rate of several rows is joined by their impressions.
+
+    Google's docs don't say whether the click rate comes as a share (0 to 1) or a percent. Vidur reads a share; a file
+    with any rate above 1 is read as percents, and so is every file after it, with a notice for the health card."""
+    rows = []
     for row in csv.DictReader(io.StringIO(text)):
         try:
             day = row["date"]
@@ -183,9 +204,19 @@ def save_reach(conn, channel_id: str, text: str) -> int:
             rate = float(row.get("video_thumbnail_impressions_ctr") or 0)
         except (KeyError, ValueError, TypeError):
             continue
-        t = totals.setdefault((day, row.get("video_id") or ""), [0, 0.0])
+        rows.append((day, row.get("video_id") or "", shown, rate))
+    percent = db.get_meta(conn, "reach_ctr_unit") == "percent"
+    if not percent and any(r[3] > 1 for r in rows):
+        percent = True
+        db.set_meta(conn, "reach_ctr_unit", "percent")
+        db.add_notice(conn, "reach_ctr_percent",
+                      f"Google's reach file gives the click rate as a percent (up to {max(r[3] for r in rows):g}), not "
+                      "a share. Vidur reads it as a percent from now on; check one video's click rate against Studio.")
+    totals: dict[tuple, list] = {}
+    for day, video, shown, rate in rows:
+        t = totals.setdefault((day, video), [0, 0.0])
         t[0] += shown
-        t[1] += shown * rate
+        t[1] += shown * (rate / 100 if percent else rate)
     for (day, video), (shown, clicks) in totals.items():
         conn.execute("INSERT OR REPLACE INTO own_reach VALUES (?, ?, ?, ?, ?)", (channel_id, day, video, shown, clicks))
     return len(totals)
@@ -286,7 +317,7 @@ def text(rows: list[dict]) -> str:
         lines.append(f"Shorts views, last 90 days: {r['shorts_engaged_90']:,} engaged views, the kind the bar counts "
                      f"(all views: {r['shorts_views_90']:,}).")
         for name, bar in BARS.items():
-            lines.append(f"  Bar for {name}: {bar['subscribers']:,} subscribers ({'reached' if (r['subscribers'] or 0) >= bar['subscribers'] else 'short by ' + format(bar['subscribers'] - (r['subscribers'] or 0), ',')})"
+            lines.append(f"  Bar for {BAR_NAMES[name]}: {bar['subscribers']:,} subscribers ({'reached' if (r['subscribers'] or 0) >= bar['subscribers'] else 'short by ' + format(bar['subscribers'] - (r['subscribers'] or 0), ',')})"
                          f" and {bar['hours']:,} hours (you: {round(100 * r['hours_that_count'] / bar['hours'], 1)}%)"
                          f" or {bar['shorts_views']:,} Shorts views (you: {round(100 * r['shorts_engaged_90'] / bar['shorts_views'], 2)}%).")
         lines.append(f"Last 28 days: {r['views_28']:,} views, {r['hours_28']:,} watch hours, subscribers "
@@ -302,6 +333,6 @@ def text(rows: list[dict]) -> str:
             lines += [f"  - {(t['title'] or t['video_id'])[:70]} · {round((t['minutes'] or 0) / 60, 1)} hours · "
                       f"{t['views'] or 0:,} views · people watch {round(t['avg_view_pct'] or 0)}% of it" for t in r["top_28"]]
         lines += [f"  Note: {n}" for n in r["notes"]]
-    lines += ["", "The Earn page in YouTube Studio is the judge of the bars; it counts \"valid public watch hours\" "
+    lines += ["", "The Earn page in YouTube Studio is the judge of the bars; it counts \"qualified watch hours\" "
                   "a little differently."]
     return "\n".join(lines)

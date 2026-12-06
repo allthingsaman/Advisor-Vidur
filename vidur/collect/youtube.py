@@ -140,7 +140,7 @@ def _api(pool: KeyPool, path: str, soft: frozenset = frozenset(), **params):
     except NoKey as e:
         raise OutOfPoints(str(e)) from None
     r = net.get(API + path + "?" + urllib.parse.urlencode(params), {"X-goog-api-key": key.reveal()})
-    pool.used(key, units=1)
+    pool.used(key, units=0 if path == "search" else 1)   # a search has its own daily allowance (counted in search())
     if r.status == 200:
         return r.json()
     if r.status == 404:
@@ -162,7 +162,9 @@ def _api(pool: KeyPool, path: str, soft: frozenset = frozenset(), **params):
     raise net.NetError(f"YouTube API {path}: HTTP {r.status} {reason} {message}"[:200])
 
 
-SEARCH_SERVICE = "youtube_search"      # searches have their own small daily allowance, so they are counted apart
+# Searches have their own daily allowance (100 calls a day since 2026, 1 point each, outside the 10,000 points), so
+# they are counted apart and never charged to the points. Vidur's cap (limits.youtube.searches_per_day) keeps a margin.
+SEARCH_SERVICE = "youtube_search"
 
 
 def searches_today(conn, now: float) -> int:

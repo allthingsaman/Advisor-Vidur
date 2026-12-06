@@ -4,6 +4,14 @@ Sources, all free: remote job boards with open feeds (Remotive, Himalayas, Remot
 names (Greenhouse, Lever and Ashby keep theirs open), and Adzuna's India search once its two keys are in the key file.
 Indeed and LinkedIn can't be read by a program, so they aren't here.
 
+Forward Deployed Engineer roles (1.7.0, scout.jobs.fde, on by default): a starter list of company boards that hire
+for them (FDE_BOARDS) is read on top of his own, and the many names the work goes by count as "forward deployed"
+(FDE_TITLE). A job's place of just "India" counts as his. The years an ad asks for are read: a job asking 2+ years more
+than scout.jobs.experience_years is labelled "stretch" instead of being hidden. Pay is shown where the board gives it.
+
+Hacker News' monthly "Who is hiring?" thread (1.7.0, scout.jobs.hn, on by default) is read too: scout/hn.py. Its
+posts stay fresh for the whole month (35 days, other boards 14).
+
 A job counts when its title names one of his roles, or the job asks for 3 of his skills; titles above his level
 (staff, director …) are left out; it must be remote and open to India, or in one of his places. His first-choice
 roles (scout.jobs.priority, 1.5.0: forward deployed, then full stack) come first. What is then applied to, by e-mail,
@@ -15,21 +23,37 @@ import datetime as dt
 import os
 import re
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from .. import keys as keys_mod, net
 from ..words import cut
-from . import ago, plain_text, words
+from . import ago, hn, plain_text, words
 
 REMOTIVE = "https://remotive.com/api/remote-jobs?category=software-dev"
 HIMALAYAS = "https://himalayas.app/jobs/api?limit=20"
 HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search?"     # open to India, by role
 REMOTEOK = "https://remoteok.com/api"
 GREENHOUSE = "https://boards-api.greenhouse.io/v1/boards/{}/jobs?content=true"
+GREENHOUSE_LIST = "https://boards-api.greenhouse.io/v1/boards/{}/jobs"
+GREENHOUSE_JOB = "https://boards-api.greenhouse.io/v1/boards/{}/jobs/{}"
 LEVER = "https://api.lever.co/v0/postings/{}?mode=json"
-ASHBY = "https://api.ashbyhq.com/posting-api/job-board/{}"
+ASHBY = "https://api.ashbyhq.com/posting-api/job-board/{}?includeCompensation=true"
 ADZUNA = "https://api.adzuna.com/v1/api/jobs/in/search/1?"
 OPEN_TO_INDIA = ("worldwide", "anywhere", "global", "india", "asia", "apac")
 MAX_DAYS = 14
+# The research's live check of 6 Dec 2026: companies whose open boards had FDE-type roles. Board names change; a board
+# that is gone is skipped without a word (it is Vidur's guess, not his).
+FDE_BOARDS = {"greenhouse": ["anthropic", "scaleai", "gleanwork", "databricks", "cresta", "mongodb", "intercom",
+                             "highradius", "turing", "cloudflare"],
+              "lever": ["palantir", "levelai"],
+              "ashby": ["openai", "cognition", "langchain", "notion", "sarvam", "composio", "decagon", "sierra",
+                        "cohere", "elevenlabs", "harvey", "writer"]}
+FDE_TITLE = re.compile(r"forward[\s-]*deployed|\bfde\b|deploy(?:ed|ment) engineer|applied ai engineer|"
+                       r"deployment strategist|solutions engineer|agent (?:development|deployment)", re.I)
+YEARS = re.compile(r"(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?(?:years?|yrs?)\b[^.\n]{0,40}?experience",
+                   re.I)
+DETAILS_PER_BOARD = 15          # a Greenhouse board is read as a list; only jobs whose title fits are read in full
+WORKERS = 6
 
 
 def _get(url: str):
@@ -104,23 +128,55 @@ def remoteok() -> list[dict]:
     return out
 
 
-def greenhouse(slug: str) -> list[dict]:
+def greenhouse(slug: str, keep=None) -> list[dict]:
+    """A Greenhouse board. With `keep` (a test on the title), the list is read without the ads, and only the jobs
+    whose title passes are read in full: big boards hold hundreds of jobs."""
+    if keep is None:
+        rows = _get(GREENHOUSE.format(slug)).get("jobs") or []
+    else:
+        rows = [j for j in _get(GREENHOUSE_LIST.format(slug)).get("jobs") or [] if keep(j.get("title") or "")]
+        full = []
+        for j in rows[:DETAILS_PER_BOARD]:
+            try:
+                full.append({**j, **_get(GREENHOUSE_JOB.format(slug, j.get("id")))})
+            except (net.NetError, ValueError):
+                full.append(j)
+        rows = full
     return [_job(f"{slug} (Greenhouse)", j.get("id"), j.get("title"), slug, (j.get("location") or {}).get("name"),
                  "remote" in str((j.get("location") or {}).get("name", "")).lower(), j.get("updated_at"),
-                 j.get("absolute_url"), j.get("content", "")) for j in _get(GREENHOUSE.format(slug)).get("jobs") or []]
+                 j.get("absolute_url"), j.get("content", "")) for j in rows]
+
+
+def _lever_pay(j: dict) -> str:
+    s = j.get("salaryRange") or {}
+    if not (s.get("min") and s.get("max")):
+        return ""
+    return f"{s.get('currency') or ''} {s['min']:,}–{s['max']:,}".strip() + (f" {s['interval']}" if s.get("interval")
+                                                                              else "")
 
 
 def lever(slug: str) -> list[dict]:
     return [_job(f"{slug} (Lever)", j.get("id"), j.get("text"), slug, (j.get("categories") or {}).get("location"),
                  j.get("workplaceType") == "remote", j.get("createdAt"), j.get("hostedUrl"),
-                 j.get("descriptionPlain", "")) for j in _get(LEVER.format(slug))]
+                 j.get("descriptionPlain", ""), _lever_pay(j)) for j in _get(LEVER.format(slug))]
 
 
 def ashby(slug: str) -> list[dict]:
-    return [_job(f"{slug} (Ashby)", j.get("id"), j.get("title"), slug, j.get("location"),
-                 j.get("isRemote") or j.get("workplaceType") == "Remote", j.get("publishedAt"),
-                 j.get("jobUrl"), j.get("descriptionPlain", "")) for j in _get(ASHBY.format(slug)).get("jobs") or []
-            if j.get("isListed", True)]
+    """An Ashby board. Its isRemote was wrong on many jobs (the research, 6 Dec 2026): remote is read from
+    workplaceType and the place text. Secondary places count as places too."""
+    out = []
+    for j in _get(ASHBY.format(slug)).get("jobs") or []:
+        if not j.get("isListed", True):
+            continue
+        places = [str(j.get("location") or "")] + [str(x.get("location") or "") for x in j.get("secondaryLocations") or []
+                                                   if isinstance(x, dict)]
+        place = "; ".join(p for p in places if p)
+        pay = (j.get("compensation") or {}) if isinstance(j.get("compensation"), dict) else {}
+        out.append(_job(f"{slug} (Ashby)", j.get("id"), j.get("title"), slug, place,
+                        str(j.get("workplaceType") or "").lower() == "remote" or "remote" in place.lower(),
+                        j.get("publishedAt"), j.get("jobUrl"), j.get("descriptionPlain", ""),
+                        pay.get("compensationTierSummary") or pay.get("scrapeableCompensationSalarySummary") or ""))
+    return out
 
 
 def adzuna_keys(settings, environ: dict | None = None) -> tuple[str, str] | None:
@@ -151,25 +207,66 @@ def adzuna(app: tuple[str, str], role: str, place: str) -> list[dict]:
     return out
 
 
+def boards(cfg: dict) -> dict[str, list[str]]:
+    """His own company boards, then Vidur's FDE starter list (scout.jobs.fde), each board once."""
+    own = cfg.get("companies") or {}
+    out = {}
+    for kind in ("greenhouse", "lever", "ashby"):
+        mine = [str(s).strip().lower() for s in own.get(kind) or [] if str(s).strip()]
+        extra = FDE_BOARDS[kind] if cfg.get("fde", True) else []
+        out[kind] = list(dict.fromkeys(mine + [s for s in extra if s not in mine]))
+    return out
+
+
+def title_fits(title: str, cfg: dict) -> bool:
+    """A title that names one of his roles, or (with scout.jobs.fde) any name of FDE work."""
+    t = _flat(title)
+    return bool((cfg.get("fde", True) and FDE_TITLE.search(title)) or any(
+        re.search(rf"\b{re.escape(_flat(r))}\b", t) for r in cfg.get("roles") or []))
+
+
 def gather(settings, environ: dict | None = None) -> tuple[list[dict], list[str]]:
     cfg = settings.get("scout.jobs") or {}
     roles = list(cfg.get("roles") or [])
-    calls = [("Remotive", remotive), ("Himalayas", lambda: himalayas(roles)), ("Remote OK", remoteok)]
-    companies = cfg.get("companies") or {}
+    calls = [("Remotive", remotive, False), ("Himalayas", lambda: himalayas(roles), False), ("Remote OK", remoteok, False)]
+    mine = cfg.get("companies") or {}
+    keep = (lambda title: title_fits(title, cfg))
     for kind, fn in (("greenhouse", greenhouse), ("lever", lever), ("ashby", ashby)):
-        calls += [(f"{slug} ({kind})", lambda s=slug, f=fn: f(s)) for slug in companies.get(kind) or []]
+        own = {str(s).strip().lower() for s in mine.get(kind) or []}
+        for slug in boards(cfg)[kind]:
+            starter = slug not in own                       # his own boards are read whole, as before
+            call = ((lambda s=slug: greenhouse(s, keep)) if kind == "greenhouse" and starter
+                    else (lambda s=slug, f=fn: f(s)))
+            calls.append((f"{slug} ({kind})", call, starter))
+    if cfg.get("hn", True):                                  # HN's monthly "Who is hiring?" thread (1.7.0)
+        calls.append(("HN Who is hiring", hn.posts, False))
     app = adzuna_keys(settings, environ)
     if app:
         places = [p for p in cfg.get("places") or [] if p not in ("remote", "india")][:2] or [""]
-        calls += [(f"Adzuna {r} {p}".strip(), lambda r=r, p=p: adzuna(app, r, p))
+        calls += [(f"Adzuna {r} {p}".strip(), lambda r=r, p=p: adzuna(app, r, p), False)
                   for r in (cfg.get("roles") or [])[:2] for p in places]
-    out, problems = [], []
-    for name, fn in calls:
+
+    def one(call):
+        name, fn, starter = call
         try:
-            out += fn()
+            return fn(), None
         except (net.NetError, ValueError, TypeError, AttributeError) as e:
-            problems.append(keys_mod.scrub(f"{name}: {e}")[:120])
+            quiet = starter and "HTTP 404" in str(e)          # a starter board that is gone: skipped quietly
+            return [], None if quiet else keys_mod.scrub(f"{name}: {e}")[:120]
+
+    out, problems = [], []
+    with ThreadPoolExecutor(WORKERS) as pool:               # some 30 boards: read side by side
+        for got, problem in pool.map(one, calls):
+            out += got
+            if problem:
+                problems.append(problem)
     return out, problems
+
+
+def asks_years(text: str) -> int | None:
+    """The most years of experience an ad asks for (the lower end of a range), or None."""
+    found = [int(m.group(1)) for m in YEARS.finditer(text or "") if 0 < int(m.group(1)) <= 15]
+    return max(found) if found else None
 
 
 def _flat(text: str) -> str:
@@ -192,13 +289,16 @@ def has_skill(skill: str, tokens: set[str], text: str) -> bool:
 def match(job: dict, cfg: dict, now: int) -> dict | None:
     """The job with its score and the reasons, or None when it doesn't fit."""
     title, place = _flat(job["title"]), job["place"].lower()
-    if job["at"] and now - job["at"] > MAX_DAYS * 86400:
+    if job["at"] and now - job["at"] > job.get("max_days", MAX_DAYS) * 86400:   # HN posts: the whole month
         return None
     if any(re.search(rf"(?<![a-z]){re.escape(w.strip().lower())}(?![a-z])", title)
            for w in cfg.get("skip_titles") or []):
         return None
     roles = [r for r in cfg.get("roles") or []
              if re.search(rf"\b{re.escape(_flat(r))}\b", title) or _flat(r).replace(" ", "") in title.replace(" ", "")]
+    fde = bool(cfg.get("fde", True) and FDE_TITLE.search(job["title"]))
+    if fde and not any("forward deployed" in _flat(r) for r in roles):
+        roles.append("forward deployed")
     text = (job["title"] + " " + job["text"]).lower()
     tokens = words(text)
     skills = [s for s in cfg.get("skills") or [] if has_skill(s, tokens, text)]
@@ -206,15 +306,25 @@ def match(job: dict, cfg: dict, now: int) -> dict | None:
         return None
     places = [p.lower() for p in cfg.get("places") or []]
     near = [p for p in places if p != "remote" and p in place]
+    if not near and re.sub(r"[^a-z]+", " ", place.replace("remote", "")).strip() == "india":
+        near = ["india"]                          # just "India": anywhere in India, often remote in India
     remote_ok = job["remote"] and "remote" in places and open_to_india(place)
     if not near and not remote_ok:
         return None
     first = 0                                     # his first-choice roles lead (1.5.0): 6 for the first, 4, 2
     for k, p in enumerate(cfg.get("priority") or []):
-        if re.search(rf"\b{re.escape(_flat(p))}\b", title):
+        if re.search(rf"\b{re.escape(_flat(p))}\b", title) or (fde and "forward deployed" in _flat(p)):
             first = max(first, 6 - 2 * k)
-    return {**job, "roles": roles, "skills": skills, "near": near, "first": first,
+    years = asks_years(job["text"])
+    have = cfg.get("experience_years") or 0
+    stretch = bool(have and years and years - have >= 2)
+    return {**job, "roles": roles, "skills": skills, "near": near, "first": first, "years": years, "stretch": stretch,
             "score": 3 * bool(roles) + first + len(skills) + 2 * bool(near) + (job["at"] or 0) / 1e10}
+
+
+def stretch_note(j: dict) -> str:
+    """" · stretch: asks 5+ years" for a job above his years, else ""."""
+    return f" · stretch: asks {j['years']}+ years" if j.get("stretch") else ""
 
 
 def find(settings, now: int, already: set[str], environ: dict | None = None, top: int | None = None) -> dict:
@@ -241,7 +351,8 @@ def text(got: dict, now: int, tz) -> str:
         why = ", ".join(j["skills"][:5]) or ", ".join(j["roles"])
         where = "Remote" + (f" ({j['place']})" if j["place"] else "") if j["remote"] else j["place"]
         out += ["", f"{n}. {cut(j['title'], 90)} · {j['company'] or '?'}",
-                f"   {where}" + (f" · {j['salary']}" if j["salary"] else "") + (f" · {ago(now - j['at'])}" if j["at"] else ""),
+                f"   {where}" + (f" · {j['salary']}" if j["salary"] else "") + stretch_note(j)
+                + (f" · {ago(now - j['at'])}" if j["at"] else ""),
                 f"   Match: {why} · source: {j['source']}", f"   {j['url']}"]
     if not got["jobs"]:
         out.append(f"\nNo new job has matched your roles and skills since the last list "
