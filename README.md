@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.8.3, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.8.4, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -127,18 +127,21 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
   web search. Other people's social media posts and small, blurry pictures are never used.
 - **Never posted as found.** The picture is cropped to a 1080 x 1080 square and Vidur draws his own layers over it: the
   account's name, the headline, one line, the source and his round mark in the bottom-right corner.
-- **Five looks, taking turns:** the photo full and the text over it, the photo on top and the text below, the photo
-  framed on a blurred copy of itself, one big number from the story, or text only. A tall poster is always framed, and
-  a small picture is never stretched. With no good picture, the post still goes out as a text card.
+- **Six looks, taking turns:** the photo full and the text over it, the photo on top and the text below, the photo
+  framed on a blurred copy of itself, two tall pictures side by side, one big number from the story, or text only. A
+  wide picture is picked first; a tall one fills the square (or two go side by side), so the sides are never empty,
+  and a small picture is never stretched. With no good picture, the post still goes out as a text card.
 - **Credits in every caption.** The caption names the news sources and where the picture came from, and ends with
   the story's own popular hashtags (five at most, Instagram's limit).
 - **LinkedIn cards with pictures too.** A post about one of your projects gets the biggest picture of that project's
   README on GitHub (a screenshot, say); a post on the day's tech news gets the article's own picture. The credit is on
-  the card. With no fitting picture it is the clean text card, as before.
+  the card. With nothing else, a calm background photo from the post's world (a laptop with code, say) sits behind
+  the words (1.8.4): the plain card comes only when you ask for it.
 - **Change a LinkedIn draft just by asking (1.8.3).** Tell him in the chat what to change ("change the image", "mention
   everything it does", "make a timeline picture"): he rewrites the post with his checks, makes the new picture (a real
-  one, or a list card with YouTube, Instagram, Telegram, Gmail and LinkedIn icons) and sends the same draft's card again
-  with Post and Skip. Never code to save, never a post to copy.
+  one, or a list card with YouTube, Instagram, Telegram, Gmail and LinkedIn icons over a photo) and sends the same
+  draft's card again with Post and Skip. Ask only about the picture and the words stay as they are; say "make it
+  plain" for no photo. Never code to save, never a post to copy.
 - **He learns which look works.** The Sunday review names the look that reached the most people.
 
 ## New in 1.1: Vidur's own posts

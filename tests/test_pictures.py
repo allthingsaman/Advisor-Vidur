@@ -4,6 +4,7 @@ chosen, and that every look is a 1080 x 1080 post. All against a pretend interne
 from __future__ import annotations
 
 import io
+import json
 import struct
 import subprocess
 import tempfile
@@ -305,10 +306,12 @@ class Looks(Base):
         self.assertEqual(got, ["photo", "split", "framed", "photo"])
         self.assertEqual(igpost.choose_look(self.conn, "other", photo, ""), "photo", "each account has its own turn")
 
-    def test_a_tall_poster_is_framed_and_a_small_photo_is_never_stretched(self):
-        self.assertEqual(igpost.choose_look(self.conn, "riya", {"size": [780, 1170]}, ""), "framed")
-        db.set_meta(self.conn, igpost.LOOKS_META, {"riya": ["framed"]})
-        self.assertEqual(igpost.choose_look(self.conn, "riya", {"size": [780, 1170]}, ""), "framed", "the only fit")
+    def test_a_tall_poster_fills_the_square_and_a_small_photo_is_never_stretched(self):
+        self.assertEqual(igpost.choose_look(self.conn, "riya", {"size": [780, 1170]}, ""), "photo")
+        db.set_meta(self.conn, igpost.LOOKS_META, {"riya": ["photo"]})
+        self.assertEqual(igpost.choose_look(self.conn, "riya", {"size": [780, 1170]}, ""), "split",
+                         "never framed: a tall picture framed leaves the sides empty (his word, 6 Dec 2026)")
+        self.assertEqual(igpost.choose_look(self.conn, "riya", {"size": [780, 1170], "second": "/b.jpg"}, ""), "pair")
         self.assertEqual(igpost.choose_look(self.conn, "riya", {"size": [800, 600]}, ""), "split")
         self.assertNotEqual(igpost.choose_look(self.conn, "riya", {"size": [800, 600]}, "40%"), "photo")
 
@@ -413,10 +416,12 @@ class Drawing(Base):
         self.assertIsNotNone(out, "his idea names a thing: its picture, found with one web search")
         self.assertIn('"Ember Crown"', next(c for c in self.net.calls if "tavily" in c["url"])["body"].decode())
         self.assertEqual(websearch.used_today(settings(), self.conn, NOW, "websearch_day:linkedin"), 1)
-        self.assertIsNone(writer._photo_card(settings(), self.conn, self.home, item, "", "Riya", spec, NOW,
-                                             {"subject": "", "subject_kind": "other"}), "no subject: the plain card")
-        self.assertEqual(websearch.used_today(settings(), self.conn, NOW, "websearch_day:linkedin"), 1,
-                         "no search without a subject")
+        out = writer._photo_card(settings(), self.conn, self.home, item, "", "Riya", spec, NOW,
+                                 {"subject": "", "subject_kind": "other"})
+        self.assertIsNotNone(out, "no subject: a background photo, never the plain card (1.8.4)")
+        asked = [json.loads(c["body"])["query"] for c in self.net.calls if "tavily" in c["url"]]
+        self.assertEqual(asked[-1], writer.BACKGROUND + " photo", "the AI named no background: a laptop with code")
+        self.assertEqual(websearch.used_today(settings(), self.conn, NOW, "websearch_day:linkedin"), 2)
 
     def test_a_screenshot_from_his_readme_is_always_framed(self):
         from vidur.publish import writer

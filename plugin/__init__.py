@@ -599,13 +599,16 @@ TOOLS = [
      "draft's new card with Post and Skip. It is NOT posted: only his tap posts it. Pass 'change' with what he wants "
      "changed in the words, in his words; or 'text' with the whole post when he gave it or said yes to a version "
      "shown in this chat; and 'picture' when he asks for a new or different picture (what it should show, or 'new'). "
-     "Takes about a minute. Never write the post or the picture's code yourself, never send HTML or a post to copy.",
+     "When he asks only about the picture, pass only 'picture': the words stay exactly as they are. Every picture "
+     "has a photo behind it; pass picture 'plain' only when he asks for no image (like 'remove the image, make it "
+     "plain'). Takes about a minute. Never write the post or the picture's code yourself, never send HTML or a post to copy.",
      {"draft": {"type": "string", "description": "The draft's number, like 21; empty for the newest LinkedIn draft"},
       "change": {"type": "string", "description": "Optional: what to change in the words, in the owner's words"},
       "text": {"type": "string", "description": "Optional: the whole new post, when he gave it or accepted it in "
                                                 "this chat"},
       "picture": {"type": "string", "description": "Optional: what the new picture should show, like 'a timeline "
-                                                   "of the releases with icons', or 'new'"}}),
+                                                   "of the releases with icons', 'a laptop with code behind the "
+                                                   "words', 'new', or 'plain' only when he asks for no image"}}),
     ("vidur_business", tool_business, "The owner's business numbers: the scoreboard (last 7 days per channel, Instagram, "
      "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
      "at this pace, what 1 Feb 2027 needs a day). Use it for 'how am I doing', 'where are my goals', 'when will I "

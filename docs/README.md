@@ -6,7 +6,9 @@ He's named after Vidura, the counsellor in the Mahabharata who told the king the
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Version 1.8.3 (6 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.8.3 lets
+*Version 1.8.4 (6 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.8.4 uses
+several web search keys in turn with no daily search limit for posts, picks wide pictures (or two tall ones side by
+side) and never leaves a LinkedIn picture plain unless he asks. 1.8.3 lets
 him change a LinkedIn draft by asking in the chat (new words, a new picture, the card again with Post and Skip). 1.8.0
 added replies to the comments on his YouTube channels, in each viewer's language, written from what the video says.
 1.7.0 added

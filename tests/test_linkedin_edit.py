@@ -208,7 +208,7 @@ class FromTheChat(PluginHome):
 class InstagramReasons(Base):
     def test_a_used_up_search_says_so_in_plain_words_and_each_try_is_kept(self):
         self.assertIn("today's web searches for posts are used up", igpost.WHY["cap"])
-        self.assertEqual(igpost.SEARCHES_PER_DAY, 20, "8 ran out on 6 Dec 2026")
+        self.assertIn("used up", igpost.WHY["used up"])
         s = niche_settings()
         s.data.setdefault("instagram", {})["posts"] = {"accounts": {"riya": {"times": ["20:00"]}}}
         slot = next(t for t in igpost.slots(s, {"times": ["20:00"]}, dt.datetime.fromtimestamp(NOW, s.tz).date()))
@@ -226,3 +226,16 @@ class InstagramReasons(Base):
         self.assertEqual(len(why), 3)
         self.assertIn("used up", out[-1])
         self.assertNotIn("(cap)", out[-1])
+
+
+class InstagramRepeats(Base):
+    def test_a_short_and_a_long_headline_of_one_story_are_one_story(self):
+        from vidur.scout import news as scout_news
+        kw = scout_news._key_words
+        old = [kw("'Avengers: Doomsday' advance booking: Robert Downey Jr starrer crosses Rs 110 crore mark in India "
+                  "before")]
+        self.assertTrue(igpost._seen(kw("Avengers Doomsday advance bookings approach Rs 110 crore in India"), old))
+        self.assertFalse(igpost._seen(kw("Avengers Doomsday trailer 2 date announced by Marvel"), old),
+                         "the same film, another story")
+        self.assertFalse(igpost._seen(kw("GTA 6 PC release confirmed in Take-Two filing"),
+                                      [kw("GTA 6 trailer 3 date leaked")]))

@@ -62,7 +62,7 @@ JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "p
 TEXT_DEFAULTS = {"message": "Thank you for your comment! 🙌 You can DM me here for more information.",
                  "public_reply": "Thanks for your comment! I've sent you a DM 📩",
                  "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20}
+                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200}
 DM_MORE = " Want anything more? DM me 📩"
 # Instagram's limit (5 Dec 2026: Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes,
 # far below the 750 an hour its pages name). After it, Vidur makes no calls at all for a while, longer each time it

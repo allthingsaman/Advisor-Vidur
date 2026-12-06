@@ -104,7 +104,7 @@ DEFAULTS = {
         "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
         "public_reply": "Thanks for your comment! I've sent you a DM 📩",
         "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20},
+        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200},
         # Posts Vidur makes himself (vidur/publish/igpost.py): per account (its slug, as connected) its times (HH:MM),
         # its topic, the channels whose collected news count (news_from), its own Google News searches, hashtags and
         # card colours; channel: true also puts each of its posts on publish.telegram_channel, the same picture and
@@ -112,7 +112,7 @@ DEFAULTS = {
         # searches a day (second sources).
         # picture_from (1.2.0): where each post's photo is looked for, in order (vidur/publish/picture.py); none
         # found: the text card.
-        "posts": {"preview_minutes": 60, "searches_per_day": 8, "accounts": {},
+        "posts": {"preview_minutes": 60, "searches_per_day": None, "accounts": {},
                   "picture_from": ["tmdb", "steam", "article", "search"]},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
         # the deploy key on the server, and how many days a picture stays
@@ -494,7 +494,7 @@ def _check_ig_posts(posts, med) -> list[str]:
         return p
     if not isinstance(posts, dict):
         return ["instagram.posts must be a block of lines."]
-    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 30)):
+    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 1000)):
         v = posts.get(key)
         if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
             p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")

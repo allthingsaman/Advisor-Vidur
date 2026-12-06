@@ -43,6 +43,7 @@ PART_MAX = 3_000
 TITLE_MATCH = 0.85               # how alike a Short's title and a clip's title must be
 GEMINI_ZONE = "America/Los_Angeles"
 GEMINI_SECONDS = 7 * 3600        # Gemini's free tier watches 8 hours of YouTube video a day: a margin is kept
+                                 # (per key: with GEMINI_API_KEY_2, _3 … from other Google projects, that many times, 1.8.4)
 GEMINI_META = "video_memory_gemini"
 RETRY_AFTER = 3600               # a video whose memory couldn't be made is tried again after an hour ...
 TRIES = 4                        # ... and after this many tries, once a day
@@ -213,11 +214,16 @@ def _gemini_day(now: int) -> str:
     return dt.datetime.fromtimestamp(now, ZoneInfo(GEMINI_ZONE)).date().isoformat()
 
 
+def gemini_keys(pool) -> int:
+    """How many Gemini keys the pool has (the same key under two names counts once)."""
+    return sum(1 for k in getattr(pool, "keys", []) if getattr(k, "service", "") == "gemini")
+
+
 def watch(settings, conn, pool, video_id: str, title: str, channel: str, seconds: int, now: int) -> tuple[str, str]:
     """Gemini watches the video: (its card, the creator's spoken lines). Raises VideoError."""
     used = db.get_meta(conn, GEMINI_META) or {}
     today = int(used.get("seconds", 0)) if used.get("day") == _gemini_day(now) else 0
-    if today + (seconds or 600) > GEMINI_SECONDS:
+    if today + (seconds or 600) > GEMINI_SECONDS * max(1, gemini_keys(pool)):
         raise VideoError("today's free hours of Gemini watching videos are used")
     try:
         key = pool.pick("gemini")

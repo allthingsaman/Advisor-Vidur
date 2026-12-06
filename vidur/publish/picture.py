@@ -326,14 +326,16 @@ def download(url: str, tries: int = 1) -> tuple[bytes, tuple[int, int]] | None:
 def find(settings, home, answer: dict, story: dict, results: list[dict], images: list, stem: str,
          environ: dict | None = None, order: tuple | list | None = None) -> dict | None:
     """Find and download the post's photo. Returns {"path", "credit", "by", "url", "size", "source"}, or None (the post
-    then gets the text card). `answer` is the AI's: its "subject" and "subject_kind" name what the story is about, and
-    "project" a project of his for the repo source. `order`: the sources to try (default instagram.posts.picture_from)."""
+    then gets the text card). A wide picture wins (1.8.4): a tall one waits while the other pictures are tried, and
+    with two different tall ones the second comes as "second" (they go side by side). `answer` is the AI's: its
+    "subject" and "subject_kind" name what the story is about, and "project" a project of his for the repo source. `order`: the sources to try (default instagram.posts.picture_from)."""
     subject = " ".join(str(answer.get("subject") or "").split())[:80]
     kind = str(answer.get("subject_kind") or "other").lower()
     kind = kind if kind in KINDS else "other"
     order = [x for x in (order or settings.get("instagram.posts.picture_from") or SOURCES) if x in ALL_SOURCES]
     seen: set[str] = set()
     tries = 0
+    tall: dict | None = None     # 1.8.4: a tall picture waits for a wide one; two tall ones go side by side
     for source in order:
         try:
             if source == "tmdb":
@@ -358,10 +360,29 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
             if not got:
                 continue
             data, size = got
-            path = Path(home) / "out" / "instagram" / "photos" / (stem + _ext(data))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-            _FETCHED.clear()
-            return {"path": str(path), "credit": credit, "by": by, "url": url, "size": list(size), "source": source}
+            if not is_tall(size) or tall is None:
+                path = Path(home) / "out" / "instagram" / "photos" / (stem + _ext(data))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if tall is not None:                    # a wide one after a tall one: the wide one wins
+                    Path(tall["path"]).unlink(missing_ok=True)
+                    if tall.get("second"):
+                        Path(tall["second"]).unlink(missing_ok=True)
+                path.write_bytes(data)
+                found_one = {"path": str(path), "credit": credit, "by": by, "url": url, "size": list(size),
+                             "source": source, "second": None, "second_by": ""}
+                if not is_tall(size):
+                    _FETCHED.clear()
+                    return found_one
+                tall = found_one
+            elif not tall.get("second") and list(size) != tall["size"]:     # not one poster twice
+                path = Path(home) / "out" / "instagram" / "photos" / (stem + "-2" + _ext(data))
+                path.write_bytes(data)
+                tall.update(second=str(path), second_by=by, second_url=url, second_size=list(size))
     _FETCHED.clear()
-    return None
+    return tall
+
+
+def is_tall(size) -> bool:
+    """A picture taller than wide (a poster): it leaves the sides of a square empty when shown whole."""
+    w, h = size
+    return h > w * 1.1

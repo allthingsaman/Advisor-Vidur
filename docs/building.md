@@ -419,7 +419,7 @@ to send me a message on Telegram" (5 Dec 2026).*
   something is wrong (`autodm_sort.asks_facts`: a "?", a question word at the start, kaise, kyu, kitna, wrong, galat,
   error, nahi ho …; 3 words or more) gets one Tavily search (`vidur/websearch.py`): the topic word, the caption's first
   line and the comment, @mentions and links taken out. The top 3 results go under that comment as "Web notes" (data,
-  may be wrong). At most 3 searches a run and `web_searches_per_day` (20) a day for all auto-DMs, counted when tried
+  may be wrong). At most 3 searches a run and `web_searches_per_day` (200 since 1.8.4) a day for all auto-DMs, counted when tried
   (meta `websearch_day`). No key, the cap or a failure: the caption alone, as before.
 - **Never twice:** each person gets the DM once per reel, and one comment never gets two DMs, even from two
   auto-DMs. No public reply goes under a comment he (or Vidur) already answered. His own comments are skipped, so are
@@ -478,8 +478,9 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
   a single commit, so it never grows. Before any AI call of the day, `git ls-remote` checks that the repo answers; if not,
   one line a day says what is missing and no slot is worked on.
 - **Limits:** about 6 Instagram posts a day (Instagram allows 50 a day per account), about 6 Tavily searches a day
-  (`instagram.posts.searches_per_day`, 20 at most since 1.8.3: 8 ran out on 6 Dec 2026, when stories failed and
-  each failed story cost one more; counted apart from the auto-DM's), about 12 small AI calls a day. A slot that gets
+  (no daily limit since 1.8.4, his word; `instagram.posts.searches_per_day` can set one; 8 ran out on 6 Dec 2026,
+  when stories failed and each failed story cost one more; counted apart from the auto-DM's; several keys in turn,
+  section 3.12), about 12 small AI calls a day. A slot that gets
   no post says why in plain words, and each try's reason is kept a day in the meta `igpost_why`.
   The server: a few seconds of work per post (one picture, one git push), well inside the free server.
 - **Needs** `instagram_content_publish` in the login configuration (his pass has it). Reach per post needs
@@ -786,6 +787,43 @@ other tools (the Telegram channel's `vidur_draft`, a diagram skill) and ended wi
   commit after each write of the comment replies, so a reply run waiting on YouTube or the AI never holds the database
   (the 6 Dec 7:31 PM run of `vidur-social` stopped on "database is locked"); `deploy.sh` restarts the chat link by
   itself when the database layout changes (section 9).
+
+### 3.12 Version 1.8.4 (6 Dec 2026): more search keys, no search limits, fuller pictures
+
+His words, 6 Dec 2026: "if one ends, you can use the other one, and so on … remove the limit of web searches";
+"keep 200 for auto-DM"; for LinkedIn, "use image as background … something normal as a laptop with coding … just
+don't keep it as blank. If a time comes when I want it to be blank, I will just say so"; and for Instagram, after a
+tall poster left the sides of the square empty: "Either use a landscape image, and if you are using vertical for any
+reason, use more than one image. Like you could use two image with some gaps".
+
+- **Several Tavily keys** (`websearch.all_keys`): `TAVILY_API_KEY_2`, `_3` … are used in turn by their number, with
+  `TAVILY_API_KEY` last (Hermes' own web search in the chat can only use that one). A key Tavily refuses rests and
+  the same search goes to the next key at once: its month used up (432, 433), 12 hours; busy (429), 10 minutes; wrong
+  or closed (401, 403), a day (meta `websearch_keys`). One search counts once, whatever keys it tried. `websearch.news`
+  (from the posts' timed job) says once when a key is wrong and once a day when every key is used up. Key names only,
+  never a value.
+- **No daily limits on searches:** the Instagram posts (`instagram.posts.searches_per_day` is empty by default; a
+  number still works) and the LinkedIn pictures (`writer.SUBJECT_SEARCHES = None`). The auto-DMs keep a limit, 200 a
+  day (`instagram.autodm_defaults.web_searches_per_day`).
+- **A post's time that passed with no post** (`igpost.closed`): after one or two tries that found nothing, once the
+  time to plan it has passed, one line with the last reason (meta `igpost_told`). Three failed tries already sent
+  their line (on 6 Dec the 8 PM post was lost after two tries and no message came).
+- **A wide picture first** (`picture.find`): a tall picture waits while the other pictures are tried; a wide one wins.
+  With two different tall ones (not one poster at two sizes) the second comes as `second`, and the post's look is
+  `pair`: the two side by side with a gap, on a blurred copy of the first, the text below (`card.post`). One tall
+  picture alone fills the square (the `photo` or `split` look), never `framed` with empty sides. Two pictures that
+  look the same (`card._alike`: their small copies nearly match, colour too) are drawn as one. The caption names both
+  pictures' sources.
+- **A LinkedIn picture is never plain unless he asks** (`writer._photo_for`): his project's README picture, the
+  story's picture or the film, game or product's, as before; else a background photo (`writer._background`: one web
+  search from the AI's new `background` field, else "software developer laptop with code on the screen"; free photo
+  sites first, stock sites with watermarks never). A list card sits over a photo too (`card.draw` with `photo`,
+  softened and darkened behind the words; never the README screenshot, too busy). The plain card comes only when his
+  idea for the picture asks for it (`writer.wants_plain`: "plain", "blank", "no image", "remove the image"), and it
+  stays plain when the words change later (`-plain` in its file name). The tool's note says: a picture-only change
+  passes only `picture`, and the words stay as they are.
+- **Gemini's video hours per key** (`videomemory.gemini_keys`): 7 hours a day for each Gemini key from its own Google
+  project (`GEMINI_API_KEY_2`, `_3` …).
 
 ## 4. Three ways Vidur's code gets called
 

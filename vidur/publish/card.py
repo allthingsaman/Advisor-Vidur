@@ -26,8 +26,8 @@ from pathlib import Path
 
 SIZE = 1200
 INSTAGRAM = (1080, 1080)         # 1:1 (his word, 5 Dec 2026, Vidur 1.2.0)
-LOOKS = ("photo", "split", "framed", "number", "text")
-PHOTO_LOOKS = ("photo", "split", "framed")
+LOOKS = ("photo", "split", "framed", "pair", "number", "text")
+PHOTO_LOOKS = ("photo", "split", "framed", "pair")
 TRIM = 0.08                     # the bottom of a photo left out (news sites' watermarks sit there)
 MARK_FILE = "vidur-mark.jpg"
 COLOURS = {"bg": "#0F172A", "fg": "#F8FAFC", "muted": "#CBD5E1", "accent": "#F59E0B"}
@@ -101,14 +101,18 @@ def _icon(d, kind: str, x: int, y: int, s: int, accent: str) -> None:
 
 
 def draw(big: str, small: str, footer: str, out: str, colours: dict | None = None, size: tuple = (SIZE, SIZE),
-         label: str = "", mark: str | None = None, points: list | None = None) -> str:
+         label: str = "", mark: str | None = None, points: list | None = None, photo: str | None = None,
+         photo2: str | None = None) -> str:
     """Draw a card. `label` is a short line above the big one (the account's name); `mark` is the watermark's picture.
     `points` (1.8.3), a list of {"text", "icon"}, is drawn under the big line instead of the small one.
+    `photo` (1.8.4) fills the card behind the text, softened and darkened so the words stay easy to read; with
+    `photo2` too, the two sit side by side with a gap (two tall pictures, never one with empty sides). A photo that
+    can't be opened leaves the plain colour.
     A path ending in .jpg is saved as JPEG (what Instagram takes), anything else as PNG."""
     from PIL import Image, ImageDraw, ImageFont
     c = {**COLOURS, **(colours or {})}
     w, h = int(size[0]), int(size[1])
-    img = Image.new("RGB", (w, h), c["bg"])
+    img = _backdrop(w, h, c["bg"], photo, photo2)
     d = ImageDraw.Draw(img)
     margin = round(w * 0.092)
     width = w - 2 * margin
@@ -168,6 +172,38 @@ def draw(big: str, small: str, footer: str, out: str, colours: dict | None = Non
     else:
         img.save(out, "PNG", optimize=True)
     return out
+
+
+def _open(path: str | None):
+    """The picture, its bottom strip left out (news sites' watermarks), or None."""
+    from PIL import Image
+    if not path:
+        return None
+    try:
+        with Image.open(path) as p:
+            pic = p.convert("RGB")
+    except (OSError, ValueError):
+        return None
+    return pic.crop((0, 0, pic.width, pic.height - round(pic.height * TRIM))) if pic.height > 200 else pic
+
+
+def _backdrop(w: int, h: int, bg: str, photo: str | None, photo2: str | None = None):
+    """The card's background: the plain colour, or the photo (two side by side) softened and darkened under it."""
+    from PIL import Image, ImageFilter
+    img = Image.new("RGB", (w, h), bg)
+    first, second = _open(photo), _open(photo2)
+    if first is None:
+        return img
+    if second is not None and not _alike(first, second):
+        gap = round(w * 0.022)
+        half = (w - gap) // 2
+        img.paste(_cover(first, half, h, 0.3), (0, 0))
+        img.paste(_cover(second, w - half - gap, h, 0.3), (half + gap, 0))
+    else:
+        img.paste(_cover(first, w, h, 0.35), (0, 0))
+    img = img.filter(ImageFilter.GaussianBlur(3))
+    _fade(img, bg, round(h * 0.1), h, 150, 205)     # darker towards the bottom, where the list and footer sit
+    return img
 
 
 def render(settings, spec: dict) -> str | None:
@@ -280,6 +316,14 @@ def _cover(img, w: int, h: int, focus: float = 0.5):
     return img.crop((x, y, x + w, y + h))
 
 
+def _alike(a, b) -> bool:
+    """Two pictures that look the same (one poster at two sizes): their small copies nearly match, colour too."""
+    from PIL import ImageChops, ImageStat
+    sa, sb = (x.convert("RGB").resize((24, 24)) for x in (a, b))
+    means = ImageStat.Stat(ImageChops.difference(sa, sb)).mean
+    return sum(means) / len(means) < 14
+
+
 def _contain(img, w: int, h: int):
     from PIL import Image
     s = min(w / img.width, h / img.height)
@@ -318,6 +362,17 @@ def post(spec: dict) -> str:
         photo = photo.crop((0, 0, photo.width, photo.height - round(photo.height * TRIM)))
     if photo is None and look in PHOTO_LOOKS:
         raise ValueError(f"the photo for the '{look}' look could not be opened")
+    second = None
+    if look == "pair":                  # 1.8.4: two tall pictures side by side; one alone (or one twice) fills the square
+        try:
+            with Image.open(spec.get("photo2") or "") as p:
+                second = p.convert("RGB")
+        except (OSError, ValueError):
+            second = None
+        if second is not None and second.height > 200:
+            second = second.crop((0, 0, second.width, second.height - round(second.height * TRIM)))
+        if second is None or _alike(photo, second):
+            look, second = "photo", None
     big, small = str(spec.get("big") or ""), str(spec.get("small") or "")
     m = round(w * 0.074)
     width = w - 2 * m
@@ -364,6 +419,26 @@ def post(spec: dict) -> str:
         img.paste(fg, (x, top), corners)
         d = ImageDraw.Draw(img)
         rows, height = _fit_block(d, big, small, width, block_bottom - (top + fg.height + 36), [
+            ((72, 50), 3, 34, 2), ((62, 42), 3, 32, 2), ((54, 38), 3, 30, 2), ((46, 32), 3, 28, 2),
+            ((40, 30), 3, 28, 1)])
+        _draw_rows(d, rows, m, block_bottom - height, on_photo)
+    elif look == "pair":
+        img = Image.blend(_cover(photo, w, h).filter(ImageFilter.GaussianBlur(36)), Image.new("RGB", (w, h), c["bg"]), 0.55)
+        d = ImageDraw.Draw(img)
+        top = _label(d, m, round(m * 0.6), spec.get("label", ""), c, False) + 16
+        gap = round(w * 0.022)
+        bw, bh = (width - gap) // 2, round(h * 0.47)
+        shadow = Image.new("L", (w, h), 0)
+        for k in range(2):
+            x = m + k * (bw + gap)
+            ImageDraw.Draw(shadow).rounded_rectangle([x + 6, top + 12, x + bw + 6, top + bh + 12], 22, fill=170)
+        img.paste(Image.new("RGB", (w, h), "#000000"), (0, 0), shadow.filter(ImageFilter.GaussianBlur(16)))
+        corners = Image.new("L", (bw, bh), 0)
+        ImageDraw.Draw(corners).rounded_rectangle([0, 0, bw - 1, bh - 1], 22, fill=255)
+        for k, pic in enumerate((photo, second)):
+            img.paste(_cover(pic, bw, bh, 0.3), (m + k * (bw + gap), top), corners)
+        d = ImageDraw.Draw(img)
+        rows, height = _fit_block(d, big, small, width, block_bottom - (top + bh + 36), [
             ((72, 50), 3, 34, 2), ((62, 42), 3, 32, 2), ((54, 38), 3, 30, 2), ((46, 32), 3, 28, 2),
             ((40, 30), 3, 28, 1)])
         _draw_rows(d, rows, m, block_bottom - height, on_photo)
@@ -431,7 +506,8 @@ def _draw_spec(s: dict) -> str:
     points = [{"text": drawable(p.get("text")), "icon": p.get("icon")} for p in s.get("points") or []
               if isinstance(p, dict)]
     return draw(s["big"], s.get("small", ""), s.get("footer", ""), s["out"], s.get("colours"),
-                tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"), points)
+                tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"), points,
+                s.get("photo"), s.get("photo2"))
 
 
 def mark_of(settings, home, environ: dict | None = None) -> str | None:

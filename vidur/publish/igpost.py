@@ -47,8 +47,8 @@ NO_GO = re.compile(
 HISTORY_DAYS = 14
 TRIES_PER_SLOT = 2                # stories tried (each one web search) before a slot is left empty
 PLAN_UNTIL_MIN = 15               # a slot is planned from preview_minutes before until this many minutes before
-SEARCHES_PER_DAY = 20             # Tavily searches a day for the posts (8 ran out on 6 Dec 2026, 1.8.3)
 WHY = {"cap": "today's web searches for posts are used up (instagram.posts.searches_per_day)",
+       "used up": "every Tavily key is used up for now (each has about 1,000 searches a month)",
        "no key": "there is no Tavily key (TAVILY_API_KEY)",
        "empty": "the AI gave no words to search for"}
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -126,6 +126,36 @@ def due(settings, conn, now: int) -> list[tuple[str, int]]:
     return out
 
 
+def closed(settings, conn, now: int) -> list[str]:
+    """One line for each of today's slots whose time to plan has passed with no post, after a try or two that found
+    nothing (three failed tries already sent their line). Each slot is told once (1.8.4: on 6 Dec 2026 the 8 PM post
+    was lost after two tries and no message came)."""
+    today = dt.datetime.fromtimestamp(now, settings.tz).date()
+    tried = db.get_meta(conn, "igpost_tried") or {}
+    why = db.get_meta(conn, "igpost_why") or {}
+    told = db.get_meta(conn, "igpost_told") or {}
+    out = []
+    for slug, cfg in accounts_set(settings).items():
+        for at in slots(settings, cfg, today):
+            key = f"{slug}@{at}"
+            if now < at - PLAN_UNTIL_MIN * 60 or key in told or not 0 < int(tried.get(key, 0)) < 3:
+                continue
+            if conn.execute("SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone():
+                continue
+            told[key] = now
+            reason = (why.get(key) or ["no reason was kept"])[-1]
+            out.append(f"Vidur · no Instagram post on {account_name(settings, conn, slug)} at {_clock(settings, at)}: "
+                       f"{reason}.")
+    if out:
+        db.set_meta(conn, "igpost_told", {k: v for k, v in told.items() if int(k.split("@")[1]) > now - 86400})
+        conn.commit()
+    return out
+
+
+def _clock(settings, at: int) -> str:
+    return dt.datetime.fromtimestamp(at, settings.tz).strftime("%I:%M %p").lstrip("0")
+
+
 def account_name(settings, conn, slug: str) -> str:
     from .. import instagram
     info = instagram.accounts(conn).get(slug) or {}
@@ -145,8 +175,21 @@ def _posted_words(conn, now: int) -> list[set]:
         "SELECT story FROM ig_posts WHERE slot_at >= ?", (now - HISTORY_DAYS * 86400,))]
 
 
+def _plain(words: set) -> set:
+    """Headline words with a plural's s taken off ("bookings" and "booking" are one word)."""
+    return {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in words}
+
+
 def _seen(words: set, old: list[set]) -> bool:
-    return any(words and (words == o or len(words & o) / len(words | o) >= scout_news.SAME) for o in old if o)
+    """A story already posted: most of the words shared, or (1.8.4) four or more words that are most of the shorter
+    headline, so a short and a long headline of one story match (6 Dec 2026: "Avengers Doomsday advance bookings
+    approach Rs 110 crore in India" was nearly posted a third time)."""
+    w = _plain(words)
+    for o in (_plain(x) for x in old if x):
+        both = len(w & o)
+        if w and (w == o or both / len(w | o) >= scout_news.SAME or (both >= 4 and both / min(len(w), len(o)) >= 0.6)):
+            return True
+    return False
 
 
 def stories(settings, conn, slug: str, cfg: dict, now: int, search=True) -> list[dict]:
@@ -273,7 +316,7 @@ def caption_of(answer: dict, story: dict, second: str, cfg: dict, signature: str
     if sources:
         credits.append("Source: " + ", ".join(sources))
     if photo and photo.get("by"):
-        credits.append(f"Picture: {photo['by']}")
+        credits.append("Picture: " + ", ".join(dict.fromkeys(x for x in (photo["by"], photo.get("second_by")) if x)))
     if credits:
         parts.append("\n".join(credits))
     parts.append(" ".join(tags(answer, cfg)))
@@ -294,12 +337,15 @@ def big_number(answer: dict, facts: str) -> str:
 
 
 def choose_look(conn, slug: str, photo: dict | None, number: str) -> str:
-    """The post's look: what suits the photo (a tall poster is framed; a small photo isn't stretched over the whole
-    square), and not the look of the account's last posts."""
+    """The post's look: what suits the photo (a tall poster fills the square, or two go side by side, never with
+    empty sides; a small photo isn't stretched over the whole square), and not the look of the account's last
+    posts."""
     if photo:
         w, h = photo["size"]
-        if h > w * 1.15:
-            options = ["framed"]
+        if photo.get("second"):         # two tall pictures side by side (1.8.4, his word: "use two image with some gaps")
+            options = ["pair"]
+        elif picture.is_tall((w, h)):   # one tall picture fills the square: never empty sides (1.8.4)
+            options = ["photo", "split"]
         elif min(w, h) < 900:
             options = ["split", "framed"]
         else:
@@ -325,7 +371,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
     found = stories(settings, conn, slug, cfg, now, search=search)[:25]
     if not found:
         raise SkipSlot("no story of the last 24 hours passed the checks")
-    cap = int(settings.get("instagram.posts.searches_per_day") or SEARCHES_PER_DAY)
+    cap = settings.get("instagram.posts.searches_per_day")     # empty: no daily limit (1.8.4, his word: "remove
+    cap = int(cap) if cap not in (None, "") else None          # the limit of web searches")
     tried: list[str] = []
     for attempt in range(TRIES_PER_SLOT):
         listing = "\n".join(f"{n}. {s['title']} ({', '.join(sorted(s['sources']))[:80]}; "
@@ -378,13 +425,15 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
             "footer": f"Source: {sorted(story['sources'])[0]} · {day.day} {day:%b %Y}" if story["sources"] else "",
             "label": name, "size": list(card.INSTAGRAM), "colours": cfg.get("colours") or None,
             "mark": card.mark_of(settings, home), "layout": look, "photo": photo["path"] if photo else None,
+            "photo2": (photo or {}).get("second"),
             "number": _card_text(number), "out": str(Path(home) / "out" / "instagram" / f"{stem}.jpg")}
     image = card.render(settings, spec)
     if not image and look != "text":                    # the photo could not be drawn: the text card instead
         look, photo = "text", None
         image = card.render(settings, {**spec, "layout": "text", "photo": None})
-    if spec["photo"]:
-        Path(spec["photo"]).unlink(missing_ok=True)      # only the finished post is kept
+    for used in (spec["photo"], spec["photo2"]):
+        if used:
+            Path(used).unlink(missing_ok=True)          # only the finished post is kept
     if not image:
         raise SkipSlot("the picture could not be drawn (no Python with Pillow here)")
     text = caption_of(answer, story, second, cfg, settings_mod.signature(settings), photo)
@@ -448,21 +497,21 @@ def run(settings, conn, home, pool, now: int | None = None, search=True, put=med
     """What the timed job does every 5 minutes: make and preview each slot that is due. Returns lines to print.
     Before any AI call or web search, the picture repo is checked once a day (no post can go out without it)."""
     now = int(now or time.time())
+    told = closed(settings, conn, now) + websearch.news(settings, conn, now)
     todo = due(settings, conn, now)
     if not todo:
-        return []
+        return told
     day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
     problem = "" if db.get_meta(conn, "igpost_media_ok") == day else check(settings)
     if not problem:
         db.set_meta(conn, "igpost_media_ok", day)
     if problem:
-        told = db.get_meta(conn, "igpost_setup_told")
-        if told == day:
-            return []
+        if db.get_meta(conn, "igpost_setup_told") == day:
+            return told
         db.set_meta(conn, "igpost_setup_told", day)
         conn.commit()
-        return [f"Vidur · Instagram posts are waiting: {problem}."]
-    out = []
+        return told + [f"Vidur · Instagram posts are waiting: {problem}."]
+    out = told
     tried = db.get_meta(conn, "igpost_tried") or {}
     for slug, at in todo:
         key = f"{slug}@{at}"
@@ -476,8 +525,11 @@ def run(settings, conn, home, pool, now: int | None = None, search=True, put=med
             db.set_meta(conn, "igpost_why", {k: v for k, v in why.items() if int(k.split("@")[1]) > now - 86400})
             conn.commit()
             if tried[key] >= 3:
-                when = dt.datetime.fromtimestamp(at, settings.tz).strftime("%I:%M %p").lstrip("0")
-                out.append(f"Vidur · no Instagram post on {account_name(settings, conn, slug)} at {when}: {e}.")
+                gone = db.get_meta(conn, "igpost_told") or {}
+                db.set_meta(conn, "igpost_told", {**gone, key: now})
+                conn.commit()
+                out.append(f"Vidur · no Instagram post on {account_name(settings, conn, slug)} at "
+                           f"{_clock(settings, at)}: {e}.")
             continue
         line = send(settings, conn, home, did)
         if line:

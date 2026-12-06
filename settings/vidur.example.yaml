@@ -134,8 +134,8 @@ instagram:
     max_per_hour: 120        # the most DMs, replies and hides an hour, for all auto-DMs together: Vidur starts at 20,
                              # adds 10 after each clean hour up to this, and halves it when Instagram refuses
     ai_calls_per_day: 50     # free-AI calls a day per auto-DM, for the comments code can't place (20 a call)
-    web_searches_per_day: 20 # web searches a day for all auto-DMs (Tavily, TAVILY_API_KEY), for questions the caption
-                             # can't answer; 0 turns web search off
+    web_searches_per_day: 200 # web searches a day for all auto-DMs (Tavily: TAVILY_API_KEY, _2, _3 … in turn), for
+                             # questions the caption can't answer; 0 turns web search off
   autodm:
     oracle:                  # its name: letters, digits and dashes
       account: ""            # the channel whose Instagram posted it, like gaming

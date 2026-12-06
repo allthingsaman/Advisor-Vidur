@@ -201,7 +201,12 @@ photo) in the bottom-right corner.
 - **Change it by asking (1.8.3):** reply to the card in the chat with what you want ("change the image", "use a real
   picture", "mention everything it does", or "keep this text" after he showed you a version). He rewrites the words
   with his checks, makes the new picture (a real one, or a list card with icons for a timeline) and sends the same
-  draft's card again with 📤 Post and ✖ Skip. It still posts only on your tap.
+  draft's card again with 📤 Post and ✖ Skip. It still posts only on your tap. Ask only about the picture and the
+  words stay as they are.
+- **Never a blank picture (1.8.4, your word: "just don't keep it as blank"):** with no project, story or film picture,
+  a background photo from the post's world (a laptop with code, a server room) sits behind the words, a list card
+  too. Free photo sites first, never a stock site's watermark. Say "remove the image, make it plain" and it is plain,
+  and stays plain when the words change.
 
 ### How it works (built 4 Dec 2026)
 1. **You ask:** `/linkedin`, `/linkedin ClipKaro ne 160 clips nikaale` (your own words come first), or in the chat
@@ -300,7 +305,9 @@ last 24 hours:
   never posted as found (your word: "make it 1:1, add our layers"): it is cropped, and on it go the account's name, the
   headline, one line, the source, and Vidur's round picture bottom right, in the account's own colours. **Five looks
   take turns:** photo (full, text over it), split (photo on top, text below), framed (the photo on a blurred copy of
-  itself; a tall poster always gets this), number (one big number from the story) and text (no photo found). The
+  itself), pair (two tall pictures side by side with a gap, 1.8.4), number (one big number from the story) and text
+  (no photo found). A wide picture is picked first; one tall picture fills the square, never with empty sides (your
+  word, 6 Dec 2026: "use a landscape image, and if you are using vertical for any reason, use more than one image"). The
   preview card says where the photo came from and which look it is.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
