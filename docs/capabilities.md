@@ -283,7 +283,7 @@ last 24 hours:
   channel right after, with the same picture and caption. Its preview card then has a second link, **✈ Channel · open**.
   If the channel refuses it, you get one line; the Instagram post stays.
 - **Your new uploads, on your channel** (1.4.0). For each channel named in `publish.channel_from`, a new video or
-  Short goes to your Telegram channel by itself within about an hour: "New Short on Gaming Things: <title>" and its
+  Short goes to your Telegram channel by itself within about an hour: "New Short on <channel>: <title>" and its
   link, signed. Each one once; uploads from before it was switched on are never posted. (Until 1.4.0 the morning brief
   carried a channel post of other channels' top gaming videos; your word, 6 Dec 2026: "It's like me promoting other
   channel videos".)
@@ -378,7 +378,7 @@ any time with its command (the day's list, or `new` for what came after it).
   - **Ready for you:** up to 4 other jobs a day that fit (5 or more), each with the link, why, the note to paste and
     the points to bring up, and ✅ Applied / ✖ Skip buttons. Jobs the AI rates under 5 are left out.
   - Indeed, Naukri and Instahyre give no way for a program to apply, and a program clicking Apply in your accounts
-    breaks their rules, so the last click there is yours. Naukri's own paid agent (Naukri Neo) can apply inside Naukri
+    breaks their rules, so the last click there is yours. Naukri's own paid AI agent can apply inside Naukri
     if you want that.
   - `/applied` lists the last 14 days; the Sunday review counts the week.
 - **Your own watch:** say *"roz 9 baje GTA 6 ki khabar bhejo"* and he shows a sample list and asks first; it starts
