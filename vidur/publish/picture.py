@@ -326,14 +326,16 @@ def download(url: str, tries: int = 1) -> tuple[bytes, tuple[int, int]] | None:
 def find(settings, home, answer: dict, story: dict, results: list[dict], images: list, stem: str,
          environ: dict | None = None, order: tuple | list | None = None) -> dict | None:
     """Find and download the post's photo. Returns {"path", "credit", "by", "url", "size", "source"}, or None (the post
-    then gets the text card). `answer` is the AI's: its "subject" and "subject_kind" name what the story is about, and
-    "project" a project of his for the repo source. `order`: the sources to try (default instagram.posts.picture_from)."""
+    then gets the text card). A wide picture wins (1.8.4): a tall one waits while the other pictures are tried, and
+    with two different tall ones the second comes as "second" (they go side by side). `answer` is the AI's: its
+    "subject" and "subject_kind" name what the story is about, and "project" a project of his for the repo source. `order`: the sources to try (default instagram.posts.picture_from)."""
     subject = " ".join(str(answer.get("subject") or "").split())[:80]
     kind = str(answer.get("subject_kind") or "other").lower()
     kind = kind if kind in KINDS else "other"
     order = [x for x in (order or settings.get("instagram.posts.picture_from") or SOURCES) if x in ALL_SOURCES]
     seen: set[str] = set()
     tries = 0
+    tall: dict | None = None     # 1.8.4: a tall picture waits for a wide one; two tall ones go side by side
     for source in order:
         try:
             if source == "tmdb":
@@ -358,10 +360,69 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
             if not got:
                 continue
             data, size = got
-            path = Path(home) / "out" / "instagram" / "photos" / (stem + _ext(data))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-            _FETCHED.clear()
-            return {"path": str(path), "credit": credit, "by": by, "url": url, "size": list(size), "source": source}
+            if not is_tall(size) or tall is None:
+                path = Path(home) / "out" / "instagram" / "photos" / (stem + _ext(data))
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if tall is not None:                    # a wide one after a tall one: the wide one wins
+                    Path(tall["path"]).unlink(missing_ok=True)
+                    if tall.get("second"):
+                        Path(tall["second"]).unlink(missing_ok=True)
+                path.write_bytes(data)
+                found_one = {"path": str(path), "credit": credit, "by": by, "url": url, "size": list(size),
+                             "source": source, "second": None, "second_by": ""}
+                if not is_tall(size):
+                    _FETCHED.clear()
+                    return found_one
+                tall = found_one
+            elif not tall.get("second") and list(size) != tall["size"]:     # not one poster twice
+                path = Path(home) / "out" / "instagram" / "photos" / (stem + "-2" + _ext(data))
+                path.write_bytes(data)
+                tall.update(second=str(path), second_by=by, second_url=url, second_size=list(size))
     _FETCHED.clear()
-    return None
+    return tall
+
+
+SEE_PROMPT = ("Find every face in this picture (people, and drawn or animated characters) and its main subject. "
+              "Answer only with JSON: {\"faces\": [[x0, y0, x1, y1], ...], \"subject\": [x0, y0, x1, y1]}: each box "
+              "on a scale of 0 to 1000 of the picture's width (x) and height (y), from its top-left corner; "
+              "\"faces\": [] when there is none.")
+
+
+def subjects(settings, pool, home, path: str) -> dict | None:
+    """Where the faces and the main subject are in the picture (1.9.0): {"faces": [boxes], "subject": box or None},
+    each box [x0, y0, x1, y1] as fractions of the picture. Asked once of the AI that sees pictures (NVIDIA), on a
+    small copy. None when no AI could look: the post then keeps its words off the picture."""
+    import json
+    from .. import ai
+    from . import card
+    small = card.small_copy(settings, path, str(Path(home) / "out" / "instagram" / "photos" / (Path(path).stem + "-see.jpg")))
+    if not small:
+        return None
+    try:
+        data = Path(small).read_bytes()
+    finally:
+        Path(small).unlink(missing_ok=True)
+    try:
+        reply = ai.see(SEE_PROMPT, data, settings=settings, pool=pool)
+        got = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip()))
+    except (ai.AIError, ValueError):
+        return None
+    if not isinstance(got, dict):
+        return None
+
+    def box(b):
+        try:
+            x0, y0, x1, y1 = (float(v) for v in b)
+        except (TypeError, ValueError):
+            return None
+        scale = 1000.0 if max(x0, y0, x1, y1) > 1.5 else 1.0
+        x0, y0, x1, y1 = (min(1.0, max(0.0, v / scale)) for v in (x0, y0, x1, y1))
+        return [x0, y0, x1, y1] if x1 > x0 and y1 > y0 else None
+    faces = [b for b in (box(x) for x in (got.get("faces") or [])) if b][:12]
+    return {"faces": faces, "subject": box(got.get("subject")) if got.get("subject") else None}
+
+
+def is_tall(size) -> bool:
+    """A picture taller than wide (a poster): it leaves the sides of a square empty when shown whole."""
+    w, h = size
+    return h > w * 1.1

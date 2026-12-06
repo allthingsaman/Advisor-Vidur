@@ -51,7 +51,8 @@ PAGES = 3                            # pages of 100 comment threads read at most
 CHECK_AFTER = 600                    # seconds after posting before a reply is looked for
 CHECKS = 2                           # missing this many looks: hidden
 SEEN = 9                             # checks value of a reply that was seen
-WAIT_FOR_MEMORY = 6 * 3600           # a due reply waits at most this long for its video's memory
+# A due reply no longer waits for its video's memory (6 hours until 1.8.5): his promise is 10 to 60 minutes after the
+# comment (6 Dec 2026). With the words read first (videomemory.ensure) the memory is nearly always there.
 FOLLOW_DAYS = 7                      # a thread is watched for an answer this long after Vidur's last reply in it
 TRIES = 3                            # a reply YouTube refused for a passing reason is tried this often
 NEW_UPLOAD_DAYS = 2                  # his new uploads get their memory made this long after going up
@@ -108,6 +109,7 @@ class Points:
     def spend(self, n: int) -> None:
         self.used += n
         db.set_meta(self.conn, POINTS_META, {"day": self.day, "used": self.used})
+        self.conn.commit()       # every write is saved at once: no lock held over a network call (other jobs wait)
 
 
 def who(author_channel_id: str | None) -> str | None:
@@ -171,6 +173,7 @@ def _add(conn, *, comment_id, thread_id, channel_id, video_id, text, round_, wri
                  "state, why, due_at, published_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (comment_id, thread_id, channel_id, video_id, text[:1000], round_, writer, state, why, due, published,
                   now))
+    conn.commit()
 
 
 # --- talking to YouTube with his sign-in ----------------------------------------------------------------------------
@@ -543,8 +546,6 @@ def _post_due(settings, conn, pool, home, chans, token_for, state, c, points, no
             memory = videomemory.ensure(settings, conn, pool, home, row["video_id"], now, points)
         except (youtube.OutOfPoints, net.NetError, ai.AIError):
             memory = None
-        if memory is None and now - row["seen_at"] < WAIT_FOR_MEMORY:
-            continue                               # its video's memory is tried again in an hour: the reply waits
         title = (memory or {}).get("title") or (video["title"] if video else "") or "the video"
         kind = (video["kind"] if video else "") or "video"
         reply, why = write(settings, conn, pool, row, comment, memory, title, "Short" if kind == "short" else kind,
@@ -582,6 +583,7 @@ def _post_due(settings, conn, pool, home, chans, token_for, state, c, points, no
 def _set(conn, row: dict, **fields) -> None:
     sets = ", ".join(f"{k} = ?" for k in fields)
     conn.execute(f"UPDATE yt_replies SET {sets} WHERE comment_id = ?", (*fields.values(), row["comment_id"]))
+    conn.commit()
     row.update(fields)
 
 

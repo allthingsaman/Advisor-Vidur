@@ -5,12 +5,15 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
 
   Tools for the AI:   vidur_today, vidur_ideas, vidur_numbers, vidur_draft (saves a draft; cannot post),
                       vidur_linkedin (writes a LinkedIn draft in his voice; cannot post),
+                      vidur_linkedin_edit (his change to a LinkedIn draft: new words, a new picture or both; sends
+                      the new card with Post and Skip; cannot post),
                       vidur_pack ("G12 liya": marks the idea taken and makes its script pack),
                       vidur_business (scoreboard, goals, monetise tracker), vidur_goal (sets or drops a goal),
                       vidur_scout (the daily watches: shows a list, makes a keyword watch he asks for, hands a
                       clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned),
                       vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
+                      vidur_autodm_extend ("keep oracle one more day": more time, or on again after it ended),
                       vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
                       message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message),
                       vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post),
@@ -251,8 +254,35 @@ def tool_linkedin(params):
             "tell_owner": f"LinkedIn draft #{got['id']} is saved, not posted. Show him the text exactly as it is and "
                          f"the checks. He sees it with its picture with /drafts {got['id']}, swaps the picture with "
                          f"/photo {got['id']}, and posts it himself with /post {got['id']} (or /post {got['id']} 5pm). "
-                         "You cannot post it. When he answers one of its [gaps], use vidur_fill with his words; any "
-                         "other change is a new draft."}
+                         "You cannot post it. When he answers one of its [gaps], use vidur_fill with his words; for "
+                         "any other change (the words, the picture or both) use vidur_linkedin_edit."}
+
+
+EDIT_TELL = ("The new card, with its picture and the Post and Skip buttons, is already in his chat. Tell him this in "
+             "one short line. Don't repeat the card or paste the post. It is NOT posted: only his Post button or "
+             "/post posts it.")
+
+
+def tool_linkedin_edit(params):
+    raw = str(params.get("draft") or "").strip().lstrip("#")
+    home, settings, conn = _open()
+    try:
+        try:
+            got = writer.edit(settings, conn, keys.KeyPool.from_env(settings, conn), home,
+                              int(raw) if raw.isdigit() else None,
+                              change=str(params.get("change") or ""), text=str(params.get("text") or ""),
+                              idea=str(params.get("picture") or ""))
+        except drafts.DraftError as e:
+            return {"reply": str(e), "tell_owner": "Send him the reply exactly as it is, in one line. Never send code, "
+                                                   "HTML or a post to copy instead."}
+        card = buttons.draft_card(settings, conn, home, got["id"])
+    finally:
+        conn.close()
+    rest = buttons.deliver(settings, card)
+    if not rest:
+        return {"reply": f"Draft #{got['id']} is changed (picture: {got['picture']}). Its new card, with Post and "
+                         "Skip, is in your chat.", "tell_owner": EDIT_TELL}
+    return {"reply": rest, "tell_owner": "Send him the reply exactly as it is. It is NOT posted."}
 
 
 def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
@@ -355,6 +385,15 @@ def tool_autodm_stop(params):
     home, settings, conn = _open()
     try:
         reply = autodm.stop(settings, conn, str(params.get("name") or ""))
+    finally:
+        conn.close()
+    return {"reply": reply, "tell_owner": "Send him the reply exactly as it is."}
+
+
+def tool_autodm_extend(params):
+    home, settings, conn = _open()
+    try:
+        reply = autodm.extend_chat(settings, conn, str(params.get("name") or ""), params.get("hours") or 24)
     finally:
         conn.close()
     return {"reply": reply, "tell_owner": "Send him the reply exactly as it is."}
@@ -554,7 +593,8 @@ TOOLS = [
      "the message says the file is saved at. Read-only: it posts and sends nothing.",
      {"path": {"type": "string", "description": "Where the file is saved, exactly as the message says"}}),
     ("vidur_draft", tool_draft, "Save a post for the owner's Telegram channel as a draft. It is NOT posted: only the owner's "
-     "/post command posts. Use it when he asks you to write something for his channel.",
+     "/post command posts. Use it when he asks you to write something for his Telegram channel. Never for LinkedIn: "
+     "a LinkedIn draft is written with vidur_linkedin and changed with vidur_linkedin_edit.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
     ("vidur_linkedin", tool_linkedin, "Write a LinkedIn post for the owner's own profile, in his voice, from his real "
      "work (his project work log, GitHub releases, his best videos), with a picture. It is only saved as a draft: "
@@ -562,6 +602,23 @@ TOOLS = [
      "'LinkedIn ke liye kuch likho', and when he answers Vidur's 7 PM question about today's LinkedIn post with an "
      "idea (pass his idea as 'about'). Takes about a minute. Never write the LinkedIn post yourself.",
      {"about": {"type": "string", "description": "Optional: what it should be about, in the owner's words"}}),
+    ("vidur_linkedin_edit", tool_linkedin_edit, "Change one of the owner's LinkedIn drafts when he asks: rewrite its "
+     "words, make a new picture, or both ('remake this post', 'mention everything Vidur does', 'use a real image', "
+     "'change the image', 'make it shorter', 'image badlo'). Vidur rewrites the post with his checks, makes the new "
+     "picture by code (a real photo, or a list card with icons for a timeline or a list) and sends him the same "
+     "draft's new card with Post and Skip. It is NOT posted: only his tap posts it. Pass 'change' with what he wants "
+     "changed in the words, in his words; or 'text' with the whole post when he gave it or said yes to a version "
+     "shown in this chat; and 'picture' when he asks for a new or different picture (what it should show, or 'new'). "
+     "When he asks only about the picture, pass only 'picture': the words stay exactly as they are. Every picture "
+     "has a photo behind it; pass picture 'plain' only when he asks for no image (like 'remove the image, make it "
+     "plain'). Takes about a minute. Never write the post or the picture's code yourself, never send HTML or a post to copy.",
+     {"draft": {"type": "string", "description": "The draft's number, like 21; empty for the newest LinkedIn draft"},
+      "change": {"type": "string", "description": "Optional: what to change in the words, in the owner's words"},
+      "text": {"type": "string", "description": "Optional: the whole new post, when he gave it or accepted it in "
+                                                "this chat"},
+      "picture": {"type": "string", "description": "Optional: what the new picture should show, like 'a timeline "
+                                                   "of the releases with icons', 'a laptop with code behind the "
+                                                   "words', 'new', or 'plain' only when he asks for no image"}}),
     ("vidur_business", tool_business, "The owner's business numbers: the scoreboard (last 7 days per channel, Instagram, "
      "GitHub), his weekly goals and how far along they are, and the monetisation tracker (both YouTube bars, the date "
      "at this pace, what 1 Feb 2027 needs a day). Use it for 'how am I doing', 'where are my goals', 'when will I "
@@ -604,6 +661,14 @@ TOOLS = [
      "with an empty name: it lists them and asks which.",
      {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link; 'all' for "
                                                 "every one"}}),
+    ("vidur_autodm_extend", tool_autodm_extend, "Give one of the owner's named Instagram auto-DMs more time when he "
+     "asks, like 'keep the oracle auto DM one more day', 'run oracle 2 more days' or 'oracle auto DM ek din aur "
+     "chalao' (the same as the +12 hours / +1 day / +2 days buttons). hours = how much longer: 24 for a day (the "
+     "default), 48 for two days, up to 720. One that already ended or was stopped is switched on again for that long. "
+     "name = the auto-DM's name (like oracle) or its reel's link; empty if he named none (it asks which). It only "
+     "changes the end time: it sends nothing.",
+     {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link"},
+      "hours": {"type": "integer", "description": "How many more hours: 24 = one day (default), 48 = two days"}}),
     ("vidur_autodm_start", tool_autodm_start, "Start an Instagram auto-DM on one of the owner's reels when he sends the "
      "reel's link and asks, like 'auto DM this reel <link>' or 'is reel pe auto DM laga do <link>'. link = the link "
      "exactly as he sent it; name = optional, one word he gave (like oracle). It works only when the link is in his "

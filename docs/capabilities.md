@@ -198,6 +198,15 @@ photo) in the bottom-right corner.
   professional take on one of the day's tech stories instead, as before 1.3.0.
 - `linkedin.daily_time` sets the time (an earlier time counts as 7 PM); empty switches the card off. `/linkedin` still
   writes one whenever you ask.
+- **Change it by asking (1.8.3):** reply to the card in the chat with what you want ("change the image", "use a real
+  picture", "mention everything it does", or "keep this text" after he showed you a version). He rewrites the words
+  with his checks, makes the new picture (a real one, or a list card with icons for a timeline) and sends the same
+  draft's card again with 📤 Post and ✖ Skip. It still posts only on your tap. Ask only about the picture and the
+  words stay as they are.
+- **Never a blank picture (1.8.4, your word: "just don't keep it as blank"):** with no project, story or film picture,
+  a background photo from the post's world (a laptop with code, a server room) sits behind the words, a list card
+  too. Free photo sites first, never a stock site's watermark. Say "remove the image, make it plain" and it is plain,
+  and stays plain when the words change.
 
 ### How it works (built 4 Dec 2026)
 1. **You ask:** `/linkedin`, `/linkedin ClipKaro ne 160 clips nikaale` (your own words come first), or in the chat
@@ -287,7 +296,14 @@ last 24 hours:
 - **What never goes:** rumours, leaks, spoilers, politics, religion, crime, and a story already posted on any account in
   the last 14 days. Every post needs a **second source**: one web search finds the story on another site, or it is dropped.
 - **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
-  story and the second source; code checks that no number appears that the sources don't have. The caption ends with
+  story and the second source; code checks that no number appears that the sources don't have.
+- **The hook on the picture (1.9.0,** your word: "no one read caption. So the catchy thing should be on image, like is
+  Salman stardom over"; "add your masala"**):** the big line is a hook, never the news site's headline: a question ("Is
+  Salman Khan's stardom over?"), a this-or-that, a surprising fact from the sources, a rating ask or a tag; the small line
+  is the plain fact behind it ("Maatrubhumi made only Rs 20 crore after a slow start."). A strong opinion (flop,
+  disaster) only as a question, and code adds the question mark if the AI forgot. The caption's last line asks
+  followers to answer. Your style card (`cards/instagram-style.md`) is read for every post; the kind of hook changes
+  from post to post, and the Sunday review says which kind got the most comments. The caption ends with
   "Source: …" (the news sites), "Picture: …" (where the picture came from), five hashtags (the story's own first, like
   #GTA6, then its topic's biggest, like #GamingNews) and the signature.
 - **The picture (1.2.0):** a 1080 x 1080 square drawn by code over a real photo of the story: the film's or series'
@@ -296,12 +312,17 @@ last 24 hours:
   never posted as found (your word: "make it 1:1, add our layers"): it is cropped, and on it go the account's name, the
   headline, one line, the source, and Vidur's round picture bottom right, in the account's own colours. **Five looks
   take turns:** photo (full, text over it), split (photo on top, text below), framed (the photo on a blurred copy of
-  itself; a tall poster always gets this), number (one big number from the story) and text (no photo found). The
+  itself), pair (two tall pictures side by side with a gap, 1.8.4), number (one big number from the story) and text
+  (no photo found). The words never sit on a face (1.9.0, your word: "the text can be on above the character face"):
+  the AI that sees pictures finds the faces first; the full-photo look only when no face is under the words, and the
+  crop moves toward the faces. A wide picture is picked first; one tall picture fills the square, never with empty sides (your
+  word, 6 Dec 2026: "use a landscape image, and if you are using vertical for any reason, use more than one image"). The
   preview card says where the photo came from and which look it is.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
-  Sunday review shows the best kind of story and the best time, and Vidur leans toward the kinds that reached most people.
+  Sunday review shows the best kind of story and the best time (and, since 1.9.0, the hook that got the most comments),
+  and Vidur leans toward the kinds that reached most people.
 - **Before the first post:** an empty public GitHub repo (`vidur-media`) holds the pictures for a week (Instagram fetches
   a picture only from a public address), with a deploy key from the server that can write to that one repo only.
 
@@ -333,7 +354,8 @@ last 24 hours:
   15 an hour and 150 a day for all channels, and at most 2 of his replies in one thread: a viewer who answers back gets
   one more.
 - **He knows the video:** first the transcript ClipKaro made when it clipped the video (the laptop sends new ones to the
-  server every hour), then Gemini watching the public video, and YouTube's captions only last. A comment on a Short is
+  server every hour), then YouTube's captions (their notes written by NVIDIA or Groq), and Gemini watching the public
+  video only when there are no words to read (1.8.5). A reply never waits for the notes. A comment on a Short is
   answered from the matching part of the full video, found from the full video's link in the Short's description.
 - **What gets no reply:** abusive comments (also held for review, so they're hidden from the video), comments with
   someone else's link or self-promotion, and threads you already answered yourself.

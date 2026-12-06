@@ -139,8 +139,14 @@ class FakeGemini:
                                              "usageMetadata": {"totalTokenCount": 500}}).encode())
 
 
+CARDS: list[str] = []         # what Groq was given to write a video's card from (1.8.5: never Gemini for words)
+
+
 def writer(system, prompt):
-    """The pretend reply writer: answers in the language the system rule asks for."""
+    """The pretend reply writer: answers in the language the system rule asks for. A card from a transcript too."""
+    if "memory card" in system:
+        CARDS.append(prompt)
+        return "SUMMARY: When to add saffron to biryani.\nPOINTS:\n- 00:12 saffron milk on top before dum"
     comment = prompt.rsplit('The comment: "', 1)[1]
     if "Hindi (Devanagari)" in system:
         return {"reply": "हाँ, दम से पहले केसर वाला दूध ऊपर से डालो, मिलाना नहीं!"}
@@ -165,6 +171,7 @@ class Base2(Base):
         self.gemini = FakeGemini(self.net)
         self.google = FakeGoogle(self.net)
         self.asked = fake_groq(self.net, writer)
+        CARDS.clear()
         self.pool = pool(self.conn)
         self.home = Path(tempfile.mkdtemp())
         env = mock.patch.dict(os.environ, OAUTH_ENV)
@@ -253,7 +260,8 @@ class Memory(Base2):
         long_ = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, LONG, NOW)
         self.assertEqual((long_["source"], self.gemini.watched), ("clipkaro", []), "no watching: the transcript is there")
         self.assertIn("saffron", long_["card"])
-        self.assertIn("kesar wala doodh", self.gemini.cards[0], "the card is made from the transcript")
+        self.assertIn("kesar wala doodh", CARDS[0], "the card is made from the transcript, by Groq")
+        self.assertEqual(self.gemini.cards, [], "never Gemini when the words are there (his word, 6 Dec 2026)")
         short = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, SHORT, NOW)
         self.assertEqual((short["source"], short["parent_id"]), ("clipkaro-part", LONG), "the link in its description")
         self.assertIn("chawal pehle hi pura paka", short["card"])
@@ -266,9 +274,9 @@ class Memory(Base2):
                          (LONG, [[0.0, 20.0]]))
         self.assertEqual(videomemory.find_parent(self.conn, SHORT, "Something Else Entirely", ""), (None, None))
 
-    def test_gemini_watches_when_there_is_no_transcript_then_captions(self):
+    def test_captions_come_before_gemini_and_gemini_watches_only_a_video_with_no_words(self):
         got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW)
-        self.assertEqual(got["source"], "gemini")
+        self.assertEqual(got["source"], "gemini", "no transcript and no captions (no sign-in): Gemini watches")
         self.assertEqual(self.gemini.watched, [f"https://www.youtube.com/watch?v={OTHER}"])
         self.assertTrue(got["card"].startswith("SUMMARY: A recipe video."))
         self.assertEqual(got["transcript"], "Slow cooking hi asli raaz hai.")
@@ -284,6 +292,33 @@ class Memory(Base2):
         got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW + 3601)
         self.assertEqual(got["source"], "captions")
         self.assertEqual(got["transcript"], "[1.00-4.50] biryani ka asli raaz\n[5.00-7.00] dum")
+        self.assertIn("saffron", got["card"], "the card written by Groq from the captions")
+        self.assertEqual(len(self.gemini.watched), 2, "with captions, Gemini isn't asked to watch")
+
+    def test_with_captions_gemini_is_never_asked(self):
+        self.sign_in()
+        self.yt.captions = "1\n00:00:01,000 --> 00:00:04,500\nbiryani ka asli raaz"
+        got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW)
+        self.assertEqual((got["source"], self.gemini.watched, self.gemini.cards), ("captions", [], []))
+
+    def test_no_ai_for_the_card_still_gives_a_card_from_the_words(self):
+        self.sign_in()
+        self.yt.captions = "1\n00:00:01,000 --> 00:00:04,500\nbiryani ka asli raaz"
+        self.net.on("api.groq.com", status=429, body={"error": {"message": "slow down"}})
+        got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW)
+        self.assertEqual(got["source"], "captions")
+        self.assertIn("biryani ka asli raaz", got["card"], "made by code from the video's own words")
+        self.assertEqual((self.gemini.watched, self.gemini.cards), ([], []), "still never Gemini")
+
+    def test_a_reply_never_waits_for_the_memory(self):
+        self.sign_in()
+        self.gemini.refuse_watch = True
+        self.yt.captions = ""
+        self.yt.threads = [thread("c1", "Kya mast video hai bhai", video=OTHER, ago=300)]
+        self.go()
+        self.assertEqual(self.row("c1")["state"], "planned")
+        self.go(now=self.row("c1")["due_at"])
+        self.assertNotEqual(self.row("c1")["state"], "planned", "answered at its time, 10 to 60 minutes after it")
 
     def test_geminis_notes_are_kept_when_clipkaro_comes_later(self):
         got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW)

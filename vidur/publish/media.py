@@ -22,6 +22,7 @@ from pathlib import Path
 from .. import keys, net
 
 WORK = "media-repo"
+AUTHOR = re.compile(r"(.+?)\s*<([^<>\s]+@[^<>\s]+)>")
 DAY_DIR = re.compile(r"\d{4}-\d{2}-\d{2}")
 README = ("# Pictures for Instagram posts\n\nVidur puts the picture of each Instagram post here, so Instagram can fetch "
           "it. Pictures older than a week are taken out by themselves.\n")
@@ -79,6 +80,18 @@ def _git(work: Path, args: list, env: dict, run, timeout: int = 60) -> subproces
     return r
 
 
+def author(settings) -> tuple[str, str]:
+    """Whose name is on the picture repo's one commit: `instagram.media.author` ("Name <address>"), else the repo's
+    owner (from its address) with GitHub's private address for that name. Never a made-up name: GitHub links an
+    address to whoever owns it (until 1.9.0 the commits said "vidur@users.noreply.github.com", and GitHub showed a
+    stranger's account called vidur; his word, 6 Dec 2026: "that's not us … you could use my account")."""
+    m = AUTHOR.fullmatch(str(settings.get("instagram.media.author") or "").strip())
+    if m:
+        return m.group(1).strip(), m.group(2)
+    owner = re.search(r"github\.com[:/]([A-Za-z0-9-]+)/", str(settings.get("instagram.media.repo") or ""))
+    return (owner.group(1), f"{owner.group(1)}@users.noreply.github.com") if owner else ("Vidur", "vidur@localhost")
+
+
 def put(settings, home, path: str, now: int | None = None, run=subprocess.run, fetch=net.get,
         wait=time.sleep) -> str:
     """Put one picture online and return its public address, once it answers. Raises MediaError."""
@@ -110,9 +123,10 @@ def put(settings, home, path: str, now: int | None = None, run=subprocess.run, f
     _git(work, ["add", "-A"], env, run)
     has_head = run(["git", "-C", str(work), "rev-parse", "--verify", "-q", "HEAD"], env=env, capture_output=True,
                    text=True, timeout=30).returncode == 0
-    _git(work, ["-c", "user.name=Vidur", "-c", "user.email=vidur@users.noreply.github.com", "commit", "-q",
-                *(["--amend"] if has_head else []), "-m", f"Pictures for Instagram posts (the last {keep} days)"],
-         env, run)
+    name, email = author(settings)
+    _git(work, ["-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "-q",
+                *(["--amend", "--reset-author"] if has_head else []),
+                "-m", f"Pictures for Instagram posts (the last {keep} days)"], env, run)
     _git(work, ["push", "-q", "-f", "origin", "main"], env, run, timeout=120)
     url = str(settings.get("instagram.media.url")).strip().rstrip("/") + f"/{today.isoformat()}/{src.name}"
     for _ in range(12):                                   # a new file answers within seconds; give it a minute

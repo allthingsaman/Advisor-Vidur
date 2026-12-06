@@ -62,7 +62,7 @@ JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "p
 TEXT_DEFAULTS = {"message": "Thank you for your comment! 🙌 You can DM me here for more information.",
                  "public_reply": "Thanks for your comment! I've sent you a DM 📩",
                  "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20}
+                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200}
 DM_MORE = " Want anything more? DM me 📩"
 # Instagram's limit (5 Dec 2026: Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes,
 # far below the 750 an hour its pages name). After it, Vidur makes no calls at all for a while, longer each time it
@@ -697,6 +697,34 @@ def extend(settings, conn, name: str, hours: int, now: int | None = None) -> tup
     return f"'{name}' now runs until {when(new, settings.tz)}.", new
 
 
+def extend_chat(settings, conn, word, hours, now: int | None = None) -> str:
+    """His ask in the chat, like "keep the oracle auto DM one more day" (1.9.0, his word, 6 Dec 2026: he had tapped
+    Let it end by mistake, asked in the chat, and Vidur had no way to do it). Like the +1 day button: more hours past
+    the end (1 to 30 days' worth, never past 30 days after it started). One that is off (it ended, or was stopped) is
+    switched on again for that long, if nothing is missing. An empty or unknown name only asks which one."""
+    now = int(now if now is not None else time.time())
+    try:
+        hours = max(1, min(int(float(hours or 24)), MAX_DAYS * 24))
+    except (TypeError, ValueError):
+        hours = 24
+    every = jobs(settings, conn)
+    name = find(settings, word, conn)
+    if name is None:
+        if not every:
+            return "No auto-DM is set up yet.\n\n" + SET_UP
+        words = [w for w in re.split(r"[\s'\"/]+", str(word or "").lower()) if w and w not in NOISE]
+        return (f"Which one? Yours: {names_line(settings, conn)}." if not words
+                else unknown(settings, conn, " ".join(words)))
+    if state(conn, name).get("on"):
+        return extend(settings, conn, name, hours, now)[0]
+    missing = problems(every[name], name)
+    if missing:
+        return f"'{name}' can't start again yet: " + "; ".join(missing)
+    switch(conn, name, True, now)
+    _set_until(conn, name, now + hours * 3600)
+    return f"'{name}' is on again and runs until {when(now + hours * 3600, settings.tz)}."
+
+
 # --- the run ---------------------------------------------------------------------------------------------------
 
 def _record(conn, c: dict, mid: str, name: str, state_: str, now: int, error: str | None = None,
@@ -1211,8 +1239,12 @@ def tap(settings, conn, what: str, name: str, extra: str = "", now: int | None =
         return buttons.Reply(text, row=[(f"✅ Runs until {when(new, settings.tz)}", buttons.OK)])
     if what == "al":
         end = end_of(settings, conn, name, job)
-        said = f"ends {when(end, settings.tz)}" if end and state(conn, name).get("on") else "is off"
-        return buttons.Reply(f"OK, '{name}' {said}.", row=[(f"OK, it {said}", buttons.OK)])
+        on = bool(end and state(conn, name).get("on"))
+        said = f"ends {when(end, settings.tz)}" if on else "is off"
+        # 1.9.0: the more-time buttons stay, so a tap on Let it end by mistake can be taken back (6 Dec 2026)
+        more = [("+12 hours", f"vd:ae:{name}:12"), ("+1 day", f"vd:ae:{name}:24"),
+                ("+2 days", f"vd:ae:{name}:48")] if on else []
+        return buttons.Reply(f"OK, '{name}' {said}.", row=more + [(f"OK, it {said}", buttons.OK)])
     if what == "ai":
         return buttons.Reply(send=[status_card(settings, conn, name, now)])
     return buttons.Reply("This button is old. Use /autodm instead.", alert=True)

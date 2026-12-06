@@ -104,7 +104,7 @@ DEFAULTS = {
         "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
         "public_reply": "Thanks for your comment! I've sent you a DM 📩",
         "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 20},
+        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200},
         # Posts Vidur makes himself (vidur/publish/igpost.py): per account (its slug, as connected) its times (HH:MM),
         # its topic, the channels whose collected news count (news_from), its own Google News searches, hashtags and
         # card colours; channel: true also puts each of its posts on publish.telegram_channel, the same picture and
@@ -112,11 +112,12 @@ DEFAULTS = {
         # searches a day (second sources).
         # picture_from (1.2.0): where each post's photo is looked for, in order (vidur/publish/picture.py); none
         # found: the text card.
-        "posts": {"preview_minutes": 60, "searches_per_day": 8, "accounts": {},
+        "posts": {"preview_minutes": 60, "searches_per_day": None, "accounts": {},
                   "picture_from": ["tmdb", "steam", "article", "search"]},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
-        # the deploy key on the server, and how many days a picture stays
-        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7}},
+        # the deploy key on the server, how many days a picture stays, and (1.9.0) whose name is on its commit
+        # ("Name <address>", his own GitHub account; empty: the repo's owner)
+        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7, "author": ""}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
     # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)
@@ -494,7 +495,7 @@ def _check_ig_posts(posts, med) -> list[str]:
         return p
     if not isinstance(posts, dict):
         return ["instagram.posts must be a block of lines."]
-    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 30)):
+    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 1000)):
         v = posts.get(key)
         if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
             p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")
@@ -533,6 +534,10 @@ def _check_ig_posts(posts, med) -> list[str]:
         keep = med.get("keep_days")
         if keep is not None and (not isinstance(keep, int) or isinstance(keep, bool) or not 1 <= keep <= 60):
             p.append("instagram.media.keep_days must be a whole number of days from 1 to 60.")
+        who = str(med.get("author") or "").strip()
+        if who and not re.fullmatch(r"(.+?)\s*<([^<>\s]+@[^<>\s]+)>", who):
+            p.append('instagram.media.author must look like "name <address>", e.g. "riya <123+riya@users.noreply.'
+                     'github.com>".')
     return p
 
 

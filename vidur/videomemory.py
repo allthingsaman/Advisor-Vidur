@@ -38,11 +38,18 @@ LINK = re.compile(r"(?:youtu\.be/|youtube\.com/(?:watch\?(?:\S*?&)?v=|shorts/|li
 LINE = re.compile(r"^\[(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\]\s*(.*)$")
 TRANSCRIPT_MAX = 60_000          # characters kept of one transcript
 READ_MAX = 24_000                # characters of it the AI reads for the card (evenly picked lines when longer)
+# Who writes the card from words already there (a transcript or captions): never Gemini (his word, 6 Dec 2026: "in
+# this case you have the transcript. Like you don't need Gemini to watch the video for you. So in that case you
+# shouldn't use Gemini at all"). NVIDIA reads a long transcript; Groq, whose limit a minute is small, a shorter one.
+# Each read is a size in bytes (Hindi letters weigh 3), so the call stays inside its model's limits.
+NOTE_TAKERS = (("advisor", 36_000), ("writer", 16_000))
+WORDS_CARD_MAX = 2_500           # a card made by code from the words when no AI could write one
 CARD_MAX = 4_000
 PART_MAX = 3_000
 TITLE_MATCH = 0.85               # how alike a Short's title and a clip's title must be
 GEMINI_ZONE = "America/Los_Angeles"
 GEMINI_SECONDS = 7 * 3600        # Gemini's free tier watches 8 hours of YouTube video a day: a margin is kept
+                                 # (per key: with GEMINI_API_KEY_2, _3 … from other Google projects, that many times, 1.8.4)
 GEMINI_META = "video_memory_gemini"
 RETRY_AFTER = 3600               # a video whose memory couldn't be made is tried again after an hour ...
 TRIES = 4                        # ... and after this many tries, once a day
@@ -186,38 +193,66 @@ def part_text(transcript: str, ranges: list | None) -> str:
 
 # --- the card ------------------------------------------------------------------------------------------------------
 
-def _readable(transcript: str) -> str:
-    """The transcript as the AI reads it: evenly picked lines when it is long."""
+def _readable(transcript: str, budget: int | None = None) -> str:
+    """The transcript as the AI reads it: evenly picked lines when it is longer than READ_MAX characters, or than
+    `budget` bytes when one is given."""
     text = transcript.strip()
-    if len(text) <= READ_MAX:
+    size_of = (lambda t: len(t.encode("utf-8"))) if budget else len
+    most = budget or READ_MAX
+    if size_of(text) <= most:
         return text
     lines = text.splitlines()
-    keep, size, step = [], 0, len(text) / READ_MAX
+    keep, size, step = [], 0, size_of(text) / most
     i = 0.0
-    while int(i) < len(lines) and size < READ_MAX:
-        keep.append(lines[int(i)])
-        size += len(lines[int(i)]) + 1
+    while int(i) < len(lines):
+        line = lines[int(i)]
+        if size + size_of(line) + 1 > most:
+            break
+        keep.append(line)
+        size += size_of(line) + 1
         i += step
     return "\n".join(keep)
 
 
 def card_from_transcript(settings, pool, title: str, channel: str, transcript: str) -> str:
-    prompt = (f"Channel: {channel}\nTitle: {title}\nTranscript (a line starts with [start-end seconds] when it has "
-              f"times):\n{_readable(transcript)}")
-    reply = ai.ask(prompt, settings=settings, pool=pool, role="checker", system=CARD_SYSTEM, max_out=1500,
-                   temperature=0.2, cap=12_000, backup=False)
-    return reply.text.strip()[:CARD_MAX]
+    """The video's card written from its words by NVIDIA, else Groq (never Gemini). Raises ai.AIError."""
+    said = []
+    for role, budget in NOTE_TAKERS:
+        choice = settings.get(f"ai.{role}") or {}
+        if not choice.get("service") or choice["service"] == "gemini" or not pool.has(choice["service"]):
+            continue
+        prompt = (f"Channel: {channel}\nTitle: {title}\nTranscript (a line starts with [start-end seconds] when it "
+                  f"has times):\n{_readable(transcript, budget)}")
+        try:
+            reply = ai.ask(prompt, settings=settings, pool=pool, role=role, system=CARD_SYSTEM, max_out=1500,
+                           temperature=0.2, cap=12_000, backup=role == "writer")
+        except ai.AIError as e:
+            said.append(str(e))
+            continue
+        return reply.text.strip()[:CARD_MAX]
+    raise ai.AIError("; ".join(said) or "no AI other than Gemini is set up to write the card")
+
+
+def card_from_words(title: str, transcript: str) -> str:
+    """A plain card made by code when no AI could write one: the title and the video's own words."""
+    words = " ".join(t for _, _, t in lines_of(transcript)) or " ".join(transcript.split())
+    return f"SUMMARY: the video \"{title}\". Its own words (no notes could be written yet): {words}"[:WORDS_CARD_MAX]
 
 
 def _gemini_day(now: int) -> str:
     return dt.datetime.fromtimestamp(now, ZoneInfo(GEMINI_ZONE)).date().isoformat()
 
 
+def gemini_keys(pool) -> int:
+    """How many Gemini keys the pool has (the same key under two names counts once)."""
+    return sum(1 for k in getattr(pool, "keys", []) if getattr(k, "service", "") == "gemini")
+
+
 def watch(settings, conn, pool, video_id: str, title: str, channel: str, seconds: int, now: int) -> tuple[str, str]:
     """Gemini watches the video: (its card, the creator's spoken lines). Raises VideoError."""
     used = db.get_meta(conn, GEMINI_META) or {}
     today = int(used.get("seconds", 0)) if used.get("day") == _gemini_day(now) else 0
-    if today + (seconds or 600) > GEMINI_SECONDS:
+    if today + (seconds or 600) > GEMINI_SECONDS * max(1, gemini_keys(pool)):
         raise VideoError("today's free hours of Gemini watching videos are used")
     try:
         key = pool.pick("gemini")
@@ -397,30 +432,35 @@ def ensure(settings, conn, pool, home, video_id: str, now: int | None = None, po
                 _save(conn, video_id, source="clipkaro-part", card=card[:CARD_MAX], made_at=now, problem=None)
                 return get(conn, video_id)
 
+    # The video's own words first (ClipKaro's transcript, else YouTube's captions), their card written by NVIDIA or
+    # Groq, else made by code from the words; Gemini watches only a video with no words to read (his word, 6 Dec 2026).
     problems = []
     row = get(conn, video_id) or {}
     if row.get("source") == "clipkaro" and row.get("transcript"):
         try:
             card = card_from_transcript(settings, pool, title, channel, row["transcript"])
-            _save(conn, video_id, card=card, made_at=now, problem=None)
-            return get(conn, video_id)
-        except ai.AIError as e:
-            problems.append(f"the card from ClipKaro's transcript: {e}")
+        except ai.AIError:
+            card = card_from_words(title, row["transcript"])
+        _save(conn, video_id, card=card, made_at=now, problem=None)
+        return get(conn, video_id)
+    try:
+        lines = captions(settings, conn, home, video_id, channel_id, points)
+    except VideoError as e:
+        problems.append(str(e))
     else:
         try:
-            card, spoken = watch(settings, conn, pool, video_id, title, channel, info["seconds"], now)
-            _save(conn, video_id, source="gemini", card=card, transcript=spoken or None, made_at=now, problem=None,
-                  watched=card, watched_spoken=spoken or None, watched_at=now)
-            return get(conn, video_id)
-        except VideoError as e:
-            problems.append(str(e))
-        try:
-            lines = captions(settings, conn, home, video_id, channel_id, points)
             card = card_from_transcript(settings, pool, title, channel, lines)
-            _save(conn, video_id, source="captions", transcript=lines, card=card, made_at=now, problem=None)
-            return get(conn, video_id)
-        except (VideoError, ai.AIError) as e:
-            problems.append(str(e))
+        except ai.AIError:
+            card = card_from_words(title, lines)
+        _save(conn, video_id, source="captions", transcript=lines, card=card, made_at=now, problem=None)
+        return get(conn, video_id)
+    try:
+        card, spoken = watch(settings, conn, pool, video_id, title, channel, info["seconds"], now)
+        _save(conn, video_id, source="gemini", card=card, transcript=spoken or None, made_at=now, problem=None,
+              watched=card, watched_spoken=spoken or None, watched_at=now)
+        return get(conn, video_id)
+    except VideoError as e:
+        problems.append(str(e))
     _save(conn, video_id, tries=row.get("tries", 0) + 1, tried_at=now, problem="; ".join(problems)[:500])
     return None
 

@@ -1,5 +1,5 @@
 name: vidur
-version: "1.8.2"
+version: "1.9.0"
 description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, the 9 AM daily report, the weekly plan file (Saturday 7 PM), channel audits, viewers' comments, hit rate, numbers and the morning brief from Vidur's own data; LinkedIn drafts in his voice with a picture card, and the day's draft card at 7 PM; Instagram posts Vidur makes himself, each previewed on Telegram with Skip an hour before; drafts that only the owner's /post or his own Post button publishes (now or at a time); Telegram buttons (Le liya / Chhodo on ideas, Post / Skip on drafts, a button per idea, draft and Clip Scout video under lists); the scout's daily lists (Clip Scout, tech news, jobs, keyword watches); his rules and what Vidur learned; hand-offs to his other tools; the Vidur tab on the configuration page (setup, connections, settings, the post queue, the persona); no terminal, files, code or browser for the chat."
 provides_tools:
   - vidur_today
@@ -8,12 +8,14 @@ provides_tools:
   - vidur_draft
   - vidur_pack
   - vidur_linkedin
+  - vidur_linkedin_edit
   - vidur_business
   - vidur_goal
   - vidur_scout
   - vidur_learn
   - vidur_autodm_status
   - vidur_autodm_stop
+  - vidur_autodm_extend
   - vidur_autodm_start
   - vidur_autodm_text
 provides_hooks:

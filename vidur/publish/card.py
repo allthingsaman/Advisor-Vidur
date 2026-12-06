@@ -9,6 +9,10 @@ Python of Vidur's own that has it (`linkedin.card_python`, made once with Hermes
 Its font is the one Pillow carries (Aileron), so no font has to be installed.
 
     python -m vidur.publish.card '{"big": "...", "small": "...", "footer": "...", "out": "/path.png"}'
+
+Since 1.8.3 a LinkedIn card can carry a short list instead of the small line ("points": up to 6 lines, each with an
+icon drawn by code: youtube, instagram, telegram, gmail, linkedin, or a plain dot), for a picture like "the releases
+from 1.4 to 1.8" that he asks for in the chat.
 """
 from __future__ import annotations
 
@@ -22,11 +26,13 @@ from pathlib import Path
 
 SIZE = 1200
 INSTAGRAM = (1080, 1080)         # 1:1 (his word, 5 Dec 2026, Vidur 1.2.0)
-LOOKS = ("photo", "split", "framed", "number", "text")
-PHOTO_LOOKS = ("photo", "split", "framed")
+LOOKS = ("photo", "split", "framed", "pair", "number", "text")
+PHOTO_LOOKS = ("photo", "split", "framed", "pair")
 TRIM = 0.08                     # the bottom of a photo left out (news sites' watermarks sit there)
 MARK_FILE = "vidur-mark.jpg"
 COLOURS = {"bg": "#0F172A", "fg": "#F8FAFC", "muted": "#CBD5E1", "accent": "#F59E0B"}
+ICONS = ("youtube", "instagram", "telegram", "gmail", "linkedin")
+MAX_POINTS = 6
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]       # the folder that holds the vidur package
 
 
@@ -62,14 +68,51 @@ def _mark(img, path: str, size: int, margin: int) -> None:
     img.paste(face, (x + ring, y + ring), inner)
 
 
+def _icon(d, kind: str, x: int, y: int, s: int, accent: str) -> None:
+    """A small icon, s pixels square, drawn by code: the shape and colour people know each service by."""
+    r = round(s * 0.24)
+    if kind == "youtube":
+        d.rounded_rectangle([x, y + s * 0.14, x + s, y + s * 0.86], radius=r, fill="#FF0000")
+        d.polygon([(x + s * 0.40, y + s * 0.33), (x + s * 0.40, y + s * 0.67), (x + s * 0.70, y + s * 0.50)],
+                  fill="#FFFFFF")
+    elif kind == "instagram":
+        d.rounded_rectangle([x, y, x + s, y + s], radius=r, fill="#D62976")
+        w = max(3, round(s * 0.08))
+        d.rounded_rectangle([x + s * 0.2, y + s * 0.2, x + s * 0.8, y + s * 0.8], radius=round(s * 0.16),
+                            outline="#FFFFFF", width=w)
+        d.ellipse([x + s * 0.36, y + s * 0.36, x + s * 0.64, y + s * 0.64], outline="#FFFFFF", width=w)
+        d.ellipse([x + s * 0.66, y + s * 0.27, x + s * 0.72, y + s * 0.33], fill="#FFFFFF")
+    elif kind == "telegram":
+        d.ellipse([x, y, x + s, y + s], fill="#229ED9")
+        d.polygon([(x + s * 0.22, y + s * 0.50), (x + s * 0.76, y + s * 0.28), (x + s * 0.66, y + s * 0.74),
+                   (x + s * 0.46, y + s * 0.60)], fill="#FFFFFF")
+    elif kind == "gmail":
+        d.rounded_rectangle([x, y + s * 0.18, x + s, y + s * 0.82], radius=round(s * 0.1), fill="#FFFFFF")
+        w = max(3, round(s * 0.1))
+        d.line([(x + s * 0.12, y + s * 0.30), (x + s * 0.5, y + s * 0.58), (x + s * 0.88, y + s * 0.30)],
+               fill="#EA4335", width=w, joint="curve")
+    elif kind == "linkedin":
+        from PIL import ImageFont
+        d.rounded_rectangle([x, y, x + s, y + s], radius=r, fill="#0A66C2")
+        d.text((x + s * 0.5, y + s * 0.53), "in", font=ImageFont.load_default(size=round(s * 0.62)), fill="#FFFFFF",
+               anchor="mm", stroke_width=1, stroke_fill="#FFFFFF")
+    else:
+        d.ellipse([x + s * 0.3, y + s * 0.3, x + s * 0.7, y + s * 0.7], fill=accent)
+
+
 def draw(big: str, small: str, footer: str, out: str, colours: dict | None = None, size: tuple = (SIZE, SIZE),
-         label: str = "", mark: str | None = None) -> str:
+         label: str = "", mark: str | None = None, points: list | None = None, photo: str | None = None,
+         photo2: str | None = None) -> str:
     """Draw a card. `label` is a short line above the big one (the account's name); `mark` is the watermark's picture.
+    `points` (1.8.3), a list of {"text", "icon"}, is drawn under the big line instead of the small one.
+    `photo` (1.8.4) fills the card behind the text, softened and darkened so the words stay easy to read; with
+    `photo2` too, the two sit side by side with a gap (two tall pictures, never one with empty sides). A photo that
+    can't be opened leaves the plain colour.
     A path ending in .jpg is saved as JPEG (what Instagram takes), anything else as PNG."""
     from PIL import Image, ImageDraw, ImageFont
     c = {**COLOURS, **(colours or {})}
     w, h = int(size[0]), int(size[1])
-    img = Image.new("RGB", (w, h), c["bg"])
+    img = _backdrop(w, h, c["bg"], photo, photo2)
     d = ImageDraw.Draw(img)
     margin = round(w * 0.092)
     width = w - 2 * margin
@@ -77,17 +120,39 @@ def draw(big: str, small: str, footer: str, out: str, colours: dict | None = Non
     if label:
         d.text((margin, top - 70), label.upper(), font=ImageFont.load_default(size=34), fill=c["accent"])
     d.rectangle([margin, top, margin + 120, top + 12], fill=c["accent"])
-    # The big line: the largest size at which it fits in five lines.
-    for fs in range(110 if w >= 1200 else 100, 47, -6):
+    points = [p for p in (points or []) if str(p.get("text") or "").strip()][:MAX_POINTS]
+    # The big line: the largest size at which it fits in five lines (three, and smaller, above a list).
+    most = 3 if points else 5
+    for fs in range((84 if points else 110) if w >= 1200 else (76 if points else 100), 47, -6):
         font = ImageFont.load_default(size=fs)
         lines = _wrap(d, big, font, width)
-        if len(lines) <= 5:
+        if len(lines) <= most:
             break
     y = top + 80
-    for line in lines[:5]:
+    for line in lines[:most]:
         d.text((margin, y), line, font=font, fill=c["fg"], stroke_width=2, stroke_fill=c["fg"])
         y += int(fs * 1.22)
-    if small:
+    if points:
+        icon = round(w * 0.05)
+        gap = icon + 30
+        bottom = h - margin - round(w * 0.11) - 10              # stop above the footer and the round mark
+        y += 30
+        for pfs in (50, 46, 42, 38, 34, 30):                    # the largest size at which the whole list fits
+            pfont = ImageFont.load_default(size=pfs)
+            rows = [_wrap(d, str(p["text"]), pfont, width - gap)[:2] for p in points]
+            need = sum(len(r) * int(pfs * 1.3) + 34 for r in rows)
+            if y + need <= bottom:
+                break
+        for p, row in zip(points, rows):
+            if y + len(row) * int(pfs * 1.3) > bottom:
+                break
+            kind = str(p.get("icon") or "").lower()
+            _icon(d, kind if kind in ICONS else "", margin, y + round((pfs * 1.3 - icon) / 2), icon, c["accent"])
+            for line in row:
+                d.text((margin + gap, y), line, font=pfont, fill=c["fg"])
+                y += int(pfs * 1.3)
+            y += 34
+    elif small:
         sfont = ImageFont.load_default(size=44)
         y += 40
         for line in _wrap(d, small, sfont, width)[:4]:
@@ -107,6 +172,38 @@ def draw(big: str, small: str, footer: str, out: str, colours: dict | None = Non
     else:
         img.save(out, "PNG", optimize=True)
     return out
+
+
+def _open(path: str | None):
+    """The picture, its bottom strip left out (news sites' watermarks), or None."""
+    from PIL import Image
+    if not path:
+        return None
+    try:
+        with Image.open(path) as p:
+            pic = p.convert("RGB")
+    except (OSError, ValueError):
+        return None
+    return pic.crop((0, 0, pic.width, pic.height - round(pic.height * TRIM))) if pic.height > 200 else pic
+
+
+def _backdrop(w: int, h: int, bg: str, photo: str | None, photo2: str | None = None):
+    """The card's background: the plain colour, or the photo (two side by side) softened and darkened under it."""
+    from PIL import Image, ImageFilter
+    img = Image.new("RGB", (w, h), bg)
+    first, second = _open(photo), _open(photo2)
+    if first is None:
+        return img
+    if second is not None and not _alike(first, second):
+        gap = round(w * 0.022)
+        half = (w - gap) // 2
+        img.paste(_cover(first, half, h, 0.3), (0, 0))
+        img.paste(_cover(second, w - half - gap, h, 0.3), (half + gap, 0))
+    else:
+        img.paste(_cover(first, w, h, 0.35), (0, 0))
+    img = img.filter(ImageFilter.GaussianBlur(3))
+    _fade(img, bg, round(h * 0.1), h, 150, 205)     # darker towards the bottom, where the list and footer sit
+    return img
 
 
 def render(settings, spec: dict) -> str | None:
@@ -209,14 +306,94 @@ def _label(d, x: int, y: int, label: str, colours: dict, on_photo: bool) -> int:
     return y + 60
 
 
-def _cover(img, w: int, h: int, focus: float = 0.5):
-    """The picture scaled to fill w x h, cropped around `focus` (0 the top, 1 the bottom)."""
+def _cover(img, w: int, h: int, focus: float = 0.5, xfocus: float = 0.5):
+    """The picture scaled to fill w x h, cropped around `focus` (0 the top, 1 the bottom) and `xfocus` (0 the left,
+    1 the right)."""
     from PIL import Image
     s = max(w / img.width, h / img.height)
     rw, rh = max(w, round(img.width * s)), max(h, round(img.height * s))
     img = img.resize((rw, rh), Image.LANCZOS)
-    x, y = (rw - w) // 2, round((rh - h) * focus)
+    x, y = round((rw - w) * xfocus), round((rh - h) * focus)
     return img.crop((x, y, x + w, y + h))
+
+
+# --- where the faces are (1.9.0, his word, 6 Dec 2026: "in some cases the text can be on above the character face or
+# something important. So that's why you need to intelligently edit the picture") ------------------------------------
+# Boxes are [x0, y0, x1, y1], fractions of the whole picture as found (before its bottom strip is left out).
+
+FACE_ZONE = 0.5                 # in the "photo" look the words sit in the lower half: no face may be there
+PHOTO_AIM, SPLIT_AIM = 0.28, 0.45   # where the faces' middle goes: a fraction of the photo's area, from the top
+BACKGROUND = 0.4                # a face under 40% of the biggest face's size is an extra in the background (his #24,
+                                # which he liked, had its words over small soldiers far behind the star)
+
+
+def main_faces(faces) -> list:
+    """The faces that matter: the biggest, and every face at least BACKGROUND of its size (area)."""
+    faces = [b for b in faces or [] if len(b) == 4]
+    if not faces:
+        return []
+    area = [max(0.0, (b[2] - b[0]) * (b[3] - b[1])) for b in faces]
+    top = max(area)
+    return [b for b, a in zip(faces, area) if a >= top * BACKGROUND]
+
+
+def trimmed(size) -> tuple[int, int]:
+    """A picture's size once its bottom strip is left out (post() does this to every photo)."""
+    w, h = int(size[0]), int(size[1])
+    return (w, h - round(h * TRIM)) if h > 200 else (w, h)
+
+
+def _boxes_after_trim(boxes, size) -> list:
+    w, h = int(size[0]), int(size[1])
+    keep = (h - round(h * TRIM)) / h if h > 200 else 1.0
+    out = []
+    for x0, y0, x1, y1 in boxes or []:
+        if y0 / keep < 1:
+            out.append([x0, y0 / keep, x1, min(1.0, y1 / keep)])
+    return out
+
+
+def focus_on(boxes, size, w: int, h: int, aim: float) -> tuple[float, float]:
+    """(focus, xfocus) for _cover: the boxes' middle in the middle across, and at `aim` of the height. No boxes: the
+    usual middle (a tall picture a little higher)."""
+    sw, sh = trimmed(size)
+    boxes = _boxes_after_trim(boxes, size)
+    if not boxes:
+        return (0.3 if sh > sw else 0.5), 0.5
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    s = max(w / sw, h / sh)
+    rw, rh = sw * s, sh * s
+    fx = ((x0 + x1) / 2 * rw - w / 2) / (rw - w) if rw - w > 1 else 0.5
+    fy = ((y0 + y1) / 2 * rh - aim * h) / (rh - h) if rh - h > 1 else 0.5
+    return min(1.0, max(0.0, fy)), min(1.0, max(0.0, fx))
+
+
+def placed(boxes, size, w: int, h: int, focus: float, xfocus: float) -> list[list[float]]:
+    """The boxes as pixels of the w x h area the picture covers (cropped at focus, xfocus)."""
+    sw, sh = trimmed(size)
+    s = max(w / sw, h / sh)
+    rw, rh = sw * s, sh * s
+    ox, oy = (rw - w) * xfocus, (rh - h) * focus
+    return [[b[0] * rw - ox, b[1] * rh - oy, b[2] * rw - ox, b[3] * rh - oy] for b in _boxes_after_trim(boxes, size)]
+
+
+def covers_faces(size, faces, square: tuple = INSTAGRAM) -> bool:
+    """Whether the "photo" look would put its words on a face that matters (not an extra far behind): a face whose
+    middle or more is in the lower half once the picture is cropped around the faces."""
+    w, h = int(square[0]), int(square[1])
+    faces = main_faces(faces)
+    fy, fx = focus_on(faces, size, w, h, PHOTO_AIM)
+    return any((b[1] + b[3]) / 2 > h * FACE_ZONE or b[3] > h * (FACE_ZONE + 0.12)
+               for b in placed(faces, size, w, h, fy, fx) if b[2] > 0 and b[0] < w)
+
+
+def _alike(a, b) -> bool:
+    """Two pictures that look the same (one poster at two sizes): their small copies nearly match, colour too."""
+    from PIL import ImageChops, ImageStat
+    sa, sb = (x.convert("RGB").resize((24, 24)) for x in (a, b))
+    means = ImageStat.Stat(ImageChops.difference(sa, sb)).mean
+    return sum(means) / len(means) < 14
 
 
 def _contain(img, w: int, h: int):
@@ -257,6 +434,17 @@ def post(spec: dict) -> str:
         photo = photo.crop((0, 0, photo.width, photo.height - round(photo.height * TRIM)))
     if photo is None and look in PHOTO_LOOKS:
         raise ValueError(f"the photo for the '{look}' look could not be opened")
+    second = None
+    if look == "pair":                  # 1.8.4: two tall pictures side by side; one alone (or one twice) fills the square
+        try:
+            with Image.open(spec.get("photo2") or "") as p:
+                second = p.convert("RGB")
+        except (OSError, ValueError):
+            second = None
+        if second is not None and second.height > 200:
+            second = second.crop((0, 0, second.width, second.height - round(second.height * TRIM)))
+        if second is None or _alike(photo, second):
+            look, second = "photo", None
     big, small = str(spec.get("big") or ""), str(spec.get("small") or "")
     m = round(w * 0.074)
     width = w - 2 * m
@@ -268,8 +456,12 @@ def post(spec: dict) -> str:
     on_photo = {"fg": "#FFFFFF", "small": "#E8E8E8"}
     on_panel = {"fg": c["fg"], "small": c["muted"]}
 
+    faces = spec.get("faces") or []
+    aim_at = main_faces(faces) or ([spec["subject"]] if spec.get("subject") else [])
+    size = (photo.width, round(photo.height / (1 - TRIM))) if photo is not None and photo.height > 200 else (
+        (photo.width, photo.height) if photo is not None else (1, 1))
     if look == "photo":
-        img = _cover(photo, w, h, 0.3 if photo.height > photo.width else 0.5)
+        img = _cover(photo, w, h, *focus_on(aim_at, size, w, h, PHOTO_AIM))
         _fade(img, "#000000", 0, round(h * 0.26), 175, 0)
         _fade(img, c["bg"], round(h * 0.28), h, 0, 245)
         d = ImageDraw.Draw(img)
@@ -280,7 +472,8 @@ def post(spec: dict) -> str:
     elif look == "split":
         ph = round(h * 0.52)
         img = Image.new("RGB", (w, h), c["bg"])
-        img.paste(_cover(photo, w, ph, 0.35), (0, 0))
+        fy, fx = focus_on(aim_at, size, w, ph, SPLIT_AIM) if aim_at else (0.35, 0.5)
+        img.paste(_cover(photo, w, ph, fy, fx), (0, 0))
         _fade(img, c["bg"], ph - 240, ph, 0, 255)
         _fade(img, "#000000", 0, round(h * 0.2), 160, 0)
         d = ImageDraw.Draw(img)
@@ -303,6 +496,27 @@ def post(spec: dict) -> str:
         img.paste(fg, (x, top), corners)
         d = ImageDraw.Draw(img)
         rows, height = _fit_block(d, big, small, width, block_bottom - (top + fg.height + 36), [
+            ((72, 50), 3, 34, 2), ((62, 42), 3, 32, 2), ((54, 38), 3, 30, 2), ((46, 32), 3, 28, 2),
+            ((40, 30), 3, 28, 1)])
+        _draw_rows(d, rows, m, block_bottom - height, on_photo)
+    elif look == "pair":
+        img = Image.blend(_cover(photo, w, h).filter(ImageFilter.GaussianBlur(36)), Image.new("RGB", (w, h), c["bg"]), 0.55)
+        d = ImageDraw.Draw(img)
+        top = _label(d, m, round(m * 0.6), spec.get("label", ""), c, False) + 16
+        gap = round(w * 0.022)
+        bw, bh = (width - gap) // 2, round(h * 0.47)
+        shadow = Image.new("L", (w, h), 0)
+        for k in range(2):
+            x = m + k * (bw + gap)
+            ImageDraw.Draw(shadow).rounded_rectangle([x + 6, top + 12, x + bw + 6, top + bh + 12], 22, fill=170)
+        img.paste(Image.new("RGB", (w, h), "#000000"), (0, 0), shadow.filter(ImageFilter.GaussianBlur(16)))
+        corners = Image.new("L", (bw, bh), 0)
+        ImageDraw.Draw(corners).rounded_rectangle([0, 0, bw - 1, bh - 1], 22, fill=255)
+        for k, pic in enumerate((photo, second)):
+            fy, fx = focus_on(aim_at, size, bw, bh, SPLIT_AIM) if k == 0 and aim_at else (0.3, 0.5)
+            img.paste(_cover(pic, bw, bh, fy, fx), (m + k * (bw + gap), top), corners)
+        d = ImageDraw.Draw(img)
+        rows, height = _fit_block(d, big, small, width, block_bottom - (top + bh + 36), [
             ((72, 50), 3, 34, 2), ((62, 42), 3, 32, 2), ((54, 38), 3, 30, 2), ((46, 32), 3, 28, 2),
             ((40, 30), 3, 28, 1)])
         _draw_rows(d, rows, m, block_bottom - height, on_photo)
@@ -363,12 +577,48 @@ def drawable(text: str) -> str:
     return re.sub(r" {2,}", " ", "".join(out)).strip()
 
 
+def small_copy(settings, path: str, out: str, most: int = 768) -> str | None:
+    """A small JPEG of a picture (its longest side `most` px), to show an AI that sees pictures; None when no Python
+    here can make one. Like render(): Pillow here, else Vidur's own Python."""
+    spec = {"shrink": path, "out": out, "most": most}
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        try:
+            return _small(spec)
+        except (OSError, ValueError):
+            return None
+    py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
+    if not py.is_file():
+        return None
+    r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
+                       cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=60)
+    return out if r.returncode == 0 and Path(out).is_file() else None
+
+
+def _small(spec: dict) -> str:
+    from PIL import Image
+    with Image.open(spec["shrink"]) as p:
+        pic = p.convert("RGB")
+    pic.thumbnail((int(spec.get("most") or 768),) * 2)
+    Path(spec["out"]).parent.mkdir(parents=True, exist_ok=True)
+    pic.save(spec["out"], "JPEG", quality=82)
+    return spec["out"]
+
+
 def _draw_spec(s: dict) -> str:
+    if s.get("shrink"):
+        return _small(s)
     s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
     if s.get("layout"):
         return post(s)
+    points = [{"text": drawable(p.get("text")), "icon": p.get("icon")} for p in s.get("points") or []
+              if isinstance(p, dict)]
     return draw(s["big"], s.get("small", ""), s.get("footer", ""), s["out"], s.get("colours"),
-                tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"))
+                tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"), points,
+                s.get("photo"), s.get("photo2"))
 
 
 def mark_of(settings, home, environ: dict | None = None) -> str | None:

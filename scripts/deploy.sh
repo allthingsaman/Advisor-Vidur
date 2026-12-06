@@ -5,6 +5,7 @@
 #
 #   scripts/deploy.sh            send, then check the code loads on the server
 #   scripts/deploy.sh --restart  also restart Hermes' chat link (it waits for a reply in progress)
+#                                (done by itself when the database layout changes: see step 5)
 #   scripts/deploy.sh --persona  also replace a persona that was changed on the Vidur tab (it is kept as a backup)
 set -euo pipefail
 
@@ -24,6 +25,17 @@ cd "$REPO"
 echo "1. Tests"
 python3 -m unittest -q 2>&1 | tail -1
 
+# The chat link loads Vidur's code once, when it starts. When this code brings a new database layout, the first timed
+# job upgrades the database and the chat link's old code then refuses it ("from a newer Vidur") until it restarts
+# (6 Dec 2026). So the layout the chat link last started with (kept in ~/.hermes/vidur/chat-layout at each restart
+# from here; before the first, the layout of the code on the server now) is compared with this code's.
+LAYOUT_NEW="$(python3 -c 'from vidur import db; print(len(db.MIGRATIONS))')"
+LAYOUT_OLD="$(ssh "$HOST" 'cat .hermes/vidur/chat-layout 2>/dev/null || /usr/bin/python3 -c "
+import os, sys
+sys.path.insert(0, os.path.expanduser(\"~/.hermes/plugins/vidur\"))
+from vidur import db; print(len(db.MIGRATIONS))
+" 2>/dev/null' || true)"
+
 echo "2. Sending to $HOST"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -37,9 +49,10 @@ rsync -a --exclude __pycache__ scripts/server/ "$HOST:.hermes/scripts/"
 # card and the profile card into every LinkedIn draft. The laptop's copies are the ones Claude Code keeps up to date,
 # so they are sent each time, locked. The career card and the resume (1.5.0) go to the jobs watch: the card to the AI
 # that writes application notes, the resume only as the e-mail's attachment (a link to it in private/cards is followed).
+# The Instagram style card (1.9.0: his rules for the posts, in his words) goes to the writer of every Instagram post.
 # The work log goes too when there is one (scripts/worklog.sh sends it daily). Nothing else of the data folder is touched.
 ssh "$HOST" 'mkdir -p .hermes/vidur/cards && chmod 700 .hermes/vidur/cards .hermes/vidur/out 2>/dev/null; true'
-for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md resume.pdf; do
+for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md instagram-style.md resume.pdf; do
   if [ -f "private/cards/$card" ]; then
     rsync -aL --chmod=F600 "private/cards/$card" "$HOST:.hermes/vidur/cards/$card"
   fi
@@ -106,8 +119,13 @@ if [ -n "$CHANGED" ]; then
   ssh "$HOST" 'systemctl --user restart hermes-dashboard && sleep 4 && systemctl --user is-active hermes-dashboard' | sed 's/^/   /'
 fi
 
+if [ "$RESTART" = 0 ] && [ "$LAYOUT_OLD" != "$LAYOUT_NEW" ]; then
+  echo "   the database layout changes (${LAYOUT_OLD:-none} -> $LAYOUT_NEW): the chat link must load the new code"
+  RESTART=1
+fi
 if [ "$RESTART" = 1 ]; then
   echo "5. Restarting the chat link"
   ssh "$HOST" 'export PATH=$HOME/.local/bin:$PATH; hermes gateway restart' | tail -2
+  ssh "$HOST" "echo $LAYOUT_NEW > .hermes/vidur/chat-layout"
 fi
 echo "Done."

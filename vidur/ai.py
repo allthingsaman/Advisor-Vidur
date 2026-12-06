@@ -93,6 +93,36 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
     raise AIError("No AI model answered. " + scrub(" | ".join(said)))
 
 
+def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "advisor", max_out: int = 600) -> Reply:
+    """Ask the model that has this role about a picture (a small JPEG). Only NVIDIA's models that see pictures are
+    called this way (Groq has none now; Gemini's free requests go to its other jobs). Raises AIError."""
+    import base64
+    choice = settings.get(f"ai.{role}") or {}
+    if choice.get("service") != "nvidia":
+        raise AIError("no AI that can see pictures is set up (ai.advisor must be an NVIDIA model that sees pictures)")
+    try:
+        key = pool.pick("nvidia")
+    except NoKey as e:
+        raise AIError(f"nvidia: {e}") from None
+    content = [{"type": "text", "text": prompt},
+               {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}}]
+    body = {"model": choice["model"], "messages": [{"role": "user", "content": content}], "max_tokens": max_out,
+            "temperature": 0.1, "chat_template_kwargs": {"enable_thinking": False}}
+    started = time.time()
+    try:
+        r = net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=60)
+    except net.NetError as e:
+        pool.used(key)
+        raise AIError(f"nvidia: {e}") from None
+    text, tokens = _read("nvidia", r)
+    pool.used(key, tokens=tokens)
+    if r.status == 200 and text.strip():
+        return Reply(text.strip(), "nvidia", choice["model"], key.name, tokens, round(time.time() - started, 2))
+    if r.status == 429:
+        pool.block(key, _retry_after(r), "this key hit its limit")
+    raise AIError(f"nvidia: HTTP {r.status}, {_problem(r) if r.status != 200 else 'an empty reply'}")
+
+
 def ask_json(prompt: str, **kw):
     """Like ask(), for a JSON answer. Returns (the parsed answer, the Reply)."""
     reply = ask(prompt, want_json=True, **kw)

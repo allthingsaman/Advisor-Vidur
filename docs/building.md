@@ -118,7 +118,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/health.py` | **The daily health card** (1.7.0): timed jobs, AI keys, YouTube and Meta limits, sign-ins, the machine, the scouts, Hermes' version; silent when all is well (section 3.9) |
 | `vidur/scout/hn.py`, `vidur/scout/followup.py` | Hacker News' monthly "Who is hiring?" thread as a job source; follow-ups on his applications (1.7.0, section 3.9) |
 | `vidur/publish/ytreplies.py` | **Replies to his YouTube comments** (1.8.0): reads new comments every 30 minutes, sorts them by code, waits 10 to 60 minutes, writes each reply with the AI from the video's memory, posts it with the viewer's @handle, reads it back (section 3.10) |
-| `vidur/videomemory.py`, `vidur/transcripts.py` | **What each video says** (1.8.0): ClipKaro's transcripts sent from the laptop, Gemini watching a public video, or its captions; a Short matched to its part of the full video (section 3.10) |
+| `vidur/videomemory.py`, `vidur/transcripts.py` | **What each video says** (1.8.0): ClipKaro's transcripts sent from the laptop, its captions (1.8.5: before Gemini), or Gemini watching a public video; a Short matched to its part of the full video (section 3.10) |
 | `vidur/publish/linkedin_file.py`, `vidur/publish/nudges.py` | LinkedIn's own analytics file (.xlsx, read with the standard library); the Studio nudges after a long upload (1.7.0, section 3.9) |
 | `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
 | `vidur/instagram.py` | **Instagram** (Meta's "Instagram API with Unified Login", `graph.facebook.com`, since 0.16.0: newer Meta apps can't use the older Instagram Login): the sign-in starts from the Login URL he copies from Meta's dashboard (`instagram.login_url`), the address is pasted back, and it runs on the server; the pass is a system-user token that never expires; a daily read of followers, views, reach and each recent post (views and reach need `instagram_manage_insights` in the login configuration) |
@@ -132,7 +132,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 651 tests with made-up sample data (6 Dec 2026, Vidur 1.8.2) |
+| `tests/` | 663 tests with made-up sample data (6 Dec 2026, Vidur 1.8.3) |
 
 **By hand, from this folder:**
 ```
@@ -218,6 +218,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
 | `vidur_mail` | An e-mail you ask for ("mail hr@company.com: …"), to an address typed in your message: shows its card with ✉ Send and ✖ Skip (1.6.0, section 3.8). **It cannot send** |
 | `vidur_linkedin` | Writes a LinkedIn draft in your voice with its picture ("LinkedIn ke liye kuch likho"). **It cannot post** |
+| `vidur_linkedin_edit` | Your change to a LinkedIn draft in the chat ("change the image", "mention everything it does"): new words, a new picture or both, and the same draft's card again with Post and Skip (1.8.3, section 3.11). **It cannot post** |
 | `vidur_linkedin_numbers` | LinkedIn's analytics file you sent in the chat (.xlsx): saves each post's numbers on Vidur's drafts. Reads only a file in Hermes' document folder or Vidur's inbox (1.7.0, section 3.9). **Read-only** |
 | `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
 | `vidur_goal` | Sets or drops one goal when you ask in the chat |
@@ -418,7 +419,7 @@ to send me a message on Telegram" (5 Dec 2026).*
   something is wrong (`autodm_sort.asks_facts`: a "?", a question word at the start, kaise, kyu, kitna, wrong, galat,
   error, nahi ho …; 3 words or more) gets one Tavily search (`vidur/websearch.py`): the topic word, the caption's first
   line and the comment, @mentions and links taken out. The top 3 results go under that comment as "Web notes" (data,
-  may be wrong). At most 3 searches a run and `web_searches_per_day` (20) a day for all auto-DMs, counted when tried
+  may be wrong). At most 3 searches a run and `web_searches_per_day` (200 since 1.8.4) a day for all auto-DMs, counted when tried
   (meta `websearch_day`). No key, the cap or a failure: the caption alone, as before.
 - **Never twice:** each person gets the DM once per reel, and one comment never gets two DMs, even from two
   auto-DMs. No public reply goes under a comment he (or Vidur) already answered. His own comments are skipped, so are
@@ -436,7 +437,9 @@ to send me a message on Telegram" (5 Dec 2026).*
 - **How long:** 2 days unless set (`instagram.autodm_defaults.days`), never more than 30 days after it started. 3 hours
   before the end he gets a card: **[+12 hours] [+1 day] [+2 days] [Let it end]**; at the end, one line.
 - **Stop and list:** `/autodm` lists them all, each with a Stop button. `/autodm off <link>`, `/autodm oracle off`,
-  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). A run checks the switch before every write,
+  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). More time from the chat, "keep the oracle auto DM one more day" (`vidur_autodm_extend`, 1.9.0, his word, 6 Dec
+  2026, after a tap on Let it end by mistake): the hours he asks (24 a day), like the buttons; one that ended or was
+  stopped is switched on again for that long. Let it end keeps the more-time buttons, so a wrong tap can be undone. A run checks the switch before every write,
   so off works at once.
 - **Asking how it is going:** `vidur_autodm_status` (read-only) gives what `/autodm oracle` shows: on or off, until
   when, DMs sent, replies, thank-yous, hidden, the AI's last replies, a pause, the writes in the last hour.
@@ -477,7 +480,10 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
   a single commit, so it never grows. Before any AI call of the day, `git ls-remote` checks that the repo answers; if not,
   one line a day says what is missing and no slot is worked on.
 - **Limits:** about 6 Instagram posts a day (Instagram allows 50 a day per account), about 6 Tavily searches a day
-  (`instagram.posts.searches_per_day`, 8 at most; counted apart from the auto-DM's), about 12 small AI calls a day.
+  (no daily limit since 1.8.4, his word; `instagram.posts.searches_per_day` can set one; 8 ran out on 6 Dec 2026,
+  when stories failed and each failed story cost one more; counted apart from the auto-DM's; several keys in turn,
+  section 3.12), about 12 small AI calls a day. A slot that gets
+  no post says why in plain words, and each try's reason is kept a day in the meta `igpost_why`.
   The server: a few seconds of work per post (one picture, one git push), well inside the free server.
 - **Needs** `instagram_content_publish` in the login configuration (his pass has it). Reach per post needs
   `instagram_manage_insights`.
@@ -691,7 +697,8 @@ His words: reply to every comment on Shorts and long videos, on all his channels
 with their handle; "it should don't need my approval". His choices: abusive comments skipped and hidden, the first
 start goes back 3 days, at most 2 replies per thread, a reply read back after posting, and the reply's context in this
 order: ClipKaro's transcript, then Gemini watching the video, then YouTube's captions last ("50% of the captions are
-incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
+incorrect"). Since 1.8.5 (section 3.13) the captions come before Gemini. Plain code unless it says the AI; tests in
+`test_ytreplies.py`.
 
 1. **The permission.** `connections.REPLY_SCOPE` (`youtube.force-ssl`) is asked only when `youtube_replies.on`; the
    permissions Google gave are kept with the sign-in (`connection:youtube:<id>` → `scopes`). `can_reply` says if a
@@ -754,6 +761,125 @@ incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
 12. **Settings** (`youtube_replies`, all checked by `settings.check`): `on` (false), `channels` (empty: all his own),
     `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150 (Google's points allow about 190), `per_thread` 2,
     `backlog_days` 3, `hide_abuse` true, `read_minutes` 30, `points_per_day` 8000, `video_model`.
+
+### 3.11 Version 1.8.3 (6 Dec 2026): changing a LinkedIn draft from the chat
+
+His word, 6 Dec 2026, after he asked Vidur in the chat to change draft #21's picture and got a page of HTML to save:
+"It just have to make a new image and rewrite the post and give me same kind of buttons of post and skip." Before,
+a draft could only get its gaps filled (`vidur_fill`); any other change meant a new draft, so the chat AI reached for
+other tools (the Telegram channel's `vidur_draft`, a diagram skill) and ended with code.
+
+- **`vidur_linkedin_edit`** (`writer.edit`): the draft's number (or the newest LinkedIn draft), and any of: `change`
+  (what to change in the words, in his words: the AI rewrites the post with the voice card, from the post, the draft's
+  material, his words and the profile card, and the style check asks for one more try when something is wrong),
+  `text` (the whole post he gave or said yes to in the chat, taken as it is) and `picture` (what the new picture should
+  show). Changed words get the style check and the fact check again; what is still wrong shows on the card as "Check
+  before posting". The same draft is kept (its number stays), signed, and must be seen again before it can go out.
+- **The picture** (`_new_picture`): the AI plans it from the post and his idea (the big line, a small line, a project
+  or subject, and for a list or a timeline 2 to 6 short lines with an icon each). Every number on it must be in the
+  post, or that line is left out (a big line with a made-up number becomes the post's first line). A list becomes a
+  list card (`card.draw` with `points`: YouTube, Instagram, Telegram, Gmail and LinkedIn icons drawn by code, or a dot);
+  else a real picture as for a new draft (a subject he named: TMDB, Steam or the search's pictures; else the project's
+  README or the article's picture); else the plain card. A new picture is made when he asks for one, or when the words
+  changed and the picture was Vidur's own: his own screenshot (`/photo`) stays unless he asks. A picture problem keeps
+  the old picture and never costs his change.
+- **What he gets:** the draft's card again, exactly as it will go out, with its picture and 📤 Post / ✖ Skip. The tool
+  tells the AI to say so in one line, never to paste the post, and to send a problem as one plain line, never code.
+  The persona (2.6) says the same.
+- **Also in 1.8.3:** the Instagram posts' daily searches 8 → 20 and their reasons in plain words (section 3.6); a
+  commit after each write of the comment replies, so a reply run waiting on YouTube or the AI never holds the database
+  (the 6 Dec 7:31 PM run of `vidur-social` stopped on "database is locked"); `deploy.sh` restarts the chat link by
+  itself when the database layout changes (section 9).
+
+### 3.12 Version 1.8.4 (6 Dec 2026): more search keys, no search limits, fuller pictures
+
+His words, 6 Dec 2026: "if one ends, you can use the other one, and so on … remove the limit of web searches";
+"keep 200 for auto-DM"; for LinkedIn, "use image as background … something normal as a laptop with coding … just
+don't keep it as blank. If a time comes when I want it to be blank, I will just say so"; and for Instagram, after a
+tall poster left the sides of the square empty: "Either use a landscape image, and if you are using vertical for any
+reason, use more than one image. Like you could use two image with some gaps".
+
+- **Several Tavily keys** (`websearch.all_keys`): `TAVILY_API_KEY_2`, `_3` … are used in turn by their number, with
+  `TAVILY_API_KEY` last (Hermes' own web search in the chat can only use that one). A key Tavily refuses rests and
+  the same search goes to the next key at once: its month used up (432, 433), 12 hours; busy (429), 10 minutes; wrong
+  or closed (401, 403), a day (meta `websearch_keys`). One search counts once, whatever keys it tried. `websearch.news`
+  (from the posts' timed job) says once when a key is wrong and once a day when every key is used up. Key names only,
+  never a value.
+- **No daily limits on searches:** the Instagram posts (`instagram.posts.searches_per_day` is empty by default; a
+  number still works) and the LinkedIn pictures (`writer.SUBJECT_SEARCHES = None`). The auto-DMs keep a limit, 200 a
+  day (`instagram.autodm_defaults.web_searches_per_day`).
+- **A post's time that passed with no post** (`igpost.closed`): after one or two tries that found nothing, once the
+  time to plan it has passed, one line with the last reason (meta `igpost_told`). Three failed tries already sent
+  their line (on 6 Dec the 8 PM post was lost after two tries and no message came).
+- **A wide picture first** (`picture.find`): a tall picture waits while the other pictures are tried; a wide one wins.
+  With two different tall ones (not one poster at two sizes) the second comes as `second`, and the post's look is
+  `pair`: the two side by side with a gap, on a blurred copy of the first, the text below (`card.post`). One tall
+  picture alone fills the square (the `photo` or `split` look), never `framed` with empty sides. Two pictures that
+  look the same (`card._alike`: their small copies nearly match, colour too) are drawn as one. The caption names both
+  pictures' sources.
+- **A LinkedIn picture is never plain unless he asks** (`writer._photo_for`): his project's README picture, the
+  story's picture or the film, game or product's, as before; else a background photo (`writer._background`: one web
+  search from the AI's new `background` field, else "software developer laptop with code on the screen"; free photo
+  sites first, stock sites with watermarks never). A list card sits over a photo too (`card.draw` with `photo`,
+  softened and darkened behind the words; never the README screenshot, too busy). The plain card comes only when his
+  idea for the picture asks for it (`writer.wants_plain`: "plain", "blank", "no image", "remove the image"), and it
+  stays plain when the words change later (`-plain` in its file name). The tool's note says: a picture-only change
+  passes only `picture`, and the words stay as they are.
+- **Gemini's video hours per key** (`videomemory.gemini_keys`): 7 hours a day for each Gemini key from its own Google
+  project (`GEMINI_API_KEY_2`, `_3` …).
+
+### 3.13 Version 1.8.5 (6 Dec 2026): replies that don't wait for Gemini
+
+On 6 Dec four replies waited from 6:50 PM: their Shorts' full videos had no ClipKaro transcript, Gemini's only key had
+used its free requests (it also runs the fact checks), the captions were read but their notes were written by Gemini
+too, and a reply waited up to 6 hours for its video's notes. His word: "if the Gemini is out, you can use Groq or NVIDIA
+API … in this case you have the transcript. Like you don't need Gemini to watch the video for you. So in that case you
+shouldn't use Gemini at all."
+
+- **The order** (`videomemory.ensure`): ClipKaro's transcript, then YouTube's captions, then Gemini watching the video
+  only when there are no words to read.
+- **The notes from words** (`card_from_transcript`): NVIDIA (`ai.advisor`, a long read) first, then Groq (`ai.writer`,
+  a shorter read that fits its limit a minute, with the backup model); never Gemini. Each read is a size in bytes
+  (`NOTE_TAKERS`), so Hindi letters can't push a call over its limit. With no AI answering, a plain card is made by
+  code from the video's own words (`card_from_words`), so the memory is there anyway.
+- **No waiting** (`ytreplies._post_due`): a due reply is written at its time (10 to 60 minutes after the comment),
+  from the video's notes or, with none, from its title (the AI skips a comment that needs the video's content).
+
+### 3.14 Version 1.9.0 (6 Dec 2026): the hook on the picture, words never on a face
+
+His words, 6 Dec 2026: "no one read caption. So the catchy thing should be on image, like is Salman stardom over. This
+should be main headline of the picture. Then you could write then Maatrubhumi only get 20 crore after a slow start …
+You have to add your masala in it which make user stay and like and comment and share." And on the pictures: "in some
+cases the text can be on above the character face or something important. So that's why you need to intelligently
+edit the picture."
+
+- **The hook** (`igpost.WRITE_SYSTEM`): the picture's big line is the hook, never the news headline: a question, a
+  this-or-that, a surprising fact from the sources, a rating ask or a tag; the small line is the plain fact behind it.
+  The AI names the kind (`hook_kind`: question, versus, surprise, rate, tag). The facts rule stays: no number, name or
+  date the sources don't have.
+- **Kept by code** (`igpost.hooked`): a strong judgement on the picture (flop, disaster, the end of …: `JUDGE`) gets a
+  question mark; a caption whose last line asks nothing (`ASK`) gets "What do you think? Tell us in the comments."; an
+  unknown kind becomes question (a "?") or surprise.
+- **His style card** (`cards/instagram-style.md`, sent by `deploy.sh` from `private/cards/`): his rules in his words,
+  read for every post (`igpost.style_card`, the first 2,500 characters).
+- **A different hook each time** (`igpost.hook_hint`): the account's last hook kinds (meta `igpost_hooks`, the last 5)
+  and, after a few weeks, the kinds that got the most comments go to the writer. The hook is kept with the post
+  (`ig_posts.hook`, database layout 24); the Sunday review adds "Most comments: the question hooks (… on average)".
+- **Where the faces are** (`picture.subjects`): a small copy of the picture (`card.small_copy`, 768 px) goes once to
+  the AI that sees pictures (`ai.see`: NVIDIA's `ai.advisor` model, thinking off, about 2 seconds); it answers the
+  boxes of the faces (people and drawn characters) and the main subject. Groq has no model that sees pictures now.
+- **The look from the faces** (`igpost.choose_look`): the `photo` look (words over the lower half) only when no face
+  is there once the picture is cropped (`card.covers_faces`); otherwise `split`, `framed` or `pair`. An extra far
+  behind (a face under 40% of the biggest face's size, `card.main_faces`) doesn't count: his #24, which he liked, had
+  its words over small soldiers behind the star. Tried on real stills on 6 Dec: Maatrubhumi and Dhurandhar (one star,
+  extras behind) may take the full photo, the Avengers team picture goes to `split`. With no answer
+  from the AI, never `photo`. The crop itself moves toward the faces (`card.focus_on`: in `photo` the faces sit high,
+  in `split` and `pair` in the middle of the picture's part). The LinkedIn cards don't look (`UNCHECKED`).
+- **The picture repo's commit is his** (`media.author`): until 1.9.0 it said "vidur@users.noreply.github.com", and
+  GitHub linked that address to a stranger's account called vidur (he found it on 6 Dec: "that's not us … you could use
+  my account"). Now `instagram.media.author` ("name <address>": his GitHub name and GitHub's private address for it),
+  else the repo's owner; the one commit is amended with `--reset-author`, so the old name goes at the next picture. No
+  key or password: the push still uses the server's deploy key, and the name is only a label.
 
 ## 4. Three ways Vidur's code gets called
 
@@ -918,7 +1044,10 @@ News and trends older than 30 days are dropped (a setting).
   6 Dec 2026; an earlier copy said 646 by mistake); 1.8.0's comment replies (the checks on a reply, ClipKaro's files,
   the video memory and Gemini's answer, the timing, the read-back and pause, the follow-ups in a thread, a day's cap,
   a channel switched back on, the sign-in with the reply permission; 648 tests on 6 Dec 2026); Gemini's notes kept
-  when a ClipKaro transcript comes later, the ON SCREEN part, an older database upgraded (651 tests, 1.8.1).
+  when a ClipKaro transcript comes later, the ON SCREEN part, an older database upgraded (651 tests, 1.8.1); a LinkedIn
+  draft changed from the chat (his words rewritten, his accepted text taken and still checked, his screenshot kept, a
+  list card with every icon, numbers on the picture only from the post, what it refuses, the card with Post and Skip)
+  and the Instagram posts' plain reasons (663 tests, 1.8.3).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 
@@ -932,6 +1061,10 @@ News and trends older than 30 days are dropped (a setting).
    When the persona in [persona.md](persona.md) section 9 has changed, it sends that too and makes every chat reload it
    on its next message (Hermes otherwise keeps the persona a chat started with). The rest of your data there is never touched.
 3. Checks that the code loads on the server. With `--restart` it also restarts Hermes' chat link, which waits for a reply in progress.
+   Since 1.8.3 it does so by itself when the database layout changes: the chat link loads Vidur's code once, so after
+   a new layout its old code refused the upgraded database ("from a newer Vidur") until it restarted (6 Dec 2026). The
+   layout the chat link last started with is kept in `~/.hermes/vidur/chat-layout`. A new chat tool also needs
+   `--restart`.
    Don't restart between :40 and :46 past the hour: the hourly collect is running then, and a restart cuts it off.
 
 **`scripts/backup.sh`**: every Sunday at 10:00 the laptop copies the server's data into `private/server-backups/`
