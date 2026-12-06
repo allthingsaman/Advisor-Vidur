@@ -1,6 +1,6 @@
 """The Sunday business review (every Sunday at 10 AM, and /weekreview any day): the week that ended (Sunday to Saturday,
 the week the Saturday plan was for). Goals hit and missed, the plan against what went up, each channel's week,
-Instagram, the pace to monetise, Vidur's own hit rate, and the one decision waiting on him.
+Instagram, the jobs applied to, the pace to monetise, Vidur's own hit rate, and the one decision waiting on him.
 
 Laid out by code. The free AI writes only the decision (two lines on top), and they are dropped when they carry a
 number the review doesn't have.
@@ -12,6 +12,7 @@ import time
 
 from . import channels as channels_mod, db, goals, hitrate, instagram, learn, monetise, report, scoreboard
 from .publish import igpost
+from .scout import apply
 from .daily import _uploads
 
 REVIEW_SYSTEM = (
@@ -86,6 +87,11 @@ def facts_text(settings, conn, now: int) -> tuple[str, dict]:
     posts = igpost.review_lines(settings, conn, board_now)
     if posts:
         lines += ["", "INSTAGRAM POSTS BY VIDUR"] + posts
+    a = int(dt.datetime.combine(start, dt.time(0), settings.tz).timestamp())
+    b = int(dt.datetime.combine(end + dt.timedelta(days=1), dt.time(0), settings.tz).timestamp()) - 1
+    applied = apply.week_lines(conn, a, b)
+    if applied:
+        lines += ["", "JOBS"] + applied
     lines += ["", "MONETISE (by 1 Feb 2027)"]
     for own in settings.channels("own"):
         m = monetise.channel(settings, conn, own, now)

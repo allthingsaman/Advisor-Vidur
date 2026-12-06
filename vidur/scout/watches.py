@@ -15,7 +15,7 @@ import re
 from .. import db, learn
 from ..settings import parse_hhmm
 from ..words import cut
-from . import clips, jobs, mark, news, seen_all
+from . import clips, mark, news, seen_all
 
 OWN = {"clips": "Clip Scout", "news": "Tech news", "jobs": "Jobs"}
 COMMAND = {"clips": "/clips", "news": "/news", "jobs": "/jobs"}
@@ -83,7 +83,8 @@ def make(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> 
     if w["id"] == "news":
         return (*news.run_tech(settings, conn, pool, home, now, already, use_ai), [])
     if w["id"] == "jobs":
-        return (*jobs.run(settings, now, already), [])
+        from . import apply                              # 1.5.0: applied to by e-mail, or ready to apply
+        return apply.run(settings, conn, pool, home, now, already)
     return (*news.run_watch(settings, conn, w, now, already), [])
 
 

@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.4.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.5.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -20,9 +20,21 @@ and he replies in the language you write in.*
 | **Content analyst** | Video ideas for each of your channels, rated from numbers you can see (demand, timing, gap, fit). A script pack for the idea you take: the numbers, the headlines with links, your voice card, the task. Hot-topic alerts, a title check, a 9 AM daily report and a weekly plan file (HTML for the phone, Markdown for another AI agent) |
 | **Publisher** | LinkedIn posts in your voice, written from your real work (git commits, releases, your best videos), with a picture card; a draft card every evening, one tap to post; on a day with no new work he asks you for the day's idea. **Nothing goes to LinkedIn without your `/post` command or your own Post button.** Instagram posts from checked news of the day, a few a day per account, each shown to you on Telegram an hour before with a Skip button, and the same posts on your Telegram channel if you want. Every post he writes is signed, and every card carries his round picture |
 | **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply |
-| **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills, each with its link |
+| **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills. Where a job ad gives an e-mail address, he applies for you from your Gmail with your resume; every other job comes ready to apply, with a note written for it, and he keeps the list of what you applied to |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.5: jobs he applies to
+
+- **Applications by e-mail.** When a job ad asks for applications by e-mail, Vidur sends one from your own Gmail: a
+  short note written for that job from your career card, with your resume attached. It is in your Sent folder, and
+  replies come to you. At most a few a day, one company once in 60 days, never the same job twice, and only for jobs
+  the AI rates a good fit. Off until you turn it on and add a Gmail app password.
+- **Every other job, ready to apply.** The link, why it fits, a note to paste and two points from your resume to bring
+  up, with ✅ Applied and ✖ Skip buttons. Job sites like Indeed and Naukri give no way for a program to apply, so the
+  last click there is yours.
+- **Your first-choice roles first.** `scout.jobs.priority` puts the roles you want most at the top.
+- **The tracker.** `/applied` lists what you applied to in the last two weeks, and the Sunday review counts it.
 
 ## New in 1.4: cleaner mornings
 

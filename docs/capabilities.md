@@ -44,7 +44,8 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/weekreview` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
 | *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
 | *"Aaj ke clips dikhao"*, `/clips` | Today's Clip Scout list (`/clips new` for a new one; built 4 Dec 2026) |
-| `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026) |
+| `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026), applied to by e-mail where the ad allows, the rest ready to apply (1.5.0) |
+| `/applied` | The jobs you applied to in the last 14 days: by Vidur's e-mail or by you (1.5.0) |
 | *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
 | `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
 | *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
@@ -362,9 +363,23 @@ any time with its command (the day's list, or `new` for what came after it).
 - **Jobs:** only jobs new since the last list. A job counts when its title names one of your roles (full stack,
   backend, software engineer …), or it asks for 3 of your skills; titles above your level (staff, lead, director …)
   are left out; it must be remote and open to India (worldwide, India, Asia), or in one of your cities; and no
-  older than 14 days. The same job on two boards comes once. Each shows the place, the pay when given, how old it is,
-  which of your skills it asks for, and the link. **Vidur never applies;** Indeed and LinkedIn Jobs can't be read by a
-  program, so they aren't in it.
+  older than 14 days. The same job on two boards comes once. Your first-choice roles (`scout.jobs.priority`, like
+  forward deployed, then full stack) come first.
+  - **Applying (1.5.0, your word, 6 Dec 2026: "instead of just showing this new jobs … I have applied to these, and
+    on that you cannot apply, you could ask me").** One free-AI call rates each new job from 0 to 10 against your
+    career card (`cards/job-profile.md` in Vidur's data folder: work facts only, never your phone, e-mail or address),
+    with a line on why, a short note in your voice for that job and two resume points to bring up. Code checks each
+    note: no number that isn't in your card or the job, no words that sound generated, a sane length.
+  - **By e-mail:** when the ad gives an address to apply to, the fit is 7 or more and the note passed, Vidur sends the
+    note from your Gmail with your resume attached. It is in your Sent folder and replies come to you. At most 5 a day,
+    one company once in 60 days, never the same job twice. Off until `scout.jobs.apply.email: true` and a Gmail app
+    password (`GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`) in the key file. If Gmail refuses one, the job comes to you instead.
+  - **Ready for you:** up to 4 other jobs a day that fit (5 or more), each with the link, why, the note to paste and
+    the points to bring up, and ✅ Applied / ✖ Skip buttons. Jobs the AI rates under 5 are left out.
+  - Indeed, Naukri and Instahyre give no way for a program to apply, and a program clicking Apply in your accounts
+    breaks their rules, so the last click there is yours. Naukri's own paid agent (Naukri Neo) can apply inside Naukri
+    if you want that.
+  - `/applied` lists the last 14 days; the Sunday review counts the week.
 - **Your own watch:** say *"roz 9 baje GTA 6 ki khabar bhejo"* and he shows a sample list and asks first; it starts
   after your yes. `/watches add GTA 6 9am` starts it at once. Up to 10.
 
@@ -397,7 +412,8 @@ code with any of them, and runs without them.*
   (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
 - **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
   and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (one tap, from 5 Dec 2026) / ✖ Skip on a
-  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
+  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); ✅ Applied / ✖ Skip on each
+  ready job (1.5.0); Yes / No
   when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
 - **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
   everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is
@@ -442,10 +458,10 @@ code with any of them, and runs without them.*
 
 | He won't | Why |
 |---|---|
-| Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, and the brief's channel post, each after a preview you can skip (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
+| Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, each after a preview you can skip, and your own new uploads (1.4.0) (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
 | Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
-| Apply for a job or contact anyone | Your yes first |
+| Apply for a job through a job site, or contact anyone else | Job sites forbid programs that apply. He applies only where a job ad asks for an e-mail, from your Gmail, once you turned it on (your word, 6 Dec 2026); the rest wait for your click |
 | Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the connections you make) |
 | Read Indeed, or X's feed | Blocked, or paid |
 | Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |

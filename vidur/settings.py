@@ -143,11 +143,18 @@ DEFAULTS = {
                  "topics": ["AI agents", "open source AI model", "developer tools", "YouTube creators update"]},
         # Jobs: only new ones since the last list, matched to your roles and skills. Free sources with no key (remote
         # job boards, and the job boards of the companies you name); Adzuna's India search too once its keys are in
-        # the key file (ADZUNA_APP_ID, ADZUNA_APP_KEY).
+        # the key file (ADZUNA_APP_ID, ADZUNA_APP_KEY). `priority`: the roles that come first (1.5.0).
         "jobs": {"on": False, "time": "11:00", "top": 5, "roles": [], "skills": [], "places": ["remote"],
+                 "priority": [],
                  "skip_titles": ["staff", "principal", "director", "head of", "vp ", "vice president", "manager",
                                  "intern"],
-                 "companies": {"greenhouse": [], "lever": [], "ashby": []}},
+                 "companies": {"greenhouse": [], "lever": [], "ashby": []},
+                 # Applying (1.5.0): a job whose ad gives an e-mail address gets a short note from your Gmail with your
+                 # resume (in Vidur's data folder) attached, when `email` is true and GMAIL_ADDRESS and
+                 # GMAIL_APP_PASSWORD are in the key file; at most `per_day` a day, only with an AI fit of `min_fit`
+                 # or more. The rest come ready to apply (`ready` a list), with ✅ Applied and ✖ Skip.
+                 "apply": {"email": False, "per_day": 5, "min_fit": 7, "ready": 4, "resume": "cards/resume.pdf",
+                           "sign_off": ""}},
     },
 }
 
@@ -397,6 +404,34 @@ def check(data) -> list[str]:
         p.append("linkedin.daily_time must be a time like 19:00, or empty for no daily card.")
     if section("linkedin").get("when_no_work") not in (None, "ask", "news"):
         p.append("linkedin.when_no_work must be ask (Vidur asks you for the day's idea) or news (a take on tech news).")
+    p += _check_jobs((section("scout") or {}).get("jobs"))
+    return p
+
+
+def _check_jobs(jobs) -> list[str]:
+    """scout.jobs.priority and scout.jobs.apply (1.5.0)."""
+    if not isinstance(jobs, dict):
+        return []
+    p = []
+    first = jobs.get("priority")
+    if first is not None and (not isinstance(first, list) or not all(isinstance(x, str) and x.strip() for x in first)):
+        p.append("scout.jobs.priority must be a list of roles, like [forward deployed, full stack].")
+    a = jobs.get("apply")
+    if a is None:
+        return p
+    if not isinstance(a, dict):
+        return p + ["scout.jobs.apply must be a block of lines."]
+    if a.get("email") is not None and not isinstance(a.get("email"), bool):
+        p.append("scout.jobs.apply.email must be true or false.")
+    for key, low, high in (("per_day", 0, 20), ("min_fit", 0, 10), ("ready", 0, 10)):
+        v = a.get(key)
+        if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or not low <= v <= high):
+            p.append(f"scout.jobs.apply.{key} must be a number from {low} to {high}.")
+    for key in ("resume", "sign_off"):
+        if a.get(key) is not None and not isinstance(a.get(key), str):
+            p.append(f"scout.jobs.apply.{key} must be text, in quotes.")
+    if isinstance(a.get("resume"), str) and (a["resume"].startswith("/") or ".." in a["resume"]):
+        p.append("scout.jobs.apply.resume must be a file inside Vidur's data folder, like cards/resume.pdf.")
     return p
 
 

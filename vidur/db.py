@@ -192,6 +192,14 @@ MIGRATIONS = [
     """
     ALTER TABLE ig_posts ADD COLUMN channel_ref TEXT;
     """,
+    # 18: his job applications (Vidur 1.5.0): each job Vidur applied to by email, or showed him ready to apply
+    """
+    CREATE TABLE job_apps (
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT, company TEXT, place TEXT, url TEXT, source TEXT,
+        fit REAL, why TEXT, note TEXT, how TEXT NOT NULL, sent_to TEXT, state TEXT NOT NULL, error TEXT,
+        found_at INTEGER, applied_at INTEGER);
+    CREATE INDEX job_apps_by_state ON job_apps (state, applied_at);
+    """,
 ]
 
 

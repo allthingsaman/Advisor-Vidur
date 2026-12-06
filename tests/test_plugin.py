@@ -99,7 +99,7 @@ class Plugin(PluginHome):
                                                   "vidur_ideas", "vidur_learn", "vidur_linkedin", "vidur_numbers",
                                                   "vidur_pack", "vidur_scout", "vidur_today"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
-        self.assertEqual(sorted(self.ctx.commands), ["alerts", "audit", "autodm", "brief", "clip", "clips", "comments",
+        self.assertEqual(sorted(self.ctx.commands), ["alerts", "applied", "audit", "autodm", "brief", "clip", "clips", "comments",
                                                      "daily", "drafts", "fill", "goals", "hitrate", "idea", "ideas", "jobs",
                                                      "learned", "linkedin", "monetise", "news", "pack", "photo", "post",
                                                      "result", "rule", "score", "skip", "target", "titlecheck",

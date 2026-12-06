@@ -127,6 +127,13 @@ def clip_keys(conn) -> Keys:
     return grid([(str(i["n"]), f"vd:cc:{int(last['at'])}:{i['n']}") for i in items], 6)
 
 
+def job_keys(conn) -> Keys:
+    """✅ Applied and ✖ Skip for each ready job of the newest jobs list."""
+    last = db.get_meta(conn, "watch_last:jobs") or {}
+    return [[(f"✅ Applied #{i['n']}", f"vd:ja:{int(i['app'])}"), (f"✖ Skip #{i['n']}", f"vd:jx:{int(i['app'])}")]
+            for i in (last.get("items") or []) if i.get("app")]
+
+
 # --- the cards -----------------------------------------------------------------------------------------------------
 
 def idea_card(settings, conn, idea_id: str) -> Card:
@@ -163,6 +170,10 @@ def queue_card(settings, conn) -> Card:
 
 def clips_card(conn, text: str) -> Card:
     return Card(text, clip_keys(conn))
+
+
+def jobs_card(conn, text: str) -> Card:
+    return Card(text, job_keys(conn))
 
 
 def brief_card(conn, text: str, found: dict, hot: list | None = None) -> Card:
@@ -359,6 +370,20 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         if not value.isdigit() or not extra or int(value) != int(last.get("at") or 0):
             return Reply("This Clip Scout list is old. New list: /clips", alert=True)
         return Reply(button=(f"✓ {extra}", OK), send=[Card(watches.clip(settings, conn, extra, now))])
+
+    if what in ("ja", "jx"):                            # a ready job: he applied, or it is not for him
+        from .scout import apply
+        from .words import cut
+        app = apply.mark(conn, value, "applied" if what == "ja" else "skipped", now) if value.isdigit() else None
+        if app is None:
+            return Reply("This job is no longer in the list. Your applications: /applied", alert=True)
+        name, firm = f"{cut(app['title'] or 'The job', 40)} · {app['company'] or '?'}", cut(app["company"] or "", 24)
+        if app["state"] == "applied":
+            return Reply(f"Noted: you applied to {name}. List: /applied",
+                         row=[(f"✅ Applied{': ' + firm if firm else ''}", OK)])
+        if app["state"] == "skipped":
+            return Reply(f"Skipped: {name}.", row=[(f"✖ Skipped{': ' + firm if firm else ''}", OK)])
+        return Reply("This job is no longer waiting. List: /applied", alert=True)
 
     return Reply("This button is old. Use the command instead.", alert=True)
 

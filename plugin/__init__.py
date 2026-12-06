@@ -814,8 +814,15 @@ def _scout_list(which):
         if which == "clips" and (new or not scout.ran_today(settings, conn, which, now)):
             _say("Clip Scout is looking, one minute…")
         text = scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
-        return buttons.clips_card(conn, text) if which == "clips" else text
+        if which in ("clips", "jobs"):
+            return (buttons.clips_card if which == "clips" else buttons.jobs_card)(conn, text)
+        return text
     return cmd
+
+
+def cmd_applied(settings, conn, home, arg):
+    from vidur.scout import apply
+    return apply.applied_text(settings, conn)
 
 
 def cmd_watches(settings, conn, home, arg):
@@ -902,7 +909,9 @@ COMMANDS = [
     ("clips", _scout_list("clips"), "Clip Scout: the last day's most-viewed clippable videos; /clips new for a new list",
      "[new]"),
     ("news", _scout_list("news"), "Tech news that matters to you; /news new for what came after the last list", "[new]"),
-    ("jobs", _scout_list("jobs"), "New jobs that match your roles and skills; /jobs new for a new look", "[new]"),
+    ("jobs", _scout_list("jobs"), "New jobs for you: applied by e-mail where the ad allows, the rest ready to apply; "
+     "/jobs new for a new look", "[new]"),
+    ("applied", cmd_applied, "The jobs you applied to in the last 14 days, by Vidur's e-mail or by you", ""),
     ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
      "[W1|on|off|time|add|drop]"),
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),

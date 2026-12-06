@@ -303,7 +303,9 @@ linkedin:                                           # built 4 Dec 2026
 scout:                                              # built 4 Dec 2026 (the defaults: settings.py)
   clips: {time: "08:00", categories: [{name: Podcasts, q: "podcast|...", top: 3}, ...], min_score: 7}
   news:  {time: "10:00", top: 7, topics: [AI agents, ...]}
-  jobs:  {on: true, time: "11:00", roles: [full stack, ...], skills: [react, ...], places: [remote, ...]}
+  jobs:  {on: true, time: "11:00", roles: [full stack, ...], skills: [react, ...], places: [remote, ...],
+          priority: [forward deployed, full stack],                     # 1.5.0: these roles come first
+          apply: {email: true, per_day: 5, min_fit: 7, ready: 4, resume: cards/resume.pdf, sign_off: "..."}}
 # Your own keyword watches (W1, W2 …) and changes made with /watches live in the database, not here.
 ```
 
@@ -314,7 +316,7 @@ scout:                                              # built 4 Dec 2026 (the defa
 | **content** | The morning brief; *"ideas do"*; *"G1 ka pack banao"*; *"audit karo"* | Idea cards, format advice, video packs, the weekly content plan |
 | **publish** | Something worth posting happened; *"LinkedIn ke liye kuch likho"*; a voice note with a thought | Drafts in your LinkedIn voice, the queue |
 | **business** | Sunday's review; *"is hafte ka hisaab do"*; *"ye karu ya wo?"* | The scoreboard, progress on goals, a clear recommendation |
-| **scout** | Clip Scout; tech news; jobs; any new watch | Short ranked lists |
+| **scout** | Clip Scout; tech news; jobs (applied to by e-mail where the ad allows, the rest ready to apply, 1.5.0); any new watch | Short ranked lists |
 | **setup** | The first meeting; any settings change | A summary to confirm |
 | **learn** | Your corrections ("ye AI jaisa laga"); your marks and picks; your results | Rules in every prompt of their place, Clip Scout tuned to your picks, the LinkedIn writer told what did best; all shown by `/learned` (built 4 Dec 2026 as the tool `vidur_learn` and the commands `/rule`, `/learned`, `/clip`) |
 

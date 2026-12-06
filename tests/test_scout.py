@@ -222,21 +222,25 @@ class Jobs(Base):
     def test_only_jobs_that_fit_once_each(self):
         self.boards()
         text, new = watches.run(self.settings, self.conn, None, None, self.w, NOW)
-        for kept in ("Senior Full Stack Engineer · Acme", "Data Engineer", "Backend Engineer (Python) · Kite",
+        for kept in ("Senior Full Stack Engineer · Acme", "Backend Engineer (Python) · Kite",
                      "Full Stack Developer · Nova", "Backend Engineer · acme"):
             self.assertIn(kept, text)
-        for gone in ("Staff Backend", "Backend Developer", "remotive.example/5"):
+        for gone in ("Staff Backend", "Backend Developer", "remotive.example/5",
+                     "Data Engineer"):                    # 5 fit, but a list has scout.jobs.apply.ready (4) at most
             self.assertNotIn(gone, text)
         self.assertEqual(text.count("Senior Full Stack Engineer"), 1, "the same job on two boards comes once")
-        self.assertIn("source: Remote OK", text)
+        self.assertIn("READY FOR YOU (4)", text)
+        self.assertIn("· Remote OK", text)
         self.assertIn("$50000–$80000", text)
         self.assertIn("Noida, India", text)
-        self.assertIn("Vidur never applies", text)
+        self.assertIn("The AI check did not run today", text)
         self.assertEqual(new, 6, "5 jobs, one of them on two boards")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM job_apps WHERE state = 'ready'").fetchone()[0], 4)
+        self.assertEqual([i["n"] for i in db.get_meta(self.conn, "watch_last:jobs")["items"]], [1, 2, 3, 4])
 
         again, new = watches.run(self.settings, self.conn, None, None, self.w, NOW + 3600)
         self.assertEqual(new, 0)
-        self.assertIn("No new job has matched", again)
+        self.assertIn("No new job has fit", again)
 
     def test_a_board_that_is_down_is_named(self):
         self.boards(remotive_status=500)
