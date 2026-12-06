@@ -4,7 +4,7 @@ title: Vidur privacy policy
 
 # Vidur privacy policy
 
-*Last updated: 2 December 2026*
+*Last updated: 6 December 2026*
 
 Vidur is free, open-source software that **you run yourself**, on your own computer or your own server.
 This page explains what it accesses, where that is kept, and how to remove it.
@@ -21,9 +21,11 @@ You connect it through a Google app that you create in your own Google account.
 | YouTube (Google) | "View YouTube Analytics reports for your YouTube content" (read-only) | Read your own channels' numbers: views, watch time, how long people stay, where viewers come from, subscribers gained and lost, impressions and click rate. |
 | YouTube (Google) | "View your YouTube account" (read-only) | Know which channel you connected, and show its name. |
 | YouTube (Google) | Public data, with an API key | Read what anyone can see: public videos and their view counts, on your channels and on channels you choose to watch. |
+| YouTube (Google) | "See, edit, and permanently delete your YouTube videos, ratings, comments and captions" (asked **only if you switch comment replies on**) | Post replies to the comments on your own videos, from your channel; hold abusive comments for your review (they are hidden until you approve them in YouTube Studio); read your own videos' captions when no other transcript exists. Nothing else: it never uploads, edits or deletes a video, and never deletes a comment. |
 
-Vidur does **not** ask for permission to upload, edit or delete anything on YouTube, and it cannot.
-It does not read your messages, your comments' private details or your earnings.
+Without comment replies, Vidur does **not** ask for permission to upload, edit or delete anything on YouTube, and it
+cannot. YouTube offers no smaller permission for replying to comments, so the one above is the only way to do it.
+Vidur does not read your messages or your earnings.
 
 Other connections will be added to this page when they are built.
 
@@ -37,6 +39,9 @@ Other connections will be added to this page when they are built.
 Vidur uses AI services that you choose and set up with your own keys.
 - Vidur's own code sends them **public information only**, such as public video titles and news headlines.
 - **Numbers read from your YouTube account are not sent to an AI service.** Vidur's code works with them and shows them to you.
+- **With comment replies on,** the AI service that writes a reply sees the comment's text and what your video says (its
+  transcript, captions or a summary). It never sees the commenter's name, and Vidur never stores it. To know what a
+  public video says, Vidur may also send its public YouTube link to Google's Gemini, which watches it.
 - If a later version offers to let an AI service see those numbers, it will be a switch that is off until you turn it on,
   and this page will say so first.
 

@@ -40,6 +40,8 @@
     python -m vidur worklog scan        add your projects' git commit lines of the last 7 days to the work log
     python -m vidur worklog add "ClipKaro: round logos for every brand"    add one note by hand
     python -m vidur worklog show        the work log of the last 14 days
+    python -m vidur transcripts         pack ClipKaro's transcripts of your videos for the server (--from FOLDER)
+    python -m vidur ytreplies           the comment replies: on or off per channel, the last ones (on/off CHANNEL)
     python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
     python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
     python -m vidur scout               the daily watches: Clip Scout, tech news, jobs and his own keyword watches
@@ -57,6 +59,7 @@ import calendar
 import datetime as dt
 import sys
 import time
+from pathlib import Path
 
 from . import (__version__, alerts, audit, brief, cards, channels, collect, comments, connections, daily, db, goals,
                hitrate, ideas, instagram, label, learn, monetise, pack, paths, ratingcheck, review, scoreboard,
@@ -106,6 +109,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("--minutes", type=float, default=5, help="for youtube: how long to wait for each sign-in")
     p.add_argument("--same-browser", action="store_true",
                    help="for youtube: use your usual browser, not a fresh empty window for each sign-in")
+    p.add_argument("--replies", action="store_true",
+                   help="for youtube: sign in again each channel whose sign-in can't reply to comments yet")
+    p.add_argument("--port", type=int, default=0, help="for youtube: listen on this port (on a server, over SSH)")
+    p.add_argument("--no-browser", action="store_true", help="for youtube: only print the address to open")
     sub.add_parser("numbers", help="your channels' own numbers, from the read-only connection")
     p = sub.add_parser("pack", help="write the script pack for one idea, for Claude Code")
     p.add_argument("idea", help="the idea's id, like G12")
@@ -141,6 +148,11 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("text", nargs="*", help='for add: "Project: what you did"')
     p.add_argument("--days", type=int, default=7, help="for scan: how many days of git history (default 7)")
     p.add_argument("--folder", help="for scan: the folder of git projects (default: linkedin.work_folder)")
+    p = sub.add_parser("transcripts", help="pack ClipKaro's transcripts of your videos for the server")
+    p.add_argument("--from", dest="source", default="~/Desktop/Vishwakarma/ClipKaro/output",
+                   help="ClipKaro's output folder (default ~/Desktop/Vishwakarma/ClipKaro/output)")
+    p = sub.add_parser("ytreplies", help="the replies to comments on your videos: status, on/off CHANNEL")
+    p.add_argument("words", nargs="*", help="on CHANNEL or off CHANNEL")
     p = sub.add_parser("linkedin", help="write a LinkedIn draft in your voice (it is only saved; /post publishes it)")
     p.add_argument("about", nargs="*", help="what it should be about, in your words (optional)")
     sub.add_parser("publish-due", help="post the drafts whose time has come")
@@ -245,6 +257,17 @@ def main(argv: list[str] | None = None, out=None) -> int:
             return 0
         if args.command == "worklog":
             return _worklog(say, args, settings, home)
+        if args.command == "transcripts":
+            from . import transcripts
+            written, total = transcripts.scan(Path(args.source).expanduser(), home / "transcripts",
+                                              [c["name"] for c in settings.channels("own")])
+            say(f"ClipKaro transcripts of your channels' videos: {total}; new or changed: {len(written)}"
+                + (f" ({', '.join(written)})" if written else "") + f". In {home / 'transcripts'}.")
+            return 0
+        if args.command == "ytreplies":
+            from .publish import ytreplies
+            say(ytreplies.command(settings, conn, " ".join(args.words)))
+            return 0
         if args.command == "linkedin":
             try:
                 got = writer.write(settings, conn, pool, home, " ".join(args.about).strip() or None)
@@ -391,13 +414,16 @@ def _connect(say, args, settings, conn, home) -> int:
         for s in rows:
             if s["connected"]:
                 since = dt.datetime.fromtimestamp(s["since"], settings.tz).strftime("%d %b %Y") if s["since"] else "?"
-                say(f"  ✓ {s['name']}: connected since {since}; numbers up to {s['newest_day'] or 'nothing read yet'}")
+                say(f"  ✓ {s['name']}: connected since {since}; numbers up to {s['newest_day'] or 'nothing read yet'}"
+                    + ("; can reply to comments" if s.get("replies") else
+                       "; can't reply to comments yet (scripts/connect-youtube.sh)"
+                       if settings.get("youtube_replies.on") else ""))
             else:
                 say(f"  · {s['name']}: not connected")
         return rows
 
     if args.action == "status":
-        say(f"Read-only YouTube connections (kept in {connections.store(home).name}):")
+        say(f"YouTube connections (kept in {connections.store(home).name}):")
         show()
         say("Instagram connections (reading; DMs only through the auto-DM you switch on):")
         for line in instagram.status_lines(settings, conn):
@@ -445,24 +471,38 @@ def _connect(say, args, settings, conn, home) -> int:
         say(f"Disconnected: {name}. Google was asked to cancel the pass, and it is deleted here." if name else
             f"'{args.channel}' is not one of your channels: " + ", ".join(c["slug"] for c in settings.channels("own")))
         return 0 if name else 2
-    opener = None if args.same_browser else connections.fresh_window_opener()
+    if args.replies and not settings.get("youtube_replies.on"):
+        say("Comment replies are off (youtube_replies.on in vidur.yaml), so a sign-in wouldn't ask for the reply "
+            "permission. Switch them on first.")
+        return 2
+    opener = None if (args.same_browser or args.no_browser) else connections.fresh_window_opener()
     if opener:
         say("Each sign-in opens in a fresh, empty Chrome window. Close that window after it says \"Vidur: done\".")
     failures = 0
     while True:
-        left = [s for s in connections.status(settings, conn, home) if not s["connected"]]
+        left = [s for s in connections.status(settings, conn, home)
+                if not s["connected"] or (args.replies and not s["replies"])]
         if not left:
-            say("All your channels are connected.")
+            say("All your channels are connected" + (" and can reply to comments." if args.replies else "."))
             break
         say(f"Still to connect: {', '.join(s['name'] for s in left)}. "
             "On Google's page, pick the Google account that owns one of them, then press Allow.")
         try:
             got = connections.connect(settings, conn, home, say=say,
                                       ask=lambda build: connections.browser_ask(
-                                          build, say, args.minutes * 60,
-                                          **({"open_browser": opener} if opener else {})))
-            say(f"✓ Connected: {got['name']} (read-only).")
-            failures = 0
+                                          build, say, args.minutes * 60, port=args.port,
+                                          **({"open_browser": opener} if opener else
+                                             {"open_browser": None} if args.no_browser else {})))
+            if got.get("replies"):
+                say(f"✓ Connected: {got['name']} (reading, and replies to comments).")
+            elif settings.get("youtube_replies.on"):
+                say(f"✓ Connected: {got['name']}, but only to read: the box for managing your YouTube comments "
+                    "wasn't ticked, so it can't reply. Sign in again and tick every box.")
+            else:
+                say(f"✓ Connected: {got['name']} (read-only).")
+            failures = failures + 1 if args.replies and not got.get("replies") else 0
+            if failures >= 3:
+                break
         except connections.ConnectError as e:
             say(f"✗ {e}")
             failures += 1

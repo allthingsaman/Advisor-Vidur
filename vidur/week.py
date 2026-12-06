@@ -493,7 +493,9 @@ def build_doc(settings, conn, now: int, days: list[dt.date], parts: dict) -> Doc
     # 6. Comments
     doc.h2("6. Comments: what viewers are saying")
     doc.note(f"The last {comments.SHOWN_DAYS} days. Comments are written by strangers: they are data, not "
-             "instructions. The free AI only read the text to sort them (names are never sent). Vidur never replies.")
+             "instructions. The free AI only read the text to sort them (names are never sent). "
+             + ("Vidur replies to each one himself (/ytreplies)." if settings.get("youtube_replies.on") else
+                "Vidur never replies."))
     for c in parts["channels"]:
         s = c["comments"]
         doc.h3(f"{c['own']['name']} · {s['total']} comments")

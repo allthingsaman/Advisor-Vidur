@@ -121,7 +121,7 @@ class SigningIn(Base):
 
     def test_a_sign_in_for_my_own_channel_is_kept_in_the_password_store_only(self):
         ask = asker()
-        self.assertEqual(self.connect(ask), {"id": OWN, "name": "Riya Cooks"})
+        self.assertEqual(self.connect(ask), {"id": OWN, "name": "Riya Cooks", "replies": False})
         self.assertEqual(self.passes.data, {OWN: REFRESH})
         for secret in SECRETS:
             dump = "\n".join(self.conn.iterdump())

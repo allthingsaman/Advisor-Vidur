@@ -15,7 +15,7 @@ Vidur lives on your Telegram. He has four jobs:
 |---|---|---|
 | **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | Steps 1–2 |
 | **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 (built 3 Dec 2026; Instagram waits for your sign-in) |
-| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post` | Built 4 Dec 2026 (step 4) |
+| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post`; replies to your YouTube comments (1.8.0) | Built 4 Dec 2026 (step 4) |
 | **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | Step 5 |
 
 Behind all four: **he learns** from your marks and results, and **everything about you is a setting**.
@@ -33,6 +33,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/week` | The plan for the next 7 days as a file: what to make each day and when to post it (it also comes every Saturday at 7 PM; built 3 Dec 2026) |
 | `/audit gaming` | The channel's last 28 days, ending in one fix |
 | `/comments` | What viewers asked for, corrected and asked in your comments |
+| `/ytreplies`, `/ytreplies off gaming` | Vidur's replies to your YouTube comments: each channel's state, the last day, the last replies; stop or start one channel (1.8.0) |
 | `/hitrate` | Did the ideas you took become videos, and did they hit |
 | `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026). Since 1.4.0 each channel comes in short blocks with bullets: Yesterday, Goal by 1 Feb (now → at this pace, ✅ or ❌), Today, then Google's late numbers |
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
@@ -110,7 +111,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
   YouTube hasn't found it an audience yet), and one fix from the free AI. A video under 100 engaged views waits until
   day 7; up to 3 videos a day.
 - **A channel audit** with one fix per channel, **comments** turned into ideas ("viewers ne maanga"), and **Vidur's hit rate**
-  (sections 13 to 15). Reply drafts for comments are not built: Vidur never replies to a comment.
+  (sections 13 to 15). Since 1.8.0 he also replies to your comments by himself (Job 3, "Replies to your YouTube comments").
 
 ### Format advice: what the numbers say about a Shorts-first plan
 **For your goal, Shorts first is the right call:** Shorts are how new viewers find a channel. Three things from the 2026 data to keep in mind:
@@ -323,6 +324,27 @@ last 24 hours:
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
   **`/skip 3`** drops it. `/post` refuses a draft you haven't seen, or one that changed after you saw it.
 
+### Replies to your YouTube comments (1.8.0, 6 Dec 2026)
+- **Your wish:** every comment on your Shorts and long videos, on all your channels, gets a reply in the commenter's
+  language, starting with their handle, with no approval needed.
+- **How a reply is made:** Vidur reads new comments every 30 minutes. Each one gets a reply 10 to 60 minutes after it
+  was written, in its own language (Hindi in Hindi letters, Hinglish, or English), in your way of talking (learnt from
+  your own transcripts), and it starts with the viewer's @handle (added by code; the AI never sees the name). At most
+  15 an hour and 150 a day for all channels, and at most 2 of his replies in one thread: a viewer who answers back gets
+  one more.
+- **He knows the video:** first the transcript ClipKaro made when it clipped the video (the laptop sends new ones to the
+  server every hour), then Gemini watching the public video, and YouTube's captions only last. A comment on a Short is
+  answered from the matching part of the full video, found from the full video's link in the Short's description.
+- **What gets no reply:** abusive comments (also held for review, so they're hidden from the video), comments with
+  someone else's link or self-promotion, and threads you already answered yourself.
+- **Checked by code before it goes:** the right language and letters, 200 characters at most, no links, hashtags,
+  prices, dates or promises, and never the same reply twice. **Read back after posting:** if YouTube hid a reply, that
+  channel stops for the day and you're told.
+- **On the first start** only the last 3 days' comments get replies, and you get one line per channel. `/ytreplies`
+  shows the last day and the last replies; `/ytreplies off gaming` stops one channel. The 9 AM report gets a line.
+- **What it needs:** the reply permission on your Google app and one more sign-in per channel. Google's free points
+  allow about 190 replies a day for all channels together; Vidur keeps to 150.
+
 ### The Intelligent auto-DM, Instagram reels (built 4 Dec 2026; intelligent in 0.17.0, 5 Dec 2026)
 - **Your wish:** for a reel like the Oracle free server guide, everyone who asks gets your DM with the link while you
   sleep, and every other comment gets the right answer: a thank-you, a short reply, or hidden.
@@ -499,6 +521,7 @@ code with any of them, and runs without them.*
 | `/linkedin`, `/photo 7`, `/fill 7 …`, `/result 7 …`, `/linkedin_numbers` | A LinkedIn draft, your screenshot on it, your answer to its gap, its numbers, LinkedIn's numbers file (Vidur's) |
 | `/monetise`, `/studio gaming 12 lakh shorts` | The road to YouTube's earning bar; Studio's own numbers, once a week (Vidur's) |
 | `/applied`, `/applied reply 12` | Your applications, follow-ups and reply rate; a reply you got (Vidur's) |
+| `/ytreplies`, `/ytreplies off gaming` | The replies to your YouTube comments; one channel's switch (Vidur's) |
 | `/approve`, `/deny` | Allow or refuse a risky action |
 | `/memory pending` | What Vidur wants to remember; then approve or reject |
 | `/voice on`, `/voice off` | Voice replies |
@@ -511,7 +534,7 @@ code with any of them, and runs without them.*
 | He won't | Why |
 |---|---|
 | Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, each after a preview you can skip, and your own new uploads (1.4.0) (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
-| Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit |
+| Comment, like or message as you on his own, except where you said so | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit. The YouTube comment replies (1.8.0, your word: "it should don't need my approval") answer only comments on your own videos, through YouTube's own API, paced, each reply different and read back; a channel whose reply YouTube hides stops for the day |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
 | Apply for a job through a job site, or e-mail anyone without your tap | Job sites forbid programs that apply. He applies only where a job ad asks for an e-mail, from your Gmail, once you turned it on (your word, 6 Dec 2026); the rest wait for your click. Any other e-mail goes only on your ✉ Send tap, and only to an address you typed (your choice, 6 Dec 2026) |
 | Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the connections you make) |

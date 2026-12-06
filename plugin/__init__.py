@@ -838,6 +838,12 @@ def cmd_studio(settings, conn, home, arg):
     return problem or monetise.save_studio(settings, conn, channel, rest)
 
 
+def cmd_ytreplies(settings, conn, home, arg):
+    """/ytreplies: the replies to comments on his videos; /ytreplies off gaming, /ytreplies on gaming."""
+    from vidur.publish import ytreplies
+    return ytreplies.command(settings, conn, arg, int(time.time()))
+
+
 def cmd_week(settings, conn, home, arg):
     _say("Making the week's plan (a minute or two)...")
     pool = keys.KeyPool.from_env(settings, conn)
@@ -992,6 +998,8 @@ COMMANDS = [
     ("week", cmd_week, "The plan for the next 7 days, as a file (it also comes every Saturday at 7 PM)", ""),
     ("audit", cmd_audit, "Each channel's last 28 days, ending in one fix; /audit gaming for one", "[channel]"),
     ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
+    ("ytreplies", cmd_ytreplies, "Vidur's replies to your YouTube comments: the last day, the last replies; "
+     "/ytreplies off gaming", "[on|off channel]"),
     ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
     ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
     ("monetise", cmd_monetise, "YouTube's bars per channel (by 31 Jan, from 1 Feb, fan funding), the date at this "

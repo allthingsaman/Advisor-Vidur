@@ -309,6 +309,15 @@ scout:                                              # built 4 Dec 2026 (the defa
           fde: true, hn: true, experience_years: 2.5,                   # 1.7.0: FDE boards, HN's thread, "stretch"
           apply: {email: true, per_day: 5, min_fit: 7, ready: 4, resume: cards/resume.pdf, sign_off: "..."}}
 # Your own keyword watches (W1, W2 …) and changes made with /watches live in the database, not here.
+youtube_replies:                                    # 1.8.0: replies to your YouTube comments (needs the reply permission)
+  on: true
+  channels: []                                      # empty: all your own channels
+  delay_minutes: [10, 60]                           # each reply 10 to 60 minutes after the comment
+  max_per_hour: 15
+  max_per_day: 150
+  per_thread: 2
+  backlog_days: 3                                   # the first start answers the last 3 days' comments
+  hide_abuse: true
 ```
 
 ### 8.3 Skills
@@ -365,6 +374,7 @@ and how much of each free limit was used today.
 | Every hour, 6 AM–9 PM | Collect (and the Studio nudges for a new long video, 1.7.0) | A: script only |
 | 6:30 AM | **The health card**, only when something is wrong (1.7.0) | A: script only |
 | 12:20 PM | **The 72-hour check** on new videos (1.7.0) | A: script, plus one small AI call per video for the fix |
+| Every 10 minutes, day and night | **Replies to your YouTube comments** (1.8.0): new comments read every 30 minutes, each reply 10 to 60 minutes after its comment, read back after posting | A: script, plus one AI call per reply (and a card, or Gemini watching, for a video with no memory yet) |
 | Every few minutes | Publish any post you scheduled for now, and each Instagram post at its time | A: script only |
 | An hour before each Instagram post (each account's own times, three a day) | **The post and its preview card** with Post now and Skip (built 5 Dec 2026) | A: script, plus two small AI calls and one web search |
 | 7:00 PM | **The day's LinkedIn draft card** with Post and Skip (built 5 Dec 2026) | A: script, plus the writer and the checker |

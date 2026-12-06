@@ -253,6 +253,8 @@ def text(settings, conn, now: int | None = None, channel: dict | None = None) ->
         if s["questions"]:
             out.append("Questions:")
             out += [f"- {x['note']} (video: {x['video']})" for x in s["questions"][:3]]
+    replies = ("Vidur replies to every comment himself: /ytreplies." if settings.get("youtube_replies.on") else
+               "Vidur never replies: the answers are yours to give.")
     out += ["", f"When {settings.get('comments.idea_asks')} or more viewers ask for the same topic, it becomes an "
-                "idea. Vidur never replies: the answers are yours to give."]
+                f"idea. {replies}"]
     return "\n".join(out)

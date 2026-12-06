@@ -145,3 +145,19 @@ instagram:
       days: 2                # it stops this many days after you switch it on (at most 30)
       until: ""              # optional: an earlier end, your time, like "2026-12-11 09:00"
       max_per_hour: 120      # optional: a lower ceiling than autodm_defaults.max_per_hour
+
+# Replies to the comments on your YouTube channels (1.8.0). Needs the reply permission on your Google app and one more
+# sign-in per channel (scripts/connect-youtube.sh). Each reply is in the commenter's language and starts with their
+# @handle; abusive comments get none and are held for review. /ytreplies off gaming stops one channel.
+youtube_replies:
+  on: false
+  channels: []               # empty: all your own channels; or names like [Riya Cooks]
+  delay_minutes: [10, 60]    # each reply goes this many minutes after the comment (a random time in between)
+  max_per_hour: 15           # for all channels together
+  max_per_day: 150           # Google's free points allow about 190 replies a day (50 points each)
+  per_thread: 2              # Vidur's replies in one thread at most (a viewer who answers back gets one more)
+  backlog_days: 3            # on the first start, replies go to the comments of these last days
+  hide_abuse: true           # hold abusive comments for review (hidden from the video)
+  read_minutes: 30           # how often new comments are read
+  points_per_day: 8000       # of Google's 10,000 a day: past this, no more replies or hides until Google's new day
+  video_model: gemini-3.5-flash   # the Gemini model that watches a public video with no transcript

@@ -225,6 +225,24 @@ MIGRATIONS = [
     ALTER TABLE job_apps ADD COLUMN outcome TEXT;
     ALTER TABLE job_apps ADD COLUMN outcome_at INTEGER;
     """,
+    # 22: replies to the comments on his videos (Vidur 1.8.0). video_memory: what each of his videos says (ClipKaro's
+    # transcript, Gemini watching it, or YouTube's captions) and its short card; a Short made from a longer video
+    # points to it (parent_id) with its own words (part). yt_replies: each comment Vidur answered, hid or left, with
+    # its text (never the writer's name: `who` is a short one-way code of the writer's channel, to know the same
+    # person answered back).
+    """
+    CREATE TABLE video_memory (
+        video_id TEXT PRIMARY KEY, channel_id TEXT, title TEXT, source TEXT, transcript TEXT, clips TEXT, card TEXT,
+        parent_id TEXT, part TEXT, made_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, tried_at INTEGER,
+        problem TEXT, file_mtime INTEGER);
+    CREATE TABLE yt_replies (
+        comment_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, channel_id TEXT NOT NULL, video_id TEXT, text TEXT,
+        round INTEGER NOT NULL DEFAULT 1, who TEXT, state TEXT NOT NULL, why TEXT, due_at INTEGER, tries INTEGER
+        NOT NULL DEFAULT 0, reply_id TEXT, reply TEXT, posted_at INTEGER, checks INTEGER NOT NULL DEFAULT 0,
+        published_at INTEGER, seen_at INTEGER NOT NULL);
+    CREATE INDEX yt_replies_by_state ON yt_replies (state, due_at);
+    CREATE INDEX yt_replies_by_thread ON yt_replies (thread_id);
+    """,
 ]
 
 

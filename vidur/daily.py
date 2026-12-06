@@ -21,6 +21,7 @@ import time
 
 from . import audit, channels as channels_mod, db, report
 from .collect.analytics import ad_bar
+from .publish import ytreplies
 from .settings import parse_date
 from .timing import time_label
 from .week import day_label
@@ -307,6 +308,10 @@ def text(settings, conn, pool=None, now: int | None = None, use_ai: bool = True)
         lines = channel_text(facts(settings, conn, own, now))
         blocks.append(f"{n}. " + "\n".join(lines))
     body = f"\n\n{DIVIDER}\n\n".join(blocks)
+    start = int(dt.datetime.combine(today - dt.timedelta(days=1), dt.time(), settings.tz).timestamp())
+    replies = ytreplies.day_line(settings, conn, start, start + 86400)
+    if replies:
+        body += f"\n\n{replies}"
     note = ("Google's numbers come 2-3 days late; yesterday's views are Vidur's own hourly count. "
             "Pace = the last 7 days' average: an estimate, not a promise.")
     top = report.advice(settings, pool, body, system=DAILY_SYSTEM, label="The report") if use_ai else ""

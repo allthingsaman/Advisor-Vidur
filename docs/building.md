@@ -117,6 +117,8 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/videocheck.py` | **The 72-hour check** (1.7.0): each new video 3 to 7 days after it went up, against his own usual; one diagnosis and one fix (section 3.9) |
 | `vidur/health.py` | **The daily health card** (1.7.0): timed jobs, AI keys, YouTube and Meta limits, sign-ins, the machine, the scouts, Hermes' version; silent when all is well (section 3.9) |
 | `vidur/scout/hn.py`, `vidur/scout/followup.py` | Hacker News' monthly "Who is hiring?" thread as a job source; follow-ups on his applications (1.7.0, section 3.9) |
+| `vidur/publish/ytreplies.py` | **Replies to his YouTube comments** (1.8.0): reads new comments every 30 minutes, sorts them by code, waits 10 to 60 minutes, writes each reply with the AI from the video's memory, posts it with the viewer's @handle, reads it back (section 3.10) |
+| `vidur/videomemory.py`, `vidur/transcripts.py` | **What each video says** (1.8.0): ClipKaro's transcripts sent from the laptop, Gemini watching a public video, or its captions; a Short matched to its part of the full video (section 3.10) |
 | `vidur/publish/linkedin_file.py`, `vidur/publish/nudges.py` | LinkedIn's own analytics file (.xlsx, read with the standard library); the Studio nudges after a long upload (1.7.0, section 3.9) |
 | `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
 | `vidur/instagram.py` | **Instagram** (Meta's "Instagram API with Unified Login", `graph.facebook.com`, since 0.16.0: newer Meta apps can't use the older Instagram Login): the sign-in starts from the Login URL he copies from Meta's dashboard (`instagram.login_url`), the address is pasted back, and it runs on the server; the pass is a system-user token that never expires; a daily read of followers, views, reach and each recent post (views and reach need `instagram_manage_insights` in the login configuration) |
@@ -130,7 +132,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 646 tests with made-up sample data (6 Dec 2026, Vidur 1.7.0) |
+| `tests/` | 648 tests with made-up sample data (6 Dec 2026, Vidur 1.8.0) |
 
 **By hand, from this folder:**
 ```
@@ -164,6 +166,10 @@ python -m vidur publish-due                   post the timed drafts whose time h
 python -m vidur scout [clips|news|jobs|W1]    the watches, or one watch's list now (nothing sent or remembered; --no-ai)
 python -m vidur learned | rule ["place: words"]   what Vidur learned; your rules (rule drop N, rule on N)
 scripts/worklog.sh sync | install | status | remove        the work log: read git history, send it to the server (daily 18:30)
+scripts/transcripts.sh sync | install | status | remove    ClipKaro's transcripts: pack them, send them to the server (hourly)
+scripts/connect-youtube.sh [status]          sign the channels in again with the reply permission (runs on the server)
+python -m vidur transcripts --from <folder>   pack ClipKaro's transcripts of your own videos into private/transcripts/
+python -m vidur ytreplies [on|off CHANNEL]    the comment replies' state; switch one channel
 python3 scripts/send-keys.py NAME ...         send named keys from your key file to the server (names only on screen)
 python -m unittest          all tests: no internet, no keys, about two seconds
 scripts/laptop-timer.sh install | status | now | remove     the twice-a-day collect on a laptop
@@ -195,6 +201,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | **Vidur's own posts** (`scripts/server/vidur_social.py`) | Hermes timed job `vidur-social`, every 5 minutes, 8 AM to 10 PM (made 5 Dec 2026 with `--no-wrap-response`) | An hour before each Instagram posting time, the post and its preview card (with Skip); at 7 PM the day's LinkedIn draft card. Prints only when a slot gets no post, there is no LinkedIn draft, or the setup misses something (once a day) (section 3.6) |
 | **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
 | **The health card** (`scripts/server/vidur_health.py`) | Hermes timed job `vidur-health`, 6:30 AM (1.7.0, made with `--no-wrap-response`) | Checks the timed jobs, Hermes' cron doctor and incidents, the AI keys, YouTube and Meta limits, the sign-ins, the disk and memory, the scouts and Hermes' version. Sends a card only when something is wrong (section 3.9) |
+| **Comment replies** (`scripts/server/vidur_ytreplies.py`) | Hermes timed job `vidur-ytreplies`, every 10 minutes, day and night (1.8.0, made with `--no-wrap-response`) | Reads each channel's new comments every 30 minutes, posts the replies that are due, reads back the ones posted, and makes the memory of new uploads. Prints only the first-start line per channel, a channel paused or a missing permission (section 3.10) |
 | **The 72-hour check** (`scripts/server/vidur_videocheck.py`) | Hermes timed job `vidur-videocheck`, 12:20 PM (1.7.0, made with `--no-wrap-response`) | Up to 3 of his new videos that are 3 to 7 days old: a card each with the diagnosis and one fix. Nothing due, no message (section 3.9) |
 | **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points). After the jobs list come the day's follow-up cards on his applications (1.7.0) |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2.3 ([persona.md](persona.md), section 9; 2.3 is the auto-DM's publish rule, sent with it). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
@@ -250,13 +257,14 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/news`, `/news new` | Tech news (10 AM) |
 | `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM): applied to by e-mail where the ad allows, the rest ready to apply with ✅ Applied / ✖ Skip (section 3.7) |
 | `/applied`, `/applied reply 12` | The jobs you applied to in the last 14 days, how each ended, and your reply rate per source; job 12 replied (1.7.0) |
+| `/ytreplies`, `/ytreplies off gaming`, `/ytreplies on gaming` | Vidur's replies to your YouTube comments: each channel's state, the last day, the last replies; one channel's switch (1.8.0, section 3.10) |
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
 | `/autodm`, `/autodm <reel link>`, `/autodm off <reel link>`, `/autodm oracle`, `/autodm oracle on`, `/autodm oracle off`, `/autodm all off` | The Intelligent auto-DMs: the list with Stop buttons, start one from a reel's link, how one is going, and your switch (section 3.5) |
 | `/watches` | Every watch with its time and state; `/watches off clips`, `/watches time news 9:30am`, `/watches add GTA 6 9am` (starts at once), `/watches W1` (its list), `/watches drop W1` |
 
-*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 34 sit at the top of Telegram's "/" menu**
+*(Hermes already has a `/queue` command, so Vidur's list is `/drafts`; it has `/learn`, so Vidur's is `/learned`.)* **All 35 sit at the top of Telegram's "/" menu**
 (his wish, 3 Dec 2026). Two things make that work: Hermes' setting `platforms.telegram.extra.command_menu.priority`
 lists them first (the menu holds 60 entries, and Hermes' own commands would fill it), and every command's value is
 written as optional (`[N]`, `[id]`), because Hermes leaves a `<N>` command out of the menu. Sent without a value,
@@ -296,7 +304,7 @@ Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end
 The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`. Vidur 1.1.1 (5 Dec) put `/fill` after `/skip`
 (backup `config.yaml.before-fill`). Vidur 1.5.0 (6 Dec) put `/applied` after `/jobs` (backup `config.yaml.before-applied`).
 Vidur 1.7.0 (6 Dec) put `/studio` after `/monetise` and `/linkedin_numbers` after `/result` (backup
-`config.yaml.before-1.7.0`).
+`config.yaml.before-1.7.0`). Vidur 1.8.0 (6 Dec) put `/ytreplies` after `/comments` (backup `config.yaml.before-1.8.0`).
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.
@@ -677,6 +685,71 @@ plain code unless it says the AI; tests in brackets.
     calls (`GRAPH_HOUR_SAFE`), before Meta's 200. YouTube: a search costs no points from the main pool, only from
     `limits.youtube.searches_per_day` (90 since 1.7.0), as Google's own search allowance now works.
 
+### 3.10 Version 1.8.0 (6 Dec 2026): replies to his YouTube comments
+
+His words: reply to every comment on Shorts and long videos, on all his channels, in the commenter's language, starting
+with their handle; "it should don't need my approval". His choices: abusive comments skipped and hidden, the first
+start goes back 3 days, at most 2 replies per thread, a reply read back after posting, and the reply's context in this
+order: ClipKaro's transcript, then Gemini watching the video, then YouTube's captions last ("50% of the captions are
+incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
+
+1. **The permission.** `connections.REPLY_SCOPE` (`youtube.force-ssl`) is asked only when `youtube_replies.on`; the
+   permissions Google gave are kept with the sign-in (`connection:youtube:<id>` → `scopes`). `can_reply` says if a
+   channel may reply; a 403 `insufficientPermissions` takes the permission off (`no_reply_scope`) and he is told.
+   `scripts/connect-youtube.sh` runs `connect youtube --replies --port 8765 --no-browser` **on the server** through an
+   SSH tunnel, and opens each Google page on the laptop in a fresh empty Chrome window: the passes never reach the laptop.
+2. **Reading** (`ytreplies.read_channel`, every `read_minutes`, 30). `commentThreads.list` with
+   `allThreadsRelatedToChannelId`, newest first, up to 3 pages, read with the plain key (1 point a page). The first
+   read goes back `backlog_days` (3); later reads go back to the last read less 6 hours, and never further than the
+   first day's backlog after days switched off. Each new comment gets one row in `yt_replies`; its writer is kept as a
+   sha256 hash code of their channel id (`who`), never a name. His own comments are left out, and a thread he has
+   already answered himself is `skipped`.
+3. **Sorting** (`judge`, the Instagram sorter's own rules from `autodm_sort.py`): abuse → state `abuse`, held for review
+   with `comments.setModerationStatus` (`heldForReview`, 50 points) when `hide_abuse`; someone else's link or
+   self-promotion → `skipped`; everything else → `planned`, due `delay_minutes` (10 to 60) after it was written, at
+   least a minute from now. A comment older than that (the first day's) is spread over the next hour.
+4. **The video's memory** (`videomemory.ensure`, table `video_memory`). A long video: ClipKaro's transcript when the
+   laptop sent one (`source` `clipkaro`), a short card from it by the checker; else Gemini watches the public video
+   (`file_data.file_uri` = the watch link; `video_model`, `gemini-3.5-flash`; at most 7 hours of video a day against
+   the free 8, kept in meta `video_memory_gemini`; source `gemini`); else its captions (`captions.list` 50 points and
+   the download 200, needs the reply permission; a standard track before YouTube's automatic one; source `captions`).
+   A Short: its full video from the link in its description (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`), else a
+   ClipKaro clip whose title matches 85% or more; then the clip's own lines of the full video's transcript
+   (`clipkaro-part`), with the full video's card. A failure is tried again after an hour, 4 times; a reply waits for
+   the memory up to 6 hours, then goes without it.
+5. **Writing** (`ytreplies.write`, the writer role; the checker writes the cards). The AI gets the video's title and
+   card, the transcript's lines nearest the comment (`excerpt`, 1,200 characters), six of his own transcript lines as
+   his way of talking (`style`), the comment, and the rule for its language (`lang.message_lang`: Hindi in Hindi
+   letters, Hinglish in Roman letters, or English). It never gets the writer's name or handle. It answers JSON
+   `{"reply": …}` or SKIP. `check` drops a reply with a link, a hashtag, an @mention, a price, a date or a promise,
+   over 200 characters, in the wrong letters or language, or too close (85%) to a reply the channel already gave;
+   one more try with the broken rule named.
+6. **Posting** (`_post_due`). Per run at most `ceil(max_per_hour / 6)`, and within `max_per_hour` (15) and
+   `max_per_day` (150, India's day); `points_per_day` (8,000, counted by Google's day, which ends at midnight Pacific
+   time) stops all writes until then. The
+   comment is fetched fresh first (gone or edited is handled), then `comments.insert` posts "@handle reply" (the code
+   adds the handle). Errors: a missing permission (told, channel stops), `quotaExceeded` (stops for the day), others
+   tried again 3 times.
+7. **Read-back** (`_check_posted`, 10 minutes after posting). `comments.list` by the reply's id. Missing twice: state
+   `hidden`, that channel stops until midnight (India time), and he is told.
+8. **Follow-ups in a thread** (`follow_ups`). When the same viewer answers after Vidur's last reply, and the thread has
+   fewer than `per_thread` (2) of Vidur's replies, the answer gets one reply (round 2).
+9. **New uploads** (`_new_uploads`). A video of his from the last 2 days gets its memory made ahead, 2 a run, so the
+   first comments don't wait.
+10. **ClipKaro's transcripts** (`transcripts.py`, `scripts/transcripts.sh`). On the laptop, every project folder in
+    ClipKaro's `output/` named "<title>-<video id>" whose channel is one of his is packed into one JSON file
+    (`video_id`, title, channel, language, the transcript's lines with times, each clip's titles and ranges) in
+    `private/transcripts/`, written only when it changed; `rsync` sends the folder to `~/.hermes/vidur/transcripts/`
+    (files 600). A systemd timer of his own user runs it every hour (`vidur-transcripts`). The server imports a file
+    when its time changes (`import_folder`).
+11. **What he sees.** The first start, per channel: one line (how many of the last 3 days' comments will get replies
+    over the next hour, how many abusive ones were hidden, how many were left).
+    `/ytreplies`: each channel's state and the last day's counts, and the last replies. The 9 AM report: one line for
+    yesterday (`day_line`). A channel that can't reply is told once a day, with what to do.
+12. **Settings** (`youtube_replies`, all checked by `settings.check`): `on` (false), `channels` (empty: all his own),
+    `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150 (Google's points allow about 190), `per_thread` 2,
+    `backlog_days` 3, `hide_abuse` true, `read_minutes` 30, `points_per_day` 8000, `video_model`.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
@@ -781,6 +854,8 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | `job_apps` | Every job Vidur applied to by e-mail or listed ready for you, with its fit, note and state (1.5.0); its follow-ups and how it ended (replied, likely closed, closed) (1.7.0) |
 | `video_checks` | Each new video of yours, checked once 3 to 7 days after it went up: engaged views, click rate, how many stayed at 30 seconds, the diagnosis and the card (1.7.0) |
 | `mails` | Every e-mail you asked for in the chat: to, copy, subject, text, attachment, state (new, sent, skipped, replaced) (1.6.0) |
+| `yt_replies` | Every comment on his channels Vidur saw since replies were switched on: its text, a hash code for its writer (never the name), the state (planned, posted, skipped, abuse, hidden, failed …), when the reply is due, the reply and its id (1.8.0, layout 22) |
+| `video_memory` | What each video says: its transcript, where it came from (ClipKaro, Gemini, captions, or a Short's part of the full video), a short card, and the clips (1.8.0, layout 22) |
 
 *Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
 `video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),
@@ -834,8 +909,10 @@ News and trends older than 30 days are dropped (a setting).
   skipped, the LinkedIn question on a day with no work, and the picture for a post from his own idea (563 tests on
   5 Dec 2026); jobs applied to by e-mail and e-mails on one tap (1.5.0, 1.6.0); and 1.7.0's three roads to the bar,
   Studio's numbers, the 72-hour check, the health card, the FDE boards, Hacker News' thread, follow-ups, LinkedIn's
-  file read from real .xlsx files, the Hype line and the Studio nudges, and Meta's hourly count (646 tests on
-  6 Dec 2026).
+  file read from real .xlsx files, the Hype line and the Studio nudges, and Meta's hourly count (631 tests on
+  6 Dec 2026; an earlier copy said 646 by mistake); 1.8.0's comment replies (the checks on a reply, ClipKaro's files,
+  the video memory and Gemini's answer, the timing, the read-back and pause, the follow-ups in a thread, a day's cap,
+  a channel switched back on, the sign-in with the reply permission; 648 tests on 6 Dec 2026).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 
