@@ -22,7 +22,8 @@ try:
 except Exception as e:  # one short line in the chat, not a long error; the watch isn't tried again today
     text = keys.scrub(f"Vidur · scout: one of today's lists could not be made ({type(e).__name__}: {e})")[:300]
 if text:
-    card = buttons.clips_card(conn, text) if which.get("watch") == "clips" else buttons.Card(text)
+    make = {"clips": buttons.clips_card, "jobs": buttons.jobs_card}.get(which.get("watch"))
+    card = make(conn, text) if make else buttons.Card(text)
     out = buttons.deliver(settings, card)
     if out:
         print(out)

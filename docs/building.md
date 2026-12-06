@@ -203,6 +203,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_pack` | "G12 liya": marks the idea as yours and makes its pack. It is told never to write the script |
 | `vidur_numbers` | Your channels' private numbers (read-only) |
 | `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
+| `vidur_mail` | An e-mail you ask for ("mail hr@company.com: …"), to an address typed in your message: shows its card with ✉ Send and ✖ Skip (1.6.0, section 3.8). **It cannot send** |
 | `vidur_linkedin` | Writes a LinkedIn draft in your voice with its picture ("LinkedIn ke liye kuch likho"). **It cannot post** |
 | `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
 | `vidur_goal` | Sets or drops one goal when you ask in the chat |
@@ -238,7 +239,8 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/target gaming: 5 shorts a week`, `/target drop 3` | Set or drop a goal |
 | `/clips`, `/clips new` | Clip Scout: today's list again, or a new one with only what came after it (it also comes at 8 AM) |
 | `/news`, `/news new` | Tech news (10 AM) |
-| `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM) |
+| `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM): applied to by e-mail where the ad allows, the rest ready to apply with ✅ Applied / ✖ Skip (section 3.7) |
+| `/applied` | The jobs you applied to in the last 14 days, by Vidur's e-mail or by you |
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
@@ -283,7 +285,7 @@ Step 5 (4 Dec) put `/clips`, `/news` and `/jobs` after `/daily`, and `/watches` 
 jobs' file backup is `cron/jobs.json.before-scout-<date-time>`, the settings' is `vidur/vidur.yaml.before-scout-<date-time>`).
 Step 6 (4 Dec) put `/clip` after `/clips`, and `/rule` and `/learned` at the end (backup `config.yaml.before-step6`).
 The Instagram auto-DM (4 Dec) puts `/autodm` at the end, after `/learned`. Vidur 1.1.1 (5 Dec) put `/fill` after `/skip`
-(backup `config.yaml.before-fill`).
+(backup `config.yaml.before-fill`). Vidur 1.5.0 (6 Dec) put `/applied` after `/jobs` (backup `config.yaml.before-applied`).
 **Renamed on 4 Dec 2026:** step 3's `/goal` and `/review` are now `/target` and `/weekreview`, and step 4's picture
 command is `/photo`. Hermes has its own `/goal` (a standing goal its AI works on), `/review` (a code-review helper) and
 `/image`, and it skips a plugin command with one of its names, so on Telegram those reached Hermes, not Vidur.
@@ -299,17 +301,17 @@ numbers in plain words ("about 78 lakh"). In order:
 4. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
 5. **This week's top ideas**, one long and one Short per channel.
 6. **Coming releases.**
-7. **A ready post for your Telegram channel**, shown whole. Since 1.3.0 (his word, 5 Dec 2026: "apart from LinkedIn,
-   I don't think anywhere needs my approval") it goes out by itself an hour later (`report.CHANNEL_WAIT`, through the
-   timed job `vidur-publish`); `/skip N` or its Skip button stops it, `/post N` or its Post button sends it at once.
-   A channel post asked for in the chat (`vidur_draft`) still goes out only on his tap: the AI never gets a way to
-   publish.
+7. *(Until 1.4.0: a post for his Telegram channel with the watched channels' top gaming videos. Gone, his word,
+   6 Dec 2026: "It's like me promoting other channel videos". Instead his own new uploads go to the channel after
+   the hourly collect: `vidur/publish/uploads.py`, `publish.channel_from`, signed, once each, by code. A channel post
+   asked for in the chat (`vidur_draft`) still goes out only on his tap: the AI never gets a way to publish.)*
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
 you haven't sent (`/result N …`). And one line for the Instagram auto-DM when it sent or failed anything in the last
-24 hours ("Instagram auto-DM: 212 sent, 3 failed (on until Fri 11 Dec 9 AM)."). Under it (from 4 Dec 2026): Accept / Reject for each hot idea, a button per top idea,
-and Post / Skip for the channel draft (section 3.4).
+24 hours ("Instagram auto-DM: 212 sent, 3 failed (on until Fri 11 Dec 9 AM)."): counts, the hourly limit, a pause or
+a stop; the AI's replies themselves only in `/autodm NAME` (1.4.0, his word: "they are just replies, not something I
+need to know"). Under it (from 4 Dec 2026): Accept / Reject for each hot idea and a button per top idea.
 
 ### 3.4 Buttons on Telegram
 
@@ -324,12 +326,14 @@ and Post / Skip for the channel draft (section 3.4).
 | An Instagram post's preview card, an hour before its time (section 3.6) | **📤 Post #7 now · ✖ Skip #7** | With no tap it goes out at its time. Post now = `/post 7`; Skip = `/skip 7`. After the post: **📤 #7 posted · open** |
 | The day's LinkedIn card, 7 PM (section 3.6) | **📤 Post #7 · ✖ Skip #7** | The same as any draft card: one tap posts it |
 | The Clip Scout list: 8 AM, `/clips` | One button per number | = `/clip N`. The button gets a ✓; a tap on an older list says so instead |
+| An e-mail you asked for in the chat (1.6.0) | **✉ Send · ✖ Skip** | Send goes out from your Gmail (the row says "✉ #N sent to …"); a refusal from Gmail puts the buttons back and says why |
+| The jobs list: 11 AM, `/jobs` (1.5.0) | **✅ Applied #N · ✖ Skip #N** for each ready job | Saved in `job_apps`; the row then says "✅ Applied: <company>" or "✖ Skipped: <company>". `/applied` lists them |
 | A "save this?" question in the chat (a watch or a rule saved from chat) | **Yes · No** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
 
 All button labels and the texts Vidur makes are in English (his word, 4 Dec 2026: "You could use simply yes, accept
 or reject").
 
-No buttons on news, jobs, the daily report, the weekly review, score, monetise, goals, `/alerts`, `/result`, `/photo` (needs
+No buttons on news, the daily report, the weekly review, score, monetise, goals, `/alerts`, `/result`, `/photo` (needs
 a picture) or `/linkedin` (needs your words).
 
 **"Reject" (the skipped mark):** the idea leaves the week's plan, the brief's top ideas (the next best steps up) and the
@@ -341,8 +345,8 @@ with its time in `marks` (like "taken"), so later learning can use it.
 - Hermes can't put buttons under a command's reply or under a timed job's message. So for these cards **Vidur sends
   the message himself**, through the same bot (Telegram's Bot API, HTML text, link previews off), and Hermes sends nothing.
   If that send fails, the same text goes back to Hermes and arrives the old way, without buttons. The 7 AM brief, the
-  hot alerts and the Clip Scout list are sent this way by their scripts (to Hermes' home chat, `TELEGRAM_HOME_CHANNEL`);
-  the news, jobs and other lists go through Hermes as before.
+  hot alerts, the Clip Scout list and the jobs list are sent this way by their scripts (to Hermes' home chat,
+  `TELEGRAM_HOME_CHANNEL`); the news and other lists go through Hermes as before.
 - A tap reaches Vidur through Hermes' official plugin hook (`register_telegram_handler`): Vidur listens only to buttons
   whose data starts with `vd:`, so Hermes' own buttons (approvals, clarify, pickers) work as before. Hermes' code is not changed.
 - Only your Telegram account's taps count (`TELEGRAM_ALLOWED_USERS`); anyone else gets "This button is only for the owner."
@@ -353,7 +357,7 @@ with its time in `marks` (like "taken"), so later learning can use it.
 - A button carries only "vd:<what>:<value>" (at most 64 bytes), so cards keep working after a restart.
 - **Posting stays yours:** the Post button is code, not the AI, only your tap counts, and it posts through the same
   `/post` code: only exactly the text you saw, never twice. The AI still has no publish tool and can't press a button.
-  (What posts by itself after a preview, Vidur's Instagram posts, their channel copies and the brief's channel post,
+  (What posts by itself, Vidur's Instagram posts after their preview, their channel copies and his new uploads,
   is made and posted by code, never by the AI: section 3.6.)
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.
@@ -530,6 +534,60 @@ circle with a thin white ring in the bottom-right corner of every card Vidur dra
   and a draft's `account` and `card_ref`; 16 adds the photo's source and the look; 17 adds `channel_ref`). Tested without internet against a pretend
   Instagram, Telegram, GitHub, Tavily, TMDB and Steam: `tests/test_social.py`, `tests/test_pictures.py`.
 
+### 3.7 Jobs he applies to (6 Dec 2026, Vidur 1.5.0)
+
+His word, 6 Dec 2026: "instead of just showing this new jobs, you could also show that I have applied to these, and on
+that you cannot apply, you could ask me that you should apply on that … I currently prefer forward deployed engineer
+… my strong hold … is full stack development." Indeed, Naukri and Instahyre have no way for a job seeker's program to
+apply (checked 6 Dec 2026), and a program clicking Apply in his accounts breaks their rules. So the jobs watch (11 AM,
+`/jobs`) now does this, in `vidur/scout/apply.py`:
+
+1. `scout/jobs.py` finds the new jobs that fit (up to 10), his first-choice roles first: `scout.jobs.priority`
+   (`[forward deployed, full stack]`) adds 6, 4 … to a job whose title names one.
+2. **One free-AI call** (the writer role) gets his career card (`cards/job-profile.md` in Vidur's data folder, else
+   `cards/profile.md`: work facts only, never his phone, e-mail or address) and the numbered jobs, and gives each a fit
+   from 0 to 10, a line on why, a note in his voice (60 to 110 words, no greeting or sign-off) and two resume points.
+   Code checks each note (`check_note`): 180 to 900 characters, no number that isn't in the card or the job, none of
+   the writer's banned words, no link, gap or long dash. A note that fails is dropped.
+3. **By e-mail** when all of these hold: the ad gives an address near words like "apply", "resume" or "send" (never
+   a no-reply, a job board's or one the ad says not to use), the fit is `min_fit` (7) or more, the note passed,
+   `scout.jobs.apply.email` is true and `GMAIL_ADDRESS` and `GMAIL_APP_PASSWORD` (a Google app password) are in the
+   key file, fewer than `per_day` (5) went today, and that company had none in 60 days. The mail goes from his Gmail
+   (`smtp.gmail.com:587`, STARTTLS): "Application for <title> | <name>", "Hello <company> team,", the note,
+   "Best regards," and `sign_off`, with `resume` (`cards/resume.pdf`) attached. If Gmail refuses it, the job comes to
+   him as a ready one with the reason.
+4. **Ready for him:** up to `ready` (4) others with a fit of 5 or more (all of them, by score, when the AI didn't
+   answer): the link, why, the note to send, the points, an e-mail address when the ad has one, and ✅ Applied /
+   ✖ Skip buttons. Jobs under 5 are left out.
+5. Everything goes in `job_apps` (database layout 18): the job, the fit, the note, how (`email` or `card`), the state
+   (`applied`, `ready`, `skipped`), the address and any error. A job is never shown or sent twice. `/applied` lists
+   the last 14 days; the Sunday review has a JOBS line.
+
+Code sends the e-mail; the chat AI has no tool for it. The scout job sends the list itself, with the buttons
+(`buttons.jobs_card`): a blank line between jobs, no indents, and each job's first line and the headings in bold
+(`Card.bold`: whole lines made bold only when Vidur sends the card himself; the plain copy through Hermes has no tags;
+his word, 6 Dec 2026: "at least we could gap them"). Tests: `tests/test_apply.py` (a pretend Gmail and a pretend AI).
+
+### 3.8 E-mails from his Gmail (6 Dec 2026, Vidur 1.6.0)
+
+His word, 6 Dec 2026: "it still help me when I need you to write a Gmail to someone"; how it goes out, his choice:
+"One tap on Send". In `vidur/mail.py`:
+
+1. He asks in the chat and types the address ("mail hr@company.com: thank them for the interview", "with my resume").
+   The chat AI writes the whole e-mail in his voice and calls `vidur_mail` (to, subject, body, cc, attach_resume).
+2. The tool refuses unless every address (to and cc) is in his own latest message (a timed job's message never
+   counts), then `mail.make` saves it (table `mails`, database layout 19) and Vidur sends the card himself: the first
+   line in bold, To, Cc, Subject, "Attached: your resume", the whole text, and **✉ Send · ✖ Skip**. A newer version
+   for the same address within 24 hours marks the older one `replaced`, so its Send can't send the old text.
+3. His Send tap (`vd:ms:N`) checks: still `new`, no unfilled `[gap]`, fewer than 20 sent today. Then the slow part
+   (`buttons.finish`, job `mail`) sends it with `mail.send_gmail` from his Gmail (`smtp.gmail.com:587`, STARTTLS,
+   GMAIL_ADDRESS and GMAIL_APP_PASSWORD from the key file), with his resume (`scout.jobs.apply.resume`) when asked.
+   ✖ Skip (`vd:mx:N`) marks it `skipped`. If Gmail refuses, the buttons come back with the reason (the password never
+   shows).
+
+The AI only makes the card; it has no way to send (the same line as LinkedIn). The jobs watch's applications use the
+same `send_gmail`. Tests: `tests/test_mail.py`.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
@@ -631,6 +689,8 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | `drafts`, `posts` | Post drafts (every version), what was published, where and when, and the results you sent |
 | `goals`, `scoreboard` | Your goals; weekly numbers per channel and project |
 | `watches`, `usage` | Your watches; free limits used today, per service and key |
+| `job_apps` | Every job Vidur applied to by e-mail or listed ready for you, with its fit, note and state (1.5.0) |
+| `mails` | Every e-mail you asked for in the chat: to, copy, subject, text, attachment, state (new, sent, skipped, replaced) (1.6.0) |
 
 *Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
 `video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),

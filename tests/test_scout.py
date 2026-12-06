@@ -15,7 +15,8 @@ def judge(system, prompt):
     if "clipping channel" in system:
         return {"verdicts": [{"id": "pod-1", "score": 9, "why": "Long talk, many standalone moments"},
                              {"id": "pod-2", "score": 3, "why": "TV show"},
-                             {"id": "mys-1", "score": 8, "why": "One person tells a story"},
+                             {"id": "com-1", "score": 8, "why": "A roast with big laughs"},
+                             {"id": "kid-1", "score": 9, "why": "Huge views"},
                              {"id": "open-1", "score": 7, "why": "Debate, sharp reactions"}]}
     if "why each tech story matters" in system:
         return {"lines": [{"n": 1, "why": "Directly useful for building your agent"}]}
@@ -30,13 +31,17 @@ def clip_youtube(fake_net) -> FakeYouTube:
     yt.video(TALK, "pod-2", views=90000, age_days=0.4, title="Comedy show number 12", seconds=2700)
     yt.video(TALK, "song-1", views=900000, age_days=0.3, title="New song lyrical video", seconds=400)
     yt.video(TALK, "short-1", views=800000, age_days=0.2, title="Quick podcast moment", seconds=60)
-    yt.video(STORY, "mys-1", views=70000, age_days=0.6, title="Ek purani haveli ka rahasya", seconds=1500)
+    yt.video(STORY, "com-1", views=70000, age_days=0.6, title="Dosto ka roast night", seconds=1500)
+    yt.video(STORY, "kid-1", views=900000, age_days=0.6, title="Ghost from the Gutter or Greedy Uncle?", seconds=1000,
+             kids=True)
+    yt.video(STORY, "toon-1", views=800000, age_days=0.6, title="Bhootiya Gaon | Hindi Kahani | Animated Story",
+             seconds=1000)
     yt.video(STORY, "open-1", views=300000, age_days=0.7, title="Big debate on cricket", seconds=5400)
     yt.video(STORY, "live-1", views=50000, age_days=0.1, title="Live now: talk", seconds=0, status="live")
     yt.video(OWN, "own-1", views=40000, age_days=0.5, title="My own long video", seconds=1200)
     yt.video(STORY, "es-1", views=600000, age_days=0.5, title="Relatos de terror", seconds=3000, audio="es-MX")
-    yt.search_results = {"podcast|पॉडकास्ट|interview": [("pod-1", TALK), ("pod-2", TALK), ("song-1", TALK), ("short-1", TALK)],
-                         "mystery|rahasya|horror story": [("mys-1", STORY), ("es-1", STORY)],
+    yt.search_results = {"podcast|पॉडकास्ट|interview|conversation": [("pod-1", TALK), ("pod-2", TALK), ("song-1", TALK), ("short-1", TALK)],
+                         "comedy|funny|roast|stand up|standup|कॉमेडी|मजेदार": [("com-1", STORY), ("es-1", STORY), ("kid-1", STORY), ("toon-1", STORY)],
                          "": [("pod-1", TALK), ("open-1", STORY), ("live-1", STORY), ("own-1", OWN)]}
     return yt
 
@@ -56,14 +61,15 @@ class ClipScout(Base):
         self.assertIn("https://youtu.be/pod-1", text)
         self.assertIn("Why: Long talk, many standalone moments", text)
         self.assertIn("views 50x the subscriber count", text)                     # 500,000 views on 10,000 subscribers
-        self.assertIn("https://youtu.be/mys-1", text)
+        self.assertIn("https://youtu.be/com-1", text)
         self.assertIn("https://youtu.be/open-1", text)
         self.assertEqual(text.count("youtu.be/pod-1"), 1, "a video in two categories comes once")
-        for gone in ("pod-2", "song-1", "short-1", "live-1", "own-1", "es-1"):  # AI: 3; song; Short; live; own; Spanish
+        for gone in ("pod-2", "song-1", "short-1", "live-1", "own-1", "es-1", "kid-1", "toon-1"):
+            # AI: 3; song; Short; live; own; Spanish; made for kids; a cartoon by its title
             self.assertNotIn(f"youtu.be/{gone}", text)
         self.assertIn("Remember (I'll say this once)", text, "the copyright warning comes with the first list")
         self.assertEqual(new, 3)
-        self.assertEqual(len(self.yt.searches), 4)                          # podcasts, mysteries (2 lengths), open
+        self.assertEqual(len(self.yt.searches), 5)                # podcasts (2 lengths), comedy (2 lengths), open
         for q in self.yt.searches:
             self.assertEqual((q["order"], q["regionCode"], q["relevanceLanguage"]), ("viewCount", "IN", "hi"))
             self.assertEqual(q["publishedAfter"], "2027-01-09T01:00:00Z")      # the last 24 hours
@@ -78,22 +84,22 @@ class ClipScout(Base):
         asked = fake_groq(self.net, judge)
         watches.run(self.settings, self.conn, self.pool, None, self.w, NOW)
         last = db.get_meta(self.conn, "watch_last:clips")
-        self.assertEqual([(i["n"], i["id"]) for i in last["items"]], [(1, "pod-1"), (2, "mys-1"), (3, "open-1")])
+        self.assertEqual([(i["n"], i["id"]) for i in last["items"]], [(1, "pod-1"), (2, "com-1"), (3, "open-1")])
         self.assertIn("3. Big debate on cricket", last["text"], "one numbering for the whole list")
         self.assertIn("/clip 3", last["text"])
         watches.clip(self.settings, self.conn, "2", NOW)
         learn.add_rule(self.conn, "clips: cricket wale mat bhejo")
-        self.yt.video(STORY, "mys-2", views=1000, age_days=0.2, title="Doosri haveli ki kahani", seconds=1800)
+        self.yt.video(STORY, "com-2", views=1000, age_days=0.2, title="Doosri roast night", seconds=1800)
         self.yt.video(TALK, "pod-3", views=900000, age_days=0.2, title="Another big podcast", seconds=3600)
-        self.yt.search_results["mystery|rahasya|horror story"] = [("pod-3", TALK), ("mys-2", STORY)]
+        self.yt.search_results["comedy|funny|roast|stand up|standup|कॉमेडी|मजेदार"] = [("pod-3", TALK), ("com-2", STORY)]
         asked.clear()
         watches.run(self.settings, self.conn, self.pool, None, self.w, NOW + DAY)
         prompts = [m["content"] for b in asked for m in b["messages"] if m["role"] == "user"]
-        mysteries = next(p for p in prompts if "mys-2" in p)
-        self.assertIn("VIDEOS HE PICKED BEFORE", mysteries)
-        self.assertIn("Ek purani haveli ka rahasya | Story Ghar | Mysteries", mysteries)
-        self.assertIn("cricket wale mat bhejo", mysteries)
-        self.assertLess(mysteries.index("mys-2 |"), mysteries.index("pod-3 |"),
+        comedy = next(p for p in prompts if "com-2" in p)
+        self.assertIn("VIDEOS HE PICKED BEFORE", comedy)
+        self.assertIn("Dosto ka roast night | Story Ghar | Comedy", comedy)
+        self.assertIn("cricket wale mat bhejo", comedy)
+        self.assertLess(comedy.index("com-2 |"), comedy.index("pod-3 |"),
                         "a channel he picked from comes first, even with fewer views")
 
     def test_without_the_ai_the_list_still_comes(self):
@@ -114,7 +120,12 @@ class ClipScout(Base):
         self.assertFalse(clips.keep({**base, "category": "26"}, cfg, set()))           # how-to and style: cooking
         self.assertFalse(clips.keep({**base, "title": "Divya Prem Full Episode 497"}, cfg, set()))
         self.assertFalse(clips.keep({**base, "title": "Horror Family Vlog"}, cfg, set()))
-        self.assertTrue(clips.keep({**base, "title": "Delivery boy ki kahani"}, cfg, set()), "words, not parts")
+        self.assertTrue(clips.keep({**base, "title": "Delivery boy ki kahaniyaan nahi"}, cfg, set()),
+                        "words, not parts")
+        self.assertFalse(clips.keep({**base, "title": "Delivery boy ki kahani"}, cfg, set()), "story channels: 1.4.0")
+        self.assertFalse(clips.keep({**base, "kids": True}, cfg, set()), "made for kids")
+        self.assertFalse(clips.keep({**base, "title": "Bhoot wala cartoon"}, cfg, set()))
+        self.assertIn("animated videos and cartoons", clips.JUDGE_SYSTEM)
         self.assertFalse(clips.keep({**base, "audio": "ko"}, cfg, set()))
         self.assertTrue(clips.keep({**base, "audio": "en-US"}, cfg, set()))
         self.assertFalse(clips.keep({**base, "was_live": True}, cfg, set()))           # a recorded selling live
@@ -211,21 +222,25 @@ class Jobs(Base):
     def test_only_jobs_that_fit_once_each(self):
         self.boards()
         text, new = watches.run(self.settings, self.conn, None, None, self.w, NOW)
-        for kept in ("Senior Full Stack Engineer · Acme", "Data Engineer", "Backend Engineer (Python) · Kite",
+        for kept in ("Senior Full Stack Engineer · Acme", "Backend Engineer (Python) · Kite",
                      "Full Stack Developer · Nova", "Backend Engineer · acme"):
             self.assertIn(kept, text)
-        for gone in ("Staff Backend", "Backend Developer", "remotive.example/5"):
+        for gone in ("Staff Backend", "Backend Developer", "remotive.example/5",
+                     "Data Engineer"):                    # 5 fit, but a list has scout.jobs.apply.ready (4) at most
             self.assertNotIn(gone, text)
         self.assertEqual(text.count("Senior Full Stack Engineer"), 1, "the same job on two boards comes once")
-        self.assertIn("source: Remote OK", text)
+        self.assertIn("READY FOR YOU (4)", text)
+        self.assertIn("· Remote OK", text)
         self.assertIn("$50000–$80000", text)
         self.assertIn("Noida, India", text)
-        self.assertIn("Vidur never applies", text)
+        self.assertIn("The AI check did not run today", text)
         self.assertEqual(new, 6, "5 jobs, one of them on two boards")
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM job_apps WHERE state = 'ready'").fetchone()[0], 4)
+        self.assertEqual([i["n"] for i in db.get_meta(self.conn, "watch_last:jobs")["items"]], [1, 2, 3, 4])
 
         again, new = watches.run(self.settings, self.conn, None, None, self.w, NOW + 3600)
         self.assertEqual(new, 0)
-        self.assertIn("No new job has matched", again)
+        self.assertIn("No new job has fit", again)
 
     def test_a_board_that_is_down_is_named(self):
         self.boards(remotive_status=500)

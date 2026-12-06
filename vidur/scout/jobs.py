@@ -5,7 +5,9 @@ names (Greenhouse, Lever and Ashby keep theirs open), and Adzuna's India search 
 Indeed and LinkedIn can't be read by a program, so they aren't here.
 
 A job counts when its title names one of his roles, or the job asks for 3 of his skills; titles above his level
-(staff, director …) are left out; it must be remote and open to India, or in one of his places. Vidur never applies.
+(staff, director …) are left out; it must be remote and open to India, or in one of his places. His first-choice
+roles (scout.jobs.priority, 1.5.0: forward deployed, then full stack) come first. What is then applied to, by e-mail,
+or shown ready to apply, is scout/apply.py.
 """
 from __future__ import annotations
 
@@ -207,11 +209,15 @@ def match(job: dict, cfg: dict, now: int) -> dict | None:
     remote_ok = job["remote"] and "remote" in places and open_to_india(place)
     if not near and not remote_ok:
         return None
-    return {**job, "roles": roles, "skills": skills, "near": near,
-            "score": 3 * bool(roles) + len(skills) + 2 * bool(near) + (job["at"] or 0) / 1e10}
+    first = 0                                     # his first-choice roles lead (1.5.0): 6 for the first, 4, 2
+    for k, p in enumerate(cfg.get("priority") or []):
+        if re.search(rf"\b{re.escape(_flat(p))}\b", title):
+            first = max(first, 6 - 2 * k)
+    return {**job, "roles": roles, "skills": skills, "near": near, "first": first,
+            "score": 3 * bool(roles) + first + len(skills) + 2 * bool(near) + (job["at"] or 0) / 1e10}
 
 
-def find(settings, now: int, already: set[str], environ: dict | None = None) -> dict:
+def find(settings, now: int, already: set[str], environ: dict | None = None, top: int | None = None) -> dict:
     cfg = settings.get("scout.jobs") or {}
     if not cfg.get("roles") and not cfg.get("skills"):
         return {"jobs": [], "problems": [], "unset": True}
@@ -221,7 +227,7 @@ def find(settings, now: int, already: set[str], environ: dict | None = None) -> 
     for j in sorted(fits, key=lambda j: -j["score"]):
         same = unique.setdefault((j["title"].lower(), j["company"].lower()), {**j, "keys": []})
         same["keys"].append(j["key"])               # the same job on two boards comes once, and is remembered twice
-    return {"jobs": list(unique.values())[: int(cfg.get("top", 5))], "problems": problems, "unset": False,
+    return {"jobs": list(unique.values())[: int(top or cfg.get("top", 5))], "problems": problems, "unset": False,
             "looked": len(found)}
 
 

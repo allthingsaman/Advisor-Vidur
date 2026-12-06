@@ -536,10 +536,10 @@ class Settings(Base):
     def test_the_posting_settings_are_checked(self):
         bad = S.check(S._merge(S.DEFAULTS, {"instagram": {"posts": {"accounts": {"x": {
             "times": ["25:00"], "colours": {"bg": "blue"}, "channel": "yes"}}}, "media": {"url": "http://a"}},
-            "linkedin": {"daily_time": "7pm", "when_no_work": "skip"}}))
+            "linkedin": {"daily_time": "7pm", "when_no_work": "skip"}, "publish": {"channel_from": ["nope"]}}))
         text = " ".join(bad)
         for part in ("instagram.posts.accounts.x.times", "instagram.posts.accounts.x.topic",
                      "instagram.posts.accounts.x.colours", "instagram.media.url", "linkedin.daily_time",
-                     "instagram.posts.accounts.x.channel", "linkedin.when_no_work"):
+                     "instagram.posts.accounts.x.channel", "linkedin.when_no_work", "publish.channel_from"):
             self.assertIn(part, text)
         self.assertEqual(S.check(S._merge(S.DEFAULTS, {})), [], "off by default")

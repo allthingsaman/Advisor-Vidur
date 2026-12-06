@@ -35,12 +35,13 @@ CHANGED="$(rsync -a --delete --itemize-changes "$STAGE/vidur/" "$HOST:.hermes/pl
 rsync -a --exclude __pycache__ scripts/server/ "$HOST:.hermes/scripts/"
 # The cards: the on-camera voice card goes into every script pack made on the server ("G12 liya"); the LinkedIn voice
 # card and the profile card into every LinkedIn draft. The laptop's copies are the ones Claude Code keeps up to date,
-# so they are sent each time, locked. The work log goes too when there is one (scripts/worklog.sh sends it daily).
-# Nothing else of the data folder is touched.
+# so they are sent each time, locked. The career card and the resume (1.5.0) go to the jobs watch: the card to the AI
+# that writes application notes, the resume only as the e-mail's attachment (a link to it in private/cards is followed).
+# The work log goes too when there is one (scripts/worklog.sh sends it daily). Nothing else of the data folder is touched.
 ssh "$HOST" 'mkdir -p .hermes/vidur/cards && chmod 700 .hermes/vidur/cards .hermes/vidur/out 2>/dev/null; true'
-for card in voice-on-camera.md linkedin-voice.md profile.md; do
+for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md resume.pdf; do
   if [ -f "private/cards/$card" ]; then
-    rsync -a --chmod=F600 "private/cards/$card" "$HOST:.hermes/vidur/cards/$card"
+    rsync -aL --chmod=F600 "private/cards/$card" "$HOST:.hermes/vidur/cards/$card"
   fi
 done
 if [ -f private/worklog.md ]; then

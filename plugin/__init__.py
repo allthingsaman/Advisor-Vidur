@@ -13,17 +13,20 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
                       vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
                       message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message),
-                      vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post)
+                      vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post),
+                      vidur_mail (an e-mail from his Gmail, to an address he typed; shows the card; cannot send)
   Commands, code only: /drafts [N], /post N [time], /skip N, /fill N <his words>, /linkedin [about], /photo N, /result N,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
                       /score, /monetise, /goals, /target, /weekreview,
-                      /clips, /news, /jobs (the scout's lists; "new" for a new one), /watches (list and change them),
+                      /clips, /news, /jobs (the scout's lists; "new" for a new one), /applied, /watches (list and
+                      change them),
                       /clip N (a Clip Scout pick, ready for ClipKaro), /rule (his rules), /learned (what Vidur learned),
                       /autodm [name] [on|off], /autodm <reel link>, /autodm off <reel link> (the Instagram auto-DMs)
   Buttons (code only): Le liya / Chhodo on an idea, a button per idea or draft under a list, Post (one tap) / Skip on a
                       draft, a number per Clip Scout video, Use suggested / Use default / Stop /
-                      +12 hours / Let it end on an auto-DM's cards. Only the owner's taps count;
+                      +12 hours / Let it end on an auto-DM's cards, Applied / Skip on a ready job, Send / Skip on
+                      an e-mail. Only the owner's taps count;
                       each does what its command does (vidur/buttons.py).
   Guards:             no terminal, files, code, browser or sending messages for the AI;
                       a voice note that came out in Urdu letters is transcribed again as Hindi
@@ -184,7 +187,7 @@ def _tool(fn):
 def tool_today(params):
     home, settings, conn = _open()
     try:
-        return {"brief": report.morning(settings, conn, None, home, use_ai=False, make_draft=False)}
+        return {"brief": report.morning(settings, conn, None, home, use_ai=False)}
     finally:
         conn.close()
 
@@ -431,6 +434,41 @@ def tool_fill(params):
     return {"reply": rest, "tell_owner": "Send him the reply exactly as it is. It is NOT posted."}
 
 
+MAIL_REFUSED = ("Put the e-mail address in your message (typed, like name@company.com) and I'll write it. I only send "
+                "to addresses you gave me yourself.")
+
+
+def tool_mail(params):
+    from vidur import mail
+    to, cc = str(params.get("to") or "").strip(), params.get("cc") or ""
+    said = heard().lower()
+    wanted = mail.addresses(to) + mail.addresses(cc)
+    if not mail.addresses(to) or any(a not in said for a in wanted):   # only addresses he typed, in this message
+        return {"reply": MAIL_REFUSED, "tell_owner": "Send him exactly this line, nothing more."}
+    home, settings, conn = _open()
+    try:
+        try:
+            mid = mail.make(conn, to, str(params.get("subject") or ""), str(params.get("body") or ""), cc,
+                            bool(params.get("attach_resume")))
+        except mail.MailError as e:
+            return {"reply": f"I couldn't make the e-mail: {e}.", "tell_owner": "Fix it and call vidur_mail again."}
+        card = buttons.mail_card(conn, mid)
+        connected = bool(mail.gmail_keys(settings)[0])
+    finally:
+        conn.close()
+    rest = buttons.deliver(settings, card)
+    note = "" if connected else (" Your Gmail is not connected yet, so Send won't work until GMAIL_ADDRESS and "
+                                 "GMAIL_APP_PASSWORD are on the server.")
+    if not rest:
+        return {"mail": mid, "sent": False,
+                "reply": f"E-mail #{mid} is ready in your chat. Tap ✉ Send to send it, or tell me what to change.{note}",
+                "tell_owner": "The e-mail card with Send and Skip is already in his chat. Tell him this in one short "
+                             "line; don't repeat the e-mail. It is NOT sent: only his Send tap sends it. For a change "
+                             "he asks for, call vidur_mail again with the new text: the new card replaces the old one."}
+    return {"mail": mid, "sent": False, "reply": rest + ("\n" + note.strip() if note else ""),
+            "tell_owner": "Send him the reply exactly as it is. It is NOT sent."}
+
+
 def tool_learn(params):
     home, settings, conn = _open()
     try:
@@ -480,6 +518,19 @@ TOOLS = [
      "with his answer and sends him its new card. It is NOT posted: only his Post button or /post posts it.",
      {"answer": {"type": "string", "description": "His answer, copied exactly from his message"},
       "draft": {"type": "string", "description": "Optional: the draft's number, like 10"}}),
+    ("vidur_mail", tool_mail, "Write an e-mail for the owner to send from his own Gmail. Use it only when he asks "
+     "for an e-mail to someone and types their address in his message (copy the address exactly). Write the whole "
+     "e-mail in his voice and in the language he asks for (English if he doesn't say): a greeting, the text, and a "
+     "sign-off with his name. Use only facts he gave or that Vidur's data shows; for anything only he knows (a date, a "
+     "number, a name) put a gap in square brackets, like [date of the interview?], and he fills it. Vidur shows him "
+     "a card with To, Subject and the text, with Send and Skip buttons. It is NOT sent: only his Send tap sends it, "
+     "and you cannot send it. For a change he asks for ('make it shorter'), call this again with the whole new text: "
+     "the new card replaces the old one. Set attach_resume only when he asks for his resume or CV to go with it.",
+     {"to": {"type": "string", "description": "The one address to send to, exactly as he typed it"},
+      "subject": {"type": "string", "description": "The subject line"},
+      "body": {"type": "string", "description": "The whole e-mail text, from the greeting to his name"},
+      "cc": {"type": "string", "description": "Optional: addresses to copy, as he typed them, separated by commas"},
+      "attach_resume": {"type": "boolean", "description": "Optional: attach his resume (only when he asks)"}}),
     ("vidur_draft", tool_draft, "Save a post for the owner's Telegram channel as a draft. It is NOT posted: only the owner's "
      "/post command posts. Use it when he asks you to write something for his channel.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
@@ -814,8 +865,15 @@ def _scout_list(which):
         if which == "clips" and (new or not scout.ran_today(settings, conn, which, now)):
             _say("Clip Scout is looking, one minute…")
         text = scout.show(settings, conn, keys.KeyPool.from_env(settings, conn), home, which, now, new=new)
-        return buttons.clips_card(conn, text) if which == "clips" else text
+        if which in ("clips", "jobs"):
+            return (buttons.clips_card if which == "clips" else buttons.jobs_card)(conn, text)
+        return text
     return cmd
+
+
+def cmd_applied(settings, conn, home, arg):
+    from vidur.scout import apply
+    return apply.applied_text(settings, conn)
 
 
 def cmd_watches(settings, conn, home, arg):
@@ -902,7 +960,9 @@ COMMANDS = [
     ("clips", _scout_list("clips"), "Clip Scout: the last day's most-viewed clippable videos; /clips new for a new list",
      "[new]"),
     ("news", _scout_list("news"), "Tech news that matters to you; /news new for what came after the last list", "[new]"),
-    ("jobs", _scout_list("jobs"), "New jobs that match your roles and skills; /jobs new for a new look", "[new]"),
+    ("jobs", _scout_list("jobs"), "New jobs for you: applied by e-mail where the ad allows, the rest ready to apply; "
+     "/jobs new for a new look", "[new]"),
+    ("applied", cmd_applied, "The jobs you applied to in the last 14 days, by Vidur's e-mail or by you", ""),
     ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
      "[W1|on|off|time|add|drop]"),
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
@@ -914,7 +974,8 @@ COMMANDS = [
 
 
 REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"],
-            "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"], "vidur_fill": ["answer"]}
+            "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"], "vidur_fill": ["answer"],
+            "vidur_mail": ["to", "subject", "body"]}
 
 
 # --- buttons (code only; the AI is not involved) -------------------------------------------------------------

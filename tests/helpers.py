@@ -160,10 +160,11 @@ class FakeYouTube:
         return self
 
     def video(self, cid: str, vid: str, kind: str = "long", views: int | None = 100, age_days: float = 10,
-              title: str | None = None, status: str = "none", seconds: int = 300, audio: str | None = None):
+              title: str | None = None, status: str = "none", seconds: int = 300, audio: str | None = None,
+              kids: bool = False):
         self.channels[cid]["videos"][kind].append(
             {"id": vid, "title": title or f"Video {vid}", "views": views, "published_at": int(NOW - age_days * DAY),
-             "status": status, "seconds": seconds, "audio": audio})
+             "status": status, "seconds": seconds, "audio": audio, "kids": kids})
         self.channels[cid]["videos"][kind].sort(key=lambda v: -v["published_at"])
         return self
 
@@ -244,7 +245,8 @@ class FakeYouTube:
                                 "channelTitle": c["name"],
                                 "liveBroadcastContent": v["status"],
                                 **({"defaultAudioLanguage": v["audio"]} if v.get("audio") else {})},
-                                "contentDetails": {"duration": f"PT{v['seconds']}S"}, "statistics": stats})
+                                "contentDetails": {"duration": f"PT{v['seconds']}S"}, "statistics": stats,
+                                "status": {"madeForKids": bool(v.get("kids"))}})
             return self._json({"items": items})
         return net.Response(400, b'{"error": {"code": 400, "message": "unknown call"}}')
 

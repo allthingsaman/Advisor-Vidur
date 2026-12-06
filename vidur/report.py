@@ -12,7 +12,7 @@ import re
 import time
 
 from . import ai, autodm, channels as channels_mod, db, ideas, label
-from .settings import owner_name, signature
+from .settings import owner_name
 from .collect import analytics
 from .publish import drafts, linkedin
 from .score import outliers, stories
@@ -24,7 +24,6 @@ GAMING_WORDS = frozenset("""game games gaming gameplay gamer gta bgmi pubg freef
 nintendo switch steam valorant fortnite cod warzone esports pmgc bgms tournament walkthrough playthrough mission boss
 speedrun glitch mod mods update patch trailer console pc controller live stream streamer clash coc ludo""".split())
 LIMIT = 3900                 # Telegram takes 4,096 characters; a little room is kept
-CHANNEL_WAIT = 3600          # the brief's channel post goes out by itself an hour later, unless skipped
 ADVISOR_SYSTEM = (
     "You are Vidur, {owner}'s blunt business and content advisor. Write at most two short lines of advice for his "
     "morning, in plain, simple English. Respectful, fully blunt, no praise, "
@@ -99,39 +98,6 @@ def _ideas(settings, conn, own, now, ids: list | None = None) -> list[str]:
     return out
 
 
-def channel_post(settings, conn, now, niche: str = "gaming", top: int = 3) -> str | None:
-    """The day's post for the owner's Telegram channel: the most watched new videos of the niche's
-    watched channels (published in the last 36 hours), one per channel. None when there is nothing new."""
-    owns = [c for c in settings.channels("own") if c["niche"] == niche]
-    if not owns:
-        return None
-    group = channels_mod.group(settings, conn, owns[0]["slug"])
-    if not group:
-        return None
-    marks = ",".join("?" * len(group))
-    rows = conn.execute(
-        f"""SELECT v.id, v.title, v.views, c.name AS channel FROM videos v JOIN channels c ON c.id = v.channel_id
-            WHERE v.channel_id IN ({marks}) AND v.published_at > ? AND v.views IS NOT NULL AND v.status IS NULL
-            ORDER BY v.views DESC""", (*group, now - 36 * 3600)).fetchall()
-    picked, seen = [], set()
-    for r in rows:
-        if not _on_niche(conn, niche, r["id"], r["title"]):
-            continue                                 # a gaming channel's video that isn't about games
-        if r["channel"] not in seen:
-            seen.add(r["channel"])
-            picked.append(r)
-        if len(picked) >= top:
-            break
-    if not picked:
-        return None
-    today = dt.datetime.fromtimestamp(now, settings.tz)
-    lines = [f"Today's top {len(picked)} gaming videos · {today:%d %b}", ""]
-    for n, r in enumerate(picked, 1):
-        lines += [f"{n}. {_clean_title(r['title'])[:100]}", f"{r['channel']} · {plain(r['views'], about=True)} views",
-                  link(r["id"]), ""]
-    return "\n".join(lines).strip()
-
-
 def _warnings(conn, now) -> list[str]:
     """A source that failed on its last read, or wasn't read for three hours."""
     out = []
@@ -186,10 +152,11 @@ def linkedin_lines(conn, now: int) -> list[str]:
 
 
 def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai: bool = True,
-            make_draft: bool = True, hot: list[str] | None = None, found: dict | None = None) -> str:
+            hot: list[str] | None = None, found: dict | None = None) -> str:
     """The whole brief as one Telegram message. `hot`: the morning's hot alerts (text blocks), shown on top.
-    `found`, when given, gets what the buttons need: {"ideas": the top ideas' ids, "draft": the channel draft's
-    number or None}."""
+    `found`, when given, gets what the buttons need: {"ideas": the top ideas' ids}. (Until 1.4.0 it also carried a
+    post for his Telegram channel with other channels' top gaming videos; his word, 6 Dec 2026: "It's like me promoting
+    other channel videos". His own new uploads go to the channel instead: publish/uploads.py.)"""
     top_ids: list[str] = []
     now = int(now if now is not None else time.time())
     today = dt.datetime.fromtimestamp(now, settings.tz)
@@ -238,33 +205,15 @@ def morning(settings, conn, pool=None, home=None, now: int | None = None, use_ai
     facts = "\n".join(body).strip()
     tip = advice(settings, pool, facts) if use_ai else ""
 
-    draft_part, did = "", None
-    if make_draft and settings.get("publish.telegram_channel"):
-        post = channel_post(settings, conn, now)
-        if post:
-            did = drafts.add(conn, post, made_by="morning brief", now=now, signature=signature(settings))
-            post = drafts.get(conn, did)["text"]
-            name = settings.get("publish.telegram_channel_name") or settings.get("publish.telegram_channel")
-            at = now + CHANNEL_WAIT
-            when = dt.datetime.fromtimestamp(at, settings.tz).strftime("%I:%M %p").lstrip("0")
-            draft_part = (f"POST #{did} FOR YOUR CHANNEL ({name}) goes out by itself at {when}, exactly as shown "
-                          f"(skip it: /skip {did}; now: /post {did}):\n\n{post}")
-
-    # The draft is never cut: anything that has to go to fit Telegram's limit comes off the facts.
     hot_part = ""
     if hot:
         hot_part = "\n\n".join(["HOT NOW (alerts are new and not tested yet)"]
                                 + [f"{n}. {b}" for n, b in enumerate(hot, 1)])
     # The hot alerts are never cut either, and don't take the facts' room: a longer brief goes as two parts.
-    room = LIMIT - (len(draft_part) + 2 if draft_part else 0) + (len(hot_part) + 2 if hot_part else 0)
+    room = LIMIT + (len(hot_part) + 2 if hot_part else 0)
     text = "\n\n".join(x for x in (head, tip, hot_part, facts) if x).strip()
     if len(text) > room:
         text = text[: room - 60].rsplit("\n\n", 1)[0] + "\n\n(For the rest, ask \"today's update\" in chat.)"
-    if draft_part:
-        text += "\n\n" + draft_part
-        drafts.mark_shown(conn, did, now)
-        conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (now + CHANNEL_WAIT, did))
-        conn.commit()
     if found is not None:
-        found.update(ideas=[i for i in top_ids if i in text], draft=did)
+        found.update(ideas=[i for i in top_ids if i in text])
     return text

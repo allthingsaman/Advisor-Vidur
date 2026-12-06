@@ -34,7 +34,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/audit gaming` | The channel's last 28 days, ending in one fix |
 | `/comments` | What viewers asked for, corrected and asked in your comments |
 | `/hitrate` | Did the ideas you took become videos, and did they hit |
-| `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026) |
+| `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026). Since 1.4.0 each channel comes in short blocks with bullets: Yesterday, Goal by 1 Feb (now → at this pace, ✅ or ❌), Today, then Google's late numbers |
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
 | *A voice note with a thought* | A LinkedIn draft built from your own words |
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
@@ -44,7 +44,9 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/weekreview` | The business review of the week that ended (it also comes every Sunday at 10 AM; built 3 Dec 2026) |
 | *"ClipKaro pe time lagau ya channel pe?"* | One recommendation, the reason, the numbers, and the risk |
 | *"Aaj ke clips dikhao"*, `/clips` | Today's Clip Scout list (`/clips new` for a new one; built 4 Dec 2026) |
-| `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026) |
+| `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026), applied to by e-mail where the ad allows, the rest ready to apply (1.5.0) |
+| `/applied` | The jobs you applied to in the last 14 days: by Vidur's e-mail or by you (1.5.0) |
+| *"mail hr@company.com: thank them for the interview"* | An e-mail in your voice, shown on a card (To, Subject, the whole text); one tap on ✉ Send sends it from your Gmail; "make it shorter" gives a new card; "with my resume" attaches it (1.6.0) |
 | *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
 | `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
 | *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
@@ -280,9 +282,11 @@ last 24 hours:
 - **Your Instagram posts, on your channel too.** For an account with `channel: true`, each Instagram post goes to your
   channel right after, with the same picture and caption. Its preview card then has a second link, **✈ Channel · open**.
   If the channel refuses it, you get one line; the Instagram post stays.
-- **Each morning's brief ends with a ready post** for your channel: the day's most watched
-  new gaming videos from the channels Vidur watches, each with its link. It goes out by itself an hour after the
-  brief; `/skip N` stops it, `/post N` sends it at once.
+- **Your new uploads, on your channel** (1.4.0). For each channel named in `publish.channel_from`, a new video or
+  Short goes to your Telegram channel by itself within about an hour: "New Short on <channel>: <title>" and its
+  link, signed. Each one once; uploads from before it was switched on are never posted. (Until 1.4.0 the morning brief
+  carried a channel post of other channels' top gaming videos; your word, 6 Dec 2026: "It's like me promoting other
+  channel videos".)
 - **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **The AI cannot post it;** it goes out when
   you tap Post or send `/post N`.
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
@@ -340,9 +344,11 @@ any time with its command (the day's list, or `new` for what came after it).
 | **Jobs** | 11 AM | `/jobs` | Remotive, Himalayas, Remote OK; company job boards you name; Adzuna India once you add its free key |
 | **Your own** (W1, W2 …) | your time | `/watches W1` | Hacker News search and Google News, English and Hindi |
 
-- **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 3),
-  **Mysteries** (top 5) and the **Open Feed** (top 5: any long video taking off, for your clipping campaigns channel).
-  - Code leaves out what can't be clipped: Shorts and videos under 8 minutes; YouTube's categories for music, film,
+- **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 5),
+  **Comedy** (top 5: funny videos, roasts, stand-up; 1.4.0, in place of Mysteries, whose animated horror stories were
+  what children watch on autoplay) and the **Open Feed** (top 5: any long video taking off).
+  - Code leaves out what can't be clipped: Shorts and videos under 8 minutes; videos YouTube marks as **made for
+    kids**, and cartoons, animated stories and "kahani" videos by title (1.4.0); YouTube's categories for music, film,
     shows, how-to and style (cooking, fashion); songs, episodes, serials, vlogs by title; a spoken language other
     than Hindi or English; recorded live streams (selling, cooking, prayers), except gaming; your own videos.
   - The free AI gives the rest a score from 0 to 10 for "can good clips be cut from it"; under 7 is dropped. Each
@@ -358,9 +364,23 @@ any time with its command (the day's list, or `new` for what came after it).
 - **Jobs:** only jobs new since the last list. A job counts when its title names one of your roles (full stack,
   backend, software engineer …), or it asks for 3 of your skills; titles above your level (staff, lead, director …)
   are left out; it must be remote and open to India (worldwide, India, Asia), or in one of your cities; and no
-  older than 14 days. The same job on two boards comes once. Each shows the place, the pay when given, how old it is,
-  which of your skills it asks for, and the link. **Vidur never applies;** Indeed and LinkedIn Jobs can't be read by a
-  program, so they aren't in it.
+  older than 14 days. The same job on two boards comes once. Your first-choice roles (`scout.jobs.priority`, like
+  forward deployed, then full stack) come first.
+  - **Applying (1.5.0, your word, 6 Dec 2026: "instead of just showing this new jobs … I have applied to these, and
+    on that you cannot apply, you could ask me").** One free-AI call rates each new job from 0 to 10 against your
+    career card (`cards/job-profile.md` in Vidur's data folder: work facts only, never your phone, e-mail or address),
+    with a line on why, a short note in your voice for that job and two resume points to bring up. Code checks each
+    note: no number that isn't in your card or the job, no words that sound generated, a sane length.
+  - **By e-mail:** when the ad gives an address to apply to, the fit is 7 or more and the note passed, Vidur sends the
+    note from your Gmail with your resume attached. It is in your Sent folder and replies come to you. At most 5 a day,
+    one company once in 60 days, never the same job twice. Off until `scout.jobs.apply.email: true` and a Gmail app
+    password (`GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`) in the key file. If Gmail refuses one, the job comes to you instead.
+  - **Ready for you:** up to 4 other jobs a day that fit (5 or more), each with the link, why, the note to paste and
+    the points to bring up, and ✅ Applied / ✖ Skip buttons. Jobs the AI rates under 5 are left out.
+  - Indeed, Naukri and Instahyre give no way for a program to apply, and a program clicking Apply in your accounts
+    breaks their rules, so the last click there is yours. Naukri's own paid AI agent can apply inside Naukri
+    if you want that.
+  - `/applied` lists the last 14 days; the Sunday review counts the week.
 - **Your own watch:** say *"roz 9 baje GTA 6 ki khabar bhejo"* and he shows a sample list and asks first; it starts
   after your yes. `/watches add GTA 6 9am` starts it at once. Up to 10.
 
@@ -393,7 +413,8 @@ code with any of them, and runs without them.*
   (checked before a save, the old one kept); Posts shows the queue (only `/post` publishes); Persona holds his persona text.
 - **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
   and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (one tap, from 5 Dec 2026) / ✖ Skip on a
-  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); Yes / No
+  draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); ✅ Applied / ✖ Skip on each
+  ready job (1.5.0); ✉ Send / ✖ Skip on an e-mail you asked for (1.6.0); Yes / No
   when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
 - **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
   everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is
@@ -438,10 +459,10 @@ code with any of them, and runs without them.*
 
 | He won't | Why |
 |---|---|
-| Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, and the brief's channel post, each after a preview you can skip (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
+| Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, each after a preview you can skip, and your own new uploads (1.4.0) (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
 | Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
-| Apply for a job or contact anyone | Your yes first |
+| Apply for a job through a job site, or e-mail anyone without your tap | Job sites forbid programs that apply. He applies only where a job ad asks for an e-mail, from your Gmail, once you turned it on (your word, 6 Dec 2026); the rest wait for your click. Any other e-mail goes only on your ✉ Send tap, and only to an address you typed (your choice, 6 Dec 2026) |
 | Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the connections you make) |
 | Read Indeed, or X's feed | Blocked, or paid |
 | Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |
