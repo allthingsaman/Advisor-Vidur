@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.8.4, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.8.5, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -31,8 +31,8 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
   transcripts. Each reply goes 10 to 60 minutes after the comment, at most 15 an hour and 150 a day, and at most 2 of
   his in one thread (a viewer who answers back gets one more).
 - **He knows the video.** A reply is written from what the video says: the transcript ClipKaro made when it clipped the
-  video (sent to the server by itself, every hour), or, when there is none, Gemini watches the public video, and only
-  last the video's captions. A comment on a Short is answered from the matching part of the full video (found from the
+  video (sent to the server by itself, every hour), else the video's captions, and only when there are no words to
+  read, Gemini watches the public video. A comment on a Short is answered from the matching part of the full video (found from the
   full video's link in the Short's description, or the clip's title). What he learns about a video is kept for good,
   so a comment months later is answered from it; what Gemini saw on screen is kept even after a transcript arrives.
 - **Safe by code:** abusive comments get no reply and are held for review (hidden); comments with someone else's link

@@ -118,7 +118,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/health.py` | **The daily health card** (1.7.0): timed jobs, AI keys, YouTube and Meta limits, sign-ins, the machine, the scouts, Hermes' version; silent when all is well (section 3.9) |
 | `vidur/scout/hn.py`, `vidur/scout/followup.py` | Hacker News' monthly "Who is hiring?" thread as a job source; follow-ups on his applications (1.7.0, section 3.9) |
 | `vidur/publish/ytreplies.py` | **Replies to his YouTube comments** (1.8.0): reads new comments every 30 minutes, sorts them by code, waits 10 to 60 minutes, writes each reply with the AI from the video's memory, posts it with the viewer's @handle, reads it back (section 3.10) |
-| `vidur/videomemory.py`, `vidur/transcripts.py` | **What each video says** (1.8.0): ClipKaro's transcripts sent from the laptop, Gemini watching a public video, or its captions; a Short matched to its part of the full video (section 3.10) |
+| `vidur/videomemory.py`, `vidur/transcripts.py` | **What each video says** (1.8.0): ClipKaro's transcripts sent from the laptop, its captions (1.8.5: before Gemini), or Gemini watching a public video; a Short matched to its part of the full video (section 3.10) |
 | `vidur/publish/linkedin_file.py`, `vidur/publish/nudges.py` | LinkedIn's own analytics file (.xlsx, read with the standard library); the Studio nudges after a long upload (1.7.0, section 3.9) |
 | `vidur/scoreboard.py`, `vidur/collect/github.py` | **The scoreboard:** the last 7 full days per channel (uploads, views, subscribers, Google's 7 days against the 7 before, the best and weakest video), Instagram, and your public GitHub projects (stars, forks, newest release; read once a day, no key) |
 | `vidur/instagram.py` | **Instagram** (Meta's "Instagram API with Unified Login", `graph.facebook.com`, since 0.16.0: newer Meta apps can't use the older Instagram Login): the sign-in starts from the Login URL he copies from Meta's dashboard (`instagram.login_url`), the address is pasted back, and it runs on the server; the pass is a system-user token that never expires; a daily read of followers, views, reach and each recent post (views and reach need `instagram_manage_insights` in the login configuration) |
@@ -695,7 +695,8 @@ His words: reply to every comment on Shorts and long videos, on all his channels
 with their handle; "it should don't need my approval". His choices: abusive comments skipped and hidden, the first
 start goes back 3 days, at most 2 replies per thread, a reply read back after posting, and the reply's context in this
 order: ClipKaro's transcript, then Gemini watching the video, then YouTube's captions last ("50% of the captions are
-incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
+incorrect"). Since 1.8.5 (section 3.13) the captions come before Gemini. Plain code unless it says the AI; tests in
+`test_ytreplies.py`.
 
 1. **The permission.** `connections.REPLY_SCOPE` (`youtube.force-ssl`) is asked only when `youtube_replies.on`; the
    permissions Google gave are kept with the sign-in (`connection:youtube:<id>` → `scopes`). `can_reply` says if a
@@ -824,6 +825,23 @@ reason, use more than one image. Like you could use two image with some gaps".
   passes only `picture`, and the words stay as they are.
 - **Gemini's video hours per key** (`videomemory.gemini_keys`): 7 hours a day for each Gemini key from its own Google
   project (`GEMINI_API_KEY_2`, `_3` …).
+
+### 3.13 Version 1.8.5 (6 Dec 2026): replies that don't wait for Gemini
+
+On 6 Dec four replies waited from 6:50 PM: their Shorts' full videos had no ClipKaro transcript, Gemini's only key had
+used its free requests (it also runs the fact checks), the captions were read but their notes were written by Gemini
+too, and a reply waited up to 6 hours for its video's notes. His word: "if the Gemini is out, you can use Groq or NVIDIA
+API … in this case you have the transcript. Like you don't need Gemini to watch the video for you. So in that case you
+shouldn't use Gemini at all."
+
+- **The order** (`videomemory.ensure`): ClipKaro's transcript, then YouTube's captions, then Gemini watching the video
+  only when there are no words to read.
+- **The notes from words** (`card_from_transcript`): NVIDIA (`ai.advisor`, a long read) first, then Groq (`ai.writer`,
+  a shorter read that fits its limit a minute, with the backup model); never Gemini. Each read is a size in bytes
+  (`NOTE_TAKERS`), so Hindi letters can't push a call over its limit. With no AI answering, a plain card is made by
+  code from the video's own words (`card_from_words`), so the memory is there anyway.
+- **No waiting** (`ytreplies._post_due`): a due reply is written at its time (10 to 60 minutes after the comment),
+  from the video's notes or, with none, from its title (the AI skips a comment that needs the video's content).
 
 ## 4. Three ways Vidur's code gets called
 

@@ -344,7 +344,8 @@ last 24 hours:
   15 an hour and 150 a day for all channels, and at most 2 of his replies in one thread: a viewer who answers back gets
   one more.
 - **He knows the video:** first the transcript ClipKaro made when it clipped the video (the laptop sends new ones to the
-  server every hour), then Gemini watching the public video, and YouTube's captions only last. A comment on a Short is
+  server every hour), then YouTube's captions (their notes written by NVIDIA or Groq), and Gemini watching the public
+  video only when there are no words to read (1.8.5). A reply never waits for the notes. A comment on a Short is
   answered from the matching part of the full video, found from the full video's link in the Short's description.
 - **What gets no reply:** abusive comments (also held for review, so they're hidden from the video), comments with
   someone else's link or self-promotion, and threads you already answered yourself.
