@@ -290,13 +290,14 @@ content:
       lean: long                                    # long or shorts: the format this channel goes for first
       find: ["movie review hindi"]                  # searches that grow this channel's watch list
       ignore: {before: 2022-01-01}                  # old videos left out of every number
+      ypp: false                                    # 1.7.0: true once the channel is in YouTube's programme
     - {name: Arjun Games, youtube: ..., niche: gaming, note: "streams give the videos; ideas are for variety",
        fit: {confidence: low, why: "its views are on another app"}}
     - {name: Arjun Anime, youtube: ..., niche: anime, calendars: [anime]}
 releases:                                           # dates you want in the brief
   - {title: "Avengers: Doomsday", date: 2026-12-18, niche: movies}
 limits:
-  youtube: {units_per_day: 3000}                    # Vidur's own daily cap on the YouTube key
+  youtube: {units_per_day: 3000, searches_per_day: 90}   # Vidur's own daily caps on the YouTube key (searches: 1.7.0)
 linkedin:                                           # built 4 Dec 2026
   name: Arjun Mehta                                 # the name on the picture card
   work_folder: ~/projects                           # laptop only: its git projects feed the work log
@@ -305,8 +306,18 @@ scout:                                              # built 4 Dec 2026 (the defa
   news:  {time: "10:00", top: 7, topics: [AI agents, ...]}
   jobs:  {on: true, time: "11:00", roles: [full stack, ...], skills: [react, ...], places: [remote, ...],
           priority: [forward deployed, full stack],                     # 1.5.0: these roles come first
+          fde: true, hn: true, experience_years: 2.5,                   # 1.7.0: FDE boards, HN's thread, "stretch"
           apply: {email: true, per_day: 5, min_fit: 7, ready: 4, resume: cards/resume.pdf, sign_off: "..."}}
 # Your own keyword watches (W1, W2 …) and changes made with /watches live in the database, not here.
+youtube_replies:                                    # 1.8.0: replies to your YouTube comments (needs the reply permission)
+  on: true
+  channels: []                                      # empty: all your own channels
+  delay_minutes: [10, 60]                           # each reply 10 to 60 minutes after the comment
+  max_per_hour: 15
+  max_per_day: 150
+  per_thread: 2
+  backlog_days: 3                                   # the first start answers the last 3 days' comments
+  hide_abuse: true
 ```
 
 ### 8.3 Skills
@@ -360,7 +371,10 @@ and how much of each free limit was used today.
 
 | Time (India) | Job | Kind |
 |---|---|---|
-| Every hour, 6 AM–9 PM | Collect | A: script only |
+| Every hour, 6 AM–9 PM | Collect (and the Studio nudges for a new long video, 1.7.0) | A: script only |
+| 6:30 AM | **The health card**, only when something is wrong (1.7.0) | A: script only |
+| 12:20 PM | **The 72-hour check** on new videos (1.7.0) | A: script, plus one small AI call per video for the fix |
+| Every 10 minutes, day and night | **Replies to your YouTube comments** (1.8.0): new comments read every 30 minutes, each reply 10 to 60 minutes after its comment, read back after posting | A: script, plus one AI call per reply (and a card, or Gemini watching, for a video with no memory yet) |
 | Every few minutes | Publish any post you scheduled for now, and each Instagram post at its time | A: script only |
 | An hour before each Instagram post (each account's own times, three a day) | **The post and its preview card** with Post now and Skip (built 5 Dec 2026) | A: script, plus two small AI calls and one web search |
 | 7:00 PM | **The day's LinkedIn draft card** with Post and Skip (built 5 Dec 2026) | A: script, plus the writer and the checker |
@@ -372,7 +386,8 @@ and how much of each free limit was used today.
 | Sunday 10 AM | **Weekly business review:** goals, the plan against what went up, each channel, Instagram, the pace to monetise, the one decision (built 3 Dec 2026) | A: script only, plus two checked lines (the decision) |
 
 **Rough daily use** *(my estimate)*: NVIDIA 100–250 calls against about 10,000 allowed; Groq under 300 against about 7,000;
-YouTube inside its 100 searches; LinkedIn a handful against 150.
+YouTube inside its 100 searches (Vidur caps himself at 90; since 1.7.0 a search is counted only against them, as Google now
+gives searches their own allowance); LinkedIn a handful against 150.
 **Measured on 1 Dec 2026:** one collect of your 9 channels costs about 52 of YouTube's 10,000 daily points
 (about 830 a day when it runs every hour). The key is shared with PostKaro, so Vidur caps himself at 3,000 a day;
 past the cap he reads YouTube's public feeds, which cost nothing.

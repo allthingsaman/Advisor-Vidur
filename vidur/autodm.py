@@ -726,6 +726,7 @@ def _blank(note: str = "") -> dict:
     return {"sent": 0, "failed": 0, "skipped": 0, "hidden": 0, "replied": 0, "stopped": None, "note": note}
 
 
+@instagram.metered
 def run(settings, conn, home, now: int | None = None, sleep=time.sleep, clock=time.monotonic, pool=None) -> dict:
     """Work each auto-DM that is on. Returns {"jobs": {name: {"sent", "failed", "skipped", "hidden", "replied",
     "stopped": None or {"kind", "text"}, "note", "started" (only when the default texts were just used)}}, "note"}.
@@ -1009,6 +1010,9 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict, p
         cm = it["cm"]
         if writes >= most or clock() - start > RUN_SECONDS:
             got["note"] = got["note"] or "more next run"
+            break
+        if instagram.calls_this_hour(conn, settings) >= instagram.GRAPH_HOUR_SAFE:   # Meta's budget counts reads too
+            got["note"] = "Instagram's hourly budget is nearly used: more next hour"
             break
         if g in ("ai", "praise") and answered(cm):
             skip(cm, "you had already replied under it, so no public reply", it["label"])

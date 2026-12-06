@@ -194,7 +194,7 @@ class Jobs(Base):
         self.settings = niche_settings()
         self.settings.data["scout"]["jobs"].update(
             on=True, roles=["full stack", "backend"], skills=["python", "react", "node", "aws", "django"],
-            places=["remote", "noida"], companies={"greenhouse": ["acme"], "lever": [], "ashby": []})
+            places=["remote", "noida"], companies={"greenhouse": ["acme"], "lever": [], "ashby": []}, fde=False, hn=False)
         self.w = watches.get(self.settings, self.conn, "jobs")
 
     def boards(self, remotive_status=200):
@@ -241,6 +241,91 @@ class Jobs(Base):
         again, new = watches.run(self.settings, self.conn, None, None, self.w, NOW + 3600)
         self.assertEqual(new, 0)
         self.assertIn("No new job has fit", again)
+
+    def test_fde_boards_titles_places_stretch_and_pay(self):
+        from unittest import mock
+        self.settings.data["scout"]["jobs"].update(fde=True, experience_years=2.5, places=["remote", "noida", "delhi"],
+                                                   companies={"greenhouse": [], "lever": [], "ashby": []})
+        self.net.on("remotive.com", body={"jobs": []})
+        self.net.on("himalayas.app", body={"jobs": []})
+        self.net.on("remoteok.com", body=[])
+        self.net.on("boards-api.greenhouse.io/v1/boards/mongodb/jobs", body={"jobs": [
+            {"id": 1, "title": "Forward Deployed Engineer", "location": {"name": "India"},
+             "updated_at": "2027-01-08T10:00:00Z", "absolute_url": "https://mongodb.example/1"},
+            {"id": 2, "title": "Account Executive", "location": {"name": "Gurugram, India"},
+             "updated_at": "2027-01-08T10:00:00Z", "absolute_url": "https://mongodb.example/2"}]})
+        self.net.on("boards-api.greenhouse.io/v1/boards/mongodb/jobs/1", body={
+            "id": 1, "content": "You need 5+ years of software experience and talk to customers."})
+        self.net.on("api.lever.co/v0/postings/palantir", status=404, body="{}")
+        self.net.on("api.ashbyhq.com/posting-api/job-board/sarvam", body={"jobs": [
+            {"id": "s1", "title": "Strategic Deployment Engineer", "location": "Delhi", "isRemote": True,
+             "workplaceType": "OnSite", "publishedAt": "2027-01-07T10:00:00Z", "jobUrl": "https://sarvam.example/s1",
+             "compensation": {"compensationTierSummary": "₹30L – ₹45L"},
+             "descriptionPlain": "3-6 years of experience. Talk to customers in English and Hindi."},
+            {"id": "s2", "title": "Applied AI Engineer", "location": "San Francisco", "isRemote": True,
+             "workplaceType": "OnSite", "publishedAt": "2027-01-07T10:00:00Z", "jobUrl": "https://sarvam.example/s2",
+             "descriptionPlain": "Python"}]})
+        with mock.patch.object(jobs, "FDE_BOARDS", {"greenhouse": ["mongodb"], "lever": ["palantir"],
+                                                    "ashby": ["sarvam"]}):
+            got = jobs.find(self.settings, NOW, set(), environ={})
+        found = {j["title"]: j for j in got["jobs"]}
+        self.assertEqual(sorted(found), ["Forward Deployed Engineer", "Strategic Deployment Engineer"])
+        fde, sarvam = found["Forward Deployed Engineer"], found["Strategic Deployment Engineer"]
+        self.assertEqual((fde["roles"], fde["near"], fde["years"], fde["stretch"]),
+                         (["forward deployed"], ["india"], 5, True))
+        self.assertEqual((sarvam["remote"], sarvam["near"], sarvam["years"], sarvam["stretch"], sarvam["salary"]),
+                         (False, ["delhi"], 3, False, "₹30L – ₹45L"), "isRemote was wrong: the place decides")
+        self.assertEqual(got["problems"], [], "a starter board that is gone is skipped quietly")
+        self.assertEqual(self.net.urls("mongodb/jobs/2"), [], "only a job whose title fits is read in full")
+        listing = jobs.text(got, NOW, self.settings.tz)
+        self.assertIn("India · stretch: asks 5+ years", listing)
+        self.assertIn("Delhi · ₹30L – ₹45L", listing)
+        self.assertEqual(jobs.asks_years("Minimum 4 yrs of relevant experience; 2+ years of experience with Go"), 4)
+        self.assertIsNone(jobs.asks_years("Founded 10 years ago, we build tools"))
+        self.assertEqual(set(jobs.boards({"fde": False, "companies": {"ashby": ["Acme"]}})["ashby"]), {"acme"})
+
+    def test_hn_who_is_hiring_thread(self):
+        from vidur.scout import apply as apply_mod, hn
+        self.settings.data["scout"]["jobs"].update(hn=True, companies={"greenhouse": [], "lever": [], "ashby": []},
+                                                   roles=["full stack", "backend", "forward deployed"])
+        self.net.on("remotive.com", body={"jobs": []})
+        self.net.on("himalayas.app", body={"jobs": []})
+        self.net.on("remoteok.com", body=[])
+        self.net.on("hn.algolia.com/api/v1/search_by_date", body={"hits": [
+            {"objectID": "900", "title": "Ask HN: Who wants to be hired? (January 2027)", "created_at_i": NOW - 9 * DAY},
+            {"objectID": "901", "title": "Ask HN: Who is hiring? (January 2027)", "created_at_i": NOW - 9 * DAY}]})
+        post = lambda cid, text, days=3: {"id": cid, "author": f"u{cid}", "text": text,   # noqa: E731
+                                          "created_at_i": NOW - days * DAY, "children": []}
+        self.net.on("hn.algolia.com/api/v1/items/901", body={"id": 901, "children": [
+            post(1, "Nimbus | Senior Full Stack Engineer | REMOTE (worldwide) | $120k | https://nimbus.example<p>"
+                    "Python, React and AWS. To apply, email jobs [at] nimbus [dot] example with your resume."),
+            post(2, "Orbit | Backend Engineer | Remote<p>Python and Django. US only, sorry."),
+            post(3, "Quill | Full Stack Developer | ONSITE in Berlin, no remote | Full-time<p>React and node."),
+            post(4, "Lumen | Forward Deployed Engineer | Remote<p>Python. Apply: hiring@lumen.example", days=25),
+            post(5, "Ask me anything about our stack!"),
+            {"id": 6, "author": None, "text": None, "children": []}]})        # a deleted comment
+        got = jobs.find(self.settings, NOW, set(), environ={})
+        found = {j["company"]: j for j in got["jobs"]}
+        self.assertEqual(sorted(found), ["Lumen", "Nimbus"], "Orbit is US only, Quill is on-site in Berlin")
+        nimbus, lumen = found["Nimbus"], found["Lumen"]
+        self.assertEqual((nimbus["title"], nimbus["place"], nimbus["remote"], nimbus["source"]),
+                         ("Senior Full Stack Engineer", "REMOTE (worldwide)", True, "HN Who is hiring"))
+        self.assertEqual(nimbus["url"], "https://news.ycombinator.com/item?id=1")
+        self.assertEqual(apply_mod.apply_email(nimbus), "jobs@nimbus.example", "a hidden address is made whole")
+        self.assertEqual(apply_mod.apply_email(lumen), "hiring@lumen.example")
+        self.assertEqual(lumen["roles"], ["forward deployed"], "25 days old: still this month's post")
+        self.assertEqual(got["problems"], [])
+        self.assertEqual(hn.header("Orbit | Backend Engineer | Remote\nPython. US only, sorry.")["place"],
+                         "Remote (US only)")
+        self.assertFalse(hn.header("Quill | Full Stack Developer | ONSITE, no remote")["remote"])
+        self.assertEqual(hn.header("Halyard – Senior Node.js Software Engineer – 100% Remote"),
+                         {"company": "Halyard", "role": "Senior Node.js Software Engineer", "place": "100% Remote",
+                          "remote": True}, "dashes instead of bars")
+        # last month's thread is not read again
+        self.net.on("hn.algolia.com/api/v1/search_by_date", body={"hits": [
+            {"objectID": "801", "title": "Ask HN: Who is hiring? (November 2026)", "created_at_i": NOW - 40 * DAY}]})
+        self.assertEqual(hn.posts(NOW), [])
+        self.assertEqual(len(self.net.urls("items/")), 1)
 
     def test_a_board_that_is_down_is_named(self):
         self.boards(remotive_status=500)

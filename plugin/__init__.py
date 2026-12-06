@@ -15,7 +15,10 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message),
                       vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post),
                       vidur_mail (an e-mail from his Gmail, to an address he typed; shows the card; cannot send)
+                      vidur_linkedin_numbers (LinkedIn's analytics file he sent: saves each post's numbers;
+                      read-only)
   Commands, code only: /drafts [N], /post N [time], /skip N, /fill N <his words>, /linkedin [about], /photo N, /result N,
+                      /linkedin_numbers,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
                       /alerts [on|off], /titlecheck, /week (the plan as files), /audit, /comments, /hitrate,
                       /score, /monetise, /goals, /target, /weekreview,
@@ -46,14 +49,14 @@ try:                                    # inside Hermes: Vidur's code is a packa
                         learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                         week)
     from .vidur.collect import analytics
-    from .vidur.publish import drafts, telegram, writer
+    from .vidur.publish import drafts, linkedin_file, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
     from vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                        week)
     from vidur.collect import analytics
-    from vidur.publish import drafts, telegram, writer
+    from vidur.publish import drafts, linkedin_file, telegram, writer
     from vidur.scout import watches as scout
 
 
@@ -469,6 +472,20 @@ def tool_mail(params):
             "tell_owner": "Send him the reply exactly as it is. It is NOT sent."}
 
 
+def tool_linkedin_numbers(params):
+    home, settings, conn = _open()
+    try:
+        path = linkedin_file.allowed(params.get("path"), home)
+        if path is None:
+            return {"result": "Vidur reads only an .xlsx file the owner sent in this chat (Hermes' document folder) or "
+                              "one in Vidur's inbox folder.",
+                    "tell_owner": "Ask him to send LinkedIn's analytics file (Analytics → Content → Export) here."}
+        return {"result": linkedin_file.import_file(settings, conn, path),
+                "note": "Show it to him as it is; add no number of your own."}
+    finally:
+        conn.close()
+
+
 def tool_learn(params):
     home, settings, conn = _open()
     try:
@@ -531,6 +548,11 @@ TOOLS = [
       "body": {"type": "string", "description": "The whole e-mail text, from the greeting to his name"},
       "cc": {"type": "string", "description": "Optional: addresses to copy, as he typed them, separated by commas"},
       "attach_resume": {"type": "boolean", "description": "Optional: attach his resume (only when he asks)"}}),
+    ("vidur_linkedin_numbers", tool_linkedin_numbers, "Read LinkedIn's analytics file that the owner sent in this chat "
+     "(an .xlsx he exported on LinkedIn: Analytics → Content → Export) and save each post's numbers on Vidur's "
+     "LinkedIn drafts, so Vidur learns what works. Use it when he sends an .xlsx file from LinkedIn: pass the path "
+     "the message says the file is saved at. Read-only: it posts and sends nothing.",
+     {"path": {"type": "string", "description": "Where the file is saved, exactly as the message says"}}),
     ("vidur_draft", tool_draft, "Save a post for the owner's Telegram channel as a draft. It is NOT posted: only the owner's "
      "/post command posts. Use it when he asks you to write something for his channel.",
      {"text": {"type": "string", "description": "The post exactly as it should appear"}}),
@@ -732,6 +754,10 @@ def cmd_result(settings, conn, home, arg):
     return drafts.record_result(conn, draft_id, rest)
 
 
+def cmd_linkedin_numbers(settings, conn, home, arg):
+    return linkedin_file.command(settings, conn, home)
+
+
 def cmd_skip(settings, conn, home, arg):
     if not arg:
         return "Which draft? /skip N (see /drafts)."
@@ -799,6 +825,23 @@ def _channel_or_all(settings, conn, arg, command):
         names = ", ".join(c["niche"] for c in settings.channels("own"))
         return None, f"I don't know which channel '{arg}' is. Write it like this: /{command} gaming (or: {names})."
     return channel, None
+
+
+def cmd_studio(settings, conn, home, arg):
+    """/studio <channel> <number>: what Studio's Earn page shows, once a week, next to Vidur's own count."""
+    word, _, rest = (arg or "").strip().partition(" ")
+    if not word:
+        names = ", ".join(c["niche"] for c in settings.channels("own"))
+        return ("Send what Studio's Earn page shows for one channel: /studio gaming 12 lakh shorts, or /studio movies "
+                f"812 hours ({names}).")
+    channel, problem = _channel_or_all(settings, conn, word, "studio")
+    return problem or monetise.save_studio(settings, conn, channel, rest)
+
+
+def cmd_ytreplies(settings, conn, home, arg):
+    """/ytreplies: the replies to comments on his videos; /ytreplies off gaming, /ytreplies on gaming."""
+    from vidur.publish import ytreplies
+    return ytreplies.command(settings, conn, arg, int(time.time()))
 
 
 def cmd_week(settings, conn, home, arg):
@@ -873,6 +916,8 @@ def _scout_list(which):
 
 def cmd_applied(settings, conn, home, arg):
     from vidur.scout import apply
+    if (arg or "").strip().lower().startswith("reply"):
+        return apply.reply_command(settings, conn, arg)
     return apply.applied_text(settings, conn)
 
 
@@ -940,6 +985,8 @@ COMMANDS = [
      "[about]"),
     ("photo", cmd_image, "Put the screenshot you just sent on LinkedIn draft N", "[N]"),
     ("result", cmd_result, "A LinkedIn post's numbers: /result N 1200 views 35 likes 4 comments", "[N numbers]"),
+    ("linkedin_numbers", cmd_linkedin_numbers, "Read LinkedIn's analytics file you sent (Analytics → Content → "
+     "Export): every post's numbers at once", ""),
     ("brief", cmd_brief, "Today's update now, from Vidur's own data", ""),
     ("daily", cmd_daily, "Yesterday on each channel, the pace to monetise by 1 Feb, today's work (also at 9 AM)", ""),
     ("ideas", cmd_ideas, "This week's ideas; /ideas gaming for one channel with reasons", "[channel]"),
@@ -951,9 +998,14 @@ COMMANDS = [
     ("week", cmd_week, "The plan for the next 7 days, as a file (it also comes every Saturday at 7 PM)", ""),
     ("audit", cmd_audit, "Each channel's last 28 days, ending in one fix; /audit gaming for one", "[channel]"),
     ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
+    ("ytreplies", cmd_ytreplies, "Vidur's replies to your YouTube comments: the last day, the last replies; "
+     "/ytreplies off gaming", "[on|off channel]"),
     ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
     ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
-    ("monetise", cmd_monetise, "Both YouTube bars per channel, the date at this pace, what 1 Feb needs", "[channel]"),
+    ("monetise", cmd_monetise, "YouTube's bars per channel (by 31 Jan, from 1 Feb, fan funding), the date at this "
+     "pace", "[channel]"),
+    ("studio", cmd_studio, "What Studio's Earn page shows, once a week: /studio gaming 12 lakh shorts",
+     "[channel number]"),
     ("goals", cmd_goals, "This week's goals and how far along they are", ""),
     ("target", cmd_goal, "Set a goal: /target gaming: 5 shorts a week · /target drop N", "[goal]"),
     ("weekreview", cmd_review, "The business review of the week that ended (also every Sunday at 10 AM)", ""),
@@ -962,7 +1014,8 @@ COMMANDS = [
     ("news", _scout_list("news"), "Tech news that matters to you; /news new for what came after the last list", "[new]"),
     ("jobs", _scout_list("jobs"), "New jobs for you: applied by e-mail where the ad allows, the rest ready to apply; "
      "/jobs new for a new look", "[new]"),
-    ("applied", cmd_applied, "The jobs you applied to in the last 14 days, by Vidur's e-mail or by you", ""),
+    ("applied", cmd_applied, "The jobs you applied to in the last 14 days and your reply rate; /applied reply 12 "
+                             "when one replied", "[reply N]"),
     ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
      "[W1|on|off|time|add|drop]"),
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
@@ -975,7 +1028,7 @@ COMMANDS = [
 
 REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"],
             "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"], "vidur_fill": ["answer"],
-            "vidur_mail": ["to", "subject", "body"]}
+            "vidur_mail": ["to", "subject", "body"], "vidur_linkedin_numbers": ["path"]}
 
 
 # --- buttons (code only; the AI is not involved) -------------------------------------------------------------

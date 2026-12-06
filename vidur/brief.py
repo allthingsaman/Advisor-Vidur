@@ -58,7 +58,7 @@ def facts(settings, conn, pool=None, now: int | None = None) -> dict:
             entry["subscribers_change"] = (row["subscribers"] - before["subscribers"]
                                            if before and row["subscribers"] is not None else None)
             entry["last_upload_days"] = {kind: _days_since_last(conn, cid, kind, now) for kind in ("long", "short")}
-            entry["normal"] = {kind: outliers.normal(conn, cid, kind, now) for kind in ("long", "short")}
+            entry["normal"] = {kind: outliers.normal_info(conn, cid, kind, now) for kind in ("long", "short")}
             entry["uploads"] = outliers.recent(conn, cid, now, days)[:top]
         followed = [ids[w["ref"]] for w in all_channels if w["follows"] == c["slug"] and w["ref"] in ids]
         entry["standouts"] = outliers.standouts(conn, followed, now, days, settings.get("brief.outlier_score"))[:top]
@@ -140,7 +140,7 @@ def _days(d: float | None) -> str:
 def _video(v: dict, with_channel: bool) -> str:
     kind = {"long": "long video", "short": "Short", "live": "live stream"}[v["kind"]]
     if v["score"] is not None:
-        score = f"{v['score']}x normal"
+        score = f"{v['score']}x normal" + (" (a mixed normal)" if v.get("mixed") else "")
     elif v["base"] < outliers.MIN_BASE:
         score = "channel too new to compare"
     else:
@@ -172,10 +172,14 @@ def text(f: dict) -> str:
                 subs += f" ({'+' if change > 0 else ''}{change:,} since the last count)"
             last = c["last_upload_days"]
             lines.append(f"{subs}. Last long video: {_days(last['long'])}. Last Short: {_days(last['short'])}.")
-            normal = [f"{label} {_n(round(m))} (from {n} videos)" for label, (m, n) in
-                      (("long", c["normal"]["long"]), ("Shorts", c["normal"]["short"])) if m is not None]
+            normal = [f"{label} {_n(round(n['median']))} (from {n['base']} videos"
+                      + (", some from before 24 Aug 2026" if n["mixed"] else "") + ")" for label, n in
+                      (("long", c["normal"]["long"]), ("Shorts", c["normal"]["short"])) if n["median"] is not None]
             if normal:
                 lines.append("Normal views: " + ", ".join(normal) + ".")
+            if any(n["mixed"] for n in c["normal"].values()):
+                lines.append("A mixed normal: since 24 Aug 2026 YouTube counts views from the first frame, so older "
+                             "videos' counts run lower. It settles once there are 5 newer videos.")
             lines.append(f"Your uploads, last {f['days']} days:" + ("" if c["uploads"] else " none."))
             lines += [f"  {i}. {_video(v, False)}" for i, v in enumerate(c["uploads"], 1)]
         lines.append(f"Beating their normal on channels you follow, last {f['days']} days:"

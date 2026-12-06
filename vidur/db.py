@@ -7,6 +7,7 @@ All times are stored as seconds since 1970, in UTC.
 from __future__ import annotations
 
 import json
+import time
 import sqlite3
 from pathlib import Path
 
@@ -207,6 +208,50 @@ MIGRATIONS = [
         attach TEXT, state TEXT NOT NULL, error TEXT, made_at INTEGER, sent_at INTEGER);
     CREATE INDEX mails_by_state ON mails (state, sent_at);
     """,
+    # 20: each new video of his, checked once 3 to 7 days after it went up (Vidur 1.7.0)
+    """
+    CREATE TABLE video_checks (
+        video_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, kind TEXT, checked_at INTEGER NOT NULL,
+        state TEXT NOT NULL, engaged INTEGER, impressions INTEGER, ctr REAL, at30 REAL, relative REAL,
+        subs INTEGER, diagnosis TEXT, text TEXT);
+    """,
+    # 21: follow-ups on his job applications (Vidur 1.7.0): rounds shown, the follow-up e-mail, and how it ended
+    # (replied, likely closed, closed)
+    """
+    ALTER TABLE job_apps ADD COLUMN no_follow INTEGER;
+    ALTER TABLE job_apps ADD COLUMN follow_n INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE job_apps ADD COLUMN follow_at INTEGER;
+    ALTER TABLE job_apps ADD COLUMN follow_mail INTEGER;
+    ALTER TABLE job_apps ADD COLUMN outcome TEXT;
+    ALTER TABLE job_apps ADD COLUMN outcome_at INTEGER;
+    """,
+    # 22: replies to the comments on his videos (Vidur 1.8.0). video_memory: what each of his videos says (ClipKaro's
+    # transcript, Gemini watching it, or YouTube's captions) and its short card; a Short made from a longer video
+    # points to it (parent_id) with its own words (part). yt_replies: each comment Vidur answered, hid or left, with
+    # its text (never the writer's name: `who` is a short one-way code of the writer's channel, to know the same
+    # person answered back).
+    """
+    CREATE TABLE video_memory (
+        video_id TEXT PRIMARY KEY, channel_id TEXT, title TEXT, source TEXT, transcript TEXT, clips TEXT, card TEXT,
+        parent_id TEXT, part TEXT, made_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, tried_at INTEGER,
+        problem TEXT, file_mtime INTEGER);
+    CREATE TABLE yt_replies (
+        comment_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, channel_id TEXT NOT NULL, video_id TEXT, text TEXT,
+        round INTEGER NOT NULL DEFAULT 1, who TEXT, state TEXT NOT NULL, why TEXT, due_at INTEGER, tries INTEGER
+        NOT NULL DEFAULT 0, reply_id TEXT, reply TEXT, posted_at INTEGER, checks INTEGER NOT NULL DEFAULT 0,
+        published_at INTEGER, seen_at INTEGER NOT NULL);
+    CREATE INDEX yt_replies_by_state ON yt_replies (state, due_at);
+    CREATE INDEX yt_replies_by_thread ON yt_replies (thread_id);
+    """,
+    # 23: Gemini's notes kept apart (Vidur 1.8.1, his word 6 Dec 2026: "keep them"). What Gemini wrote when it watched
+    # a video (its card and the creator's spoken lines) stays for good: a ClipKaro transcript that comes later replaces
+    # the main card and transcript, never these.
+    """
+    ALTER TABLE video_memory ADD COLUMN watched TEXT;
+    ALTER TABLE video_memory ADD COLUMN watched_spoken TEXT;
+    ALTER TABLE video_memory ADD COLUMN watched_at INTEGER;
+    UPDATE video_memory SET watched = card, watched_spoken = transcript, watched_at = made_at WHERE source = 'gemini';
+    """,
 ]
 
 
@@ -331,6 +376,14 @@ def get_meta(conn, key: str, default=None):
 
 def set_meta(conn, key: str, value) -> None:
     conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+
+
+def add_notice(conn, key: str, text: str, now: int | None = None) -> None:
+    """A one-time line for the next daily health card (health.py), kept until that card has shown it."""
+    notes = get_meta(conn, "notices", {}) or {}
+    if key not in notes:
+        notes[key] = {"text": text, "at": int(now or time.time())}
+        set_meta(conn, "notices", notes)
 
 
 def counts(conn) -> dict:

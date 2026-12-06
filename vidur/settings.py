@@ -73,7 +73,18 @@ DEFAULTS = {
         "every_hours": 20,            # a channel's comments are read at most this often
         "idea_asks": 2,               # this many viewers asking for one topic makes it an idea
     },
-    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
+    # Replies to the comments on his own videos and Shorts (1.8.0, his word, 6 Dec 2026): every comment gets a reply
+    # written for it, in its own language, from what the video says (ClipKaro's transcript first, then Gemini watching
+    # the video, then YouTube's captions). Needs the reply permission on each channel's sign-in
+    # (scripts/connect-youtube.sh). `channels`: slugs (empty: all his own channels). `delay_minutes`: a reply goes
+    # this long after the comment (a random time in the range). `per_thread`: Vidur's replies in one thread at most.
+    # `backlog_days`: on the first day, the comments of this many days before are answered too. `points_per_day`:
+    # YouTube points the replies may spend a day, of his Google project's 10,000. `video_model`: the Gemini model
+    # that watches a video.
+    "youtube_replies": {"on": False, "channels": [], "delay_minutes": [10, 60], "max_per_hour": 15,
+                        "max_per_day": 150, "per_thread": 2, "backlog_days": 3, "hide_abuse": True,
+                        "read_minutes": 30, "points_per_day": 8000, "video_model": "gemini-3.5-flash"},
+    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 90}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
     # "signature" is the last line of every post Vidur writes himself ({owner} is owner.call_me; empty: no line).
     # "channel_from" (1.4.0): his own channels (slugs) whose new videos and Shorts go to the channel by themselves.
@@ -146,6 +157,10 @@ DEFAULTS = {
         # the key file (ADZUNA_APP_ID, ADZUNA_APP_KEY). `priority`: the roles that come first (1.5.0).
         "jobs": {"on": False, "time": "11:00", "top": 5, "roles": [], "skills": [], "places": ["remote"],
                  "priority": [],
+                 # 1.7.0: Vidur's starter list of company boards with Forward Deployed Engineer roles, read on top of
+                 # `companies`, and the other names FDE work goes by; your years, to label a job that asks 2+ more
+                 # "stretch" (0: no label).
+                 "fde": True, "hn": True, "experience_years": 0,
                  "skip_titles": ["staff", "principal", "director", "head of", "vp ", "vice president", "manager",
                                  "intern"],
                  "companies": {"greenhouse": [], "lever": [], "ashby": []},
@@ -307,6 +322,8 @@ def check(data) -> list[str]:
                 p.append(f"{where}: calendar '{cal}' is not known. Known: {', '.join(CALENDARS)}.")
         if c.get("lean", "shorts") not in LEANS:
             p.append(f"{where}: 'lean' must be shorts or long.")
+        if not isinstance(c.get("ypp", False), bool):
+            p.append(f"{where}: 'ypp' must be true (the channel is already in the YouTube Partner Program) or false.")
         find = c.get("find") or []
         if not isinstance(find, list) or any(not str(q).strip() for q in find):
             p.append(f"{where}: 'find' must be a list of search words, like [\"movie review hindi\"].")
@@ -405,6 +422,34 @@ def check(data) -> list[str]:
     if section("linkedin").get("when_no_work") not in (None, "ask", "news"):
         p.append("linkedin.when_no_work must be ask (Vidur asks you for the day's idea) or news (a take on tech news).")
     p += _check_jobs((section("scout") or {}).get("jobs"))
+    p += _check_yt_replies(data.get("youtube_replies"))
+    return p
+
+
+def _check_yt_replies(r) -> list[str]:
+    """youtube_replies (1.8.0)."""
+    if r is None:
+        return []
+    if not isinstance(r, dict):
+        return ["youtube_replies must be a block of lines."]
+    p = []
+    for key in ("on", "hide_abuse"):
+        if r.get(key) is not None and not isinstance(r.get(key), bool):
+            p.append(f"youtube_replies.{key} must be true or false.")
+    chans = r.get("channels")
+    if chans is not None and (not isinstance(chans, list) or not all(isinstance(x, str) and x.strip() for x in chans)):
+        p.append("youtube_replies.channels must be a list of your channels' short names, like [riyacooks, riyaanime].")
+    d = r.get("delay_minutes")
+    if d is not None and not (isinstance(d, list) and len(d) == 2 and all(isinstance(x, int) and not isinstance(x, bool)
+                                                                          for x in d) and 0 <= d[0] <= d[1] <= 1440):
+        p.append("youtube_replies.delay_minutes must be two numbers of minutes, like [10, 60].")
+    for key, low, high in (("max_per_hour", 1, 60), ("max_per_day", 1, 190), ("per_thread", 1, 5),
+                           ("backlog_days", 0, 7), ("read_minutes", 10, 720), ("points_per_day", 100, 10000)):
+        v = r.get(key)
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
+            p.append(f"youtube_replies.{key} must be a whole number from {low} to {high}.")
+    if r.get("video_model") is not None and not str(r.get("video_model")).strip():
+        p.append("youtube_replies.video_model must be a Gemini model name, like gemini-3.5-flash.")
     return p
 
 
@@ -413,6 +458,13 @@ def _check_jobs(jobs) -> list[str]:
     if not isinstance(jobs, dict):
         return []
     p = []
+    if jobs.get("fde") is not None and not isinstance(jobs.get("fde"), bool):
+        p.append("scout.jobs.fde must be true (read Vidur's list of FDE company boards too) or false.")
+    if jobs.get("hn") is not None and not isinstance(jobs.get("hn"), bool):
+        p.append("scout.jobs.hn must be true (read Hacker News' monthly Who is hiring? thread) or false.")
+    yrs = jobs.get("experience_years")
+    if yrs is not None and (not isinstance(yrs, (int, float)) or isinstance(yrs, bool) or not 0 <= yrs <= 50):
+        p.append("scout.jobs.experience_years must be a number from 0 to 50, like 2.5.")
     first = jobs.get("priority")
     if first is not None and (not isinstance(first, list) or not all(isinstance(x, str) and x.strip() for x in first)):
         p.append("scout.jobs.priority must be a list of roles, like [forward deployed, full stack].")
@@ -603,7 +655,7 @@ class Settings:
             "youtube_id": ref if kind == "id" else None, "handle": ref if kind == "handle" else None,
             "news": [{"q": str(n["q"]).strip(), "lang": n.get("lang", "en")} for n in c.get("news") or []],
             "calendars": list(c.get("calendars") or []), "note": c.get("note", ""),
-            "lean": c.get("lean", "shorts"), "find": [str(q).strip() for q in c.get("find") or []],
+            "lean": c.get("lean", "shorts"), "ypp": c.get("ypp") is True, "find": [str(q).strip() for q in c.get("find") or []],
             "ignore_before": parse_date((c.get("ignore") or {}).get("before")) if (c.get("ignore") or {}).get(
                 "before") is not None else None,
             "ignore_words": [str(w).lower().strip() for w in (c.get("ignore") or {}).get("words") or []],

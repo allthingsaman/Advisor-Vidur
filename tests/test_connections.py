@@ -121,7 +121,7 @@ class SigningIn(Base):
 
     def test_a_sign_in_for_my_own_channel_is_kept_in_the_password_store_only(self):
         ask = asker()
-        self.assertEqual(self.connect(ask), {"id": OWN, "name": "Riya Cooks"})
+        self.assertEqual(self.connect(ask), {"id": OWN, "name": "Riya Cooks", "replies": False})
         self.assertEqual(self.passes.data, {OWN: REFRESH})
         for secret in SECRETS:
             dump = "\n".join(self.conn.iterdump())
@@ -255,8 +255,10 @@ class ReadingNumbers(Base):
         self.assertEqual((row["views_28"], row["gained_28"], row["lost_28"]), (8400, 84, 28))
         text = analytics.text([row])
         for part in ("Watch hours, last 365 days: 730.0 from long videos (365.0) and live streams (365.0)",
-                     "Bar for ad money: 1,000 subscribers (reached) and 4,000 hours (you: 18.2%) "
-                     "or 10,000,000 Shorts views (you: 0.07%)",
+                     "Bar for ad money (apply by 31 Jan 2027): 1,000 subscribers (reached) and 4,000 hours (you: "
+                     "18.2%) or 10,000,000 Shorts views (you: 0.07%)",
+                     "Bar for ad money from 1 Feb 2027: 1,000 subscribers (reached) and 8,000 hours (you: 9.1%)",
+                     "it counts \"qualified watch hours\"",
                      "Shorts views, last 90 days: 7,200 engaged views, the kind the bar counts (all views: 9,000)",
                      "Where viewers came from: shorts 2,800, yt_search 2,800.",
                      "people watch 46% of it", "The Earn page in YouTube Studio is the judge"):
@@ -280,6 +282,19 @@ class ReadingNumbers(Base):
         self.collect(NOW + 2 * 86400)
         self.assertEqual(len(self.google.jobs), 1, "the job is made once, and a file is read once")
         self.assertEqual(len(self.net.urls("files.example/r1")), 1)
+
+    def test_a_click_rate_in_percent_is_read_as_percent_and_noticed(self):
+        day = (self.today - dt.timedelta(days=3)).strftime("%Y%m%d")
+        head = "date,channel_id,video_id,traffic_source_type,video_thumbnail_impressions,video_thumbnail_impressions_ctr\n"
+        analytics.save_reach(self.conn, OWN, head + f"{day},x,v1,1,1000,0.05\n")
+        self.assertEqual(db.get_meta(self.conn, "notices", {}), {}, "a share: nothing to say")
+        analytics.save_reach(self.conn, OWN, head + f"{day},x,v2,1,1000,4.5\n{day},x,v3,1,1000,0.8\n")
+        rows = dict(self.conn.execute("SELECT video_id, clicks FROM own_reach").fetchall())
+        self.assertEqual(rows, {"v1": 50.0, "v2": 45.0, "v3": 8.0}, "the whole file is percents, 0.8 too")
+        self.assertIn("as a percent (up to 4.5)", db.get_meta(self.conn, "notices")["reach_ctr_percent"]["text"])
+        analytics.save_reach(self.conn, OWN, head + f"{day},x,v4,1,1000,0.6\n")
+        self.assertEqual(self.conn.execute("SELECT clicks FROM own_reach WHERE video_id = 'v4'").fetchone()[0], 6.0,
+                         "every file after it is percents too")
 
     def test_an_older_report_shape_and_an_ended_sign_in(self):
         self.google.refuse_engaged = True

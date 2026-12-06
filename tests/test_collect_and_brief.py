@@ -100,7 +100,7 @@ class TheBrief(World):
         cooking, anime = f["channels"]
 
         self.assertEqual((cooking["subscribers"], cooking["subscribers_change"]), (5412, 12))
-        self.assertEqual(cooking["normal"]["long"], (1005.0, 8))
+        self.assertEqual(cooking["normal"]["long"], {"median": 1005.0, "base": 8, "mixed": False})
         self.assertEqual(cooking["last_upload_days"], {"long": 1.0, "short": 5.0})
         self.assertEqual([(v["id"], v["score"]) for v in cooking["uploads"]], [("own-new", 2.6), ("own-short-0", 0.9)])
 

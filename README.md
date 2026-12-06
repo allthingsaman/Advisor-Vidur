@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.6.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.8.2, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -19,10 +19,60 @@ and he replies in the language you write in.*
 |---|---|
 | **Content analyst** | Video ideas for each of your channels, rated from numbers you can see (demand, timing, gap, fit). A script pack for the idea you take: the numbers, the headlines with links, your voice card, the task. Hot-topic alerts, a title check, a 9 AM daily report and a weekly plan file (HTML for the phone, Markdown for another AI agent) |
 | **Publisher** | LinkedIn posts in your voice, written from your real work (git commits, releases, your best videos), with a picture card; a draft card every evening, one tap to post; on a day with no new work he asks you for the day's idea. **Nothing goes to LinkedIn without your `/post` command or your own Post button.** Instagram posts from checked news of the day, a few a day per account, each shown to you on Telegram an hour before with a Skip button, and the same posts on your Telegram channel if you want. Every post he writes is signed, and every card carries his round picture |
-| **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply. E-mails from your own Gmail: ask in the chat, check the card, one tap on Send |
+| **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. Replies to the comments on your YouTube channels, in each viewer's language. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply. E-mails from your own Gmail: ask in the chat, check the card, one tap on Send |
 | **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills. Where a job ad gives an e-mail address, he applies for you from your Gmail with your resume; every other job comes ready to apply, with a note written for it, and he keeps the list of what you applied to |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.8: he replies to your YouTube comments
+
+- **Every comment gets a reply**, on Shorts and long videos, on the channels you choose, by itself: in the commenter's
+  language (Hindi, Hinglish or English), starting with their @handle, and in your way of talking, learnt from your own
+  transcripts. Each reply goes 10 to 60 minutes after the comment, at most 15 an hour and 150 a day, and at most 2 of
+  his in one thread (a viewer who answers back gets one more).
+- **He knows the video.** A reply is written from what the video says: the transcript ClipKaro made when it clipped the
+  video (sent to the server by itself, every hour), or, when there is none, Gemini watches the public video, and only
+  last the video's captions. A comment on a Short is answered from the matching part of the full video (found from the
+  full video's link in the Short's description, or the clip's title). What he learns about a video is kept for good,
+  so a comment months later is answered from it; what Gemini saw on screen is kept even after a transcript arrives.
+- **Safe by code:** abusive comments get no reply and are held for review (hidden); comments with someone else's link
+  or self-promotion get no reply; the AI never sees the commenter's name; each reply is checked before it goes: the
+  comment's language, 200 characters at most, no links, prices, dates or promises, never the same reply twice. Every
+  reply is read back after posting: if YouTube hid it, that channel stops for the day and you are told.
+- **On first start** he answers only the comments from the last 3 days. `/ytreplies` shows the last day and the last
+  replies; `/ytreplies off gaming` stops one channel. You hear about replies only when something goes wrong (a reply
+  YouTube hid or refused, a sign-in that can't post); a normal day sends nothing.
+- **Needs one more permission from Google** (to post replies) and one more sign-in per channel; the privacy page says
+  what it is used for.
+
+## New in 1.7: ready for YouTube's 2027 bar, checks that catch problems early
+
+- **The monetise tracker knows the 2027 rules.** YouTube's bar for new channels doubles on 1 February 2027 (8,000 watch
+  hours or 20 million Shorts views). `/monetise` shows three roads: the old bar while you can still apply (until
+  31 January), the new bar, and the first level (500 subscribers). It also shows the "active channel" rule, the terms to
+  accept, and, for a Shorts channel, the Shorts creator pool (10 million Shorts views in 90 days).
+- **Your numbers match Studio's.** Once a week, send `/studio gaming 12 lakh shorts` with what Studio's Earn page
+  shows: Vidur keeps Studio's exact count next to his own, with a safety margin. A click rate in percent is read
+  right, and a normal that mixes views from before and after YouTube's 24 August 2026 view rule is marked.
+- **Every new video gets a check after 72 hours:** how many people engaged, the click rate, how many stayed past
+  30 seconds, and where the views came from, against your own usual. One line says what went wrong (the title and
+  thumbnail, the opening, or YouTube hasn't found it an audience yet) and one fix.
+- **A health card at 6:30 AM, only when something is wrong:** a timed job that failed or didn't run, an AI key pool
+  that ran dry, YouTube or Instagram near their limits, a sign-in about to run out, a full disk, a scout that found
+  nothing for three days, a newer Hermes. The Sunday review gets the full picture.
+- **Jobs:** Forward Deployed Engineer roles from a starter list of company boards that hire for them, with the many
+  names the role goes by; Hacker News' monthly "Who is hiring?" thread; pay where the board shows it; and jobs that ask
+  for more years than you have are marked "stretch" instead of hidden.
+- **Follow-ups on your applications:** a card at 7 to 10 days and at 14 to 21 days, with the follow-up e-mail ready
+  (one tap on ✉ Send) or the text to send yourself, and 💬 Got a reply. A posting that disappears is marked "likely
+  closed"; after 4 weeks with no reply, "closed". `/applied` shows your reply rate per source.
+- **LinkedIn's own numbers file:** export your analytics on LinkedIn (an .xlsx file) and send it in the chat, or
+  `/linkedin_numbers`: every post's numbers at once, instead of typing `/result` for each.
+- **After each upload:** a long video's channel post asks fans to Hype it in its first week (for channels with 500 or
+  more subscribers), and your own chat gets a Test & Compare reminder, a second one 14 days later to read the winner,
+  and an auto-dubbing reminder for anime and gaming videos.
+- **Sturdier:** Instagram calls are counted per hour so the auto-DM slows down before Meta's limit, and searches are
+  counted against YouTube's own search allowance.
 
 ## New in 1.6: e-mails from your Gmail
 

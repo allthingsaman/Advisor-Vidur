@@ -34,6 +34,20 @@ class Outliers(unittest.TestCase):
             add(self.conn, f"l{i}", 1000 if i < 30 else 1, age_days=4 + i)
         self.assertEqual(outliers.normal(self.conn, OWN, "long", NOW), (1000, 30))
 
+    def test_the_normal_uses_videos_from_after_24_aug_2026_once_there_are_five(self):
+        # NOW is 10 Jan 2027: 24 Aug 2026 is 139 days back.
+        for i in range(10):
+            add(self.conn, f"old{i}", 100, age_days=150 + i)                 # counted the old way
+        for i in range(4):
+            add(self.conn, f"new{i}", 1000, age_days=10 + i)
+        self.assertEqual(outliers.normal_info(self.conn, OWN, "long", NOW), {"median": 100, "base": 14, "mixed": True},
+                         "4 newer videos aren't enough: all 14, and it says it is mixed")
+        add(self.conn, "new4", 1000, age_days=20)
+        self.assertEqual(outliers.normal_info(self.conn, OWN, "long", NOW), {"median": 1000, "base": 5, "mixed": False})
+        self.assertFalse(outliers.recent(self.conn, OWN, NOW, days=30)[0]["mixed"])
+        before = NOW - 200 * DAY                                             # a normal as of June 2026: never mixed
+        self.assertEqual(outliers.normal_info(self.conn, OWN, "long", before)["mixed"], False)
+
     def test_score_is_views_over_normal(self):
         for i in range(6):
             add(self.conn, f"l{i}", 1000, age_days=10 + i)

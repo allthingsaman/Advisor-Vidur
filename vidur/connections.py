@@ -1,8 +1,10 @@
-"""Read-only connections to the owner's own accounts. Today: YouTube, one sign-in per channel.
+"""Connections to the owner's own YouTube channels, one sign-in per channel.
 
-The owner signs in on Google's own page and presses Allow. Google hands back a pass that can only
-READ (the two scopes below). The pass is kept in the computer's own password store, or in a locked
-file on a server. It is never printed, never put in the database, and never sent to an AI.
+The owner signs in on Google's own page and presses Allow. Google hands back a pass that can READ (the two scopes
+below). When comment replies are switched on (youtube_replies.on, 1.8.0), the sign-in also asks for REPLY_SCOPE, the
+one YouTube permission that can post a reply; Vidur's code uses it only to reply to comments on his own videos,
+hide abusive ones (held for review) and read his own videos' captions. The pass is kept in the computer's own password
+store, or in a locked file on a server. It is never printed, never put in the database, and never sent to an AI.
 
 A sign-in is accepted only when it belongs to one of the owner's channels in the settings.
 """
@@ -26,6 +28,7 @@ from . import channels as channels_mod, db, keys, net
 
 SCOPES = ("https://www.googleapis.com/auth/yt-analytics.readonly",      # view YouTube Analytics reports
           "https://www.googleapis.com/auth/youtube.readonly")           # view the YouTube account (which channel)
+REPLY_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"       # reply to comments (1.8.0, asked only when on)
 AUTH_URL = "https://accounts.google.com/o/oauth2/auth"        # the same address PostKaro signs in through
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
@@ -169,11 +172,13 @@ def fresh_window_opener():
     return open_fresh
 
 
-def browser_ask(build, say=print, timeout: float = 300, open_browser=webbrowser.open) -> dict:
+def browser_ask(build, say=print, timeout: float = 300, open_browser=webbrowser.open, port: int = 0) -> dict:
     """Open Google's sign-in page and wait for it to send the owner back to this computer.
 
     A tiny one-shot listener on 127.0.0.1 (this computer only) receives the answer. `build(redirect)`
-    returns the address to open. Returns what Google sent back, as a dict."""
+    returns the address to open. Returns what Google sent back, as a dict. On a server, `port` is fixed and
+    open_browser is None: the laptop opens the address and an SSH tunnel brings Google's answer here
+    (scripts/connect-youtube.sh)."""
     got: dict = {}
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -189,14 +194,15 @@ def browser_ask(build, say=print, timeout: float = 300, open_browser=webbrowser.
         def log_message(self, *args):   # nothing on screen: the address holds a one-time code
             pass
 
-    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    server = http.server.HTTPServer(("127.0.0.1", int(port or 0)), Handler)
     server.timeout = 1
     try:
         url = build(f"http://127.0.0.1:{server.server_address[1]}")
         say("Opening Google's sign-in page in your browser. If it doesn't open, open this address yourself:")
         say(url)
         try:
-            open_browser(url)
+            if open_browser:
+                open_browser(url)
         except Exception:      # no browser to open: the address above is enough
             pass
         deadline = time.time() + timeout
@@ -223,11 +229,12 @@ def connect(settings, conn, home: Path | None, ask=browser_ask, say=print, now: 
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     state = secrets.token_urlsafe(24)
     used = {}
+    asked = scopes(settings)
 
     def build(redirect: str) -> str:
         used["redirect"] = redirect
         return AUTH_URL + "?" + urllib.parse.urlencode({
-            "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(SCOPES),
+            "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": " ".join(asked),
             "code_challenge": challenge, "code_challenge_method": "S256", "state": state,
             "access_type": "offline", "prompt": "consent select_account"})
 
@@ -263,9 +270,30 @@ def connect(settings, conn, home: Path | None, ask=browser_ask, say=print, now: 
                            f"settings ({', '.join(c['name'] for c in mine.values())}). It was not kept. "
                            "Pick the other Google account on the sign-in page.")
     store(home).put(channel_id, mine[channel_id]["name"], refresh)
-    db.set_meta(conn, f"connection:youtube:{channel_id}", {"since": now, "name": mine[channel_id]["name"]})
+    db.set_meta(conn, f"connection:youtube:{channel_id}", {"since": now, "name": mine[channel_id]["name"],
+                                                           "scopes": sorted(granted & set(asked))})
     conn.commit()
-    return {"id": channel_id, "name": mine[channel_id]["name"]}
+    return {"id": channel_id, "name": mine[channel_id]["name"], "replies": REPLY_SCOPE in granted}
+
+
+def scopes(settings) -> tuple[str, ...]:
+    """What a sign-in asks for: the two read scopes, and the reply scope when comment replies are on."""
+    return SCOPES + ((REPLY_SCOPE,) if settings.get("youtube_replies.on") else ())
+
+
+def can_reply(conn, channel_id: str) -> bool:
+    """True when this channel's sign-in has the reply permission (made after replies were switched on)."""
+    meta = db.get_meta(conn, f"connection:youtube:{channel_id}") or {}
+    return REPLY_SCOPE in (meta.get("scopes") or [])
+
+
+def no_reply_scope(conn, channel_id: str) -> None:
+    """YouTube said the pass can't post: note it, so the channel waits for a new sign-in."""
+    key = f"connection:youtube:{channel_id}"
+    meta = db.get_meta(conn, key) or {}
+    if REPLY_SCOPE in (meta.get("scopes") or []):
+        db.set_meta(conn, key, {**meta, "scopes": [s for s in meta["scopes"] if s != REPLY_SCOPE]})
+        conn.commit()
 
 
 def _revoke(token: str) -> None:
@@ -306,7 +334,8 @@ def status(settings, conn, home: Path | None) -> list[dict]:
         has = bool(cid and store(home).get(cid))
         newest = conn.execute("SELECT MAX(day) FROM own_daily WHERE channel_id = ?", (cid,)).fetchone()[0] if cid else None
         out.append({"name": c["name"], "slug": c["slug"], "id": cid, "connected": has,
-                    "since": (meta or {}).get("since") if has else None, "newest_day": newest})
+                    "since": (meta or {}).get("since") if has else None, "newest_day": newest,
+                    "replies": bool(has and REPLY_SCOPE in ((meta or {}).get("scopes") or []))})
     return out
 
 

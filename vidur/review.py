@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import time
 
-from . import channels as channels_mod, db, goals, hitrate, instagram, learn, monetise, report, scoreboard
+from . import channels as channels_mod, db, goals, health, hitrate, instagram, learn, monetise, report, scoreboard
 from .publish import igpost
 from .scout import apply
 from .daily import _uploads
@@ -94,12 +94,12 @@ def facts_text(settings, conn, now: int) -> tuple[str, dict]:
         lines += ["", "JOBS"] + applied
     lines += ["", "MONETISE (by 1 Feb 2027)"]
     for own in settings.channels("own"):
-        m = monetise.channel(settings, conn, own, now)
-        if not m["have"]:
-            lines.append(f"{own['name']}: no private numbers.")
-            continue
-        verdict = [x for x in monetise.channel_text(settings, m) if x.startswith("By 1 Feb")]
-        lines.append(f"{own['name']}: " + (verdict[0] if verdict else "?"))
+        lines.append(f"{own['name']}: " + monetise.verdict(monetise.channel(settings, conn, own, now)))
+    missing = monetise.studio_missing(settings, conn, now)
+    if missing:
+        lines.append("One question: what does Studio's Earn page show for " + ", ".join(o["name"] for o in missing)
+                     + "? Reply /studio <channel> <hours or Shorts views>, so the tracker knows how far its count is.")
+    lines += ["", "HEALTH (the daily check, full)"] + health.review_lines(conn, now)
     lines += ["", hitrate.line(hitrate.summary(settings, conn, now))]
     lines += ["", "WHAT VIDUR LEARNED (/learned)"] + learn.review_lines(settings, conn, now)
     return "\n".join(lines), {"start": start, "end": end, "goals": rows}

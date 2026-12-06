@@ -93,6 +93,8 @@ def run(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> t
     text, keys, numbered = make(settings, conn, pool, home, w, now, use_ai)
     mark(conn, w["id"], keys, now)
     db.set_meta(conn, f"watch_last:{w['id']}", {"at": now, "text": text, "new": len(keys), "items": numbered})
+    counts = (db.get_meta(conn, f"watch_counts:{w['id']}", []) or []) + [[_day(settings, now), len(keys)]]
+    db.set_meta(conn, f"watch_counts:{w['id']}", counts[-7:])          # the health card: nothing new 3 days running
     if w["id"] == "clips" and keys:
         db.set_meta(conn, "clips_warned", now)
     conn.commit()

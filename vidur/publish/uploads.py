@@ -5,6 +5,10 @@ with its title and link, signed like every post Vidur writes. No approval: his w
 I don't think anywhere needs my approval". Code makes and posts it; the AI has no part in it.
 
 The first run only notes the uploads already there (nothing old is posted); after that, each upload goes out once.
+
+Hype (1.7.0): a long video's post also asks his followers to Hype it on YouTube in its first week. Hype gives channels
+with 500 to 500,000 subscribers extra reach, so the line comes only in that range. Shorts don't get it (Hype is for
+long videos). The Studio reminders (Test & Compare, auto-dubbing) go to his private chat instead: publish/nudges.py.
 """
 from __future__ import annotations
 
@@ -19,16 +23,19 @@ META = "channel_uploads"          # {"ids": [the uploads already posted or noted
 WINDOW = 24 * 3600                # only an upload of the last day is posted
 KEEP = 300                        # ids remembered
 MAX_A_RUN = 3
+HYPE_SUBS = (500, 500_000)        # the channels Hype helps
+HYPE = "Enjoyed it? Hype it on YouTube this week (the Hype button under the video): it helps the channel get found."
 
 
 def _title(title: str) -> str:
     return re.sub(r"\s*#\w+", "", title or "").strip() or (title or "")
 
 
-def text_of(name: str, video: dict) -> str:
+def text_of(name: str, video: dict, subs: int = 0) -> str:
     if video["kind"] == "short":
         return f"New Short on {name}: {_title(video['title'])[:120]}\nhttps://youtube.com/shorts/{video['id']}"
-    return f"New video on {name}: {_title(video['title'])[:120]}\nhttps://youtu.be/{video['id']}"
+    hype = f"\n\n{HYPE}" if HYPE_SUBS[0] <= (subs or 0) < HYPE_SUBS[1] else ""
+    return f"New video on {name}: {_title(video['title'])[:120]}\nhttps://youtu.be/{video['id']}{hype}"
 
 
 def run(settings, conn, now: int | None = None, send=None) -> list[str]:
@@ -46,6 +53,7 @@ def run(settings, conn, now: int | None = None, send=None) -> list[str]:
         cid = known.get(c["ref"])
         if not cid:
             continue
+        subs = (conn.execute("SELECT subscribers FROM channels WHERE id = ?", (cid,)).fetchone() or [0])[0] or 0
         rows = conn.execute("SELECT id, kind, title, published_at FROM videos WHERE channel_id = ? AND status IS NULL "
                             "AND kind IN ('short', 'long') AND published_at > ? ORDER BY published_at",
                             (cid, now - WINDOW)).fetchall()
@@ -55,7 +63,7 @@ def run(settings, conn, now: int | None = None, send=None) -> list[str]:
             seen.append(r["id"])
             if first or posted >= MAX_A_RUN:
                 continue
-            did = drafts.add(conn, text_of(c.get("name") or c["slug"], dict(r)), made_by="new upload", now=now,
+            did = drafts.add(conn, text_of(c.get("name") or c["slug"], dict(r), subs), made_by="new upload", now=now,
                              signature=signature(settings))
             drafts.mark_shown(conn, did, now)
             try:

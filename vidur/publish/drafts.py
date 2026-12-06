@@ -23,6 +23,7 @@ import shutil
 import time
 from pathlib import Path
 
+from .. import instagram
 from . import telegram
 
 STATES = ("new", "shown", "scheduled", "posted", "skipped", "failed")
@@ -289,6 +290,7 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
     return f"Posted draft #{d['id']}." + (f" {ref}" if ref else "") + tail
 
 
+@instagram.metered
 def publish_due(settings, conn, home=None, now: int | None = None, send=None) -> list[str]:
     """What the timed job does every few minutes: post each scheduled draft whose time has come."""
     now = int(now or time.time())

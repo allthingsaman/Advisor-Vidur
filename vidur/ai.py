@@ -46,16 +46,18 @@ def est_tokens(text: str) -> int:
 
 def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: str = "",
         want_json: bool = False, max_out: int = 1500, temperature: float | None = None,
-        reasoning: str | None = None) -> Reply:
-    """Ask the model that has this role (writer or checker); fall to the backup model if it can't answer."""
-    cap = settings.get("ai.max_tokens_per_call")
+        reasoning: str | None = None, cap: int | None = None, backup: bool = True) -> Reply:
+    """Ask the model that has this role (writer or checker); fall to the backup model if it can't answer.
+    `cap`: a bigger size cap for one call that needs it (a video's transcript, read by Gemini, whose free limits are
+    large); `backup=False` keeps such a call off the backup model, whose free limit per minute is small."""
+    cap = cap or settings.get("ai.max_tokens_per_call")
     size = est_tokens(system) + est_tokens(prompt) + max_out
     if size > cap:
         raise TooBig(f"This call is about {size} tokens and the cap is {cap}. Split it into smaller calls.")
     chain = [settings.get(f"ai.{role}")]
-    backup = settings.get("ai.backup")
-    if backup and (backup["service"], backup["model"]) != (chain[0]["service"], chain[0]["model"]):
-        chain.append(backup)
+    spare = settings.get("ai.backup") if backup else None
+    if spare and (spare["service"], spare["model"]) != (chain[0]["service"], chain[0]["model"]):
+        chain.append(spare)
     if temperature is None:
         temperature = 0.2 if role == "checker" else 0.7
 

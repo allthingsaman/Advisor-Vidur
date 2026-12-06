@@ -20,7 +20,8 @@ import datetime as dt
 import time
 
 from . import audit, channels as channels_mod, db, report
-from .collect.analytics import BARS
+from .collect.analytics import ad_bar
+from .publish import ytreplies
 from .settings import parse_date
 from .timing import time_label
 from .week import day_label
@@ -29,7 +30,6 @@ from .words import cut, plain
 DAY = 86400
 PACE_DAYS = 7
 KIND = {"long": "long", "short": "Short", "live": "live"}
-BAR = BARS["ad money"]
 DAILY_SYSTEM = (
     "You are Vidur, {owner}'s blunt business and content advisor. Below is his daily report on his YouTube channels. "
     "Write at most two short lines in plain English, addressed to him as \"you\": the one thing "
@@ -112,6 +112,7 @@ def pace(settings, conn, own: dict, cid: str, today: dt.date, subs: int | None) 
     if not newest or goal is None:
         return None
     n = dt.date.fromisoformat(newest)
+    bar = ad_bar(goal - dt.timedelta(days=1))          # a goal "by 1 Feb" means the bar of 31 Jan
     left_g, left = max((goal - n).days, 0), max((goal - today).days, 0)
     w_from = (n - dt.timedelta(days=PACE_DAYS - 1)).isoformat()
     long_live = "content IN ('long', 'live')"
@@ -133,17 +134,17 @@ def pace(settings, conn, own: dict, cid: str, today: dt.date, subs: int | None) 
     long_views = _sum(conn, "SELECT SUM(views) FROM own_daily WHERE channel_id = ? AND content = 'long' AND day >= ?",
                       (cid, a28))
     subs = subs or 0
-    out = {"goal": goal, "newest": n, "days_left": left, "hours_rate": hours_rate, "shorts_rate": shorts_rate,
+    out = {"goal": goal, "bar": bar, "newest": n, "days_left": left, "hours_rate": hours_rate, "shorts_rate": shorts_rate,
            "subs_rate": net, "hours_now": hours_now, "hours_in": hours_in, "shorts_in": shorts_in, "subs": subs,
            "hours_end": hours_in + hours_rate * left_g, "shorts_end": shorts_in + shorts_rate * left_g,
            "subs_end": subs + net * left,
-           "hours_need": max(BAR["hours"] - hours_in, 0) / left_g if left_g else None,
-           "shorts_need": max(BAR["shorts_views"] - shorts_in, 0) / left_g if left_g else None,
-           "subs_need": max(BAR["subscribers"] - subs, 0) / left if left else None,
+           "hours_need": max(bar["hours"] - hours_in, 0) / left_g if left_g else None,
+           "shorts_need": max(bar["shorts_views"] - shorts_in, 0) / left_g if left_g else None,
+           "subs_need": max(bar["subscribers"] - subs, 0) / left if left else None,
            "min_per_view": long_min / long_views if long_views else None}
-    out["subs_ok"] = out["subs_end"] >= BAR["subscribers"]
-    out["hours_ok"] = out["hours_end"] >= BAR["hours"]
-    out["shorts_ok"] = out["shorts_end"] >= BAR["shorts_views"]
+    out["subs_ok"] = out["subs_end"] >= bar["subscribers"]
+    out["hours_ok"] = out["hours_end"] >= bar["hours"]
+    out["shorts_ok"] = out["shorts_end"] >= bar["shorts_views"]
     return out
 
 
@@ -210,20 +211,20 @@ def _hours(h: float) -> str:
 
 def _goal_lines(own: dict, p: dict) -> list[str]:
     """The road to the goal date as a short block: the goal, one bullet per number (now → at this pace), the verdict."""
-    goal = f"{p['goal'].day} {p['goal']:%b}"
+    goal, bar = f"{p['goal'].day} {p['goal']:%b}", p["bar"]
     rate = (f"{'+' if p['subs_rate'] >= 0 else '-'}{_rate(abs(p['subs_rate']))} a day")
     subs_line = (f"• Subscribers: {_subs(p['subs'])} now → about {_subs(max(p['subs_end'], 0))} at this pace "
                  f"({rate})")
     if own["lean"] == "long":
-        head = (f"Goal by {goal} ({p['days_left']} days left): {plain(BAR['hours'])} watch hours (365 days, long + live)"
-                + ("" if p["subs"] >= BAR["subscribers"] else f" and {plain(BAR['subscribers'])} subscribers"))
+        head = (f"Goal by {goal} ({p['days_left']} days left): {plain(bar['hours'])} watch hours (365 days, long + live)"
+                + ("" if p["subs"] >= bar["subscribers"] else f" and {plain(bar['subscribers'])} subscribers"))
         drop = p["hours_now"] - p["hours_in"]
         lines = [head, f"• Watch hours: {plain(p['hours_in'])} now → about {plain(p['hours_end'])} at this pace "
                        f"({_hours(p['hours_rate'])} a day)"]
         if drop >= 1:
             lines.append(f"  (you have {plain(p['hours_now'])} today; {plain(drop)} old hours leave the 365 days by "
                          f"{goal})")
-        if p["subs"] < BAR["subscribers"]:
+        if p["subs"] < bar["subscribers"]:
             lines.append(subs_line)
         ok = p["hours_ok"] and p["subs_ok"]
         need = []
@@ -234,8 +235,8 @@ def _goal_lines(own: dict, p: dict) -> list[str]:
         if not p["subs_ok"] and p["subs_need"]:
             need.append(f"{_rate(p['subs_need'])} subscribers a day")
     else:
-        lines = [f"Goal by {goal} ({p['days_left']} days left): {plain(BAR['subscribers'])} subscribers and "
-                 f"{plain(BAR['shorts_views'])} Shorts views (90 days)", subs_line,
+        lines = [f"Goal by {goal} ({p['days_left']} days left): {plain(bar['subscribers'])} subscribers and "
+                 f"{plain(bar['shorts_views'])} Shorts views (90 days)", subs_line,
                  f"• Shorts views: {plain(p['shorts_in'])} now → about {plain(p['shorts_end'])} at this pace "
                  f"({plain(p['shorts_rate'])} a day)"]
         ok = p["shorts_ok"] and p["subs_ok"]
@@ -307,6 +308,10 @@ def text(settings, conn, pool=None, now: int | None = None, use_ai: bool = True)
         lines = channel_text(facts(settings, conn, own, now))
         blocks.append(f"{n}. " + "\n".join(lines))
     body = f"\n\n{DIVIDER}\n\n".join(blocks)
+    start = int(dt.datetime.combine(today - dt.timedelta(days=1), dt.time(), settings.tz).timestamp())
+    replies = ytreplies.day_line(settings, conn, start, start + 86400)
+    if replies:
+        body += f"\n\n{replies}"
     note = ("Google's numbers come 2-3 days late; yesterday's views are Vidur's own hourly count. "
             "Pace = the last 7 days' average: an estimate, not a promise.")
     top = report.advice(settings, pool, body, system=DAILY_SYSTEM, label="The report") if use_ai else ""
