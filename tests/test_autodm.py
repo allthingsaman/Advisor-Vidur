@@ -810,9 +810,9 @@ class LimitAndStatus(AutoDM):
                                         "thank-yous), 1 hidden, 0 waiting, 0 failed (on until Tue 12 Jan 6:30 AM). "
                                         "Writes allowed an hour now: 60. Paused by Instagram's limit until Sun 10 Jan "
                                         "6:47 AM. Last stop: Sending a DM"), line)
-        self.assertIn('Last AI replies:\n- @qasim: "Does it work on an ARM laptop?" → "Yes, on ARM too 📩"', line)
+        self.assertNotIn("Last AI replies", line, "his word, 6 Dec 2026: only in /autodm NAME, not in the brief")
         self.assertIsNone(autodm.brief_line(self.s, self.conn, NOW + 2 * DAY), "only after a day with activity")
-        brief = report.morning(self.s, self.conn, None, None, now=NOW + 600, use_ai=False, make_draft=False)
+        brief = report.morning(self.s, self.conn, None, None, now=NOW + 600, use_ai=False)
         self.assertIn("Instagram auto-DM 'oracle': 2 DMs, 3 public replies", brief)
         half = make_settings({"post": ""})
         self.assertIn("instagram.autodm.oracle.post", autodm.status(half, self.conn, "oracle", NOW))

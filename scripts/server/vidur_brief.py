@@ -1,7 +1,7 @@
 """Hermes' 7 AM timed job, script only: this week's ideas, the morning's hot alerts, then the morning brief.
 
-Vidur sends it himself, with its buttons (Le liya / Chhodo on each hot idea, a button per top idea, Post / Skip on the
-channel draft), and prints nothing. If that send fails, it prints the brief and Hermes sends it the old way.
+Vidur sends it himself, with its buttons (Accept / Reject on each hot idea, a button per top idea), and prints
+nothing. If that send fails, it prints the brief and Hermes sends it the old way.
 Vidur's chat brain writes only the two lines of advice on top; everything else is laid out by code.
 """
 import os

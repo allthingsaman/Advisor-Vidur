@@ -34,7 +34,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/audit gaming` | The channel's last 28 days, ending in one fix |
 | `/comments` | What viewers asked for, corrected and asked in your comments |
 | `/hitrate` | Did the ideas you took become videos, and did they hit |
-| `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026) |
+| `/daily` | Yesterday on each channel, whether you are on pace to monetise by 1 Feb and what it needs a day, and today's work (it also comes every day at 9 AM; built 3 Dec 2026). Since 1.4.0 each channel comes in short blocks with bullets: Yesterday, Goal by 1 Feb (now → at this pace, ✅ or ❌), Today, then Google's late numbers |
 | *"LinkedIn ke liye kuch likho"* | A draft from this week's real material |
 | *A voice note with a thought* | A LinkedIn draft built from your own words |
 | `/post 7` or `/post 7 5pm` | Publishes draft 7 now, or at 5 pm |
@@ -280,9 +280,11 @@ last 24 hours:
 - **Your Instagram posts, on your channel too.** For an account with `channel: true`, each Instagram post goes to your
   channel right after, with the same picture and caption. Its preview card then has a second link, **✈ Channel · open**.
   If the channel refuses it, you get one line; the Instagram post stays.
-- **Each morning's brief ends with a ready post** for your channel: the day's most watched
-  new gaming videos from the channels Vidur watches, each with its link. It goes out by itself an hour after the
-  brief; `/skip N` stops it, `/post N` sends it at once.
+- **Your new uploads, on your channel** (1.4.0). For each channel named in `publish.channel_from`, a new video or
+  Short goes to your Telegram channel by itself within about an hour: "New Short on Gaming Things: <title>" and its
+  link, signed. Each one once; uploads from before it was switched on are never posted. (Until 1.4.0 the morning brief
+  carried a channel post of other channels' top gaming videos; your word, 6 Dec 2026: "It's like me promoting other
+  channel videos".)
 - **Ask in chat** ("channel ke liye ek post likho") and Vidur saves a draft. **The AI cannot post it;** it goes out when
   you tap Post or send `/post N`.
 - **`/drafts`** lists what is waiting; **`/drafts 3`** shows draft 3 exactly as it will go out; **`/post 3`** posts it;
@@ -340,9 +342,11 @@ any time with its command (the day's list, or `new` for what came after it).
 | **Jobs** | 11 AM | `/jobs` | Remotive, Himalayas, Remote OK; company job boards you name; Adzuna India once you add its free key |
 | **Your own** (W1, W2 …) | your time | `/watches W1` | Hacker News search and Google News, English and Hindi |
 
-- **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 3),
-  **Mysteries** (top 5) and the **Open Feed** (top 5: any long video taking off, for your clipping campaigns channel).
-  - Code leaves out what can't be clipped: Shorts and videos under 8 minutes; YouTube's categories for music, film,
+- **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 5),
+  **Comedy** (top 5: funny videos, roasts, stand-up; 1.4.0, in place of Mysteries, whose animated horror stories were
+  what children watch on autoplay) and the **Open Feed** (top 5: any long video taking off).
+  - Code leaves out what can't be clipped: Shorts and videos under 8 minutes; videos YouTube marks as **made for
+    kids**, and cartoons, animated stories and "kahani" videos by title (1.4.0); YouTube's categories for music, film,
     shows, how-to and style (cooking, fashion); songs, episodes, serials, vlogs by title; a spoken language other
     than Hindi or English; recorded live streams (selling, cooking, prayers), except gaming; your own videos.
   - The free AI gives the rest a score from 0 to 10 for "can good clips be cut from it"; under 7 is dropped. Each

@@ -76,7 +76,9 @@ DEFAULTS = {
     "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 60}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
     # "signature" is the last line of every post Vidur writes himself ({owner} is owner.call_me; empty: no line).
-    "publish": {"telegram_channel": "", "telegram_channel_name": "", "signature": "- Vidur ({owner}'s AI Advisor)"},
+    # "channel_from" (1.4.0): his own channels (slugs) whose new videos and Shorts go to the channel by themselves.
+    "publish": {"telegram_channel": "", "telegram_channel_name": "", "signature": "- Vidur ({owner}'s AI Advisor)",
+                "channel_from": []},
     "keys": {"file": ""},
     # The business side: his GitHub name, for the scoreboard's projects (public numbers only)
     "business": {"github_user": ""},
@@ -116,15 +118,20 @@ DEFAULTS = {
     "scout": {
         # Clip Scout: the most-viewed clippable videos of the last day, per category (one YouTube search = 100 points
         # per category and length). "q" empty = anything taking off in the region (the Open Feed). Songs, trailers,
-        # Shorts and short videos are left out by code; the free AI judges the rest.
+        # Shorts and short videos are left out by code; so are videos YouTube marks as made for kids and cartoons
+        # (1.4.0, his word, 6 Dec 2026: "these kind of thing children watch, so their views is like on the top, but we
+        # couldn't make a good clip out of it"); the free AI judges the rest.
         "clips": {"on": True, "time": "08:00", "hours": 24, "min_minutes": 8, "region": "IN", "language": "hi",
-                  "categories": [{"name": "Podcasts", "q": "podcast|पॉडकास्ट|interview", "top": 3, "length": "long"},
-                                 {"name": "Mysteries", "q": "mystery|rahasya|horror story", "top": 5,
+                  "categories": [{"name": "Podcasts", "q": "podcast|पॉडकास्ट|interview|conversation", "top": 5,
+                                  "length": "medium,long"},
+                                 {"name": "Comedy", "q": "comedy|funny|roast|stand up|standup|कॉमेडी|मजेदार", "top": 5,
                                   "length": "medium,long"},
                                  {"name": "Open Feed", "q": "", "top": 5, "length": "long"}],
                   "skip_words": ["song", "lyric", "lyrical", "jukebox", "trailer", "teaser", "full movie", "audio",
                                  "whatsapp status", "status", "bhajan", "aarti", "ringtone", "full episode", "episode",
-                                 "epi", "serial", "vlog", "shorts", "recipe"],
+                                 "epi", "serial", "vlog", "shorts", "recipe", "cartoon", "cartoons", "animated",
+                                 "animation", "kahani", "kahaniya", "kahaniyan", "कहानी", "कहानियां", "moral story",
+                                 "bedtime story", "kids", "rhymes", "3d animation"],
                   # YouTube's categories that are never clipped: film, cars, music, pets, travel, how-to and style
                   # (cooking, fashion), movies, shows, trailers
                   "skip_categories": ["1", "2", "10", "15", "19", "26", "30", "43", "44"],
@@ -344,6 +351,12 @@ def check(data) -> list[str]:
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
+    came = (data.get("publish") or {}).get("channel_from") if isinstance(data.get("publish"), dict) else None
+    if came is not None:
+        own = {slug(c.get("slug") or c.get("name") or "") for c in (data.get("content") or {}).get("channels") or []
+               if isinstance(c, dict)}
+        if not isinstance(came, list) or not all(isinstance(x, str) and x in own for x in came):
+            p.append("publish.channel_from must be a list of your own channels' names (slugs), like [gamingthings].")
     sign = (data.get("publish") or {}).get("signature", "") if isinstance(data.get("publish"), dict) else ""
     if not isinstance(sign, str) or len(sign) > 100 or "\n" in sign:
         p.append("publish.signature must be one line of 100 characters or fewer (empty: no signature).")

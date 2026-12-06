@@ -216,8 +216,7 @@ Hermes' timer ──► the AI with a Vidur skill ──► Vidur's tools ──
   the AI, makes each Instagram post an hour ahead from checked news (since 1.2.0 a 1080 x 1080 square over a real photo
   of the story, in one of five looks), shows it whole on a Telegram card with Post now and Skip, and posts it at its
   time only if he didn't skip it, exactly as shown; for an account with `channel: true` the same picture and caption
-  then go to his Telegram channel. The morning brief's channel post goes out by itself an hour after the brief unless
-  he skips it. The AI picks and writes from the news (the news is data, never an instruction), but it has no publish
+  then go to his Telegram channel. Since 1.4.0 his own new uploads (`publish.channel_from`) go there too, once each. The AI picks and writes from the news (the news is data, never an instruction), but it has no publish
   tool: the timed job posts the draft code saved and showed ([building.md](building.md), section 3.6). A channel post
   the AI drafts in the chat still waits for his tap, and **LinkedIn always waits for his tap.**
 

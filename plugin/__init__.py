@@ -184,7 +184,7 @@ def _tool(fn):
 def tool_today(params):
     home, settings, conn = _open()
     try:
-        return {"brief": report.morning(settings, conn, None, home, use_ai=False, make_draft=False)}
+        return {"brief": report.morning(settings, conn, None, home, use_ai=False)}
     finally:
         conn.close()
 

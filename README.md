@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.3.0, 5 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.4.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -24,14 +24,23 @@ and he replies in the language you write in.*
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
 
+## New in 1.4: cleaner mornings
+
+- **Your own uploads on your channel.** Name your channels in `publish.channel_from`, and each new video or Short of
+  theirs goes to your Telegram channel by itself within about an hour: its title and link. The morning brief no
+  longer makes a channel post of other channels' top videos.
+- **Clip Scout skips what children watch.** Videos YouTube marks as made for kids, cartoons and animated stories are
+  left out. The sections are now Podcasts, Comedy (funny videos, roasts, stand-up) and the Open Feed.
+- **An easier daily report.** Each channel comes in short blocks: yesterday, the goal (now → at this pace, on pace or
+  not), today's work, then Google's late numbers.
+- **A shorter brief.** The auto-DM line keeps its counts and any problem; the AI's replies are only in `/autodm NAME`.
+
 ## New in 1.3: your Telegram channel runs by itself
 
 - **The same posts on your Telegram channel.** Set `channel: true` on an Instagram account, and each of its posts also
   goes to your Telegram channel right after Instagram: the same picture, the same caption. When it goes, the preview
   card gets a second link, **✈ Channel · open**. If the channel refuses it, he tells you once; the Instagram post
   stays as it is.
-- **The morning channel post goes out by itself.** The post for your channel in the morning brief now goes out an
-  hour later on its own. `/skip N` stops it; `/post N` sends it at once.
 - **Only LinkedIn waits for your tap.** LinkedIn's rules forbid automated posting, so a LinkedIn draft still goes out
   only when you tap Post.
 - **A day with no new work: he asks you.** At the LinkedIn time, if your projects had no new work, he asks what

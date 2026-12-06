@@ -166,15 +166,10 @@ def clips_card(conn, text: str) -> Card:
 
 
 def brief_card(conn, text: str, found: dict, hot: list | None = None) -> Card:
-    """The morning brief: Accept / Reject for each hot idea, a button per top idea, and the channel draft's
-    Post / Skip."""
+    """The morning brief: Accept / Reject for each hot idea and a button per top idea."""
     hot = [x for x in (hot or []) if x]
     rows = idea_keys(conn, hot, named=True)
     rows += open_keys([x for x in found.get("ideas") or [] if x not in hot])
-    if found.get("draft"):
-        row = draft_row(drafts.get(conn, found["draft"]))
-        if row:
-            rows.append(row)
     return Card(text, rows)
 
 

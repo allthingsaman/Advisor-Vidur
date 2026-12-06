@@ -299,17 +299,17 @@ numbers in plain words ("about 78 lakh"). In order:
 4. **What is taking off** in each niche (one video per channel, with its link). Gaming shows only videos about games.
 5. **This week's top ideas**, one long and one Short per channel.
 6. **Coming releases.**
-7. **A ready post for your Telegram channel**, shown whole. Since 1.3.0 (his word, 5 Dec 2026: "apart from LinkedIn,
-   I don't think anywhere needs my approval") it goes out by itself an hour later (`report.CHANNEL_WAIT`, through the
-   timed job `vidur-publish`); `/skip N` or its Skip button stops it, `/post N` or its Post button sends it at once.
-   A channel post asked for in the chat (`vidur_draft`) still goes out only on his tap: the AI never gets a way to
-   publish.
+7. *(Until 1.4.0: a post for his Telegram channel with the watched channels' top gaming videos. Gone, his word,
+   6 Dec 2026: "It's like me promoting other channel videos". Instead his own new uploads go to the channel after
+   the hourly collect: `vidur/publish/uploads.py`, `publish.channel_from`, signed, once each, by code. A channel post
+   asked for in the chat (`vidur_draft`) still goes out only on his tap: the AI never gets a way to publish.)*
 
 A source that failed, or wasn't read for three hours, is named at the top. So are two LinkedIn lines when they apply
 (from 4 Dec 2026): the LinkedIn pass running out in 10 days or less, and a LinkedIn post 2 to 7 days old whose numbers
 you haven't sent (`/result N …`). And one line for the Instagram auto-DM when it sent or failed anything in the last
-24 hours ("Instagram auto-DM: 212 sent, 3 failed (on until Fri 11 Dec 9 AM)."). Under it (from 4 Dec 2026): Accept / Reject for each hot idea, a button per top idea,
-and Post / Skip for the channel draft (section 3.4).
+24 hours ("Instagram auto-DM: 212 sent, 3 failed (on until Fri 11 Dec 9 AM)."): counts, the hourly limit, a pause or
+a stop; the AI's replies themselves only in `/autodm NAME` (1.4.0, his word: "they are just replies, not something I
+need to know"). Under it (from 4 Dec 2026): Accept / Reject for each hot idea and a button per top idea.
 
 ### 3.4 Buttons on Telegram
 
@@ -353,7 +353,7 @@ with its time in `marks` (like "taken"), so later learning can use it.
 - A button carries only "vd:<what>:<value>" (at most 64 bytes), so cards keep working after a restart.
 - **Posting stays yours:** the Post button is code, not the AI, only your tap counts, and it posts through the same
   `/post` code: only exactly the text you saw, never twice. The AI still has no publish tool and can't press a button.
-  (What posts by itself after a preview, Vidur's Instagram posts, their channel copies and the brief's channel post,
+  (What posts by itself, Vidur's Instagram posts after their preview, their channel copies and his new uploads,
   is made and posted by code, never by the AI: section 3.6.)
 - Code: `vidur/buttons.py` (tested on the laptop without Hermes, internet or keys: `tests/test_buttons.py`), the hook and
   the command glue in `plugin/__init__.py`.

@@ -199,8 +199,8 @@ class InTheBrief(Base):
         seed_niche(self.conn)
         s = niche_settings()
         long_block = "RIYA COOKS · Paneer Tikka · taking off right now\n" + "x" * 900
-        text = report.morning(s, self.conn, None, None, NOW, use_ai=False, make_draft=False,
+        text = report.morning(s, self.conn, None, None, NOW, use_ai=False,
                               hot=[long_block, long_block, long_block])
         self.assertIn("HOT NOW (alerts are new and not tested yet)\n\n1. RIYA COOKS · Paneer Tikka", text)
         self.assertEqual(text.count("x" * 900), 3, "never cut")
-        self.assertNotIn("HOT NOW", report.morning(s, self.conn, None, None, NOW, use_ai=False, make_draft=False))
+        self.assertNotIn("HOT NOW", report.morning(s, self.conn, None, None, NOW, use_ai=False))

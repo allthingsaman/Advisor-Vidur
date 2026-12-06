@@ -1422,7 +1422,8 @@ def stop(settings, conn, word, now: int | None = None) -> str:
 
 def brief_line(settings, conn, now: int) -> str | None:
     """For the 7 AM brief, per auto-DM with anything done in the last 24 hours: counts per kind, its state, the hourly
-    budget, the pause, the last stop and the last AI replies."""
+    budget, the pause and the last stop. (The last AI replies are only in /autodm NAME: his word, 6 Dec 2026, "they
+    are just replies, not something I need to know".)"""
     lines = []
     for name, job in jobs(settings, conn).items():
         n = counts(conn, now - DAY, name)
@@ -1440,6 +1441,5 @@ def brief_line(settings, conn, now: int) -> str | None:
             told = last_stop(conn, name)
             if told:
                 line += f" Last stop: {cut(told.get('text') or '', 160)}"
-        ai_lines = _last_ai(conn, name, now - DAY)
-        lines.append(line + ("\nLast AI replies:\n" + "\n".join(ai_lines) if ai_lines else ""))
+        lines.append(line)
     return "\n".join(lines) or None
