@@ -873,6 +873,11 @@ edit the picture."
   extras behind) may take the full photo, the Avengers team picture goes to `split`. With no answer
   from the AI, never `photo`. The crop itself moves toward the faces (`card.focus_on`: in `photo` the faces sit high,
   in `split` and `pair` in the middle of the picture's part). The LinkedIn cards don't look (`UNCHECKED`).
+- **The picture repo's commit is his** (`media.author`): until 1.9.0 it said "vidur@users.noreply.github.com", and
+  GitHub linked that address to a stranger's account called vidur (he found it on 6 Dec: "that's not us … you could use
+  my account"). Now `instagram.media.author` ("name <address>": his GitHub name and GitHub's private address for it),
+  else the repo's owner; the one commit is amended with `--reset-author`, so the old name goes at the next picture. No
+  key or password: the push still uses the server's deploy key, and the name is only a label.
 
 ## 4. Three ways Vidur's code gets called
 
