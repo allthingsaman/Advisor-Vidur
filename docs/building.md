@@ -132,7 +132,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 651 tests with made-up sample data (6 Dec 2026, Vidur 1.8.2) |
+| `tests/` | 663 tests with made-up sample data (6 Dec 2026, Vidur 1.8.3) |
 
 **By hand, from this folder:**
 ```
@@ -218,6 +218,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
 | `vidur_mail` | An e-mail you ask for ("mail hr@company.com: …"), to an address typed in your message: shows its card with ✉ Send and ✖ Skip (1.6.0, section 3.8). **It cannot send** |
 | `vidur_linkedin` | Writes a LinkedIn draft in your voice with its picture ("LinkedIn ke liye kuch likho"). **It cannot post** |
+| `vidur_linkedin_edit` | Your change to a LinkedIn draft in the chat ("change the image", "mention everything it does"): new words, a new picture or both, and the same draft's card again with Post and Skip (1.8.3, section 3.11). **It cannot post** |
 | `vidur_linkedin_numbers` | LinkedIn's analytics file you sent in the chat (.xlsx): saves each post's numbers on Vidur's drafts. Reads only a file in Hermes' document folder or Vidur's inbox (1.7.0, section 3.9). **Read-only** |
 | `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
 | `vidur_goal` | Sets or drops one goal when you ask in the chat |
@@ -477,7 +478,9 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
   a single commit, so it never grows. Before any AI call of the day, `git ls-remote` checks that the repo answers; if not,
   one line a day says what is missing and no slot is worked on.
 - **Limits:** about 6 Instagram posts a day (Instagram allows 50 a day per account), about 6 Tavily searches a day
-  (`instagram.posts.searches_per_day`, 8 at most; counted apart from the auto-DM's), about 12 small AI calls a day.
+  (`instagram.posts.searches_per_day`, 20 at most since 1.8.3: 8 ran out on 6 Dec 2026, when stories failed and
+  each failed story cost one more; counted apart from the auto-DM's), about 12 small AI calls a day. A slot that gets
+  no post says why in plain words, and each try's reason is kept a day in the meta `igpost_why`.
   The server: a few seconds of work per post (one picture, one git push), well inside the free server.
 - **Needs** `instagram_content_publish` in the login configuration (his pass has it). Reach per post needs
   `instagram_manage_insights`.
@@ -755,6 +758,35 @@ incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
     `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150 (Google's points allow about 190), `per_thread` 2,
     `backlog_days` 3, `hide_abuse` true, `read_minutes` 30, `points_per_day` 8000, `video_model`.
 
+### 3.11 Version 1.8.3 (6 Dec 2026): changing a LinkedIn draft from the chat
+
+His word, 6 Dec 2026, after he asked Vidur in the chat to change draft #21's picture and got a page of HTML to save:
+"It just have to make a new image and rewrite the post and give me same kind of buttons of post and skip." Before,
+a draft could only get its gaps filled (`vidur_fill`); any other change meant a new draft, so the chat AI reached for
+other tools (the Telegram channel's `vidur_draft`, a diagram skill) and ended with code.
+
+- **`vidur_linkedin_edit`** (`writer.edit`): the draft's number (or the newest LinkedIn draft), and any of: `change`
+  (what to change in the words, in his words: the AI rewrites the post with the voice card, from the post, the draft's
+  material, his words and the profile card, and the style check asks for one more try when something is wrong),
+  `text` (the whole post he gave or said yes to in the chat, taken as it is) and `picture` (what the new picture should
+  show). Changed words get the style check and the fact check again; what is still wrong shows on the card as "Check
+  before posting". The same draft is kept (its number stays), signed, and must be seen again before it can go out.
+- **The picture** (`_new_picture`): the AI plans it from the post and his idea (the big line, a small line, a project
+  or subject, and for a list or a timeline 2 to 6 short lines with an icon each). Every number on it must be in the
+  post, or that line is left out (a big line with a made-up number becomes the post's first line). A list becomes a
+  list card (`card.draw` with `points`: YouTube, Instagram, Telegram, Gmail and LinkedIn icons drawn by code, or a dot);
+  else a real picture as for a new draft (a subject he named: TMDB, Steam or the search's pictures; else the project's
+  README or the article's picture); else the plain card. A new picture is made when he asks for one, or when the words
+  changed and the picture was Vidur's own: his own screenshot (`/photo`) stays unless he asks. A picture problem keeps
+  the old picture and never costs his change.
+- **What he gets:** the draft's card again, exactly as it will go out, with its picture and 📤 Post / ✖ Skip. The tool
+  tells the AI to say so in one line, never to paste the post, and to send a problem as one plain line, never code.
+  The persona (2.6) says the same.
+- **Also in 1.8.3:** the Instagram posts' daily searches 8 → 20 and their reasons in plain words (section 3.6); a
+  commit after each write of the comment replies, so a reply run waiting on YouTube or the AI never holds the database
+  (the 6 Dec 7:31 PM run of `vidur-social` stopped on "database is locked"); `deploy.sh` restarts the chat link by
+  itself when the database layout changes (section 9).
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
@@ -918,7 +950,10 @@ News and trends older than 30 days are dropped (a setting).
   6 Dec 2026; an earlier copy said 646 by mistake); 1.8.0's comment replies (the checks on a reply, ClipKaro's files,
   the video memory and Gemini's answer, the timing, the read-back and pause, the follow-ups in a thread, a day's cap,
   a channel switched back on, the sign-in with the reply permission; 648 tests on 6 Dec 2026); Gemini's notes kept
-  when a ClipKaro transcript comes later, the ON SCREEN part, an older database upgraded (651 tests, 1.8.1).
+  when a ClipKaro transcript comes later, the ON SCREEN part, an older database upgraded (651 tests, 1.8.1); a LinkedIn
+  draft changed from the chat (his words rewritten, his accepted text taken and still checked, his screenshot kept, a
+  list card with every icon, numbers on the picture only from the post, what it refuses, the card with Post and Skip)
+  and the Instagram posts' plain reasons (663 tests, 1.8.3).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 
@@ -932,6 +967,10 @@ News and trends older than 30 days are dropped (a setting).
    When the persona in [persona.md](persona.md) section 9 has changed, it sends that too and makes every chat reload it
    on its next message (Hermes otherwise keeps the persona a chat started with). The rest of your data there is never touched.
 3. Checks that the code loads on the server. With `--restart` it also restarts Hermes' chat link, which waits for a reply in progress.
+   Since 1.8.3 it does so by itself when the database layout changes: the chat link loads Vidur's code once, so after
+   a new layout its old code refused the upgraded database ("from a newer Vidur") until it restarted (6 Dec 2026). The
+   layout the chat link last started with is kept in `~/.hermes/vidur/chat-layout`. A new chat tool also needs
+   `--restart`.
    Don't restart between :40 and :46 past the hour: the hourly collect is running then, and a restart cuts it off.
 
 **`scripts/backup.sh`**: every Sunday at 10:00 the laptop copies the server's data into `private/server-backups/`

@@ -108,6 +108,7 @@ class Points:
     def spend(self, n: int) -> None:
         self.used += n
         db.set_meta(self.conn, POINTS_META, {"day": self.day, "used": self.used})
+        self.conn.commit()       # every write is saved at once: no lock held over a network call (other jobs wait)
 
 
 def who(author_channel_id: str | None) -> str | None:
@@ -171,6 +172,7 @@ def _add(conn, *, comment_id, thread_id, channel_id, video_id, text, round_, wri
                  "state, why, due_at, published_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (comment_id, thread_id, channel_id, video_id, text[:1000], round_, writer, state, why, due, published,
                   now))
+    conn.commit()
 
 
 # --- talking to YouTube with his sign-in ----------------------------------------------------------------------------
@@ -582,6 +584,7 @@ def _post_due(settings, conn, pool, home, chans, token_for, state, c, points, no
 def _set(conn, row: dict, **fields) -> None:
     sets = ", ".join(f"{k} = ?" for k in fields)
     conn.execute(f"UPDATE yt_replies SET {sets} WHERE comment_id = ?", (*fields.values(), row["comment_id"]))
+    conn.commit()
     row.update(fields)
 
 

@@ -47,6 +47,10 @@ NO_GO = re.compile(
 HISTORY_DAYS = 14
 TRIES_PER_SLOT = 2                # stories tried (each one web search) before a slot is left empty
 PLAN_UNTIL_MIN = 15               # a slot is planned from preview_minutes before until this many minutes before
+SEARCHES_PER_DAY = 20             # Tavily searches a day for the posts (8 ran out on 6 Dec 2026, 1.8.3)
+WHY = {"cap": "today's web searches for posts are used up (instagram.posts.searches_per_day)",
+       "no key": "there is no Tavily key (TAVILY_API_KEY)",
+       "empty": "the AI gave no words to search for"}
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 LINE_MAX = {"headline": 70, "line": 120}
 CAPTION_BODY = (120, 600)
@@ -321,7 +325,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
     found = stories(settings, conn, slug, cfg, now, search=search)[:25]
     if not found:
         raise SkipSlot("no story of the last 24 hours passed the checks")
-    cap = int(settings.get("instagram.posts.searches_per_day") or 8)
+    cap = int(settings.get("instagram.posts.searches_per_day") or SEARCHES_PER_DAY)
     tried: list[str] = []
     for attempt in range(TRIES_PER_SLOT):
         listing = "\n".join(f"{n}. {s['title']} ({', '.join(sorted(s['sources']))[:80]}; "
@@ -343,7 +347,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
         results, images, why = websearch.search_full(settings, conn, str(got.get("search") or story["title"]), cap,
                                                      now, counter="websearch_day:igpost", news_days=2, images=True)
         if why:
-            raise SkipSlot(f"no second source could be looked up ({why})")
+            raise SkipSlot(f"no second source could be looked up: {WHY.get(why, why)}")
         facts = f"STORY: {story['title']} ({', '.join(sorted(story['sources']))})\n\nSEARCH RESULTS:\n" + "\n".join(
             f"- {r['title']} ({r['url']}): {r['content']}" for r in results)
         try:
@@ -467,6 +471,9 @@ def run(settings, conn, home, pool, now: int | None = None, search=True, put=med
         except SkipSlot as e:
             tried[key] = int(tried.get(key, 0)) + 1
             db.set_meta(conn, "igpost_tried", {k: v for k, v in tried.items() if int(k.split("@")[1]) > now - 86400})
+            why = db.get_meta(conn, "igpost_why") or {}         # each try's reason, kept a day (1.8.3)
+            why[key] = [*(why.get(key) or []), str(e)[:300]][-3:]
+            db.set_meta(conn, "igpost_why", {k: v for k, v in why.items() if int(k.split("@")[1]) > now - 86400})
             conn.commit()
             if tried[key] >= 3:
                 when = dt.datetime.fromtimestamp(at, settings.tz).strftime("%I:%M %p").lstrip("0")

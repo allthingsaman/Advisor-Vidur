@@ -198,6 +198,10 @@ photo) in the bottom-right corner.
   professional take on one of the day's tech stories instead, as before 1.3.0.
 - `linkedin.daily_time` sets the time (an earlier time counts as 7 PM); empty switches the card off. `/linkedin` still
   writes one whenever you ask.
+- **Change it by asking (1.8.3):** reply to the card in the chat with what you want ("change the image", "use a real
+  picture", "mention everything it does", or "keep this text" after he showed you a version). He rewrites the words
+  with his checks, makes the new picture (a real one, or a list card with icons for a timeline) and sends the same
+  draft's card again with 📤 Post and ✖ Skip. It still posts only on your tap.
 
 ### How it works (built 4 Dec 2026)
 1. **You ask:** `/linkedin`, `/linkedin ClipKaro ne 160 clips nikaale` (your own words come first), or in the chat

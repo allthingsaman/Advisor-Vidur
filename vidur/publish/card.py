@@ -9,6 +9,10 @@ Python of Vidur's own that has it (`linkedin.card_python`, made once with Hermes
 Its font is the one Pillow carries (Aileron), so no font has to be installed.
 
     python -m vidur.publish.card '{"big": "...", "small": "...", "footer": "...", "out": "/path.png"}'
+
+Since 1.8.3 a LinkedIn card can carry a short list instead of the small line ("points": up to 6 lines, each with an
+icon drawn by code: youtube, instagram, telegram, gmail, linkedin, or a plain dot), for a picture like "the releases
+from 1.4 to 1.8" that he asks for in the chat.
 """
 from __future__ import annotations
 
@@ -27,6 +31,8 @@ PHOTO_LOOKS = ("photo", "split", "framed")
 TRIM = 0.08                     # the bottom of a photo left out (news sites' watermarks sit there)
 MARK_FILE = "vidur-mark.jpg"
 COLOURS = {"bg": "#0F172A", "fg": "#F8FAFC", "muted": "#CBD5E1", "accent": "#F59E0B"}
+ICONS = ("youtube", "instagram", "telegram", "gmail", "linkedin")
+MAX_POINTS = 6
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]       # the folder that holds the vidur package
 
 
@@ -62,9 +68,42 @@ def _mark(img, path: str, size: int, margin: int) -> None:
     img.paste(face, (x + ring, y + ring), inner)
 
 
+def _icon(d, kind: str, x: int, y: int, s: int, accent: str) -> None:
+    """A small icon, s pixels square, drawn by code: the shape and colour people know each service by."""
+    r = round(s * 0.24)
+    if kind == "youtube":
+        d.rounded_rectangle([x, y + s * 0.14, x + s, y + s * 0.86], radius=r, fill="#FF0000")
+        d.polygon([(x + s * 0.40, y + s * 0.33), (x + s * 0.40, y + s * 0.67), (x + s * 0.70, y + s * 0.50)],
+                  fill="#FFFFFF")
+    elif kind == "instagram":
+        d.rounded_rectangle([x, y, x + s, y + s], radius=r, fill="#D62976")
+        w = max(3, round(s * 0.08))
+        d.rounded_rectangle([x + s * 0.2, y + s * 0.2, x + s * 0.8, y + s * 0.8], radius=round(s * 0.16),
+                            outline="#FFFFFF", width=w)
+        d.ellipse([x + s * 0.36, y + s * 0.36, x + s * 0.64, y + s * 0.64], outline="#FFFFFF", width=w)
+        d.ellipse([x + s * 0.66, y + s * 0.27, x + s * 0.72, y + s * 0.33], fill="#FFFFFF")
+    elif kind == "telegram":
+        d.ellipse([x, y, x + s, y + s], fill="#229ED9")
+        d.polygon([(x + s * 0.22, y + s * 0.50), (x + s * 0.76, y + s * 0.28), (x + s * 0.66, y + s * 0.74),
+                   (x + s * 0.46, y + s * 0.60)], fill="#FFFFFF")
+    elif kind == "gmail":
+        d.rounded_rectangle([x, y + s * 0.18, x + s, y + s * 0.82], radius=round(s * 0.1), fill="#FFFFFF")
+        w = max(3, round(s * 0.1))
+        d.line([(x + s * 0.12, y + s * 0.30), (x + s * 0.5, y + s * 0.58), (x + s * 0.88, y + s * 0.30)],
+               fill="#EA4335", width=w, joint="curve")
+    elif kind == "linkedin":
+        from PIL import ImageFont
+        d.rounded_rectangle([x, y, x + s, y + s], radius=r, fill="#0A66C2")
+        d.text((x + s * 0.5, y + s * 0.53), "in", font=ImageFont.load_default(size=round(s * 0.62)), fill="#FFFFFF",
+               anchor="mm", stroke_width=1, stroke_fill="#FFFFFF")
+    else:
+        d.ellipse([x + s * 0.3, y + s * 0.3, x + s * 0.7, y + s * 0.7], fill=accent)
+
+
 def draw(big: str, small: str, footer: str, out: str, colours: dict | None = None, size: tuple = (SIZE, SIZE),
-         label: str = "", mark: str | None = None) -> str:
+         label: str = "", mark: str | None = None, points: list | None = None) -> str:
     """Draw a card. `label` is a short line above the big one (the account's name); `mark` is the watermark's picture.
+    `points` (1.8.3), a list of {"text", "icon"}, is drawn under the big line instead of the small one.
     A path ending in .jpg is saved as JPEG (what Instagram takes), anything else as PNG."""
     from PIL import Image, ImageDraw, ImageFont
     c = {**COLOURS, **(colours or {})}
@@ -77,17 +116,39 @@ def draw(big: str, small: str, footer: str, out: str, colours: dict | None = Non
     if label:
         d.text((margin, top - 70), label.upper(), font=ImageFont.load_default(size=34), fill=c["accent"])
     d.rectangle([margin, top, margin + 120, top + 12], fill=c["accent"])
-    # The big line: the largest size at which it fits in five lines.
-    for fs in range(110 if w >= 1200 else 100, 47, -6):
+    points = [p for p in (points or []) if str(p.get("text") or "").strip()][:MAX_POINTS]
+    # The big line: the largest size at which it fits in five lines (three, and smaller, above a list).
+    most = 3 if points else 5
+    for fs in range((84 if points else 110) if w >= 1200 else (76 if points else 100), 47, -6):
         font = ImageFont.load_default(size=fs)
         lines = _wrap(d, big, font, width)
-        if len(lines) <= 5:
+        if len(lines) <= most:
             break
     y = top + 80
-    for line in lines[:5]:
+    for line in lines[:most]:
         d.text((margin, y), line, font=font, fill=c["fg"], stroke_width=2, stroke_fill=c["fg"])
         y += int(fs * 1.22)
-    if small:
+    if points:
+        icon = round(w * 0.05)
+        gap = icon + 30
+        bottom = h - margin - round(w * 0.11) - 10              # stop above the footer and the round mark
+        y += 30
+        for pfs in (50, 46, 42, 38, 34, 30):                    # the largest size at which the whole list fits
+            pfont = ImageFont.load_default(size=pfs)
+            rows = [_wrap(d, str(p["text"]), pfont, width - gap)[:2] for p in points]
+            need = sum(len(r) * int(pfs * 1.3) + 34 for r in rows)
+            if y + need <= bottom:
+                break
+        for p, row in zip(points, rows):
+            if y + len(row) * int(pfs * 1.3) > bottom:
+                break
+            kind = str(p.get("icon") or "").lower()
+            _icon(d, kind if kind in ICONS else "", margin, y + round((pfs * 1.3 - icon) / 2), icon, c["accent"])
+            for line in row:
+                d.text((margin + gap, y), line, font=pfont, fill=c["fg"])
+                y += int(pfs * 1.3)
+            y += 34
+    elif small:
         sfont = ImageFont.load_default(size=44)
         y += 40
         for line in _wrap(d, small, sfont, width)[:4]:
@@ -367,8 +428,10 @@ def _draw_spec(s: dict) -> str:
     s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
     if s.get("layout"):
         return post(s)
+    points = [{"text": drawable(p.get("text")), "icon": p.get("icon")} for p in s.get("points") or []
+              if isinstance(p, dict)]
     return draw(s["big"], s.get("small", ""), s.get("footer", ""), s["out"], s.get("colours"),
-                tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"))
+                tuple(s.get("size") or (SIZE, SIZE)), s.get("label", ""), s.get("mark"), points)
 
 
 def mark_of(settings, home, environ: dict | None = None) -> str | None:

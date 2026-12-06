@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.8.2, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.8.3, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -135,6 +135,10 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
 - **LinkedIn cards with pictures too.** A post about one of your projects gets the biggest picture of that project's
   README on GitHub (a screenshot, say); a post on the day's tech news gets the article's own picture. The credit is on
   the card. With no fitting picture it is the clean text card, as before.
+- **Change a LinkedIn draft just by asking (1.8.3).** Tell him in the chat what to change ("change the image", "mention
+  everything it does", "make a timeline picture"): he rewrites the post with his checks, makes the new picture (a real
+  one, or a list card with YouTube, Instagram, Telegram, Gmail and LinkedIn icons) and sends the same draft's card again
+  with Post and Skip. Never code to save, never a post to copy.
 - **He learns which look works.** The Sunday review names the look that reached the most people.
 
 ## New in 1.1: Vidur's own posts
