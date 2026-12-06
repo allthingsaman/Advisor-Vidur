@@ -448,11 +448,18 @@ class Repo(Social):
         self.assertTrue((self.home / media.WORK / "2027-01-10" / "a.jpg").is_file())
         self.assertEqual(calls[0], ["init", "-q", "-b", "main"])
         self.assertIn(["push", "-q", "-f", "origin", "main"], calls)
-        self.assertNotIn("--amend", next(c for c in calls if "commit" in c), "the first commit")
+        first = next(c for c in calls if "commit" in c)
+        self.assertNotIn("--amend", first, "the first commit")
+        self.assertEqual(first[:4], ["-c", "user.name=riya", "-c", "user.email=riya@users.noreply.github.com"],
+                         "the repo owner's own name, never a made-up one (a stranger's account, until 1.9.0)")
         calls.clear()
+        self.s.data["instagram"]["media"]["author"] = "riya <123+riya@users.noreply.github.com>"
         media.put(self.s, self.home, str(pic), NOW, run=run, fetch=lambda url, timeout: net.Response(200, JPEG),
                   wait=lambda s: None)
-        self.assertIn("--amend", next(c for c in calls if "commit" in c), "then always the same one commit")
+        again = next(c for c in calls if "commit" in c)
+        self.assertIn("--amend", again, "then always the same one commit")
+        self.assertIn("--reset-author", again, "with the name of now, not the first commit's")
+        self.assertEqual(again[:4], ["-c", "user.name=riya", "-c", "user.email=123+riya@users.noreply.github.com"])
 
     def test_the_repo_is_checked_without_changing_it(self):
         seen = []
@@ -543,11 +550,11 @@ class LinkedInDay(Social):
 class Settings(Base):
     def test_the_posting_settings_are_checked(self):
         bad = S.check(S._merge(S.DEFAULTS, {"instagram": {"posts": {"accounts": {"x": {
-            "times": ["25:00"], "colours": {"bg": "blue"}, "channel": "yes"}}}, "media": {"url": "http://a"}},
+            "times": ["25:00"], "colours": {"bg": "blue"}, "channel": "yes"}}}, "media": {"url": "http://a", "author": "vidur"}},
             "linkedin": {"daily_time": "7pm", "when_no_work": "skip"}, "publish": {"channel_from": ["nope"]}}))
         text = " ".join(bad)
         for part in ("instagram.posts.accounts.x.times", "instagram.posts.accounts.x.topic",
-                     "instagram.posts.accounts.x.colours", "instagram.media.url", "linkedin.daily_time",
+                     "instagram.posts.accounts.x.colours", "instagram.media.url", "instagram.media.author", "linkedin.daily_time",
                      "instagram.posts.accounts.x.channel", "linkedin.when_no_work", "publish.channel_from"):
             self.assertIn(part, text)
         self.assertEqual(S.check(S._merge(S.DEFAULTS, {})), [], "off by default")

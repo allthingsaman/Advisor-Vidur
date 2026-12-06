@@ -115,8 +115,9 @@ DEFAULTS = {
         "posts": {"preview_minutes": 60, "searches_per_day": None, "accounts": {},
                   "picture_from": ["tmdb", "steam", "article", "search"]},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
-        # the deploy key on the server, and how many days a picture stays
-        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7}},
+        # the deploy key on the server, how many days a picture stays, and (1.9.0) whose name is on its commit
+        # ("Name <address>", his own GitHub account; empty: the repo's owner)
+        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7, "author": ""}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
     # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)
@@ -533,6 +534,10 @@ def _check_ig_posts(posts, med) -> list[str]:
         keep = med.get("keep_days")
         if keep is not None and (not isinstance(keep, int) or isinstance(keep, bool) or not 1 <= keep <= 60):
             p.append("instagram.media.keep_days must be a whole number of days from 1 to 60.")
+        who = str(med.get("author") or "").strip()
+        if who and not re.fullmatch(r"(.+?)\s*<([^<>\s]+@[^<>\s]+)>", who):
+            p.append('instagram.media.author must look like "name <address>", e.g. "riya <123+riya@users.noreply.'
+                     'github.com>".')
     return p
 
 
