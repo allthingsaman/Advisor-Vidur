@@ -699,24 +699,17 @@ def status_text(settings, conn, now: int) -> str:
 
 
 def day_line(settings, conn, start: int, end: int) -> str:
-    """One line for the 9 AM report: yesterday's replies. "" when replies are off or nothing happened."""
+    """One line for the 9 AM report, only when something went wrong yesterday: replies YouTube hid or refused. ""
+    on a normal day (his word, 6 Dec 2026: "Only if something went wrong, then notify me"; /ytreplies has the rest)."""
     if not cfg(settings)["on"]:
         return ""
-    names = {ch["id"]: ch["name"] for ch in in_scope(settings, conn)}
-    posted = conn.execute("SELECT channel_id, COUNT(*) AS n FROM yt_replies WHERE posted_at >= ? AND posted_at < ? "
-                          "GROUP BY channel_id", (start, end)).fetchall()
-    other = {r["state"]: r["n"] for r in conn.execute(
-        "SELECT state, COUNT(*) AS n FROM yt_replies WHERE seen_at >= ? AND seen_at < ? AND state IN ('held', "
-        "'skipped', 'gone', 'failed', 'hidden') GROUP BY state", (start, end))}
-    total = sum(r["n"] for r in posted)
-    if not total and not other:
-        return ""
-    per = ", ".join(f"{names.get(r['channel_id'], '?')} {r['n']}" for r in posted)
-    left = other.get("skipped", 0) + other.get("gone", 0) + other.get("failed", 0)
-    return (f"YouTube replies yesterday: {total}" + (f" ({per})" if per else "")
-            + (f"; abusive hidden: {other['held']}" if other.get("held") else "")
-            + (f"; left: {left}" if left else "")
-            + (f"; hidden by YouTube: {other['hidden']}" if other.get("hidden") else "") + ". Details: /ytreplies")
+    hidden = conn.execute("SELECT COUNT(*) FROM yt_replies WHERE state = 'hidden' AND posted_at >= ? AND posted_at < ?",
+                          (start, end)).fetchone()[0]
+    failed = conn.execute("SELECT COUNT(*) FROM yt_replies WHERE state = 'failed' AND due_at >= ? AND due_at < ?",
+                          (start, end)).fetchone()[0]
+    problems = [f"{n} {what}" for n, what in ((hidden, "hidden by YouTube"), (failed, "refused by YouTube")) if n]
+    return f"YouTube replies, something went wrong yesterday: {', '.join(problems)}. Details: /ytreplies" if problems \
+        else ""
 
 
 def safe_run(settings, conn, pool, home=None, now: int | None = None) -> str:

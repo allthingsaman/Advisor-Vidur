@@ -341,7 +341,8 @@ last 24 hours:
   prices, dates or promises, and never the same reply twice. **Read back after posting:** if YouTube hid a reply, that
   channel stops for the day and you're told.
 - **On the first start** only the last 3 days' comments get replies, and you get one line per channel. `/ytreplies`
-  shows the last day and the last replies; `/ytreplies off gaming` stops one channel. The 9 AM report gets a line.
+  shows the last day and the last replies; `/ytreplies off gaming` stops one channel. You hear about replies only
+  when something goes wrong (a reply YouTube hid or refused, a sign-in that can't post; your word, 6 Dec 2026).
 - **What it needs:** the reply permission on your Google app and one more sign-in per channel. Google's free points
   allow about 190 replies a day for all channels together; Vidur keeps to 150.
 

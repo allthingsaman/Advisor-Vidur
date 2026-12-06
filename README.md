@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.8.1, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.8.2, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -37,10 +37,11 @@ He also learns: when you correct his work ("this sounded like AI"), he saves it 
   so a comment months later is answered from it; what Gemini saw on screen is kept even after a transcript arrives.
 - **Safe by code:** abusive comments get no reply and are held for review (hidden); comments with someone else's link
   or self-promotion get no reply; the AI never sees the commenter's name; each reply is checked before it goes: the
-  comment's language, 200 characters at most, no links, prices, dates or promises, never the same reply twice. Every reply is read back after posting: if YouTube hid it, that channel stops for the day and
-  you are told.
+  comment's language, 200 characters at most, no links, prices, dates or promises, never the same reply twice. Every
+  reply is read back after posting: if YouTube hid it, that channel stops for the day and you are told.
 - **On first start** he answers only the comments from the last 3 days. `/ytreplies` shows the last day and the last
-  replies; `/ytreplies off gaming` stops one channel. The 9 AM report gets a line.
+  replies; `/ytreplies off gaming` stops one channel. You hear about replies only when something goes wrong (a reply
+  YouTube hid or refused, a sign-in that can't post); a normal day sends nothing.
 - **Needs one more permission from Google** (to post replies) and one more sign-in per channel; the privacy page says
   what it is used for.
 

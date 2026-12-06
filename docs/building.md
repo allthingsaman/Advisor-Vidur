@@ -132,7 +132,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 651 tests with made-up sample data (6 Dec 2026, Vidur 1.8.1) |
+| `tests/` | 651 tests with made-up sample data (6 Dec 2026, Vidur 1.8.2) |
 
 **By hand, from this folder:**
 ```
@@ -747,8 +747,10 @@ incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
     when its time changes (`import_folder`).
 11. **What he sees.** The first start, per channel: one line (how many of the last 3 days' comments will get replies
     over the next hour, how many abusive ones were hidden, how many were left).
-    `/ytreplies`: each channel's state and the last day's counts, and the last replies. The 9 AM report: one line for
-    yesterday (`day_line`). A channel that can't reply is told once a day, with what to do.
+    `/ytreplies`: each channel's state and the last day's counts, and the last replies. Nothing else on a normal day
+    (1.8.2, his word: "Only if something went wrong, then notify me"): the 9 AM report gets a line only when YouTube
+    hid or refused a reply yesterday (`day_line`); a channel that can't reply is told once a day, with what to do; a
+    hidden reply, the day's points used up, or comments that can't be read on the first start are told at once.
 12. **Settings** (`youtube_replies`, all checked by `settings.check`): `on` (false), `channels` (empty: all his own),
     `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150 (Google's points allow about 190), `per_thread` 2,
     `backlog_days` 3, `hide_abuse` true, `read_minutes` 30, `points_per_day` 8000, `video_model`.

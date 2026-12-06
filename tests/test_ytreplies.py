@@ -399,8 +399,8 @@ class Replies(Base2):
 
         self.assertEqual(self.go(now=NOW + 3700 + 601), [])
         self.assertEqual(self.row("c-new")["checks"], ytreplies.SEEN, "the reply is there for everyone")
-        self.assertIn("YouTube replies yesterday: 3 (Riya Cooks 3); abusive hidden: 1; left: 2",
-                      ytreplies.day_line(replies_settings(), self.conn, NOW - DAY, NOW + DAY))
+        self.assertEqual(ytreplies.day_line(replies_settings(), self.conn, NOW - DAY, NOW + DAY), "",
+                         "a normal day: nothing in the 9 AM report")
         status = ytreplies.command(replies_settings(), self.conn, "", NOW + 4400)
         self.assertIn("Riya Cooks: last 24 hours 3 replies, 1 abusive hidden", status)
         self.assertIn("https://www.youtube.com/watch?v=", status)
@@ -420,6 +420,8 @@ class Replies(Base2):
         self.assertIn("replies there stop until midnight", out[0])
         self.go(now=NOW + 3 * 3600, s=replies_settings(max_per_hour=1))
         self.assertEqual(len(self.yt.posted), 1, "paused")
+        self.assertEqual(ytreplies.day_line(replies_settings(), self.conn, NOW - DAY, NOW + DAY),
+                         "YouTube replies, something went wrong yesterday: 1 hidden by YouTube. Details: /ytreplies")
 
     def test_a_conversation_gets_two_replies_at_most(self):
         self.sign_in()

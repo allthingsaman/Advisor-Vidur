@@ -438,7 +438,7 @@ def _check_yt_replies(r) -> list[str]:
             p.append(f"youtube_replies.{key} must be true or false.")
     chans = r.get("channels")
     if chans is not None and (not isinstance(chans, list) or not all(isinstance(x, str) and x.strip() for x in chans)):
-        p.append("youtube_replies.channels must be a list of your channels' short names, like [gaming, allthings].")
+        p.append("youtube_replies.channels must be a list of your channels' short names, like [riyacooks, riyaanime].")
     d = r.get("delay_minutes")
     if d is not None and not (isinstance(d, list) and len(d) == 2 and all(isinstance(x, int) and not isinstance(x, bool)
                                                                           for x in d) and 0 <= d[0] <= d[1] <= 1440):
