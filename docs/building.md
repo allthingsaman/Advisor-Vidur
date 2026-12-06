@@ -132,7 +132,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `private/vidur.yaml`, `private/vidur.db` | Your real settings and the laptop's database. Never committed |
 | `private/out/packs/`, `private/rating-check-<month>.md`, `private/cards/` | Packs, the check's report, your voice cards. Never committed |
 | `private/voice/` | Copies of your videos' transcripts and the measured numbers. Never committed |
-| `tests/` | 648 tests with made-up sample data (6 Dec 2026, Vidur 1.8.0) |
+| `tests/` | 651 tests with made-up sample data (6 Dec 2026, Vidur 1.8.1) |
 
 **By hand, from this folder:**
 ```
@@ -696,7 +696,7 @@ incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
 1. **The permission.** `connections.REPLY_SCOPE` (`youtube.force-ssl`) is asked only when `youtube_replies.on`; the
    permissions Google gave are kept with the sign-in (`connection:youtube:<id>` → `scopes`). `can_reply` says if a
    channel may reply; a 403 `insufficientPermissions` takes the permission off (`no_reply_scope`) and he is told.
-   `scripts/connect-youtube.sh` runs `connect youtube --replies --port 8765 --no-browser` **on the server** through an
+   `scripts/connect-youtube.sh` runs `connect youtube --replies --port <a free port, 8766 up> --no-browser` **on the server** through an
    SSH tunnel, and opens each Google page on the laptop in a fresh empty Chrome window: the passes never reach the laptop.
 2. **Reading** (`ytreplies.read_channel`, every `read_minutes`, 30). `commentThreads.list` with
    `allThreadsRelatedToChannelId`, newest first, up to 3 pages, read with the plain key (1 point a page). The first
@@ -716,7 +716,10 @@ incorrect"). Plain code unless it says the AI; tests in `test_ytreplies.py`.
    A Short: its full video from the link in its description (`youtu.be`, `watch?v=`, `/shorts/`, `/live/`), else a
    ClipKaro clip whose title matches 85% or more; then the clip's own lines of the full video's transcript
    (`clipkaro-part`), with the full video's card. A failure is tried again after an hour, 4 times; a reply waits for
-   the memory up to 6 hours, then goes without it.
+   the memory up to 6 hours, then goes without it. **Kept for good** (1.8.1, his word: "keep them"): nothing deletes a
+   video's memory, and a video with a card is never worked out again. Gemini's notes also go into their own columns
+   (`watched`, `watched_spoken`, `watched_at`, layout 23), which a ClipKaro transcript arriving later never touches;
+   the reply writer then gets ClipKaro's card and lines plus Gemini's ON SCREEN part (`videomemory.seen`).
 5. **Writing** (`ytreplies.write`, the writer role; the checker writes the cards). The AI gets the video's title and
    card, the transcript's lines nearest the comment (`excerpt`, 1,200 characters), six of his own transcript lines as
    his way of talking (`style`), the comment, and the rule for its language (`lang.message_lang`: Hindi in Hindi
@@ -855,7 +858,7 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | `video_checks` | Each new video of yours, checked once 3 to 7 days after it went up: engaged views, click rate, how many stayed at 30 seconds, the diagnosis and the card (1.7.0) |
 | `mails` | Every e-mail you asked for in the chat: to, copy, subject, text, attachment, state (new, sent, skipped, replaced) (1.6.0) |
 | `yt_replies` | Every comment on his channels Vidur saw since replies were switched on: its text, a hash code for its writer (never the name), the state (planned, posted, skipped, abuse, hidden, failed …), when the reply is due, the reply and its id (1.8.0, layout 22) |
-| `video_memory` | What each video says: its transcript, where it came from (ClipKaro, Gemini, captions, or a Short's part of the full video), a short card, and the clips (1.8.0, layout 22) |
+| `video_memory` | What each video says, kept for good: its transcript, where it came from (ClipKaro, Gemini, captions, or a Short's part of the full video), a short card, the clips, and Gemini's own notes kept apart (1.8.0, layout 22; Gemini's notes 1.8.1, layout 23) |
 
 *Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
 `video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),
@@ -912,7 +915,8 @@ News and trends older than 30 days are dropped (a setting).
   file read from real .xlsx files, the Hype line and the Studio nudges, and Meta's hourly count (631 tests on
   6 Dec 2026; an earlier copy said 646 by mistake); 1.8.0's comment replies (the checks on a reply, ClipKaro's files,
   the video memory and Gemini's answer, the timing, the read-back and pause, the follow-ups in a thread, a day's cap,
-  a channel switched back on, the sign-in with the reply permission; 648 tests on 6 Dec 2026).
+  a channel switched back on, the sign-in with the reply permission; 648 tests on 6 Dec 2026); Gemini's notes kept
+  when a ClipKaro transcript comes later, the ON SCREEN part, an older database upgraded (651 tests, 1.8.1).
 - **A test that reaches for the real internet fails.** One test also runs every command against services that fail and
   echo the key back, and checks that no key shows up on screen or in the database.
 

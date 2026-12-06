@@ -130,6 +130,7 @@ class FakeGemini:
             if self.refuse_watch:
                 return net.Response(400, json.dumps({"error": {"message": "video not available"}}).encode())
             text = ("SUMMARY: A recipe video.\nPOINTS:\n- 00:10 the secret is slow cooking\n"
+                    "ON SCREEN:\nA copper handi of biryani on a clay stove.\n"
                     "SPOKEN:\nSlow cooking hi asli raaz hai.")
         else:
             self.cards.append(parts[0]["text"])
@@ -283,6 +284,47 @@ class Memory(Base2):
         got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW + 3601)
         self.assertEqual(got["source"], "captions")
         self.assertEqual(got["transcript"], "[1.00-4.50] biryani ka asli raaz\n[5.00-7.00] dum")
+
+    def test_geminis_notes_are_kept_when_clipkaro_comes_later(self):
+        got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW)
+        self.assertEqual((got["source"], got["watched_spoken"]), ("gemini", "Slow cooking hi asli raaz hai."))
+        text = ytreplies._memory_text(self.conn, got, "Ek Aur Video", "long", "handi kaunsi hai?")
+        self.assertEqual(text.count("copper handi"), 1, "Gemini's card is the main card: not said twice")
+        self.clipkaro(vid=OTHER)
+        self.assertEqual(videomemory.import_folder(self.conn, self.home / "transcripts"), 1)
+        got = videomemory.ensure(replies_settings(), self.conn, self.pool, self.home, OTHER, NOW + 60)
+        self.assertEqual(got["source"], "clipkaro")
+        self.assertIn("saffron", got["card"], "the card is now made from ClipKaro's transcript")
+        self.assertTrue(got["watched"].startswith("SUMMARY: A recipe video."), "Gemini's notes are still there")
+        self.assertEqual(got["watched_spoken"], "Slow cooking hi asli raaz hai.")
+        self.assertEqual(len(self.gemini.watched), 1, "never watched twice")
+        text = ytreplies._memory_text(self.conn, got, "Ek Aur Video", "long", "Lucknowi biryani mein aloo?")
+        self.assertIn("What the video shows (seen by Gemini when it watched it):\nA copper handi", text)
+        self.assertIn("Lucknowi biryani mein aloo nahi hota", text, "and ClipKaro's own lines")
+        status = ytreplies.status_text(replies_settings(), self.conn, NOW + 60)
+        self.assertIn("Gemini's notes kept: 1", status)
+
+    def test_an_older_database_keeps_what_gemini_already_wrote(self):
+        import sqlite3
+        raw = sqlite3.connect(":memory:")
+        raw.row_factory = sqlite3.Row
+        for n in range(22):
+            raw.executescript("BEGIN;" + db.MIGRATIONS[n] + f"PRAGMA user_version = {n + 1}; COMMIT;")
+        raw.execute("INSERT INTO video_memory (video_id, source, card, transcript, made_at) VALUES "
+                    "('aaaaaaaaaaa', 'gemini', 'SUMMARY: s', 'bolte hue', 5), ('bbbbbbbbbbb', 'clipkaro', 'c', 't', 6)")
+        raw.commit()
+        db.migrate(raw)
+        rows = {r["video_id"]: dict(r) for r in raw.execute("SELECT * FROM video_memory")}
+        self.assertEqual((rows["aaaaaaaaaaa"]["watched"], rows["aaaaaaaaaaa"]["watched_spoken"],
+                          rows["aaaaaaaaaaa"]["watched_at"]), ("SUMMARY: s", "bolte hue", 5))
+        self.assertIsNone(rows["bbbbbbbbbbb"]["watched"])
+
+    def test_the_on_screen_part_whatever_its_marks(self):
+        for card in ("SUMMARY: a\nON SCREEN: GTA 6 footage, a PC store page\n",
+                     "### **SUMMARY**\na\n### **ON SCREEN**\nGTA 6 footage, a PC store page\n### **POINTS**\n- x",
+                     "**ON SCREEN:** GTA 6 footage, a PC store page"):
+            self.assertEqual(videomemory.on_screen(card), "GTA 6 footage, a PC store page")
+        self.assertEqual(videomemory.on_screen("SUMMARY: nothing shown"), "")
 
     def test_geminis_spoken_lines_whatever_its_marks(self):
         for text, want in (("SUMMARY: a\nSPOKEN:\nbhai kya scene hai", ("SUMMARY: a", "bhai kya scene hai")),

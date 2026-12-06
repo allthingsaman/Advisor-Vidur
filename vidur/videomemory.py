@@ -247,6 +247,27 @@ def watch(settings, conn, pool, video_id: str, title: str, channel: str, seconds
 SPOKEN = re.compile(r"(?im)^[#*_ \t-]*spoken[*_]*(?:[ \t]*:[*_ \t]*|[*_ \t]*$)\n?")
 
 
+HEADING = re.compile(r"(?im)^[#*_ \t-]*(summary|points|on screen|spoken)[*_]*(?:[ \t]*:[*_ \t]*|[*_ \t]*$)")
+
+
+def on_screen(card: str) -> str:
+    """The ON SCREEN part of Gemini's card (what the video shows), whatever marks Gemini put around the words."""
+    heads = list(HEADING.finditer(card or ""))
+    for i, m in enumerate(heads):
+        if m.group(1).lower() == "on screen":
+            end = heads[i + 1].start() if i + 1 < len(heads) else len(card)
+            return card[m.end():end].strip()[:600]
+    return ""
+
+
+def seen(row: dict | None) -> str:
+    """What Gemini saw on screen, for a video whose main card came from somewhere else (ClipKaro, captions): kept
+    apart in `watched`, so it is never lost. Empty when Gemini's card is the main card already."""
+    if not row or not row.get("watched") or row.get("source") == "gemini":
+        return ""
+    return on_screen(row["watched"])
+
+
 def split_spoken(text: str) -> tuple[str, str]:
     """Gemini's answer as (the card, the spoken lines), whatever marks it put around the word SPOKEN."""
     text = re.sub(r"(?i)^\s*here is[^\n]*\n", "", text.strip())
@@ -388,7 +409,8 @@ def ensure(settings, conn, pool, home, video_id: str, now: int | None = None, po
     else:
         try:
             card, spoken = watch(settings, conn, pool, video_id, title, channel, info["seconds"], now)
-            _save(conn, video_id, source="gemini", card=card, transcript=spoken or None, made_at=now, problem=None)
+            _save(conn, video_id, source="gemini", card=card, transcript=spoken or None, made_at=now, problem=None,
+                  watched=card, watched_spoken=spoken or None, watched_at=now)
             return get(conn, video_id)
         except VideoError as e:
             problems.append(str(e))

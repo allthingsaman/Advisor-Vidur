@@ -243,6 +243,15 @@ MIGRATIONS = [
     CREATE INDEX yt_replies_by_state ON yt_replies (state, due_at);
     CREATE INDEX yt_replies_by_thread ON yt_replies (thread_id);
     """,
+    # 23: Gemini's notes kept apart (Vidur 1.8.1, his word 6 Dec 2026: "keep them"). What Gemini wrote when it watched
+    # a video (its card and the creator's spoken lines) stays for good: a ClipKaro transcript that comes later replaces
+    # the main card and transcript, never these.
+    """
+    ALTER TABLE video_memory ADD COLUMN watched TEXT;
+    ALTER TABLE video_memory ADD COLUMN watched_spoken TEXT;
+    ALTER TABLE video_memory ADD COLUMN watched_at INTEGER;
+    UPDATE video_memory SET watched = card, watched_spoken = transcript, watched_at = made_at WHERE source = 'gemini';
+    """,
 ]
 
 

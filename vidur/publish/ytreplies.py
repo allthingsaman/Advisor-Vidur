@@ -369,12 +369,16 @@ def _memory_text(conn, memory: dict | None, title: str, kind: str, comment: str)
         return (f"Video: \"{title}\" ({kind}). Nothing more is known about what it says: reply only if the comment "
                 "doesn't need the video's content; otherwise answer SKIP.")
     out = [f"Video: \"{memory.get('title') or title}\" ({kind})", f"Its card:\n{memory['card']}"]
+    shown = videomemory.seen(memory)
     if memory.get("parent_id"):
         parent = videomemory.get(conn, memory["parent_id"])
         if parent and parent.get("card"):
             out.append(f"This Short is a part of the video \"{parent.get('title') or ''}\". That video's card:\n"
                        f"{parent['card']}")
             memory = {**memory, "transcript": memory.get("transcript") or parent.get("transcript")}
+            shown = shown or videomemory.seen(parent)
+    if shown:
+        out.append(f"What the video shows (seen by Gemini when it watched it):\n{shown}")
     near = videomemory.excerpt(memory.get("transcript") or "", comment)
     if near:
         out.append(f"Transcript lines about this comment:\n{near}")
@@ -677,10 +681,11 @@ def status_text(settings, conn, now: int) -> str:
     mem = {r["source"]: r["n"] for r in conn.execute(
         "SELECT source, COUNT(*) AS n FROM video_memory WHERE card IS NOT NULL GROUP BY source")}
     files = conn.execute("SELECT COUNT(*) FROM video_memory WHERE source = 'clipkaro'").fetchone()[0]
+    watched = conn.execute("SELECT COUNT(*) FROM video_memory WHERE watched IS NOT NULL").fetchone()[0]
     clipkaro = mem.get("clipkaro", 0) + mem.get("clipkaro-part", 0)
     lines.append(f"Videos remembered: {sum(mem.values())} (ClipKaro {clipkaro}, Gemini {mem.get('gemini', 0)}, "
                  f"captions {mem.get('captions', 0)}); ClipKaro transcripts on the "
-                 f"server: {files}")
+                 f"server: {files}; Gemini's notes kept: {watched}")
     points = Points(conn, now, c["points_per_day"])
     lines.append(f"YouTube points today: {points.used:,} of {points.cap:,}")
     last = conn.execute("SELECT video_id, reply_id, text, reply FROM yt_replies WHERE state = 'posted' ORDER BY "

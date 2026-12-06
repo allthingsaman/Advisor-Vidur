@@ -10,7 +10,6 @@
 # First, once: the reply permission on your Google app's Data Access page (docs/setup.md, section 1.11).
 set -euo pipefail
 HOST="${VIDUR_HOST:-vidur}"
-PORT="${VIDUR_SIGNIN_PORT:-8765}"
 RUN='cd ~/.hermes/plugins/vidur && VIDUR_CONNECTIONS=file /usr/bin/python3 -u -m vidur connect'
 if [ "${1:-}" = "status" ]; then
   exec ssh "$HOST" "$RUN status"
@@ -20,7 +19,21 @@ CHROME="$(command -v google-chrome || command -v google-chrome-stable || command
 if [ -z "$CHROME" ]; then
   echo "No Chrome found: open each address it prints in a private window yourself."
 fi
-ssh -t -o ExitOnForwardFailure=yes -L "$PORT:127.0.0.1:$PORT" "$HOST" \
+# Google sends the browser back to 127.0.0.1:<port> on this laptop; the tunnel carries it to the server. The port must
+# be free on both (6 Dec 2026: PostKaro's own server held 8765 here, so Google's answer went to PostKaro).
+busy() { ss -ltn 2>/dev/null | grep -q "[:.]$1 " || ssh "$HOST" "ss -ltn | grep -q ':$1 '"; }
+PORT="${VIDUR_SIGNIN_PORT:-}"
+if [ -z "$PORT" ]; then
+  for p in 8766 8767 8768 8769 8770 8771 8772 8773 8774 8775; do
+    if ! busy "$p"; then PORT="$p"; break; fi
+  done
+fi
+if [ -z "$PORT" ] || busy "$PORT"; then
+  echo "No free port for the sign-in (tried 8766 to 8775). Close what uses one, or set VIDUR_SIGNIN_PORT."
+  exit 1
+fi
+echo "Sign-in port: $PORT (free on this laptop and on the server)."
+ssh -t -o ExitOnForwardFailure=yes -L "127.0.0.1:$PORT:127.0.0.1:$PORT" "$HOST" \
   "$RUN youtube --replies --port $PORT --no-browser --minutes 6" | while IFS= read -r line; do
   line="${line%$'\r'}"
   printf '%s\n' "$line"
