@@ -252,6 +252,12 @@ MIGRATIONS = [
     ALTER TABLE video_memory ADD COLUMN watched_at INTEGER;
     UPDATE video_memory SET watched = card, watched_spoken = transcript, watched_at = made_at WHERE source = 'gemini';
     """,
+    # 24: the kind of hook on each Instagram post's picture (Vidur 1.9.0, his word 6 Dec 2026: "the catchy thing should
+    # be on image"): a question, a this-or-that, a surprising fact, a rating or a tag; the Sunday review compares their
+    # comments.
+    """
+    ALTER TABLE ig_posts ADD COLUMN hook TEXT;
+    """,
 ]
 
 

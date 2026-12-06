@@ -843,6 +843,37 @@ shouldn't use Gemini at all."
 - **No waiting** (`ytreplies._post_due`): a due reply is written at its time (10 to 60 minutes after the comment),
   from the video's notes or, with none, from its title (the AI skips a comment that needs the video's content).
 
+### 3.14 Version 1.9.0 (6 Dec 2026): the hook on the picture, words never on a face
+
+His words, 6 Dec 2026: "no one read caption. So the catchy thing should be on image, like is Salman stardom over. This
+should be main headline of the picture. Then you could write then Maatrubhumi only get 20 crore after a slow start …
+You have to add your masala in it which make user stay and like and comment and share." And on the pictures: "in some
+cases the text can be on above the character face or something important. So that's why you need to intelligently
+edit the picture."
+
+- **The hook** (`igpost.WRITE_SYSTEM`): the picture's big line is the hook, never the news headline: a question, a
+  this-or-that, a surprising fact from the sources, a rating ask or a tag; the small line is the plain fact behind it.
+  The AI names the kind (`hook_kind`: question, versus, surprise, rate, tag). The facts rule stays: no number, name or
+  date the sources don't have.
+- **Kept by code** (`igpost.hooked`): a strong judgement on the picture (flop, disaster, the end of …: `JUDGE`) gets a
+  question mark; a caption whose last line asks nothing (`ASK`) gets "What do you think? Tell us in the comments."; an
+  unknown kind becomes question (a "?") or surprise.
+- **His style card** (`cards/instagram-style.md`, sent by `deploy.sh` from `private/cards/`): his rules in his words,
+  read for every post (`igpost.style_card`, the first 2,500 characters).
+- **A different hook each time** (`igpost.hook_hint`): the account's last hook kinds (meta `igpost_hooks`, the last 5)
+  and, after a few weeks, the kinds that got the most comments go to the writer. The hook is kept with the post
+  (`ig_posts.hook`, database layout 24); the Sunday review adds "Most comments: the question hooks (… on average)".
+- **Where the faces are** (`picture.subjects`): a small copy of the picture (`card.small_copy`, 768 px) goes once to
+  the AI that sees pictures (`ai.see`: NVIDIA's `ai.advisor` model, thinking off, about 2 seconds); it answers the
+  boxes of the faces (people and drawn characters) and the main subject. Groq has no model that sees pictures now.
+- **The look from the faces** (`igpost.choose_look`): the `photo` look (words over the lower half) only when no face
+  is there once the picture is cropped (`card.covers_faces`); otherwise `split`, `framed` or `pair`. An extra far
+  behind (a face under 40% of the biggest face's size, `card.main_faces`) doesn't count: his #24, which he liked, had
+  its words over small soldiers behind the star. Tried on real stills on 6 Dec: Maatrubhumi and Dhurandhar (one star,
+  extras behind) may take the full photo, the Avengers team picture goes to `split`. With no answer
+  from the AI, never `photo`. The crop itself moves toward the faces (`card.focus_on`: in `photo` the faces sit high,
+  in `split` and `pair` in the middle of the picture's part). The LinkedIn cards don't look (`UNCHECKED`).
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

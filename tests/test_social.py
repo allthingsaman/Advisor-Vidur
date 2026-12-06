@@ -103,12 +103,20 @@ class Social(Base):
         self.net.on("graph.facebook.com", self.instagram)
         self.put_calls = []
         self.check = media.setup_problem         # git ls-remote is not run in a test
+        # where the faces are (1.9.0): the AI that sees pictures is pretend too; by default it finds none
+        self.boxes = {"faces": [], "subject": None}
+        self.write_system = ""
+        from unittest import mock
+        seen = mock.patch("vidur.publish.picture.subjects", lambda *a, **k: self.boxes)
+        seen.start()
+        self.addCleanup(seen.stop)
 
     # the pretend services
     def ai(self, system, prompt):
         if "You pick" in system:
             return self.picks.pop(0) if len(self.picks) > 1 else self.picks[0]
         if "You write one Instagram post" in system:
+            self.write_system = system
             return self.written
         if "You write LinkedIn posts" in system:
             return {"material": 1, "post": "I shipped round logos today. " * 40 + "\n\n#ClipKaro",

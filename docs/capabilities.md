@@ -296,7 +296,14 @@ last 24 hours:
 - **What never goes:** rumours, leaks, spoilers, politics, religion, crime, and a story already posted on any account in
   the last 14 days. Every post needs a **second source**: one web search finds the story on another site, or it is dropped.
 - **The words:** the free AI writes the picture's two lines and an English caption (2 to 4 sentences) only from the
-  story and the second source; code checks that no number appears that the sources don't have. The caption ends with
+  story and the second source; code checks that no number appears that the sources don't have.
+- **The hook on the picture (1.9.0,** your word: "no one read caption. So the catchy thing should be on image, like is
+  Salman stardom over"; "add your masala"**):** the big line is a hook, never the news site's headline: a question ("Is
+  Salman Khan's stardom over?"), a this-or-that, a surprising fact from the sources, a rating ask or a tag; the small line
+  is the plain fact behind it ("Maatrubhumi made only Rs 20 crore after a slow start."). A strong opinion (flop,
+  disaster) only as a question, and code adds the question mark if the AI forgot. The caption's last line asks
+  followers to answer. Your style card (`cards/instagram-style.md`) is read for every post; the kind of hook changes
+  from post to post, and the Sunday review says which kind got the most comments. The caption ends with
   "Source: …" (the news sites), "Picture: …" (where the picture came from), five hashtags (the story's own first, like
   #GTA6, then its topic's biggest, like #GamingNews) and the signature.
 - **The picture (1.2.0):** a 1080 x 1080 square drawn by code over a real photo of the story: the film's or series'
@@ -306,13 +313,16 @@ last 24 hours:
   headline, one line, the source, and Vidur's round picture bottom right, in the account's own colours. **Five looks
   take turns:** photo (full, text over it), split (photo on top, text below), framed (the photo on a blurred copy of
   itself), pair (two tall pictures side by side with a gap, 1.8.4), number (one big number from the story) and text
-  (no photo found). A wide picture is picked first; one tall picture fills the square, never with empty sides (your
+  (no photo found). The words never sit on a face (1.9.0, your word: "the text can be on above the character face"):
+  the AI that sees pictures finds the faces first; the full-photo look only when no face is under the words, and the
+  crop moves toward the faces. A wide picture is picked first; one tall picture fills the square, never with empty sides (your
   word, 6 Dec 2026: "use a landscape image, and if you are using vertical for any reason, use more than one image"). The
   preview card says where the photo came from and which look it is.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
-  Sunday review shows the best kind of story and the best time, and Vidur leans toward the kinds that reached most people.
+  Sunday review shows the best kind of story and the best time (and, since 1.9.0, the hook that got the most comments),
+  and Vidur leans toward the kinds that reached most people.
 - **Before the first post:** an empty public GitHub repo (`vidur-media`) holds the pictures for a week (Instagram fetches
   a picture only from a public address), with a deploy key from the server that can write to that one repo only.
 
