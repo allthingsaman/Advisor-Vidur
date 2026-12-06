@@ -22,18 +22,17 @@ Code sends the e-mail; the chat AI has no tool for it.
 from __future__ import annotations
 
 import datetime as dt
-import os
 import re
 import smtplib
-import ssl
 import time
-from email.message import EmailMessage
-from email.utils import formataddr
 from pathlib import Path
 
-from .. import ai, keys as keys_mod
+from .. import ai
+from ..mail import GMAIL, MailError, gmail_keys, owner_name as _name, resume_name, resume_path, send_gmail
 from ..words import cut
 from . import ago, jobs
+
+__all__ = ["GMAIL", "gmail_keys"]          # shared with vidur/mail.py (the e-mails he asks for in the chat)
 
 CARDS = ("cards/job-profile.md", "cards/profile.md")
 EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])")
@@ -48,7 +47,6 @@ NOTE_LENGTH = (180, 900)
 NOTE_BANNED = ("deep expertise", "expert in", "specialize", "specialise", "passionate", "robust", "i am writing",
                "for your review", "esteemed", "dynamic team", "perfect fit", "ideal candidate", "seasoned")
 SAME_COMPANY_DAYS = 60
-GMAIL = ("smtp.gmail.com", 587)
 APPLY_SYSTEM = (
     "You help <OWNER> apply for jobs. For each numbered JOB, using only his CAREER CARD and that job's own text:\n"
     "- fit: 0 to 10, how well he fits. 9-10: one of his first-choice roles (<FIRST>) with his skills; 7-8: a role he "
@@ -85,21 +83,6 @@ def profile(home) -> str:
         if p.is_file():
             return p.read_text(encoding="utf-8")[:5000]
     return ""
-
-
-def gmail_keys(settings, environ: dict | None = None) -> tuple[str, str]:
-    """His Gmail address and app password from the key file or the environment, or ("", "")."""
-    real = environ is None
-    environ = dict(os.environ) if real else dict(environ)
-    env: dict[str, str] = {}
-    for f in (environ.get("VIDUR_KEYS_FILE", ""), settings.get("keys.file", ""), "~/.hermes/.env" if real else ""):
-        if f:
-            env = {**keys_mod.read_env_file(f), **env}
-    env.update(environ)
-    addr, pw = env.get("GMAIL_ADDRESS", "").strip(), env.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
-    if pw:
-        keys_mod.hide(pw)
-    return (addr, pw) if addr and pw else ("", "")
 
 
 def apply_email(job: dict) -> str:
@@ -168,10 +151,6 @@ def assess(settings, pool, found: list[dict], card: str) -> dict[int, dict] | No
     return out or None
 
 
-def _name(settings) -> str:
-    return str(settings.get("linkedin.name") or settings.get("owner.call_me") or "").strip()
-
-
 def letter(settings, job: dict, note: str) -> tuple[str, str]:
     """The e-mail's subject and body."""
     name = _name(settings)
@@ -184,25 +163,14 @@ def letter(settings, job: dict, note: str) -> tuple[str, str]:
 def send_email(settings, home, to: str, subject: str, body: str, environ: dict | None = None,
                smtp=smtplib.SMTP) -> None:
     """Send one application from his Gmail with his resume attached. Raises ApplyError."""
-    addr, pw = gmail_keys(settings, environ)
-    if not addr:
-        raise ApplyError("GMAIL_ADDRESS and GMAIL_APP_PASSWORD are not in the key file")
-    resume = Path(home or ".") / str(cfg_of(settings).get("resume") or "cards/resume.pdf")
+    resume = resume_path(settings, home)
     if not resume.is_file():
         raise ApplyError(f"no resume at {resume.name} in Vidur's data folder")
-    msg = EmailMessage()
-    msg["From"] = formataddr((_name(settings), addr)) if _name(settings) else addr
-    msg["To"], msg["Subject"], msg["Reply-To"] = to, subject, addr
-    msg.set_content(body)
-    shown = (_name(settings) + " - Resume.pdf").strip(" -") if _name(settings) else "Resume.pdf"
-    msg.add_attachment(resume.read_bytes(), maintype="application", subtype="pdf", filename=shown)
     try:
-        with smtp(*GMAIL, timeout=30) as s:
-            s.starttls(context=ssl.create_default_context())
-            s.login(addr, pw)
-            s.send_message(msg)
-    except (smtplib.SMTPException, OSError) as e:
-        raise ApplyError(keys_mod.scrub(f"Gmail refused it: {e}")[:200]) from None
+        send_gmail(settings, to, subject, body, files=[(resume.read_bytes(), resume_name(settings))],
+                   environ=environ, smtp=smtp)
+    except MailError as e:
+        raise ApplyError(str(e)) from None
 
 
 def _sent_today(conn, settings, now: int) -> int:
@@ -269,30 +237,32 @@ def run(settings, conn, pool, home, now: int, already: set[str], environ: dict |
             ready.append((j, a, to, _save(conn, j, a, "card", "ready", now)))
     conn.commit()
 
+    # Laid out for the phone (his word, 6 Dec 2026: "at least we could gap them"): a blank line between jobs, no
+    # indents (Telegram wraps long lines without them), and the job lines and headings bold on the card (TITLE).
     out, items, n = [head], [], 0
     if applied:
         out += ["", f"APPLIED FOR YOU BY E-MAIL ({len(applied)}): from your Gmail, with your resume"]
         for j, a, to in applied:
             n += 1
-            out += [f"{n}. {cut(j['title'], 80)} · {j['company'] or '?'}",
-                    f"   {_where(j)} · fit {a['fit']:g}/10 · sent to {to}", f"   {j['url']}"]
+            out += ["", f"{n}. {cut(j['title'], 80)} · {j['company'] or '?'}",
+                    f"{_where(j)} · fit {a['fit']:g}/10", f"• Sent to {to}", j["url"]]
     if ready:
         out += ["", f"READY FOR YOU ({len(ready)}): open the link, apply, then tap ✅ Applied"]
         for j, a, to, app in ready:
             n += 1
             fit = f" · fit {a['fit']:g}/10" if a.get("fit") is not None else ""
-            out += [f"{n}. {cut(j['title'], 80)} · {j['company'] or '?'}{fit}",
-                    f"   {_where(j)}" + (f" · {j['salary']}" if j["salary"] else "")
+            out += ["", f"{n}. {cut(j['title'], 80)} · {j['company'] or '?'}{fit}",
+                    _where(j) + (f" · {j['salary']}" if j["salary"] else "")
                     + (f" · {ago(now - j['at'])}" if j["at"] else "") + f" · {j['source']}"]
             if a.get("why"):
-                out.append(f"   Why: {a['why']}")
+                out.append(f"• Why: {a['why']}")
             if to:
-                out.append(f"   Apply by e-mail: {to}")
+                out.append(f"• Apply by e-mail: {to}")
             if a.get("note"):
-                out.append(f"   Note to send: {a['note']}")
+                out.append(f"• Note to send: {a['note']}")
             if a.get("stress"):
-                out.append("   Bring up: " + "; ".join(a["stress"]))
-            out.append(f"   {j['url']}")
+                out.append("• Bring up: " + "; ".join(a["stress"]))
+            out.append(j["url"])
             items.append({"n": n, "app": app})
     if failed:
         out += ["", "E-mail not sent, so it is in the list above for you ("
@@ -307,6 +277,14 @@ def run(settings, conn, pool, home, now: int, already: set[str], environ: dict |
     if got["problems"]:
         out.append("Problems: " + "; ".join(got["problems"])[:300])
     return "\n".join(out), keys, items
+
+
+TITLE = re.compile(r"\d+\. |READY FOR YOU|APPLIED FOR YOU")
+
+
+def bold_lines(text: str) -> tuple:
+    """The lines of a jobs list to show in bold on its Telegram card: each job's first line and the headings."""
+    return tuple(line for line in text.split("\n") if TITLE.match(line))
 
 
 def _where(j: dict) -> str:
@@ -338,7 +316,7 @@ def applied_text(settings, conn, now: int | None = None, days: int = 14) -> str:
     for n, r in enumerate(rows, 1):
         when = dt.datetime.fromtimestamp(r["applied_at"], settings.tz).strftime("%a %d %b")
         how = f"e-mail to {r['sent_to']}" if r["how"] == "email" else "you"
-        out.append(f"{n}. {cut(r['title'] or '', 70)} · {r['company'] or '?'} · {how} · {when}\n   {r['url']}")
+        out.append(f"\n{n}. {cut(r['title'] or '', 70)} · {r['company'] or '?'}\n• {when}, by {how}\n{r['url']}")
     if not rows:
         out.append("None yet.")
     if waiting:

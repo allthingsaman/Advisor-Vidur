@@ -203,6 +203,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `vidur_pack` | "G12 liya": marks the idea as yours and makes its pack. It is told never to write the script |
 | `vidur_numbers` | Your channels' private numbers (read-only) |
 | `vidur_draft` | Saves a post for your Telegram channel as a draft. **It cannot post** |
+| `vidur_mail` | An e-mail you ask for ("mail hr@company.com: …"), to an address typed in your message: shows its card with ✉ Send and ✖ Skip (1.6.0, section 3.8). **It cannot send** |
 | `vidur_linkedin` | Writes a LinkedIn draft in your voice with its picture ("LinkedIn ke liye kuch likho"). **It cannot post** |
 | `vidur_business` | The scoreboard, your goals and the monetisation tracker, for "hisaab do", "goals kahan hain" |
 | `vidur_goal` | Sets or drops one goal when you ask in the chat |
@@ -325,6 +326,7 @@ need to know"). Under it (from 4 Dec 2026): Accept / Reject for each hot idea an
 | An Instagram post's preview card, an hour before its time (section 3.6) | **📤 Post #7 now · ✖ Skip #7** | With no tap it goes out at its time. Post now = `/post 7`; Skip = `/skip 7`. After the post: **📤 #7 posted · open** |
 | The day's LinkedIn card, 7 PM (section 3.6) | **📤 Post #7 · ✖ Skip #7** | The same as any draft card: one tap posts it |
 | The Clip Scout list: 8 AM, `/clips` | One button per number | = `/clip N`. The button gets a ✓; a tap on an older list says so instead |
+| An e-mail you asked for in the chat (1.6.0) | **✉ Send · ✖ Skip** | Send goes out from your Gmail (the row says "✉ #N sent to …"); a refusal from Gmail puts the buttons back and says why |
 | The jobs list: 11 AM, `/jobs` (1.5.0) | **✅ Applied #N · ✖ Skip #N** for each ready job | Saved in `job_apps`; the row then says "✅ Applied: <company>" or "✖ Skipped: <company>". `/applied` lists them |
 | A "save this?" question in the chat (a watch or a rule saved from chat) | **Yes · No** | Hermes' own clarify buttons: the AI asks with its `clarify` tool |
 
@@ -562,7 +564,29 @@ apply (checked 6 Dec 2026), and a program clicking Apply in his accounts breaks 
    the last 14 days; the Sunday review has a JOBS line.
 
 Code sends the e-mail; the chat AI has no tool for it. The scout job sends the list itself, with the buttons
-(`buttons.jobs_card`). Tests: `tests/test_apply.py` (a pretend Gmail and a pretend AI).
+(`buttons.jobs_card`): a blank line between jobs, no indents, and each job's first line and the headings in bold
+(`Card.bold`: whole lines made bold only when Vidur sends the card himself; the plain copy through Hermes has no tags;
+his word, 6 Dec 2026: "at least we could gap them"). Tests: `tests/test_apply.py` (a pretend Gmail and a pretend AI).
+
+### 3.8 E-mails from his Gmail (6 Dec 2026, Vidur 1.6.0)
+
+His word, 6 Dec 2026: "it still help me when I need you to write a Gmail to someone"; how it goes out, his choice:
+"One tap on Send". In `vidur/mail.py`:
+
+1. He asks in the chat and types the address ("mail hr@company.com: thank them for the interview", "with my resume").
+   The chat AI writes the whole e-mail in his voice and calls `vidur_mail` (to, subject, body, cc, attach_resume).
+2. The tool refuses unless every address (to and cc) is in his own latest message (a timed job's message never
+   counts), then `mail.make` saves it (table `mails`, database layout 19) and Vidur sends the card himself: the first
+   line in bold, To, Cc, Subject, "Attached: your resume", the whole text, and **✉ Send · ✖ Skip**. A newer version
+   for the same address within 24 hours marks the older one `replaced`, so its Send can't send the old text.
+3. His Send tap (`vd:ms:N`) checks: still `new`, no unfilled `[gap]`, fewer than 20 sent today. Then the slow part
+   (`buttons.finish`, job `mail`) sends it with `mail.send_gmail` from his Gmail (`smtp.gmail.com:587`, STARTTLS,
+   GMAIL_ADDRESS and GMAIL_APP_PASSWORD from the key file), with his resume (`scout.jobs.apply.resume`) when asked.
+   ✖ Skip (`vd:mx:N`) marks it `skipped`. If Gmail refuses, the buttons come back with the reason (the password never
+   shows).
+
+The AI only makes the card; it has no way to send (the same line as LinkedIn). The jobs watch's applications use the
+same `send_gmail`. Tests: `tests/test_mail.py`.
 
 ## 4. Three ways Vidur's code gets called
 
@@ -666,6 +690,7 @@ without the page's session token gets HTTP 401). Vidur's tab has five parts ([ar
 | `goals`, `scoreboard` | Your goals; weekly numbers per channel and project |
 | `watches`, `usage` | Your watches; free limits used today, per service and key |
 | `job_apps` | Every job Vidur applied to by e-mail or listed ready for you, with its fit, note and state (1.5.0) |
+| `mails` | Every e-mail you asked for in the chat: to, copy, subject, text, attachment, state (new, sent, skipped, replaced) (1.6.0) |
 
 *Built so far:* `channels`, `channel_stats` (subscribers per day), `videos` (with each title's topic, kind and language),
 `video_views`, `items`, `usage`, `runs` (the collect log), `watchlist` (what Vidur found, each with its reason),

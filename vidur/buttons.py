@@ -54,6 +54,7 @@ class Card:
     keys: Keys = field(default_factory=list)
     image: str | None = None
     tail: str = ""
+    bold: tuple = ()                    # whole lines shown in bold when Vidur sends the card himself (the jobs list)
 
     def plain(self) -> str:
         return self.text + self.tail
@@ -172,8 +173,20 @@ def clips_card(conn, text: str) -> Card:
     return Card(text, clip_keys(conn))
 
 
+def mail_card(conn, mail_id) -> Card:
+    """An e-mail he asked for, exactly as it will go out, with ✉ Send and ✖ Skip while it waits (1.6.0)."""
+    from . import mail
+    m = mail.get(conn, mail_id)
+    if m is None:
+        raise ValueError(f"There is no e-mail #{mail_id}.")
+    text = mail.text(m)
+    rows = [[("✉ Send", f"vd:ms:{m['id']}"), ("✖ Skip", f"vd:mx:{m['id']}")]] if m["state"] == "new" else []
+    return Card(text, rows, bold=(text.split("\n")[0],))
+
+
 def jobs_card(conn, text: str) -> Card:
-    return Card(text, job_keys(conn))
+    from .scout import apply
+    return Card(text, job_keys(conn), bold=apply.bold_lines(text))
 
 
 def brief_card(conn, text: str, found: dict, hot: list | None = None) -> Card:
@@ -198,6 +211,14 @@ def html(text: str) -> str:
         last = m.end()
     out.append(html_mod.escape(text[last:], quote=False))
     return "".join(out)
+
+
+def html_lines(text: str, bold: tuple = ()) -> str:
+    """`html`, with the lines in `bold` (whole lines, as written) in bold."""
+    if not bold:
+        return html(text)
+    return "\n".join(f"<b>{html(line)}</b>" if line in bold and line.strip() else html(line)
+                     for line in text.split("\n"))
 
 
 def chunks(text: str, size: int = CHUNK) -> list[str]:
@@ -233,7 +254,7 @@ def send(tok: str, chat: str, card: Card) -> list:
     parts = chunks(card.text)
     sent = []
     for k, part in enumerate(parts):
-        payload = {"chat_id": chat, "text": html(part), "parse_mode": "HTML",
+        payload = {"chat_id": chat, "text": html_lines(part, card.bold), "parse_mode": "HTML",
                    "link_preview_options": {"is_disabled": True}}
         if k == len(parts) - 1 and card.keys:
             payload["reply_markup"] = markup(card.keys)
@@ -371,6 +392,25 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             return Reply("This Clip Scout list is old. New list: /clips", alert=True)
         return Reply(button=(f"✓ {extra}", OK), send=[Card(watches.clip(settings, conn, extra, now))])
 
+    if what in ("ms", "mx"):                            # an e-mail he asked for: send it, or not (1.6.0)
+        from . import mail
+        if not value.isdigit():
+            return Reply("This button is old.", alert=True)
+        n = int(value)
+        if what == "mx":
+            m = mail.skip(conn, n)
+            if m is None:
+                return Reply(f"There is no e-mail #{n}.", alert=True)
+            if m["state"] == "sent":
+                return Reply(f"E-mail #{n} is already sent.", alert=True, row=[(f"✉ #{n} sent", OK)])
+            return Reply(f"E-mail #{n} skipped: it won't be sent.", row=[(f"✖ #{n} skipped", OK)])
+        m, why = mail.ready(conn, settings, n, now)
+        if why:
+            done = {"sent": [(f"✉ #{n} sent", OK)], "skipped": [(f"✖ #{n} skipped", OK)],
+                    "replaced": [(f"↻ #{n} replaced", OK)]}.get((m or {}).get("state"))
+            return Reply(why, alert=True, row=done)
+        return Reply(f"Sending e-mail #{n}…", row=[(f"⏳ #{n} sending…", f"{WAIT}:m{n}")], job=("mail", n))
+
     if what in ("ja", "jx"):                            # a ready job: he applied, or it is not for him
         from .scout import apply
         from .words import cut
@@ -389,8 +429,16 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
 
 
 def finish(settings, conn, home, job: tuple) -> Reply:
-    """The slow part of a tap: making a pack, or posting a draft."""
+    """The slow part of a tap: making a pack, posting a draft, or sending an e-mail."""
     what, value = job
+    if what == "mail":
+        from . import mail
+        try:
+            m = mail.send(settings, conn, home, value)
+        except mail.MailError as e:
+            return Reply(row=[("✉ Send", f"vd:ms:{value}"), ("✖ Skip", f"vd:mx:{value}")],
+                         send=[Card(f"E-mail #{value} was not sent: {e}")])
+        return Reply(row=[(f"✉ #{value} sent to {m['to_addr']}"[:60], OK)])
     if what == "take":
         try:
             text = cards.take(settings, conn, home, value, via="button")

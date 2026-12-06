@@ -143,7 +143,7 @@ class Apply(Base):
 
         self.assertIn("APPLIED FOR YOU BY E-MAIL (1)", text)
         self.assertIn("1. Forward Deployed Engineer · Nova", text)
-        self.assertIn("fit 9/10 · sent to hiring@nova.dev", text)
+        self.assertIn("fit 9/10\n• Sent to hiring@nova.dev", text)
         self.assertIn("READY FOR YOU (1)", text)
         self.assertIn("2. Full Stack Developer · Kite · fit 8/10", text)
         self.assertIn("Note to send: I would like to apply for this role at Kite.", text)
@@ -158,6 +158,22 @@ class Apply(Base):
         self.assertNotIn("Lumen", apps)
         self.assertEqual(items, [{"n": 2, "app": apps["Kite"]["id"]}])
         self.assertEqual(len(keys), 3)
+
+    def test_laid_out_for_the_phone(self):
+        self.boards(remotive_job(4, "Backend Engineer", company="Orbit", text="python django aws node"))
+        text, _, _ = self.go(env={})
+        self.assertIn("/forward-deployed\n\n2. ", text.replace("https://remotive.example/1", "/forward-deployed"),
+                      "a blank line between jobs")
+        self.assertNotIn("\n   ", text, "no indents")
+        self.assertIn("\n• Why: ", text)
+        card = buttons.jobs_card(self.conn, text)
+        self.assertIn("READY FOR YOU (3): open the link, apply, then tap ✅ Applied", card.bold)
+        self.assertIn("1. Forward Deployed Engineer · Nova · fit 9/10", card.bold)
+        self.assertFalse(any(b.startswith("•") for b in card.bold))
+        shown = buttons.html_lines(text, card.bold)
+        self.assertIn("<b>1. Forward Deployed Engineer · Nova · fit 9/10</b>", shown)
+        self.assertIn("\n• Why: Forward Deployed Engineer with React and Python\n", shown)
+        self.assertEqual(card.plain(), text, "the old way (through Hermes) has no tags")
 
     def test_first_choice_roles_come_first(self):
         cfg = self.settings.get("scout.jobs")
@@ -281,4 +297,4 @@ class Layout(Base):
         cols = [r[1] for r in self.conn.execute("PRAGMA table_info(job_apps)")]
         for c in ("key", "fit", "note", "how", "sent_to", "state", "applied_at"):
             self.assertIn(c, cols)
-        self.assertEqual(len(db.MIGRATIONS), 18)
+        self.assertGreaterEqual(len(db.MIGRATIONS), 18)

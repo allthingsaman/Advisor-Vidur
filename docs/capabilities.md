@@ -46,6 +46,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | *"Aaj ke clips dikhao"*, `/clips` | Today's Clip Scout list (`/clips new` for a new one; built 4 Dec 2026) |
 | `/news`, `/jobs` | Tech news that matters to you; new jobs that match your roles and skills (built 4 Dec 2026), applied to by e-mail where the ad allows, the rest ready to apply (1.5.0) |
 | `/applied` | The jobs you applied to in the last 14 days: by Vidur's e-mail or by you (1.5.0) |
+| *"mail hr@company.com: thank them for the interview"* | An e-mail in your voice, shown on a card (To, Subject, the whole text); one tap on ✉ Send sends it from your Gmail; "make it shorter" gives a new card; "with my resume" attaches it (1.6.0) |
 | *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
 | `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
 | *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
@@ -413,7 +414,7 @@ code with any of them, and runs without them.*
 - **Buttons on Telegram** (4 Dec 2026, Vidur 0.13.0; English labels from 0.14.0): ✅ Accept / ✖ Reject on an idea card
   and each hot alert; a button per idea under `/ideas` and the brief's top ideas; 📤 Post (one tap, from 5 Dec 2026) / ✖ Skip on a
   draft; a button per draft under `/drafts`; a button per Clip Scout video (= `/clip N`); ✅ Applied / ✖ Skip on each
-  ready job (1.5.0); Yes / No
+  ready job (1.5.0); ✉ Send / ✖ Skip on an e-mail you asked for (1.6.0); Yes / No
   when the chat asks before saving a watch or a rule. Every command stays. Details: [building.md](building.md), section 3.4.
 - **English unless you write Hinglish** (4 Dec 2026, Vidur 0.14.0): he replies in the language of your message, and
   everything he sends on his own (the brief, alerts, reports, reminders, your Telegram channel's daily post, buttons) is
@@ -461,7 +462,7 @@ code with any of them, and runs without them.*
 | Post on LinkedIn without your `/post` or your Post button | Your name is on it. It's also LinkedIn's rule. What goes out by itself: his own Instagram posts and their channel copies, each after a preview you can skip, and your own new uploads (1.4.0) (your word, 5 Dec 2026: "apart from LinkedIn, I don't think anywhere needs my approval"), and the Instagram auto-DM, only on a reel whose link you sent (your yes, 5 Dec 2026) |
 | Comment, like or message as you on his own | Automated engagement gets accounts restricted. The auto-DM uses Instagram's own private-reply feature, one DM per person, at a pace that finds Instagram's limit |
 | Post to YouTube, Instagram or Facebook | You post videos with your own tools. Vidur stays standalone |
-| Apply for a job through a job site, or contact anyone else | Job sites forbid programs that apply. He applies only where a job ad asks for an e-mail, from your Gmail, once you turned it on (your word, 6 Dec 2026); the rest wait for your click |
+| Apply for a job through a job site, or e-mail anyone without your tap | Job sites forbid programs that apply. He applies only where a job ad asks for an e-mail, from your Gmail, once you turned it on (your word, 6 Dec 2026); the rest wait for your click. Any other e-mail goes only on your ✉ Send tap, and only to an address you typed (your choice, 6 Dec 2026) |
 | Read your LinkedIn numbers by himself | LinkedIn doesn't allow it for a personal app. You send them. (YouTube and Instagram numbers he reads through the connections you make) |
 | Read Indeed, or X's feed | Blocked, or paid |
 | Call a fact right because an AI wrote it | Checks catch most slips; the Claude check is for the big ones |

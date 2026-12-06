@@ -10,7 +10,7 @@ Vidur is a plugin for [Hermes Agent](https://github.com/NousResearch/hermes-agen
 plus his own plain-Python core. He is named after Vidura, the counsellor in the Mahabharata who told the king the truth
 even when the king didn't want to hear it. Vidur does the same: blunt advice from real numbers, never flattery.
 
-*Version 1.5.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
+*Version 1.6.0, 6 December 2026. Built for Hindi and Hinglish creators; every text he sends on his own is in English,
 and he replies in the language you write in.*
 
 ## His four jobs
@@ -19,10 +19,20 @@ and he replies in the language you write in.*
 |---|---|
 | **Content analyst** | Video ideas for each of your channels, rated from numbers you can see (demand, timing, gap, fit). A script pack for the idea you take: the numbers, the headlines with links, your voice card, the task. Hot-topic alerts, a title check, a 9 AM daily report and a weekly plan file (HTML for the phone, Markdown for another AI agent) |
 | **Publisher** | LinkedIn posts in your voice, written from your real work (git commits, releases, your best videos), with a picture card; a draft card every evening, one tap to post; on a day with no new work he asks you for the day's idea. **Nothing goes to LinkedIn without your `/post` command or your own Post button.** Instagram posts from checked news of the day, a few a day per account, each shown to you on Telegram an hour before with a Skip button, and the same posts on your Telegram channel if you want. Every post he writes is signed, and every card carries his round picture |
-| **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply |
+| **Business advisor** | The scoreboard (the last 7 days per channel, Instagram and GitHub), weekly goals, the road to YouTube's earning bar, and a weekly review that names the one thing to change. The Instagram auto-DM: send a reel's link and everyone who comments for the guide gets your DM, abuse and spam are hidden, and questions get a short public reply. E-mails from your own Gmail: ask in the chat, check the card, one tap on Send |
 | **Scout** | Every morning: the most-viewed new videos in categories you pick (for clips), the news on topics you follow, and new jobs that fit your roles and skills. Where a job ad gives an e-mail address, he applies for you from your Gmail with your resume; every other job comes ready to apply, with a note written for it, and he keeps the list of what you applied to |
 
 He also learns: when you correct his work ("this sounded like AI"), he saves it as a rule, with your yes.
+
+## New in 1.6: e-mails from your Gmail
+
+- **Ask in the chat:** "mail hr@company.com: thank them for the interview". Vidur writes the e-mail in your voice and
+  shows it on a card: To, Subject, what is attached, and the whole text.
+- **One tap on ✉ Send** sends it from your own Gmail, so it is in your Sent folder and replies come to you. ✖ Skip
+  drops it; "make it shorter" gives a new card that replaces the old one. "With my resume" attaches it.
+- **Only addresses you typed.** Vidur writes only to addresses in your own message, and the AI has no way to send:
+  only your tap does. Anything only you know comes as a [gap] to fill first. At most 20 a day.
+- **The jobs list is easier to read:** a blank line between jobs, and the job titles in bold.
 
 ## New in 1.5: jobs he applies to
 
