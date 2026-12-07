@@ -331,6 +331,18 @@ class Credits(unittest.TestCase):
                              "Is it the year's biggest?\n\nSource: The Times of India\n#Ramayana #BoxOffice"})
         self.assertEqual(got["caption"], "It crossed Rs 1,900 crore.\nIs it the year's biggest?")
         self.assertEqual(picture._pretty("https://fl-i.thgim.com/public/x.jpg"), "The Hindu")
+        again = igpost.hooked({"headline": "Ramayana crosses Rs 1,900 crore", "caption": "It crossed Rs 1,900 crore. "
+                               "Is it the year's biggest?\n\nSource: TOI\n\nHit or miss for you? Tell us why."})
+        self.assertEqual(again["caption"], "It crossed Rs 1,900 crore. Is it the year's biggest?", "one question")
+
+    def test_a_note_that_code_knows_is_wrong_is_not_shown(self):
+        said = {"score": 7, "problems": [], "fix": "good",
+                "note": "The hook sits over the main figure's face and the small line is hard to read."}
+        with mock.patch.object(critic, "_see", lambda *a, **k: dict(said)):
+            got = critic.review(None, object(), "/tmp", "x.jpg", {"filled": 0.9, "look": "corner", "contrast": {}},
+                                about="x", subject="", rules="", photo={"credit": "TMDB", "source": "tmdb"},
+                                background=False, faces_known=True)
+        self.assertEqual(got["note"], "")
 
     def test_the_new_film_before_an_old_one_of_the_same_name(self):
         items = [{"title": "Ramayana", "release_date": "1987-01-25", "poster_path": "/old.jpg"},

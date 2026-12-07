@@ -249,6 +249,12 @@ def review(settings, pool, home, image: str, measure: dict, *, about: str, subje
         note = " ".join(str(got.get("note") or "").split())[:180]
         if "empty space" not in problems and re.search(r"\b(empty|blank|unused|wasted)\b", note, re.I):
             note = ""                                   # code measured the space as used: the AI's guess is wrong
+        if kit2 and "hard to read" not in problems and re.search(
+                r"hard to read|difficult to read|not readable|unreadable|low contrast", note, re.I):
+            note = ""                                   # code measured every word against what is behind it
+        if kit2 and faces_known and "words on a face" not in problems and "head cut" not in problems and \
+                re.search(r"\b(over|on|covers?|covering|across)\b[^.]*\bface", note, re.I):
+            note = ""                                   # code found the faces and measured them clear
     if score is None:
         score = 8 if not problems else 5
     if any(p in HARD for p in problems):

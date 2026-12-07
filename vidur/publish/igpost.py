@@ -135,7 +135,9 @@ def hooked(answer: dict) -> dict:
     lines = [x for x in body.splitlines() if not CREDIT_LINE.match(x.strip())]   # code adds the credits and tags
     while lines and not lines[-1].strip():
         lines.pop()
-    body = "\n".join(lines).strip()
+    if len(lines) > 1 and lines[-1].strip() in ASK_LINES and any("?" in x for x in lines[:-1][-3:]):
+        lines.pop()                                     # a stock question after the caption's own question
+    body = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     ask = ASK_LINES[sum(map(ord, head)) % len(ASK_LINES)]
     if lines and BAIT.search(lines[-1]):
         lines[-1] = ask
