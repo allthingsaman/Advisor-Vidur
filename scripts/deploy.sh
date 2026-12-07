@@ -49,10 +49,13 @@ rsync -a --exclude __pycache__ scripts/server/ "$HOST:.hermes/scripts/"
 # card and the profile card into every LinkedIn draft. The laptop's copies are the ones Claude Code keeps up to date,
 # so they are sent each time, locked. The career card and the resume (1.5.0) go to the jobs watch: the card to the AI
 # that writes application notes, the resume only as the e-mail's attachment (a link to it in private/cards is followed).
-# The Instagram style card (1.9.0: his rules for the posts, in his words) goes to the writer of every Instagram post.
+# The Instagram style card (1.9.0: his rules for the posts, in his words) goes to the writer of every Instagram post,
+# and so does the playbook (1.10.0: what makes a news post grow, from the research; it was left out of this list until
+# 1.11.0, so it reached the server only on 7 Dec 2026 ~3:20 PM) and the meme card (1.11.0: Indian memes and trends).
 # The work log goes too when there is one (scripts/worklog.sh sends it daily). Nothing else of the data folder is touched.
 ssh "$HOST" 'mkdir -p .hermes/vidur/cards && chmod 700 .hermes/vidur/cards .hermes/vidur/out 2>/dev/null; true'
-for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md instagram-style.md resume.pdf; do
+for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md instagram-style.md \
+            instagram-playbook.md instagram-memes.md resume.pdf; do
   if [ -f "private/cards/$card" ]; then
     rsync -aL --chmod=F600 "private/cards/$card" "$HOST:.hermes/vidur/cards/$card"
   fi

@@ -1025,6 +1025,42 @@ this build: `private/reports/Instagram news card design and engagement.md` and
   site's name in the credit ("The Hindu", not a CDN address). A critic note that code's measures prove wrong ("hard to
   read" on a card whose contrast passed) is not shown on his preview card.
 
+### 3.18 Version 1.11.0 (7 Dec 2026): carousels, a Reel from a carousel, the Sunday check of sends and saves
+
+His words that day: "Carousels. I have no problem with carousels. Go ahead and build that. A Sunday check that ranks
+hook ties by send and save per 1000 views. Yeah, go ahead, build that too. Yeah, and a reel made from carousel slides,
+which music added by hand. Yeah, all three features is decent." The rules come from the research
+(`private/reports/Viral Instagram content for news pages.md`).
+
+- **Carousels** (`igpost.carousel_plan`, `_slides`, `design.facts_slide`, `instagram.publish_carousel`): the writer
+  answers `format` (carousel or single) and, for a carousel, `slide_title`, `slide_facts` and `slide_more`. A carousel
+  is made only when 3 or more of its facts pass code's checks (each under 70 characters, every number in the sources,
+  nothing that may not go) and the account has had fewer than `instagram.posts.carousels_per_day` (2) today. Slide 1 is
+  the cover the critic chose, drawn without the facts under its small line and with a small swipe arrow (top right);
+  slide 2 the facts (the subject's name, 3 to 5 facts on plates, a framed photo: it must make sense alone, because
+  Instagram shows a carousel again from its second slide); slide 3 one more line on another picture of the subject
+  (else the cover's picture, framed; else the caption's own question as the line). Every slide 4:5, in the cover's
+  colours (`palette`), checked by code like the cover; when the facts slide fails, the cover is drawn again as one post.
+  Each slide is put online; Instagram gets one container per slide, then the carousel's with the caption (one post).
+  The preview card shows the slides as one Telegram album; his Telegram channel gets the album too. A change from the
+  chat keeps a carousel unless he asks for one picture ("make it a carousel" works too).
+- **A Reel from the carousel** (`vidur/publish/reel.py`, `igpost.reel_after`): right after the first carousel of the
+  day goes out on an account (`instagram.reels.per_day`: 1; `instagram.reels.on: false` stops it), its slides become a
+  9:16 video (each slide whole over a blurred copy of itself, a slow push in, a short fade, a silent sound track; 11
+  seconds for 3 slides) sent to his chat with the caption, to post by hand in the Instagram app with a trending song
+  (the API can't add music; Vidur never uploads videos himself). ffmpeg: imageio-ffmpeg in Vidur's own Python
+  (installed with uv on 7 Dec 2026; 23 seconds and about 600 MB on the server). A Reel that fails never touches the
+  post; he hears it once.
+- **The Sunday check** (`igpost.rates`, `rate_lines`, in the weekly review's Instagram block): per account, the middle
+  (median) sends and saves per 1,000 people reached for each hook kind of Vidur's posts and each format of every post
+  (his Reels too), over 4 weeks, counting posts 3 days old or more; a kind "leads" with 8 posts and a fifth more sends
+  than the page's middle post (it should hold another week before it gets more posts); breakouts (twice the usual reach
+  or sends) named.
+- **The cards reach the server**: `instagram-playbook.md` (1.10.0) had been left out of deploy.sh's card list, so the
+  writer only got it on 7 Dec ~3:20 PM; it is in the list now, with a carousel section. The new meme card
+  (`private/cards/instagram-memes.md`, from `private/reports/Indian meme marketing for Instagram.md`) is on the server
+  too, for the meme posts that wait for his yes.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

@@ -352,8 +352,20 @@ last 24 hours:
   this-or-that with both numbers, a fact whose why the caption tells; a question like "Is Salman Khan's stardom over?"
   is the trial kind, about one post in six. The caption ends with a fresh open question. What Vidur learnt is on his
   server as a playbook card the writer reads.
+- **Carousels when the story fits (1.11.0,** your word: "Carousels. I have no problem with carousels. Go ahead and
+  build that"**):** a story with 3 or more checked facts (box office by day, specs, prices), a versus or a why becomes 3
+  slides: the cover with the hook and a small swipe arrow, the facts (it makes sense alone, since Instagram shows a
+  carousel again from its second slide), and one more line on another picture. Two a day per account at most. The
+  preview card shows all the slides.
+- **A Reel from the carousel (1.11.0,** your word: "a reel made from carousel slides, which music added by hand"**):**
+  when the day's first carousel goes out, its slides come to your chat as an 11-second 9:16 video with the caption.
+  Post it in the Instagram app as a Reel and add a trending song there (the API can't add music).
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
+- **The Sunday check of sends and saves (1.11.0,** your word: "A Sunday check that ranks hook ties by send and save per
+  1000 views"**):** each hook kind's middle post in sends and saves per 1,000 people reached (4 weeks, posts 3 days old
+  or more), the format that did best (your own Reels count too), the kind that leads once it has 8 posts, and the
+  breakout posts.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
   Sunday review shows the best kind of story and the best time (and, since 1.9.0, the hook that got the most comments),
   and Vidur leans toward the kinds that reached most people.
