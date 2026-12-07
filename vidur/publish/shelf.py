@@ -136,7 +136,8 @@ def star_lines(conn, text: str) -> list[str]:
 def line_of(t: dict) -> str:
     emo = ", ".join(json.loads(t.get("emotions") or "[]"))
     return (f"{t['id']}: \"{(t.get('short') or t['line'])[:60]}\" ({(t.get('source') or '?')[:40]}; "
-            f"{(t.get('meaning') or '')[:80]}{'; ' + emo if emo else ''})")
+            f"{(t.get('meaning') or '')[:80]}{'; ' + emo if emo else ''})"
+            f"{' [line only: no still yet, use a still or ai picture]' if t.get('state') == 'no-still' else ''}")
 
 
 def used(conn, tid: str, now: int) -> None:

@@ -324,6 +324,9 @@ class Memes(Social):
         self.assertEqual(len(shelf.star_lines(self.conn, "Salman Khan's new film crosses Rs 100 crore")), 1)
         self.assertEqual(shelf.star_lines(self.conn, "A new phone launches"), [])
         self.assertEqual(shelf.sync(self.conn, self.home, RUN), 0, "nothing new: the seed didn't change")
+        self.conn.execute("UPDATE meme_templates SET state = 'no-still' WHERE id = 'majnu-control'")
+        self.assertIn("[line only", shelf.line_of(shelf.get(self.conn, "majnu-control")))
+        self.assertNotIn("[line only", shelf.line_of(shelf.get(self.conn, "baburao-utha-le")))
 
     def test_a_template_still_is_found_once_and_kept(self):
         self.conn.execute("UPDATE meme_templates SET image = NULL, state = 'new' WHERE id = 'majnu-control'")
