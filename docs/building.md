@@ -1094,11 +1094,13 @@ work". The research: `private/reports/Indian meme marketing for Instagram.md` an
   each account greets the followers when the day calls for it (once a day per account).
 - **One meme** (`vidur/publish/memes.py`): at `instagram.memes.times` (default 13:00 and 22:00; each next account 30
   minutes later; `per_day` 2), the material is gathered: the moments that fit the page (a moment rising right now, heat
-  7+, new in 6 hours, brings the day's next meme forward once a day, never within 50 minutes of another post), the
-  page's stories of the day (a meme never blocks a news post on the same story), today's days, relatable fan life, 22
-  templates from the shelf (the least used first) and the star lines of stars in the material. Two AIs (the writer and
+  7+, new in 6 hours, brings the day's next meme forward once a day, never within 50 minutes of another post at its
+  real time: when it went out, else the time it was moved to, else its slot), the page's stories of the day (a meme
+  never blocks a news post on the same story), today's days, relatable fan life, 18 templates from the shelf (the least used first) and the star lines of stars in the material. Two AIs (the writer and
   the checker) each write 6 options (setup, Hinglish punchline, picture: a template's still, a real still of the
-  subject, a picture made by AI, or two side by side); a third call ranks them as a tough critic and marks broken ones.
+  subject, a picture made by AI, or two side by side; a template's still must fit its joke: its line word for word
+  or twisted to the story, or the reaction it stands for); a third call ranks them as a tough critic (a template
+  still under an unrelated punchline scores 3 at most) and marks broken ones. The caption names its source once.
   Code checks each: lengths, every number from the material (small numbers and years are the joke's own), the template
   exists, an AI picture names no real person. The best one that gets its picture is drawn (`design.meme`), with a
   short caption, its credit (Source / Template / Picture), hashtags and the signature, put online, timed and previewed
