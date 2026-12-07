@@ -309,7 +309,8 @@ def no_go(title: str) -> str:
 
 def _posted_words(conn, now: int) -> list[set]:
     return [scout_news._key_words(r["story"] or "") for r in conn.execute(
-        "SELECT story FROM ig_posts WHERE slot_at >= ?", (now - HISTORY_DAYS * 86400,))]
+        "SELECT story FROM ig_posts WHERE slot_at >= ? AND COALESCE(kind, '') != 'meme'",   # a meme never blocks news
+        (now - HISTORY_DAYS * 86400,))]
 
 
 def _plain(words: set) -> set:
@@ -357,8 +358,8 @@ def learned(conn, slug: str, now: int, days: int = 28, tz=None) -> dict:
     (Instagram's insights). {"kinds": [(kind, average, posts)], "times": [("10:00", average, posts)]}, best first."""
     rows = conn.execute(
         "SELECT p.kind, p.slot_at, p.layout, p.hook, m.reach, m.comments FROM ig_posts p JOIN ig_media m ON "
-        "m.id = p.media_id WHERE p.account = ? AND p.posted_at >= ? AND m.reach IS NOT NULL",
-        (slug, now - days * 86400)).fetchall()
+        "m.id = p.media_id WHERE p.account = ? AND p.posted_at >= ? AND m.reach IS NOT NULL AND "
+        "COALESCE(p.kind, '') != 'meme'", (slug, now - days * 86400)).fetchall()     # memes have their own numbers
     kinds: dict[str, list] = {}
     times: dict[str, list] = {}
     looks: dict[str, list] = {}
@@ -1295,6 +1296,9 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
     if not change:
         raise drafts.DraftError(f"Tell me what to change in post #{did}: the words, the picture, or both.")
     p = dict(conn.execute("SELECT * FROM ig_posts WHERE draft_id = ?", (did,)).fetchone())
+    if p.get("kind") == "meme":                          # a meme is made again by the meme writer (1.12.0)
+        from . import memes
+        return memes.edit(settings, conn, home, pool, did, change, now, put=put)
     slug = p["account"]
     cfg = accounts_set(settings).get(slug) or {}
     name = account_name(settings, conn, slug)

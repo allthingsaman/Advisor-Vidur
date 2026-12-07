@@ -114,6 +114,14 @@ DEFAULTS = {
         # found: the text card.
         "posts": {"preview_minutes": 60, "searches_per_day": None, "accounts": {},
                   "picture_from": ["tmdb", "steam", "article", "search"]},
+        # Memes Vidur runs himself (vidur/publish/memes.py, 1.12.0): on each account of posts.accounts, per_day memes
+        # at `times` (each next account 30 minutes later, or accounts.<slug>.times), on top of the news posts, posted
+        # by themselves; the preview card comes preview_minutes before. hot: a moment rising right now may bring the
+        # day's next meme forward. pause_on_tragedy: a meme about a subject that is in a death or disaster story today
+        # waits a day. watch: public Instagram pages (business or creator accounts) whose fast-growing posts show
+        # what India is talking about. weekly: a Sunday note of what is new in Indian memes, read by the meme writer.
+        "memes": {"on": False, "preview_minutes": 30, "per_day": 2, "times": ["13:00", "22:00"], "accounts": {},
+                  "hot": True, "pause_on_tragedy": True, "watch": [], "weekly": True},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
         # the deploy key on the server, how many days a picture stays, and (1.9.0) whose name is on its commit
         # ("Name <address>", his own GitHub account; empty: the repo's owner)
@@ -417,6 +425,7 @@ def check(data) -> list[str]:
     p += _check_autodm(ig.get("autodm") or {})
     p += _check_autodm_defaults(ig.get("autodm_defaults"))
     p += _check_ig_posts(ig.get("posts"), ig.get("media"))
+    p += _check_ig_memes(ig.get("memes"))
     daily = section("linkedin").get("daily_time")
     if daily not in (None, "") and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(daily)):
         p.append("linkedin.daily_time must be a time like 19:00, or empty for no daily card.")
@@ -538,6 +547,46 @@ def _check_ig_posts(posts, med) -> list[str]:
         if who and not re.fullmatch(r"(.+?)\s*<([^<>\s]+@[^<>\s]+)>", who):
             p.append('instagram.media.author must look like "name <address>", e.g. "riya <123+riya@users.noreply.'
                      'github.com>".')
+    return p
+
+
+TIME = r"([01]?\d|2[0-3]):[0-5]\d"
+
+
+def _check_ig_memes(m) -> list[str]:
+    """instagram.memes (1.12.0): the memes Vidur posts himself."""
+    if m is None:
+        return []
+    if not isinstance(m, dict):
+        return ["instagram.memes must be a block of lines."]
+    p = []
+    for key in ("on", "hot", "pause_on_tragedy", "weekly"):
+        if m.get(key) is not None and not isinstance(m[key], bool):
+            p.append(f"instagram.memes.{key} must be true or false.")
+    for key, low, high in (("preview_minutes", 10, 120), ("per_day", 0, 6)):
+        v = m.get(key)
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
+            p.append(f"instagram.memes.{key} must be a whole number from {low} to {high}.")
+
+    def times_ok(t) -> bool:
+        return isinstance(t, list) and len(t) <= 6 and all(re.fullmatch(TIME, str(x)) for x in t)
+
+    if m.get("times") is not None and not times_ok(m["times"]):
+        p.append('instagram.memes.times must be a list of up to 6 times like "13:00".')
+    accounts = m.get("accounts")
+    if accounts is not None:
+        if not isinstance(accounts, dict):
+            p.append("instagram.memes.accounts must list accounts by their name (like mychannel:).")
+        else:
+            for slug, a in accounts.items():
+                if not isinstance(a, dict) or (a.get("times") is not None and not times_ok(a["times"])) or \
+                        (a.get("on") is not None and not isinstance(a["on"], bool)):
+                    p.append(f'instagram.memes.accounts.{slug} takes times (like ["13:00", "22:00"]) and on '
+                             f'(true or false).')
+    watch = m.get("watch")
+    if watch is not None and (not isinstance(watch, list) or not all(
+            isinstance(x, str) and re.fullmatch(r"@?[A-Za-z0-9._]{1,30}", x.strip()) for x in watch)):
+        p.append("instagram.memes.watch must be a list of Instagram usernames in quotes.")
     return p
 
 

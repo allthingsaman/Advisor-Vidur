@@ -737,7 +737,9 @@ TOOLS = [
      "sent, as shown in his message (like /home/…/.hermes/cache/images/img_….jpg), so the right post is found. Takes "
      "about a minute. Vidur's critic looks at the new card first and redraws a weak one; when his words say how all "
      "his posts should be ('use the whole space', 'always use the film's own pictures'), the lesson is kept for every "
-     "post after, by itself. Never write HTML or code for a picture, never say you can't make or change pictures.",
+     "post after, by itself. Memes (Vidur posts two a day per account by himself, since 1.12.0) change the same "
+     "way: the meme writer makes that meme again with his words ('not funny', 'use a Hera Pheri template', 'shorter "
+     "punchline'). Never write HTML or code for a picture, never say you can't make or change pictures.",
      {"change": {"type": "string", "description": "What to change, in the owner's words"},
       "draft": {"type": "string", "description": "Optional: the post's number, like 28"},
       "image": {"type": "string", "description": "Optional: the path of the picture he replied to or sent, from "

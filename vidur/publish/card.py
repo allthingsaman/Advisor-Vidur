@@ -860,6 +860,8 @@ def _draw_spec(s: dict) -> str:
         return _sheet(s)
     if s.get("kit") == 2:                        # the Instagram cards since 1.10.0 (design.py)
         from . import design
+        if s.get("slide") == "meme":             # 1.12.0: the meme card
+            return design.meme(s)
         return design.facts_slide(s) if s.get("slide") == "facts" else design.post(s)
     s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
     if s.get("layout") and s.get("points"):

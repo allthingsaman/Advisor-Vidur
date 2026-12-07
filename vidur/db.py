@@ -264,6 +264,26 @@ MIGRATIONS = [
     """
     ALTER TABLE ig_posts ADD COLUMN made TEXT;
     """,
+    # 26 (1.12.0): memes Vidur runs himself (his word, 7 Dec 2026: "I want myself to be completely out from this. I am
+    # leaving the whole thing up to you"). trend_signals: what the trend radar read (Google Trends India, YouTube's
+    # India charts, the news, the watched Instagram pages), kept 3 days; moments: what the AI made of them (one moment
+    # India is talking about, the pages it fits, rising or fading); meme_templates: the shelf of evergreen reaction
+    # stills and their famous lines ("some meme template which is evergreen … you could use them in near future").
+    """
+    CREATE TABLE trend_signals (
+        id INTEGER PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, heat REAL, extra TEXT,
+        seen_at INTEGER NOT NULL);
+    CREATE INDEX trend_signals_by_time ON trend_signals (seen_at);
+    CREATE TABLE moments (
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, about TEXT, line TEXT, subject TEXT,
+        kind TEXT, pages TEXT, state TEXT, heat REAL, sources TEXT, seen INTEGER NOT NULL DEFAULT 1,
+        first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, used TEXT);
+    CREATE INDEX moments_by_seen ON moments (last_seen);
+    CREATE TABLE meme_templates (
+        id TEXT PRIMARY KEY, source TEXT, who TEXT, line TEXT NOT NULL, short TEXT, meaning TEXT, emotions TEXT,
+        scene TEXT, search TEXT, tmdb TEXT, pages TEXT, lasting TEXT, image TEXT, image_from TEXT, tried_at INTEGER,
+        uses INTEGER NOT NULL DEFAULT 0, last_used INTEGER, added_at INTEGER, added_by TEXT, state TEXT);
+    """,
 ]
 
 

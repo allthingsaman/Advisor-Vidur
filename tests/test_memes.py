@@ -1,0 +1,368 @@
+"""Vidur 1.12.0 (his word, 7 Dec 2026: "I want myself to be completely out from this. I am leaving the whole thing up to
+you … You can post memes by yourself"): the trend radar, the template shelf, the calendar's greetings, the meme writer
+and its critic, the meme card, the pictures made by AI. All against a pretend internet and AI: no keys."""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import json
+from pathlib import Path
+from unittest import mock
+
+from vidur import db, net, settings as S
+from vidur.publish import aiimage, design, drafts, igpost, memes, radar, shelf
+
+from .helpers import pool as make_pool
+from .test_social import IST, Social, jpeg
+
+DAY = dt.date(2027, 1, 14)
+SLOT = int(dt.datetime(2027, 1, 14, 13, 0, tzinfo=IST).timestamp())
+RUN = SLOT - 28 * 60                       # 12:32: the meme's preview time has come
+SEED = """templates:
+  - id: baburao-utha-le
+    source: Hera Pheri (2000)
+    who: Baburao Ganpatrao Apte (Paresh Rawal)
+    line: "Utha le re baba, utha le"
+    short: Utha le re baba
+    meaning: frustration with two annoying things
+    emotions: [frustration]
+    scene: Baburao looking up and praying
+    search: Hera Pheri Baburao utha le re baba
+    pages: both
+  - id: majnu-control
+    source: Welcome (2007)
+    who: Majnu Bhai (Anil Kapoor)
+    line: "Control Uday, control"
+    short: Control Uday
+    meaning: holding back excitement
+    emotions: [joy, denial]
+    scene: Majnu bhai calming Uday
+    search: Welcome Majnu control Uday
+    pages: films
+stars:
+  Salman Khan: ["Ek baar jo maine commitment kar di, uske baad toh main khud ki bhi nahi sunta"]
+"""
+CALENDAR = """- date: 2027-01-14
+  name: Makar Sankranti
+  kind: festival
+  scope: all-india
+  pages: both
+  greet: true
+  angle: kites and the street food of the day
+  source: https://example.org
+- date: 2027-01-20
+  name: Some other day
+  pages: both
+  greet: true
+"""
+OPTIONS = {"options": [
+    {"material": "N1", "setup": "Delhi food fest: 200 stalls. My wallet after stall 3:", "punch": "Utha le re baba",
+     "highlight": ["baba"], "template": "baburao-utha-le", "picture": "template", "caption": "Which stall first?",
+     "hashtags": ["#DelhiFood"]},
+    {"material": "RELATABLE", "setup": "Me promising 1 plate only", "punch": "Control Uday, control",
+     "template": "majnu-control", "picture": "template", "caption": "Be honest.", "hashtags": ["#food"]}]}
+
+
+class Memes(Social):
+    def setUp(self):
+        super().setUp()
+        self.s.data["instagram"]["memes"] = {"on": True, "preview_minutes": 30, "per_day": 2,
+                                             "times": ["13:00", "22:00"], "accounts": {}, "hot": True,
+                                             "pause_on_tragedy": True, "watch": [], "weekly": True}
+        cards = self.home / "cards"
+        cards.mkdir(parents=True, exist_ok=True)
+        (cards / shelf.SEED).write_text(SEED)
+        (cards / memes.CALENDAR).write_text(CALENDAR)
+        shelf.sync(self.conn, self.home, RUN)
+        still = self.home / "memes" / "templates" / "baburao-utha-le.jpg"
+        still.parent.mkdir(parents=True, exist_ok=True)
+        still.write_bytes(jpeg(1280, 720, "#886644"))
+        still2 = still.with_name("majnu-control.jpg")
+        still2.write_bytes(jpeg(1280, 720, "#446688"))
+        self.conn.execute("UPDATE meme_templates SET image = ?, state = 'ready' WHERE id = 'baburao-utha-le'",
+                          (str(still),))
+        self.conn.execute("UPDATE meme_templates SET image = ?, state = 'ready' WHERE id = 'majnu-control'",
+                          (str(still2),))
+        db.save_items(self.conn, "news", "riyacooks", [
+            {"key": "m1", "title": "Delhi street food festival opens with 200 stalls", "url": "https://news.example/a",
+             "publisher": "Daily Food", "published_at": RUN - 3 * 3600}], RUN)
+        db.set_meta(self.conn, "igpost_media_ok", DAY.isoformat())
+        self.conn.commit()
+        self.options = json.loads(json.dumps(OPTIONS))
+        self.ranking = {"scores": {"1": 8, "2": 6}, "best": [1, 2], "broken": [], "why": "the wallet joke lands"}
+        self.moments = {"moments": []}
+        self.meme_systems: list[str] = []
+        self.meme_prompts: list[str] = []
+        self.net.on("generativelanguage.googleapis.com", self.gemini)   # the second meme writer
+        self.gemini_options = {"options": []}
+
+    def gemini(self, call):
+        body = json.loads(call["body"])
+        system = "".join(p.get("text", "") for p in (body.get("systemInstruction") or {}).get("parts") or [])
+        prompt = "".join(p.get("text", "") for c in body.get("contents") or [] for p in c.get("parts") or [])
+        if "You are the meme writer" in system:
+            self.meme_systems.append(system)
+            self.meme_prompts.append(prompt)
+            text = json.dumps(self.gemini_options)
+        else:
+            text = json.dumps(self.ai(system, prompt))
+        return net.Response(200, json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode())
+
+    def ai(self, system, prompt):
+        if "You are the meme writer" in system:
+            self.meme_systems.append(system)
+            self.meme_prompts.append(prompt)
+            return self.options
+        if "toughest meme critic" in system:
+            return self.ranking
+        if "trend editor" in system:
+            return self.moments
+        if "keep an Indian meme page's knowledge" in system:
+            return {"note": "Baccha hai tu mera is everywhere this week.", "templates": [
+                {"id": "baccha-hai-tu-mera", "source": "Dhurandhar 2 (2026)", "line": "Baccha hai tu mera",
+                 "short": "Baccha hai tu mera", "meaning": "a flex over a rival", "emotions": ["smug"],
+                 "pages": "both"}]}
+        return super().ai(system, prompt)
+
+    def run_memes(self, now=RUN):
+        return memes.run(self.s, self.conn, self.home, make_pool(self.conn), now=now, put=self.put)
+
+    def made(self, did):
+        return json.loads(self.conn.execute("SELECT made FROM ig_posts WHERE draft_id = ?", (did,)).fetchone()[0])
+
+    # --- times ---------------------------------------------------------------------------------------------
+
+    def test_meme_times_and_each_next_account_later(self):
+        self.assertEqual(memes.times_of(self.s, "riyacooks"), ["13:00", "22:00"])
+        self.s.data["instagram"]["posts"]["accounts"]["second"] = {"times": ["11:00"], "topic": "Gaming news."}
+        self.assertEqual(memes.times_of(self.s, "second"), ["13:30", "22:30"], "30 minutes after the first account")
+        self.assertEqual(memes.side({"topic": "Gaming news."}), "gaming")
+        self.assertEqual(memes.side({"topic": "Street food."}), "films")
+        self.assertEqual(memes.due(self.s, self.conn, RUN), [("riyacooks", SLOT)])
+        self.assertEqual(memes.due(self.s, self.conn, SLOT - 45 * 60), [], "not before the preview time")
+        self.s.data["instagram"]["memes"]["on"] = False
+        self.assertEqual(memes.due(self.s, self.conn, RUN), [], "switched off")
+
+    # --- one meme ------------------------------------------------------------------------------------------
+
+    def test_a_meme_is_written_ranked_drawn_and_timed_with_no_tap(self):
+        self.assertEqual(self.run_memes(), [])
+        row = self.conn.execute("SELECT * FROM ig_posts WHERE kind = 'meme'").fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual((row["hook"], row["slot_at"]), ("meme", SLOT))
+        self.assertTrue(row["layout"].startswith("meme-"))
+        d = drafts.get(self.conn, row["draft_id"])
+        self.assertEqual((d["state"], d["scheduled_at"]), ("scheduled", SLOT), "it posts at its time with no tap")
+        self.assertIn("Template: Hera Pheri (2000)", d["text"])
+        self.assertIn("Source: Daily Food", d["text"], "a meme on a news story names its source")
+        self.assertTrue(d["text"].rstrip().endswith(S.signature(self.s)))
+        from PIL import Image
+        with Image.open(d["image"]) as img:
+            self.assertEqual(img.size, (1080, 1350))
+        made = self.made(row["draft_id"])
+        self.assertEqual(made["meme"]["punch"], "Utha le re baba")
+        self.assertEqual(made["material"]["kind"], "news")
+        self.assertEqual(shelf.get(self.conn, "baburao-utha-le")["uses"], 1)
+        self.assertIn("sendPhoto", [m for m, _ in self.tg], "the preview card, just to see it")
+        self.assertIn("Makar Sankranti", self.meme_prompts[0], "today's festival is in the material")
+        self.assertIn("Utha le re baba", self.meme_prompts[0], "the shelf's templates are offered")
+        self.assertIn("Indians take a joke as a joke", self.meme_systems[0])
+        self.assertEqual(drafts._hash(d["text"]), d["shown_hash"], "it counts as seen, so it can post")
+
+    def test_an_option_with_a_made_up_number_falls_to_the_next(self):
+        self.options["options"][0]["setup"] = "Delhi food fest: 999 stalls. My wallet:"
+        self.run_memes()
+        made = self.made(1)
+        self.assertEqual(made["meme"]["punch"], "Control Uday, control")
+
+    def test_broken_options_and_a_real_person_in_an_ai_picture_are_refused(self):
+        o = {"setup": "x", "punch": "y", "picture": "ai", "ai_picture": "Salman Khan dancing on a kite"}
+        self.assertIn("an AI picture of a real person", memes.problems(o, "", {"salman khan"}, set()))
+        o = {"setup": "x", "punch": "y", "picture": "ai", "ai_picture": "a photorealistic portrait of an actor"}
+        self.assertIn("an AI picture of a real person", memes.problems(o, "", set(), set()))
+        o = {"setup": "x", "punch": "y", "picture": "ai", "ai_picture": "a cartoon cat flying a kite over Delhi"}
+        self.assertEqual(memes.problems(o, "", {"salman khan"}, set()), [])
+        o = {"setup": "5 minute aur, mummy. 3 AM:", "punch": "Bas ek game", "picture": "template",
+             "template": "baburao-utha-le"}
+        self.assertEqual(memes.problems(o, "", set(), {"baburao-utha-le"}), [], "small numbers are the joke's own")
+        self.ranking = {"scores": {"1": 9, "2": 5}, "best": [1, 2], "broken": [1]}
+        self.run_memes()
+        self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the critic's broken one is out")
+
+    def test_the_days_greeting_comes_once(self):
+        self.options["options"][0]["material"] = "DAY"
+        self.run_memes()
+        self.assertEqual((db.get_meta(self.conn, "memes_greeted") or {}).get("riyacooks"), DAY.isoformat())
+        self.assertIn("DAY (today, greet", self.meme_prompts[0])
+        mat = memes.material(self.s, self.conn, self.home, "riyacooks", igpost.accounts_set(self.s)["riyacooks"],
+                             RUN + 3600)
+        self.assertEqual(mat["greet"], [], "greeted once a day per account")
+
+    def test_a_tragedy_pauses_memes_on_that_subject_only(self):
+        self.conn.execute("INSERT INTO moments (key, title, about, kind, pages, state, heat, sources, seen, first_seen, "
+                          "last_seen) VALUES ('kite fest', 'Kite festival Jaipur', 'kites', 'moment', 'riyacooks', "
+                          "'rising', 8, '[]', 1, ?, ?)", (RUN - 3600, RUN - 600))
+        self.conn.execute("INSERT INTO moments (key, title, about, kind, pages, state, heat, sources, seen, first_seen, "
+                          "last_seen) VALUES ('biryani', 'Biryani price war', 'prices', 'moment', 'both', 'rising', 6, "
+                          "'[]', 1, ?, ?)", (RUN - 3600, RUN - 600))
+        db.save_items(self.conn, "news", "riyacooks", [
+            {"key": "t1", "title": "Stampede at kite festival in Jaipur leaves 3 dead", "url": "https://n.example/t",
+             "publisher": "News", "published_at": RUN - 3600}], RUN)
+        cfg = igpost.accounts_set(self.s)["riyacooks"]
+        mat = memes.material(self.s, self.conn, self.home, "riyacooks", cfg, RUN)
+        self.assertEqual([m["key"] for m in mat["moments"]], ["biryani"], "the kite festival's jokes wait a day")
+        self.s.data["instagram"]["memes"]["pause_on_tragedy"] = False
+        mat = memes.material(self.s, self.conn, self.home, "riyacooks", cfg, RUN)
+        self.assertEqual(len(mat["moments"]), 2)
+
+    def test_a_meme_never_blocks_a_news_post_on_the_same_story(self):
+        self.run_memes()
+        self.assertEqual(igpost._posted_words(self.conn, RUN + 60), [])
+
+    def test_a_change_from_the_chat_makes_the_meme_again(self):
+        self.run_memes()
+        self.options["options"][0]["punch"] = "Utha le re baba, sab utha le"
+        got = igpost.edit(self.s, self.conn, self.home, make_pool(self.conn), 1, "make the punchline longer",
+                          now=RUN + 60, put=self.put)
+        self.assertEqual(got["id"], 1)
+        self.assertIn("HIS CHANGE FOR THIS MEME (do what he says): make the punchline longer", self.meme_systems[-1])
+        d = drafts.get(self.conn, 1)
+        self.assertEqual(self.made(1)["meme"]["punch"], "Utha le re baba, sab utha le")
+        self.assertEqual(drafts._hash(d["text"]), d["shown_hash"])
+
+    # --- the radar -----------------------------------------------------------------------------------------
+
+    def test_the_radar_turns_signals_into_moments(self):
+        radar.save(self.conn, "gtrends", "dhurandhar 2", "Dhurandhar 2", 200000, {"news": ["Box office day 4"]}, RUN)
+        radar.save(self.conn, "news", "biryani prices", "Biryani prices rise across Delhi", 4, {}, RUN)
+        radar.save(self.conn, "gtrends", "dhurandhar 2", "Dhurandhar 2", 500000, {}, RUN + 1800)
+        row = self.conn.execute("SELECT heat, extra FROM trend_signals WHERE key = 'dhurandhar 2'").fetchone()
+        self.assertEqual(row["heat"], 500000)
+        self.assertEqual(json.loads(row["extra"])["runs"], 2, "seen again within a day: the same row, one more time")
+        self.moments = {"moments": [
+            {"key": "biryani price war", "title": "Biryani prices rise", "about": "Rs 50 more a plate", "kind": "news",
+             "pages": "riyacooks", "state": "rising", "heat": 8, "signals": [1, 2]},
+            {"key": "cricket", "title": "A cricket match", "pages": "none", "state": "peaking", "heat": 9}]}
+        self.assertEqual(radar.sort(self.s, self.conn, make_pool(self.conn), RUN + 1900, force=True), 1,
+                         "a moment that fits no page is left out")
+        self.assertEqual(radar.sort(self.s, self.conn, make_pool(self.conn), RUN + 2000), 0, "once an hour")
+        radar.sort(self.s, self.conn, make_pool(self.conn), RUN + 1900 + 3600)
+        m = self.conn.execute("SELECT * FROM moments").fetchone()
+        self.assertEqual((m["key"], m["seen"], m["pages"]), ("biryani price war", 2, "riyacooks"))
+        self.assertEqual([x["key"] for x in radar.open_moments(self.conn, RUN + 6000, "riyacooks")], ["biryani price war"])
+        radar.use(self.conn, "biryani price war", "riyacooks", RUN + 6000)
+        self.assertEqual(radar.open_moments(self.conn, RUN + 6000, "riyacooks"), [], "used once per account")
+
+    def test_a_hot_moment_brings_the_next_meme_forward(self):
+        morning = int(dt.datetime(2027, 1, 14, 9, 30, tzinfo=IST).timestamp())
+        self.conn.execute("INSERT INTO moments (key, title, kind, pages, state, heat, sources, seen, first_seen, "
+                          "last_seen) VALUES ('trailer', 'A trailer drops', 'moment', 'riyacooks', 'rising', 9, '[]', 1, "
+                          "?, ?)", (morning - 1800, morning))
+        self.assertEqual(memes.due(self.s, self.conn, morning), [])
+        moved = db.get_meta(self.conn, "memes_moved")
+        self.assertEqual(list(moved), [f"riyacooks@{SLOT}"])
+        new_at = moved[f"riyacooks@{SLOT}"]
+        self.assertTrue(morning + 30 * 60 <= new_at <= morning + 45 * 60)
+        self.assertEqual(memes.slots(self.s, self.conn, "riyacooks", DAY)[0], new_at)
+        self.assertEqual(memes.due(self.s, self.conn, new_at - 25 * 60), [("riyacooks", new_at)])
+        self.assertEqual(db.get_meta(self.conn, "memes_hot")[f"riyacooks@{new_at}"], "trailer")
+
+    def test_a_watched_page_post_growing_fast_is_a_signal(self):
+        now = int(dt.datetime(2027, 1, 14, 12, 0, tzinfo=dt.timezone.utc).timestamp())
+
+        def at(hours):
+            return dt.datetime.fromtimestamp(now - hours * 3600, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+        found = {"media": {"data": [
+            {"caption": "old", "like_count": 100, "timestamp": at(50)},
+            {"caption": "old", "like_count": 120, "timestamp": at(70)},
+            {"caption": "old", "like_count": 80, "timestamp": at(90)},
+            {"caption": "this trailer", "like_count": 80, "comments_count": 0, "timestamp": at(6),
+             "permalink": "https://instagram.com/p/x"},
+            {"caption": "slow one", "like_count": 10, "timestamp": at(12)}]}}
+        fast = radar.fast_posts(found, now)
+        self.assertEqual([p["caption"] for p in fast], ["this trailer"], "80% of the usual in 6 hours")
+        self.assertGreaterEqual(fast[0]["speed"], radar.FAST)
+
+    def test_the_sunday_note_and_new_templates(self):
+        sunday = int(dt.datetime(2027, 1, 17, 10, 0, tzinfo=IST).timestamp())
+
+        def search(settings, conn, q, cap, now, counter="", news_days=0):
+            return [{"title": "Memes this week", "url": "https://m.example", "content": "Baccha hai tu mera"}], [], ""
+        self.assertEqual(radar.weekly(self.s, self.conn, make_pool(self.conn), self.home, sunday, search=search), "")
+        self.assertIn("Baccha hai tu mera", radar.week_note(self.home))
+        self.assertIsNotNone(shelf.get(self.conn, "baccha-hai-tu-mera"), "a new line many use goes on the shelf")
+        self.assertEqual(radar.weekly(self.s, self.conn, make_pool(self.conn), self.home, sunday + 3600,
+                                      search=search), "", "once a week")
+        self.assertEqual(radar.weekly(self.s, self.conn, make_pool(self.conn), self.home, sunday - 86400,
+                                      search=search), "", "only on Sundays")
+
+    # --- the shelf, the card, the AI pictures, the settings --------------------------------------------------
+
+    def test_the_shelf_holds_the_seed_and_the_stars_lines(self):
+        self.assertEqual({t["id"] for t in shelf.shortlist(self.conn, "films", 10, RUN)},
+                         {"baburao-utha-le", "majnu-control"})
+        self.assertEqual({t["id"] for t in shelf.shortlist(self.conn, "gaming", 10, RUN)}, {"baburao-utha-le"},
+                         "a films-only template stays off the gaming page")
+        self.assertEqual(len(shelf.star_lines(self.conn, "Salman Khan's new film crosses Rs 100 crore")), 1)
+        self.assertEqual(shelf.star_lines(self.conn, "A new phone launches"), [])
+        self.assertEqual(shelf.sync(self.conn, self.home, RUN), 0, "nothing new: the seed didn't change")
+
+    def test_a_template_still_is_found_once_and_kept(self):
+        self.conn.execute("UPDATE meme_templates SET image = NULL, state = 'new' WHERE id = 'majnu-control'")
+        pic = jpeg(1280, 720)
+        said = [{"match": True, "words": True}, {"match": True, "words": False}]
+
+        class Reply:
+            def __init__(self, text):
+                self.text = text
+
+        def see(prompt, data, **kw):
+            return Reply(json.dumps(said.pop(0)))
+        search = lambda *a, **k: ([], ["https://img.example/1.jpg", "https://img.example/2.jpg"], "")
+        got = shelf.still(self.s, self.conn, self.home, make_pool(self.conn), "majnu-control", RUN, search=search,
+                          fetch=lambda url: (pic, (1280, 720)), see=see)
+        self.assertTrue(got and Path(got).is_file(), "the first one had words on it: the second is kept")
+        self.assertEqual(shelf.get(self.conn, "majnu-control")["state"], "ready")
+        self.assertEqual(shelf.still(self.s, self.conn, self.home, None, "majnu-control", RUN), got, "kept")
+
+    def test_the_meme_card_moves_the_punchline_off_a_face(self):
+        out = self.home / "m.jpg"
+        photo = self.home / "p.jpg"
+        photo.write_bytes(jpeg(1600, 900))
+        design.meme({"look": "band", "setup": "A setup", "punch": "A punchline at the foot", "photo": str(photo),
+                     "faces": [[0.3, 0.7, 0.7, 0.98]], "out": str(out)})
+        measure = json.loads(out.with_suffix(".json").read_text())
+        self.assertEqual(measure["look"], "meme-band")
+        design.meme({"look": "top", "setup": "A setup", "punch": "A punchline", "photo": str(photo), "out": str(out)})
+        self.assertEqual(json.loads(out.with_suffix(".json").read_text())["faces_covered"], 0)
+        design.meme({"look": "panels", "setup": "PS5 vs GTA 6", "punch": "", "photo": str(photo),
+                     "photo2": str(photo), "labels": ["PS5", "GTA 6"], "out": str(out)})
+        self.assertEqual(json.loads(out.with_suffix(".json").read_text())["look"], "meme-panels")
+        design.meme({"setup": "No picture today", "punch": "Bas yahi", "photo": None, "out": str(out)})
+        self.assertTrue(out.is_file())
+
+    def test_ai_pictures_from_one_cloudflare_account(self):
+        env = {"CLOUDFLARE_ACCOUNT_ID": "acc", "CLOUDFLARE_API_TOKEN": "tok-FAKE"}
+        out = str(self.home / "ai.jpg")
+        img = jpeg(1024, 1280)
+        calls = []
+
+        def call(method, url, headers, body, timeout=90):
+            calls.append((url, headers.get("Content-Type", "")))
+            return net.Response(200, json.dumps({"result": {"image": base64.b64encode(img).decode()}}).encode())
+        self.assertEqual(aiimage.make(self.s, self.conn, "a cartoon cat", out, environ=env, now=RUN, call=call), out)
+        self.assertTrue(calls[0][0].endswith("/accounts/acc/ai/run/@cf/black-forest-labs/flux-2-klein-4b"))
+        self.assertTrue(calls[0][1].startswith("multipart/form-data; boundary="))
+
+        def used_up(method, url, headers, body, timeout=90):
+            return net.Response(429, json.dumps({"errors": [{"code": 3036, "message": "daily free allocation"}]}).encode())
+        self.assertIsNone(aiimage.make(self.s, self.conn, "a cartoon cat", out, environ=env, now=RUN, call=used_up))
+        self.assertGreater(db.get_meta(self.conn, aiimage.REST_META), RUN, "rests until the allowance resets")
+        self.assertIsNone(aiimage.make(self.s, self.conn, "a cartoon cat", out, environ=env, now=RUN + 60, call=call))
+        self.assertIsNone(aiimage.make(self.s, self.conn, "a cat", out, environ={}, now=RUN, call=call), "no account")
+
+    def test_the_settings_check(self):
+        self.assertEqual(S._check_ig_memes({"on": True, "times": ["13:00", "22:00"], "watch": ["@some.page"],
+                                            "accounts": {"x": {"times": ["12:00"], "on": False}}}), [])
+        self.assertEqual(len(S._check_ig_memes({"on": "yes", "per_day": 9, "times": ["25:00"],
+                                                "watch": ["not a name!"], "accounts": {"x": {"times": "noon"}}})), 5)

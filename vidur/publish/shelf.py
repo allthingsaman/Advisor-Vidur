@@ -1,0 +1,212 @@
+"""The template shelf (1.12.0): evergreen reaction stills and their famous lines, kept for years.
+
+His word, 7 Dec 2026: "I really like that point, that we will keep some classic reaction, because there are some meme
+material, some meme template which is evergreen. Like there are lot of from Phir Hera Pheri movie or from Akshay Kumar
+movies … So you just have to find the right templates to keep."
+
+The shelf starts from the research (cards/meme-templates.yaml: each template's film or show, who says it, the line word
+for word, its short form, when it is used, its emotions, the scene, a search that finds the still, and a star-to-line
+map: when a star is in the news, the star's own famous line). The Sunday note (radar.weekly) adds new lines many
+people use. A template's still is found once, the first time it is wanted: a web search's pictures and the film's own
+stills, each looked at by the AI that sees pictures (is it that scene, with no words already written on it?), and kept
+in memes/templates/. Shelf stills are exempt from the "never the same picture" rule: a classic is meant to come back.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import time
+from pathlib import Path
+
+from .. import ai, db, websearch
+
+SEED = "meme-templates.yaml"       # in cards/: the research's templates and the star-to-line map
+FOLDER = "memes/templates"
+RETRY = 7 * 86400                  # a template whose still wasn't found is tried again after a week
+LOOKS_AT = 4                       # pictures the AI looks at per template
+EMOTIONS = ("shock", "smug", "frustration", "joy", "confusion", "betrayal", "waiting", "broke", "flex", "denial")
+CHECK = (
+    "This picture should be the meme template from {source}: {scene} ({who}). Look at it. Answer only with JSON: "
+    '{{"match": true if it shows that scene or clearly that character in that moment, "words": true if any caption, '
+    'subtitle, meme text or watermark is written on the picture, "why": "under 12 words"}}')
+
+
+def _seed_path(home) -> Path | None:
+    return Path(home) / "cards" / SEED if home else None
+
+
+def _read(path: Path) -> dict:
+    from ..settings import _read_yaml
+    try:
+        got = _read_yaml(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, Exception):     # a broken file never stops a meme: the shelf keeps what it had
+        return {}
+    if isinstance(got, list):
+        return {"templates": got}
+    return got if isinstance(got, dict) else {}
+
+
+def _id(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(text or "").lower()).strip("-")[:60]
+
+
+def add(conn, t: dict, by: str, now: int, update: bool = False) -> bool:
+    """One template on the shelf (a new id only, unless `update`: the seed's words win, its still and uses stay)."""
+    if not isinstance(t, dict) or not str(t.get("line") or t.get("short") or "").strip():
+        return False
+    tid = _id(t.get("id") or t.get("short") or t.get("line"))
+    if not tid:
+        return False
+    emotions = [str(e).lower() for e in t.get("emotions") or [] if str(e).lower() in EMOTIONS]
+    vals = {k: str(t.get(k) or "").strip()[:400] for k in ("source", "who", "line", "short", "meaning", "scene",
+                                                            "search", "tmdb", "lasting")}
+    vals["line"] = vals["line"] or vals["short"]
+    pages = str(t.get("pages") or "both").lower()
+    vals["pages"] = pages if pages in ("both", "films", "gaming") else "both"
+    vals["emotions"] = json.dumps(emotions)
+    row = conn.execute("SELECT id FROM meme_templates WHERE id = ?", (tid,)).fetchone()
+    if row and not update:
+        return False
+    if row:
+        conn.execute("UPDATE meme_templates SET source = ?, who = ?, line = ?, short = ?, meaning = ?, scene = ?, "
+                     "search = ?, tmdb = ?, lasting = ?, pages = ?, emotions = ? WHERE id = ?",
+                     (vals["source"], vals["who"], vals["line"], vals["short"], vals["meaning"], vals["scene"],
+                      vals["search"], vals["tmdb"], vals["lasting"], vals["pages"], vals["emotions"], tid))
+        return True
+    conn.execute("INSERT INTO meme_templates (id, source, who, line, short, meaning, emotions, scene, search, tmdb, "
+                 "pages, lasting, added_at, added_by, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')",
+                 (tid, vals["source"], vals["who"], vals["line"], vals["short"], vals["meaning"], vals["emotions"],
+                  vals["scene"], vals["search"], vals["tmdb"], vals["pages"], vals["lasting"], now, by))
+    return True
+
+
+def sync(conn, home, now: int | None = None) -> int:
+    """Bring the seed file onto the shelf when it changed. Returns how many templates it holds."""
+    path = _seed_path(home)
+    if not path or not path.is_file():
+        return 0
+    stamp = int(path.stat().st_mtime)
+    if db.get_meta(conn, "shelf_seed_at") == stamp:
+        return 0
+    got = _read(path)
+    n = 0
+    for t in got.get("templates") or []:
+        n += add(conn, t, "research", int(now or time.time()), update=True)
+    stars = got.get("stars")
+    if isinstance(stars, dict):
+        db.set_meta(conn, "shelf_stars", {str(k): [str(x) for x in (v if isinstance(v, list) else [v])][:4]
+                                          for k, v in stars.items()})
+    db.set_meta(conn, "shelf_seed_at", stamp)
+    conn.commit()
+    return n
+
+
+def get(conn, tid: str) -> dict | None:
+    row = conn.execute("SELECT * FROM meme_templates WHERE id = ?", (_id(tid),)).fetchone()
+    return dict(row) if row else None
+
+
+def shortlist(conn, kind: str, n: int = 30, now: int | None = None, rnd=None) -> list[dict]:
+    """Templates for an account's side (films or gaming), the least used lately first, with some chance in it so the
+    writer doesn't see the same thirty every time."""
+    rnd = rnd or random.Random(int(now or time.time()) // 3600)
+    rows = [dict(r) for r in conn.execute("SELECT * FROM meme_templates WHERE state != 'bad' AND pages IN ('both', ?)",
+                                          (kind,))]
+    rows.sort(key=lambda r: (r["uses"] or 0) + rnd.random() * 1.5 + (1 if r["state"] == "no-still" else 0))
+    return rows[:n]
+
+
+def stars(conn) -> dict:
+    return db.get_meta(conn, "shelf_stars") or {}
+
+
+def star_lines(conn, text: str) -> list[str]:
+    """The famous lines of the stars named in the text ("Salman Khan: Ek baar jo maine commitment kar di …")."""
+    low = str(text or "").lower()
+    out = []
+    for star, lines in stars(conn).items():
+        names = [star.lower()] + [p for p in star.lower().split() if len(p) > 4]
+        if any(re.search(rf"\b{re.escape(x)}\b", low) for x in names[:1]) or \
+                (len(names) > 1 and re.search(rf"\b{re.escape(star.lower())}\b", low)):
+            out.append(f"{star}: " + " | ".join(lines))
+    return out[:6]
+
+
+def line_of(t: dict) -> str:
+    emo = ", ".join(json.loads(t.get("emotions") or "[]"))
+    return (f"{t['id']}: \"{(t.get('short') or t['line'])[:60]}\" ({(t.get('source') or '?')[:40]}; "
+            f"{(t.get('meaning') or '')[:80]}{'; ' + emo if emo else ''})")
+
+
+def used(conn, tid: str, now: int) -> None:
+    conn.execute("UPDATE meme_templates SET uses = uses + 1, last_used = ? WHERE id = ?", (now, _id(tid)))
+
+
+def _candidates(settings, conn, t: dict, now: int, search=None) -> list[str]:
+    search = search or websearch.search_full
+    q = t.get("search") or f"{t.get('source') or ''} {t.get('who') or ''} {t.get('short') or ''}"
+    _, images, _ = search(settings, conn, f"{q} meme template", None, now, counter="websearch_day:memes", images=True)
+    return images
+
+
+def still(settings, conn, home, pool, tid: str, now: int | None = None, search=None, fetch=None, see=None) -> str | None:
+    """The template's still: kept, else found now (a web search's pictures, each looked at by the AI). None when none
+    fits (tried again after a week)."""
+    from . import picture
+    now = int(now or time.time())
+    t = get(conn, tid)
+    if not t:
+        return None
+    if t.get("image") and Path(t["image"]).is_file():
+        return t["image"]
+    if t.get("tried_at") and now - int(t["tried_at"]) < RETRY:
+        return None
+    conn.execute("UPDATE meme_templates SET tried_at = ? WHERE id = ?", (now, t["id"]))
+    conn.commit()
+    fetch = fetch or picture.download
+    see = see or ai.see
+    folder = Path(home) / FOLDER
+    folder.mkdir(parents=True, exist_ok=True)
+    looked = 0
+    for url in _candidates(settings, conn, t, now, search=search):
+        if looked >= LOOKS_AT:
+            break
+        got = fetch(url)
+        if not got:
+            continue
+        data, _ = got
+        looked += 1
+        small = _small(data)
+        try:
+            reply = see(CHECK.format(source=t.get("source") or "an Indian film", scene=t.get("scene") or t["line"],
+                                     who=t.get("who") or ""), small or data, settings=settings, pool=pool, max_out=120)
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
+            verdict = json.loads(text[text.find("{"):text.rfind("}") + 1])
+        except (ai.AIError, ValueError):
+            continue
+        if verdict.get("match") is True and verdict.get("words") is not True:
+            path = folder / f"{t['id']}{picture._ext(data)}"
+            path.write_bytes(data)
+            conn.execute("UPDATE meme_templates SET image = ?, image_from = ?, state = 'ready' WHERE id = ?",
+                         (str(path), url[:300], t["id"]))
+            conn.commit()
+            return str(path)
+    conn.execute("UPDATE meme_templates SET state = 'no-still' WHERE id = ?", (t["id"],))
+    conn.commit()
+    return None
+
+
+def _small(data: bytes) -> bytes | None:
+    """A 768 px JPEG of the picture for the AI that sees (Pillow where it is; else the picture as it is)."""
+    try:
+        import io
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as im:
+            im = im.convert("RGB")
+            im.thumbnail((768, 768))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=85)
+            return buf.getvalue()
+    except Exception:                               # no Pillow here (Hermes' own Python), or a picture it can't open
+        return None

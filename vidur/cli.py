@@ -41,6 +41,7 @@
     python -m vidur worklog add "ClipKaro: round logos for every brand"    add one note by hand
     python -m vidur worklog show        the work log of the last 14 days
     python -m vidur transcripts         pack ClipKaro's transcripts of your videos for the server (--from FOLDER)
+    python -m vidur memes               the memes: status, radar (read the trends now), moments, warm N
     python -m vidur ytreplies           the comment replies: on or off per channel, the last ones (on/off CHANNEL)
     python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
     python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
@@ -151,6 +152,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("transcripts", help="pack ClipKaro's transcripts of your videos for the server")
     p.add_argument("--from", dest="source", default="~/Desktop/Vishwakarma/ClipKaro/output",
                    help="ClipKaro's output folder (default ~/Desktop/Vishwakarma/ClipKaro/output)")
+    p = sub.add_parser("memes", help="the memes Vidur runs: status, radar (read the trends now), moments, warm N")
+    p.add_argument("words", nargs="*")
     p = sub.add_parser("ytreplies", help="the replies to comments on your videos: status, on/off CHANNEL")
     p.add_argument("words", nargs="*", help="on CHANNEL or off CHANNEL")
     p = sub.add_parser("linkedin", help="write a LinkedIn draft in your voice (it is only saved; /post publishes it)")
@@ -263,6 +266,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
                                               [c["name"] for c in settings.channels("own")])
             say(f"ClipKaro transcripts of your channels' videos: {total}; new or changed: {len(written)}"
                 + (f" ({', '.join(written)})" if written else "") + f". In {home / 'transcripts'}.")
+            return 0
+        if args.command == "memes":
+            from .publish import memes
+            say(memes.command(settings, conn, home, pool, " ".join(args.words)))
             return 0
         if args.command == "ytreplies":
             from .publish import ytreplies
