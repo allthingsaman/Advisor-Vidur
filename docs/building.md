@@ -1016,6 +1016,14 @@ this build: `private/reports/Instagram news card design and engagement.md` and
   His Instagram rule 4 is his template order.
 - **Vidur's own Python on the server** got OpenCV (`opencv-python-headless`) and numpy, installed with uv; the server's
   system Python still has no Pillow, so every drawing and picture check runs in Vidur's Python (`card.helper`).
+- **Fixes from the first live remakes** (same day, before any post went out): a group picture (four or more main
+  faces, like the Avengers art) keeps its biggest faces that fit together whole, and only those count as cut; with two
+  or three faces a face half in the picture counts as cut. The look he asks for is drawn first, then the others in his
+  order, so one bad crop never leaves no choice (every corner drawing of #27 cut Doom's head). TMDB's newest title comes
+  first when an old film has the same name (the 2026 Ramayana, not an old one). A caption never gets its credit lines
+  twice (the writer's own "Source:" lines are taken out) and has one closing question. A picture address shows its
+  site's name in the credit ("The Hindu", not a CDN address). A critic note that code's measures prove wrong ("hard to
+  read" on a card whose contrast passed) is not shown on his preview card.
 
 ## 4. Three ways Vidur's code gets called
 
