@@ -267,6 +267,24 @@ class Memes(Social):
         self.assertEqual(memes.due(self.s, self.conn, new_at - 25 * 60), [("riyacooks", new_at)])
         self.assertEqual(db.get_meta(self.conn, "memes_hot")[f"riyacooks@{new_at}"], "trailer")
 
+    def test_a_hot_moment_never_lands_on_a_post_moved_by_hand(self):
+        """7 Dec: post #27 had its 10 AM slot but was moved to 5:30 PM; a meme was moved onto that same minute."""
+        morning = int(dt.datetime(2027, 1, 14, 9, 30, tzinfo=IST).timestamp())
+        self.conn.execute("INSERT INTO moments (key, title, kind, pages, state, heat, sources, seen, first_seen, "
+                          "last_seen) VALUES ('trailer', 'A trailer drops', 'moment', 'riyacooks', 'rising', 9, '[]', 1, "
+                          "?, ?)", (morning - 1800, morning))
+        early = int(dt.datetime(2027, 1, 14, 7, 0, tzinfo=IST).timestamp())
+        self.conn.execute("INSERT INTO drafts (id, target, text, made_by, state, created_at, scheduled_at, account) "
+                          "VALUES (900, 'instagram', 'x', 'vidur', 'scheduled', ?, ?, 'riyacooks')",
+                          (early, morning + 40 * 60))
+        self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, kind) VALUES (900, 'riyacooks', ?, 'box "
+                          "office')", (early,))
+        memes.due(self.s, self.conn, morning)
+        self.assertFalse(db.get_meta(self.conn, "memes_moved"), "the meme stays at its own time")
+        self.conn.execute("UPDATE drafts SET state = 'skipped' WHERE id = 900")
+        memes.due(self.s, self.conn, morning)
+        self.assertTrue(db.get_meta(self.conn, "memes_moved"), "a skipped post doesn't hold the time")
+
     def test_a_watched_page_post_growing_fast_is_a_signal(self):
         now = int(dt.datetime(2027, 1, 14, 12, 0, tzinfo=dt.timezone.utc).timestamp())
 

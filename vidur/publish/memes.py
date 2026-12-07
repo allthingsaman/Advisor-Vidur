@@ -141,7 +141,12 @@ def slots(settings, conn, slug: str, day: dt.date) -> list[int]:
 
 
 def _taken(conn, slug: str, at: int, gap: int = GAP) -> bool:
-    return conn.execute("SELECT 1 FROM ig_posts WHERE account = ? AND slot_at BETWEEN ? AND ?",
+    """Another post of this account near `at`, at its real time: when it went out, else the time it was moved to
+    (`/post N 5:30pm`), else its slot. Skipped and failed posts don't count. (7 Dec: #27, moved from 10 AM to 5:30 PM,
+    was missed by its slot alone and a meme was moved onto its minute.)"""
+    return conn.execute("SELECT 1 FROM ig_posts p LEFT JOIN drafts d ON d.id = p.draft_id WHERE p.account = ? AND "
+                        "COALESCE(d.state, '') NOT IN ('skipped', 'failed') AND "
+                        "COALESCE(d.posted_at, d.scheduled_at, p.slot_at) BETWEEN ? AND ?",
                         (slug, at - gap, at + gap)).fetchone() is not None
 
 
