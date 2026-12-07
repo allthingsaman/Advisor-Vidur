@@ -38,7 +38,9 @@ WAIT = 1.5                        # seconds between tries
 CDN_NAMES = {"media-amazon.com": "IMDb", "ssl-images-amazon.com": "IMDb", "ytimg.com": "YouTube",
              "steamstatic.com": "Steam", "tmdb.org": "TMDB", "artstation.com": "ArtStation",
              "wixmp.com": "DeviantArt", "deviantart.net": "DeviantArt", "deviantart.com": "DeviantArt",
-             "redd.it": "Reddit", "redditmedia.com": "Reddit", "pinimg.com": "Pinterest", "thgim.com": "The Hindu"}
+             "redd.it": "Reddit", "redditmedia.com": "Reddit", "pinimg.com": "Pinterest", "thgim.com": "The Hindu",
+             "toiimg.com": "The Times of India", "etimg.com": "The Economic Times", "yimg.com": "Yahoo",
+             "futurecdn.net": "Future plc"}
 ART_SITES = ("ArtStation", "DeviantArt", "Reddit", "Pinterest")   # fan art: credited as "Fan art: <site>" (1.10.0)
 TMDB = "https://api.themoviedb.org/3"
 TMDB_IMG = "https://image.tmdb.org/t/p/"
@@ -162,6 +164,9 @@ def _pretty(url: str) -> str:
         if host == cdn or host.endswith("." + cdn):
             return name
     short = re.sub(r"^(i|img|images?|cdn\d*|static\d*|media|assets|pics?|s\d*|fdn|cms)\.", "", host)
+    parts = short.split(".")
+    if len(parts) > 2:                                  # mos.cms.example.net -> example.net (example.co.in kept)
+        short = ".".join(parts[-3:] if len(parts[-2]) <= 3 and len(parts[-1]) == 2 else parts[-2:])
     return short if short.count(".") >= 1 else host
 
 

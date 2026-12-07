@@ -111,6 +111,21 @@ class Cards(unittest.TestCase):
         self.assertEqual((notes["faces_cut"], notes["faces_covered"]), (0, 0), "the photo moves, or the second "
                          "photo goes to the other corner")
 
+    def test_a_group_keeps_its_biggest_faces_and_counts_only_sliced_ones(self):
+        from PIL import Image
+        img = Image.new("RGB", (1600, 900), (40, 40, 40))
+        row = [[0.05 + k * 0.15, 0.2, 0.15 + k * 0.15, 0.45] for k in range(6)]    # six faces across a wide poster
+        row[2] = [0.33, 0.15, 0.47, 0.5]                                            # the hero, a little bigger
+        _, info = design.fit(img, (1600, 900), 360, 440, row, None, design.HEADROOM["small"])
+        self.assertEqual((info["cut"], len(info["keep"])), (0, 3), "a small crop: the hero and the faces that fit "
+                         "with it, the edges between faces")
+        three = [[0.15, 0.2, 0.40, 0.5], [0.40, 0.2, 0.65, 0.5], [0.65, 0.2, 0.90, 0.5]]   # three big faces, touching
+        _, info = design.fit(img, (1600, 900), 360, 440, three, None, design.HEADROOM["small"])
+        self.assertGreaterEqual(info["cut"], 1, "one of three faces sliced by the edge: that drawing is not used")
+        centred = [[0.22 + k * 0.1, 0.2, 0.30 + k * 0.1, 0.45] for k in range(6)]
+        _, info = design.fit(img, (1600, 900), 1080, 900, centred, None, design.HEADROOM["split"])
+        self.assertEqual((info["cut"], len(info["keep"])), (0, 6), "shown big, the whole group fits")
+
     def test_one_picture_twice_is_drawn_once(self):
         out = design.post(self.spec("corner", photo2=self.wide))
         self.assertEqual(json.loads(Path(out).with_suffix(".json").read_text())["look"], "split")
@@ -247,8 +262,9 @@ class Options(unittest.TestCase):
 
     def test_his_asked_look_and_only_two_pictures(self):
         a, b = self.p(1600, 900), self.p(1200, 800)
-        self.assertEqual({o[2] for o in igpost._options([a, b], look="pair")}, {"pair"})
-        self.assertEqual({o[2] for o in igpost._options([a, b], look="side by side")}, {"pair"})
+        self.assertEqual(igpost._options([a, b], look="pair")[0][2], "pair")
+        self.assertEqual(igpost._options([a, b], look="side by side")[0][2], "pair")
+        self.assertIn("corner", [o[2] for o in igpost._options([a, b], look="pair")], "the others after it")
         self.assertTrue(all(o[1] is not None for o in igpost._options([a, b], two=True)))
         self.assertEqual(igpost._options([]), [(None, None, "text")], "no picture at all: the words alone")
 
@@ -320,6 +336,8 @@ class Credits(unittest.TestCase):
         text = igpost.caption_of({"caption": "Big news."}, {"sources": ["Variety"]}, "", {}, "- V", photo)
         self.assertIn("Source: Variety\nPicture: TMDB\nFan art: ArtStation", text)
         self.assertEqual(picture._pretty("https://cdna.artstation.com/p/assets/images/x.jpg"), "ArtStation")
+        self.assertEqual(picture._pretty("https://cdn.mos.cms.example.net/x.jpg"), "example.net")
+        self.assertEqual(picture._pretty("https://img.news.example.co.in/x.jpg"), "example.co.in")
 
     def test_the_source_on_the_card(self):
         self.assertEqual(igpost._named(["Variety"], {}), "Variety")

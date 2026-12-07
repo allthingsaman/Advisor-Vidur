@@ -819,12 +819,12 @@ def _options(photos: list, look: str = "", two: bool = False, kind: str = "", la
     want = LOOK_WORDS.get(look, look)
     if want == "text" or (not photos and not two):
         return [(None, None, "text")]
-    if want in design.LOOKS and photos:             # his own ask wins, even where code wouldn't choose it
-        mine = [o for o in out if o[2] == want]
+    if want in design.LOOKS and photos:             # his own ask first, even where code wouldn't choose it; the
+        mine = [o for o in out if o[2] == want]       # rest after it, for when every drawing of it cuts a head
         if not mine:
             q = _partner(photos, photos[0])
             mine = [(photos[0], q, want)] if want not in design.TWO or q is not None else []
-        out = mine or out
+        out = mine + [o for o in out if o not in mine]
     return out
 
 

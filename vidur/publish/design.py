@@ -122,15 +122,23 @@ def keep_boxes(faces, subject) -> list:
 def fit(pic, full, w: int, h: int, faces=None, subject=None, headroom: float = 0.07, aim: float = FACE_AIM,
         xaim: float = 0.5):
     """The picture cropped to cover w x h around what it must keep (keep_boxes), the top of it at least `headroom`
-    of the height below the edge. Returns (image, {"keep": the kept boxes in pixels of the crop, "cut": how many of
-    them an edge cuts})."""
+    of the height below the edge. A group (key art with many faces) that can't fit whole keeps its biggest faces that
+    fit together; of a group (four or more main faces) only those count when cut, of two or three faces every one. Returns (image, {"keep": the main faces seen in the crop, in its pixels, "cut": how many main faces
+    an edge slices through (partly seen), "faces": whether there were faces})."""
     from PIL import Image
     faces, subject = _boxes(faces, full), (_boxes([subject], full) or [None])[0] if subject else None
-    keep = keep_boxes(faces, subject)
+    every = keep_boxes(faces, subject)
     pw, ph = pic.size
     s = max(w / pw, h / ph)
     rw, rh = max(w, round(pw * s)), max(h, round(ph * s))
     img = pic.resize((rw, rh), Image.LANCZOS, reducing_gap=3.0)
+    keep: list = []
+    for b in sorted(every, key=lambda b: -(b[2] - b[0]) * (b[3] - b[1])):     # the biggest faces first
+        test = keep + [b]
+        span_w = (max(x[2] for x in test) - min(x[0] for x in test)) * rw
+        span_h = (max(x[3] for x in test) - min(x[1] for x in test)) * rh
+        if not keep or (span_w <= w * 0.96 and span_h <= h * (1 - headroom)):
+            keep = test
     if keep:
         kx0, ky0 = min(b[0] for b in keep) * rw, min(b[1] for b in keep) * rh
         kx1, ky1 = max(b[2] for b in keep) * rw, max(b[3] for b in keep) * rh
@@ -143,10 +151,20 @@ def fit(pic, full, w: int, h: int, faces=None, subject=None, headroom: float = 0
         oy, ox = (rh - h) * (0.3 if ph > pw else 0.45), (rw - w) / 2
     oy, ox = min(max(0.0, oy), rh - h), min(max(0.0, ox), rw - w)
     img = img.crop((round(ox), round(oy), round(ox) + w, round(oy) + h))
-    placed = [[b[0] * rw - ox, b[1] * rh - oy, b[2] * rw - ox, b[3] * rh - oy] for b in keep]
     tol = 0.02 * h
-    cut = sum(1 for b in placed if b[0] < -tol or b[1] < -tol or b[2] > w + tol or b[3] > h + tol)
-    return img, {"keep": placed, "cut": cut, "faces": bool(main_faces(faces))}
+    seen, cut = [], 0
+    group = len(every) >= 4                           # key art of a team: its side faces may go, its heroes not
+    for b in every:
+        x0, y0, x1, y1 = b[0] * rw - ox, b[1] * rh - oy, b[2] * rw - ox, b[3] * rh - oy
+        area = max(1.0, (x1 - x0) * (y1 - y0))
+        inside = max(0.0, min(x1, w) - max(x0, 0)) * max(0.0, min(y1, h) - max(y0, 0)) / area
+        if inside >= 0.5:
+            seen.append([x0, y0, x1, y1])
+        if b in keep and (x0 < -tol or y0 < -tol or x1 > w + tol or y1 > h + tol):
+            cut += 1                                  # a face it meant to keep, cut
+        elif b not in keep and not group and 0.15 < inside < 0.9:
+            cut += 1                                  # another main face (of two or three), sliced by an edge
+    return img, {"keep": seen, "cut": cut, "faces": bool(main_faces(faces))}
 
 
 def grade(img):
