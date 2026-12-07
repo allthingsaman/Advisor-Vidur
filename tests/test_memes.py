@@ -379,6 +379,13 @@ class Memes(Social):
         self.assertIsNone(aiimage.make(self.s, self.conn, "a cartoon cat", out, environ=env, now=RUN + 60, call=call))
         self.assertIsNone(aiimage.make(self.s, self.conn, "a cat", out, environ={}, now=RUN, call=call), "no account")
 
+    def test_the_caption_names_its_source_once(self):
+        got = memes._caption({"caption": "Bathroom break hata diya! (Source: Example.vn)\nKya bolte ho?"},
+                             "Source: example.vn", {}, "- Vidur")
+        self.assertEqual(got.count("Example.vn") + got.count("example.vn"), 1)
+        self.assertTrue(got.startswith("Bathroom break hata diya!\nKya bolte ho?"))
+        self.assertIn("still must fit its joke", memes.WRITE_SYSTEM)
+
     def test_the_settings_check(self):
         self.assertEqual(S._check_ig_memes({"on": True, "times": ["13:00", "22:00"], "watch": ["@some.page"],
                                             "accounts": {"x": {"times": ["12:00"], "on": False}}}), [])

@@ -46,6 +46,7 @@ STAGGER = 30 * 60                  # each next account's memes come this much la
 HOT_FROM_HOUR, HOT_TO_HOUR = 9, 23
 HOT_LEAD = 150 * 60                # a hot moment brings the next meme forward only when it is this far away
 GAP = 50 * 60                      # never this close to another post on the same account
+INLINE_SOURCE = re.compile(r"\s*\((?:sources?|via|credit)\s*:[^)]*\)", re.I)
 OPTIONS_EACH = 6                   # options per writer
 SETUP_MAX, PUNCH_MAX = (18, 120), (14, 90)      # words, characters
 SMALL_NUMBERS = 12                 # numbers up to this (and years) may be the joke's own ("5 minute aur")
@@ -68,7 +69,10 @@ WRITE_SYSTEM = (
     "The shape that works in India: the setup carries the name and the number (English or Hinglish, under 15 words), "
     "the punchline comes last in Roman-script Hinglish as people type it (under 12 words), and never explains the "
     "joke. A famous film or show dialogue word for word lands best: take one from TEMPLATES (give its id) or from the "
-    "STAR LINES when that star is in the material. Tamil, Telugu or Malayalam lines only on South film news. Use only "
+    "STAR LINES when that star is in the material. A template's still must fit its joke: the punchline is its line "
+    "word for word or twisted to the story, or plays on the reaction it stands for; never a template still under an "
+    "unrelated punchline (then take a still or an ai picture). Tamil, Telugu or Malayalam lines only on South film "
+    "news. Use only "
     "the facts in the material: never make up a number, a date or a quote. Never repeat a joke from RECENT MEMES.\n"
     "The lines that don't move (law and truth): never an AI picture of a real person; never put words in a real "
     "person's mouth that he or she never said (a famous film dialogue or a quote from the material is fine); never mock "
@@ -92,7 +96,8 @@ JUDGE_SYSTEM = (
     "for that, with points for: funny on the first read, clear in two seconds, the punchline landing last, fresh (not "
     "a joke seen everywhere already), fits the page. Mark as broken any option that puts an AI picture of a real "
     "person, puts words in a real person's mouth that he or she never said (a famous film dialogue is fine), mocks a "
-    "religion, caste or community, or makes up a fact. Be honest: most options are average.\n"
+    "religion, caste or community, or makes up a fact. A template still whose line or reaction has nothing to do with "
+    "the punchline scores 3 at most. Be honest: most options are average.\n"
     'Answer only with JSON: {{"scores": {{"1": 7, "2": 4, ...}}, "best": [the numbers of the 3 best, best first], '
     '"broken": [numbers], "why": "one line on the best one"}}')
 
@@ -541,7 +546,8 @@ def pictures(settings, conn, home, pool, o: dict, stem: str, now: int) -> list[d
 # --- making one meme ------------------------------------------------------------------------------------------
 
 def _caption(o: dict, credit: str, cfg: dict, signature: str) -> str:
-    body = "\n".join(ln for ln in str(o.get("caption") or "").strip().splitlines()
+    text = INLINE_SOURCE.sub("", str(o.get("caption") or ""))     # the Source line below says it once
+    body = "\n".join(ln.rstrip() for ln in text.strip().splitlines()
                      if ln.strip() and not igpost.CREDIT_LINE.search(ln.strip()) and not igpost.BAIT.search(ln))
     if not body:
         body = igpost.ASK_LINE
