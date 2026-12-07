@@ -750,14 +750,17 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
             Path(p["path"]).unlink(missing_ok=True)      # only the finished post is kept
     if not tried:
         return None, "text", None, None
-    best = max(tried, key=lambda x: (x[0]["ok"], x[0]["score"], x[0].get("filled") or 0, -tried.index(x)))
+    best = max(tried, key=lambda x: (x[0]["ok"], not any(q in critic.HARD for q in x[0]["problems"]), x[0]["score"],
+                                     x[0].get("filled") or 0, -tried.index(x)))
     for x in tried:
         if x is not best:
             Path(x[1]).unlink(missing_ok=True)
     verdict, image, look_used, photo, second = best
     if photo is not None and second is not None:
         photo = {**photo, "second": second["path"], "second_url": second["url"], "second_by": second["by"]}
-    verdict = {**verdict, "rounds": len(tried)}
+    verdict = {**verdict, "rounds": len(tried), "drawings": [
+        {"look": x[2], "picture": (x[3] or {}).get("credit") or "none", "two": x[4] is not None,
+         "score": x[0]["score"], "problems": x[0]["problems"]} for x in tried]}
     return image, look_used, photo, verdict
 
 
