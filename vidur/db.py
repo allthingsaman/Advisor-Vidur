@@ -258,6 +258,12 @@ MIGRATIONS = [
     """
     ALTER TABLE ig_posts ADD COLUMN hook TEXT;
     """,
+    # 25 (1.9.1): what each Instagram post was made from (its words, sources and picture's address), so it can be
+    # changed from the chat (his word, 7 Dec 2026: "why Vidur cannot modify that earlier post in a way I want?") and
+    # no picture is used twice in two weeks ("you are using same image for all doomsday related post").
+    """
+    ALTER TABLE ig_posts ADD COLUMN made TEXT;
+    """,
 ]
 
 

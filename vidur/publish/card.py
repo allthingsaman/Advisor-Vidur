@@ -234,12 +234,20 @@ def _font(size: int):
     return ImageFont.load_default(size=size)
 
 
+def _fits(d, lines: list, font, width: int) -> bool:
+    return all(d.textlength(x, font=font) <= width for x in lines)
+
+
 def _fit(d, text: str, width: int, max_lines: int, big: int, small: int, step: int = 4):
-    """The largest font size, from big down to small, at which the text fits in max_lines lines."""
+    """The largest font size, from big down to small, at which the text fits in max_lines lines, every line inside
+    the width (1.9.1: one long word, like "7,000mAh", ran off the card on 7 Dec 2026; a word too long even at the
+    smallest size makes the size smaller still)."""
     for fs in range(big, small - 1, -step):
         lines = _wrap(d, text, _font(fs), width)
-        if len(lines) <= max_lines:
+        if len(lines) <= max_lines and _fits(d, lines, _font(fs), width):
             return _font(fs), fs, lines
+    while small > 16 and not _fits(d, _wrap(d, text, _font(small), width), _font(small), width):
+        small -= 2
     lines = _wrap(d, text, _font(small), width)
     if len(lines) > max_lines:
         lines = lines[:max_lines]
@@ -424,7 +432,7 @@ def post(spec: dict) -> str:
     w, h = (int(x) for x in (spec.get("size") or INSTAGRAM))
     look = spec.get("layout") if spec.get("layout") in LOOKS else "text"
     photo = None
-    if spec.get("photo") and look != "text":
+    if spec.get("photo"):                   # 1.9.1: the text look too sits on a photo when there is one
         try:
             with Image.open(spec["photo"]) as p:
                 photo = p.convert("RGB")
@@ -531,17 +539,22 @@ def post(spec: dict) -> str:
             ((70, 46), 3, 34, 2), ((60, 40), 3, 32, 2), ((50, 34), 3, 30, 2), ((44, 30), 3, 28, 1)])
         block_top = block_bottom - height
         number = str(spec.get("number") or big)
-        nf, ns, _ = _fit(d, number, width, 1, 230, 80, step=10)
+        nf, ns, _ = _fit(d, number, width - 8, 1, 230, 80, step=10)
         ny = max(top, block_top - int(ns * 1.15) - 30)
         d.text((m, ny), number, font=nf, fill=c["accent"], stroke_width=3, stroke_fill=c["accent"])
         _draw_rows(d, rows, m, block_top, on_photo if photo is not None else on_panel)
     else:
-        img = Image.new("RGB", (w, h), c["bg"])
+        if photo is not None:           # 1.9.1, his word, 7 Dec 2026: "there is no background image, you could do better"
+            img = Image.blend(_cover(photo, w, h).filter(ImageFilter.GaussianBlur(14)), Image.new("RGB", (w, h), c["bg"]),
+                              0.62)
+        else:
+            img = Image.new("RGB", (w, h), c["bg"])
         d = ImageDraw.Draw(img)
-        top = _label(d, m, m, spec.get("label", ""), c, False) + 50
+        top = _label(d, m, m, spec.get("label", ""), c, photo is not None) + 50
         rows, height = _fit_block(d, big, small, width, block_bottom - top, [
             ((100, 60), 5, 42, 3), ((84, 50), 5, 38, 3), ((70, 44), 6, 34, 3), ((58, 36), 6, 30, 3)])
-        _draw_rows(d, rows, m, top + max(0, round((block_bottom - top - height) * 0.35)), on_panel)
+        _draw_rows(d, rows, m, top + max(0, round((block_bottom - top - height) * 0.35)),
+                   on_photo if photo is not None else on_panel)
     _footer(d, str(spec.get("footer") or ""), m, bottom, room, c["accent"])
     if mark:
         _mark(img, mark, mark_size, mark_gap)
@@ -608,7 +621,50 @@ def _small(spec: dict) -> str:
     return spec["out"]
 
 
+def closest(settings, target: str, among: list) -> int | None:
+    """Which of the pictures `among` is the same as `target` (the copy Telegram gives back when he replies to a card:
+    smaller, recompressed): its index, or None. Like render(): Pillow here, else Vidur's own Python."""
+    spec = {"match": str(target), "among": [str(x) for x in among]}
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        try:
+            got = _match(spec)
+        except (OSError, ValueError):
+            return None
+        return got if got >= 0 else None
+    py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
+    if not py.is_file():
+        return None
+    r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
+                       cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=60)
+    out = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+    return int(out) if r.returncode == 0 and out.isdigit() else None
+
+
+def _match(spec: dict) -> int:
+    from PIL import Image, ImageChops, ImageStat
+    with Image.open(spec["match"]) as t:
+        a = t.convert("RGB").resize((24, 24))
+    best, score = -1, 99.0
+    for i, path in enumerate(spec.get("among") or []):
+        try:
+            with Image.open(path) as x:
+                b = x.convert("RGB").resize((24, 24))
+        except OSError:
+            continue
+        means = ImageStat.Stat(ImageChops.difference(a, b)).mean
+        diff = sum(means) / len(means)
+        if diff < score:
+            best, score = i, diff
+    return best if score < 14 else -1
+
+
 def _draw_spec(s: dict) -> str:
+    if s.get("match"):
+        return str(_match(s))
     if s.get("shrink"):
         return _small(s)
     s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}

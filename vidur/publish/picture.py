@@ -173,8 +173,10 @@ def _get(url: str, headers: dict, timeout: int, tries: int = 1, sleep=None):
             (sleep or time.sleep)(WAIT)
 
 
-def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
-    """The backdrop and poster of the film or series (or a person's photo) the story is about, as (url, credit, by)."""
+def from_tmdb(key: str, subject: str, kind: str, avoid=()) -> list[tuple[str, str]]:
+    """The backdrop and poster of the film or series (or a person's photo) the story is about, as (url, credit, by).
+    When its main backdrop was used lately (`avoid`), its other backdrops come first (1.9.1, his word, 7 Dec 2026:
+    "you are using same image for all doomsday related post")."""
     path = {"movie": "search/movie", "tv": "search/tv", "person": "search/person"}.get(kind, "search/multi")
     ask = {"query": subject, "include_adult": "false", "language": "en-US"}
     headers = {"Accept": "application/json"}
@@ -195,9 +197,28 @@ def from_tmdb(key: str, subject: str, kind: str) -> list[tuple[str, str]]:
             out.append((TMDB_IMG + "original" + x["backdrop_path"], f"TMDB · {name}", "TMDB"))   # 1920 or more: the full-photo look fits
         if x.get("poster_path"):
             out.append((TMDB_IMG + "w780" + x["poster_path"], f"TMDB · {name} (poster)", "TMDB"))
+        if out and avoid and any(u in avoid for u, _, _ in out) and media in ("movie", "tv") and x.get("id"):
+            out = [*_more_backdrops(key, headers, media, x["id"], name, avoid), *out]
         if out:
             return out
     return []
+
+
+def _more_backdrops(key: str, headers: dict, media: str, tmdb_id, name: str, avoid) -> list[tuple[str, str, str]]:
+    """The film's or series' other backdrops on TMDB (the ones with no words on them first), not used lately."""
+    ask = {"include_image_language": "null,en"}
+    if not key.startswith("eyJ"):
+        ask["api_key"] = key
+    try:
+        r = _get(f"{TMDB}/{media}/{tmdb_id}/images?{urllib.parse.urlencode(ask)}", headers, 15, TRIES)
+    except net.NetError:
+        return []
+    if r.status != 200:
+        return []
+    shots = sorted((b for b in (r.json().get("backdrops") or []) if b.get("file_path")),
+                   key=lambda b: (b.get("iso_639_1") is not None, -(b.get("vote_average") or 0)))
+    urls = [TMDB_IMG + "original" + b["file_path"] for b in shots]
+    return [(u, f"TMDB · {name}", "TMDB") for u in urls if u not in avoid][:6]
 
 
 def from_steam(subject: str) -> list[tuple[str, str]]:
@@ -213,7 +234,7 @@ def from_steam(subject: str) -> list[tuple[str, str]]:
         data = ((d.json().get(str(app)) or {}).get("data") or {}) if d.status == 200 else {}
         by = next((str(x) for x in data.get("publishers") or [] if str(x).strip()), "") or "Steam"
         out = [(f"{STEAM_CDN}{app}/library_hero.jpg", f"Steam · {name}", by)]
-        out += [(s["path_full"], f"Steam · {name}", by) for s in (data.get("screenshots") or [])[:2] if s.get("path_full")]
+        out += [(s["path_full"], f"Steam · {name}", by) for s in (data.get("screenshots") or [])[:5] if s.get("path_full")]
         return out
     return []
 
@@ -324,11 +345,13 @@ def download(url: str, tries: int = 1) -> tuple[bytes, tuple[int, int]] | None:
 
 
 def find(settings, home, answer: dict, story: dict, results: list[dict], images: list, stem: str,
-         environ: dict | None = None, order: tuple | list | None = None) -> dict | None:
+         environ: dict | None = None, order: tuple | list | None = None, avoid=()) -> dict | None:
     """Find and download the post's photo. Returns {"path", "credit", "by", "url", "size", "source"}, or None (the post
     then gets the text card). A wide picture wins (1.8.4): a tall one waits while the other pictures are tried, and
     with two different tall ones the second comes as "second" (they go side by side). `answer` is the AI's: its
-    "subject" and "subject_kind" name what the story is about, and "project" a project of his for the repo source. `order`: the sources to try (default instagram.posts.picture_from)."""
+    "subject" and "subject_kind" name what the story is about, and "project" a project of his for the repo source. `order`: the sources to try (default instagram.posts.picture_from). `avoid`: pictures
+    used lately (their addresses), never picked again (1.9.1)."""
+    avoid = set(avoid or ())
     subject = " ".join(str(answer.get("subject") or "").split())[:80]
     kind = str(answer.get("subject_kind") or "other").lower()
     kind = kind if kind in KINDS else "other"
@@ -340,7 +363,7 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
         try:
             if source == "tmdb":
                 key = tmdb_key(settings, environ) if subject and kind in ("movie", "tv", "person") else ""
-                found = from_tmdb(key, subject, kind) if key else []
+                found = from_tmdb(key, subject, kind, avoid) if key else []
             elif source == "steam":
                 found = from_steam(subject) if subject and kind == "game" else []
             elif source == "repo":
@@ -352,7 +375,7 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
         except (net.NetError, ValueError, KeyError, TypeError, AttributeError):
             continue
         for url, credit, by in found:
-            if url in seen or tries >= MAX_TRIES:
+            if url in seen or url in avoid or tries >= MAX_TRIES:
                 continue
             seen.add(url)
             tries += 1

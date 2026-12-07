@@ -881,6 +881,34 @@ edit the picture."
   else the repo's owner; the one commit is amended with `--reset-author`, so the old name goes at the next picture. No
   key or password: the push still uses the server's deploy key, and the name is only a label.
 
+### 3.15 Version 1.9.1 (7 Dec 2026): change a post from the chat, never "I can't"
+
+On 7 Dec morning he replied to two preview cards: the Gaming Things one had "7,000mAh" running off the right edge and
+no photo behind it, the ALL THINGS one used the same Avengers picture as two days before. Vidur answered "I can't
+generate or save image files", sent HTML to screenshot, and ended with "I only write text and set reminders". His word:
+"Vidur can make new post, I am sure. Then why Vidur cannot modify that earlier post in a way I want? … I don't want
+anything like I don't have necessary tools for that … I want that bot to react as this Claude window is reacting".
+
+- **A post changed from the chat** (`vidur_instagram_edit`, `igpost.edit`): his words go to the AI with the post as it
+  is and the sources it was made from (`ig_posts.made`, database layout 25); it changes what he asked and keeps the
+  rest, with the same rules and checks as a new post (words that fail keep the old ones, and he is told). A new picture
+  when he asks for one (an image search of the subject, never a picture used lately), else the same picture fetched
+  again; the look he asks for, if any. The same draft is drawn again, put online again, timed again (its own time, or
+  an hour from now when that has passed, even after a Skip) and its preview card comes again with Post now and Skip.
+- **Which post:** its number; else the card he replied to (Hermes keeps the picture in its cache; `card.closest`
+  matches it to the posts' own pictures; the tool reads only Hermes' cache folder); else the only one waiting; else
+  it asks which.
+- **Text never runs off the card** (`card._fit`): every line must fit the width; a word too long even at the smallest
+  size gets smaller still.
+- **A photo behind every card** (`igpost._picture`): no real picture of the story means a calm photo of its world (the
+  AI's `background` words, else the account's topic; free photo sites first, `writer._background`), with the words over
+  it (the `number` or `text` look, now drawn over a softened photo).
+- **No picture twice in two weeks** (`igpost.used_pictures`, `picture.find(avoid=…)`): a film whose main backdrop was
+  used gets its other TMDB backdrops (the ones with no words first); a game gives up to five Steam screenshots.
+- **Never "I can't"** (persona 2.8): the AI uses its tools; a request no tool can do goes to `vidur_wish`, which notes it
+  in `~/.hermes/vidur/wishes.md` for the next update (Claude Code reads it at the start of each Vidur chat), and he is
+  told in one line. The Telegram chat still has no terminal or files: what it can do is what Vidur's tools allow.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

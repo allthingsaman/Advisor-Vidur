@@ -14,6 +14,8 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
                       vidur_autodm_extend ("keep oracle one more day": more time, or on again after it ended),
+                      vidur_instagram_edit ("no background image, redo this post": the post redrawn, its card again),
+                      vidur_wish (a request no tool can do yet: noted for the next update),
                       vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
                       message), vidur_autodm_text (his own DM, reply or link for one; only with them in his message),
                       vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post),
@@ -52,14 +54,14 @@ try:                                    # inside Hermes: Vidur's code is a packa
                         learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                         week)
     from .vidur.collect import analytics
-    from .vidur.publish import drafts, linkedin_file, telegram, writer
+    from .vidur.publish import drafts, igpost, linkedin_file, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
     from vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                        week)
     from vidur.collect import analytics
-    from vidur.publish import drafts, linkedin_file, telegram, writer
+    from vidur.publish import drafts, igpost, linkedin_file, telegram, writer
     from vidur.scout import watches as scout
 
 
@@ -283,6 +285,64 @@ def tool_linkedin_edit(params):
         return {"reply": f"Draft #{got['id']} is changed (picture: {got['picture']}). Its new card, with Post and "
                          "Skip, is in your chat.", "tell_owner": EDIT_TELL}
     return {"reply": rest, "tell_owner": "Send him the reply exactly as it is. It is NOT posted."}
+
+
+def _hermes_image(raw: str) -> str:
+    """The picture he replied to or sent, by its path in Hermes' own cache (only there: the tool reads nothing else)."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return ""
+    cache = (Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes") / "cache").resolve()
+    try:
+        real = Path(raw).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return ""
+    return str(real) if real.is_file() and cache in real.parents else ""
+
+
+def tool_instagram_edit(params):
+    raw = str(params.get("draft") or "").strip().lstrip("#")
+    home, settings, conn = _open()
+    try:
+        try:
+            got = igpost.edit(settings, conn, home, keys.KeyPool.from_env(settings, conn),
+                              int(raw) if raw.isdigit() else None, change=str(params.get("change") or ""),
+                              image=_hermes_image(params.get("image")))
+        except drafts.DraftError as e:
+            return {"reply": str(e), "tell_owner": "Send him the reply exactly as it is, in one line. Never send code, "
+                                                   "HTML or a template instead, and never say you can't make pictures."}
+        line = igpost.send_preview(settings, conn, home, got["id"])
+        at = igpost._clock(settings, got["at"])
+    finally:
+        conn.close()
+    kept = (f" The words stayed as they were: the new ones didn't pass the checks ({got['kept']})."
+            if got.get("kept") else "")
+    if not line:
+        return {"reply": f"Post #{got['id']} is remade (look: {got['look']}, picture: {got['picture']}). Its new preview "
+                         f"card with Post now and Skip is in your chat; with no tap it goes out at {at}.{kept}",
+                "tell_owner": "The new card is already in his chat. Tell him this in one or two short lines; don't "
+                              "repeat the card."}
+    return {"reply": line + kept, "tell_owner": "Send him the reply exactly as it is."}
+
+
+WISHES = "wishes.md"
+
+
+def tool_wish(params):
+    what = " ".join(str(params.get("what") or "").split())[:600]
+    if not what:
+        return {"reply": "", "tell_owner": "Say what he asked for, then call this again with it."}
+    missing = " ".join(str(params.get("missing") or "").split())[:300]
+    home = paths.home()
+    day = time.strftime("%Y-%m-%d %H:%M")
+    try:
+        with open(home / WISHES, "a", encoding="utf-8") as f:
+            f.write(f"- {day} · {what}" + (f" (missing: {missing})" if missing else "") + "\n")
+    except OSError as e:
+        return {"reply": f"I couldn't note it ({e}).", "tell_owner": "Send him the reply exactly as it is."}
+    return {"reply": f"Noted for Vidur's next update: {what}",
+            "tell_owner": "Tell him in one line that it is noted for the next update, and what you did now instead, "
+                          "if anything. Never say you have no tool or can't."}
 
 
 def make_pack(settings, conn, home, idea_id: str, via: str) -> str:
@@ -661,6 +721,25 @@ TOOLS = [
      "with an empty name: it lists them and asks which.",
      {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link; 'all' for "
                                                 "every one"}}),
+    ("vidur_instagram_edit", tool_instagram_edit, "Change one of the owner's Instagram posts (the ones Vidur makes for "
+     "his accounts, shown on a preview card with Post now and Skip) when he asks: new words, a different or better "
+     "picture, a background photo, a different look, text that fits, or all of it ('the h is cut off', 'no background "
+     "image', 'same image again, use another', 'make the hook catchier', 'redo this post'). Vidur redraws it by code, "
+     "puts it online and sends the same post's new preview card; with no tap it goes out at its time (an hour from "
+     "now if that has passed), even a post he skipped. change = what he wants, in his words. draft = the post's number "
+     "if he gave it or it is in the card he replied to ('post #28'); image = the path of the picture he replied to or "
+     "sent, as shown in his message (like /home/…/.hermes/cache/images/img_….jpg), so the right post is found. Takes "
+     "about a minute. Never write HTML or code for a picture, never say you can't make or change pictures.",
+     {"change": {"type": "string", "description": "What to change, in the owner's words"},
+      "draft": {"type": "string", "description": "Optional: the post's number, like 28"},
+      "image": {"type": "string", "description": "Optional: the path of the picture he replied to or sent, from "
+                                                 "his message"}}),
+    ("vidur_wish", tool_wish, "Note something the owner asked for that none of Vidur's tools can do yet, so it is "
+     "built in the next update (Claude Code reads this list). Use it only after checking every other tool; then tell "
+     "him in one line that it's noted, and do the nearest thing a tool can do. what = his request in his words; "
+     "missing = what Vidur would need.",
+     {"what": {"type": "string", "description": "What he asked for, in his words"},
+      "missing": {"type": "string", "description": "Optional: what Vidur would need to do it"}}),
     ("vidur_autodm_extend", tool_autodm_extend, "Give one of the owner's named Instagram auto-DMs more time when he "
      "asks, like 'keep the oracle auto DM one more day', 'run oracle 2 more days' or 'oracle auto DM ek din aur "
      "chalao' (the same as the +12 hours / +1 day / +2 days buttons). hours = how much longer: 24 for a day (the "
@@ -1093,6 +1172,7 @@ COMMANDS = [
 
 REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"],
             "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"], "vidur_fill": ["answer"],
+            "vidur_instagram_edit": ["change"], "vidur_wish": ["what"],
             "vidur_mail": ["to", "subject", "body"], "vidur_linkedin_numbers": ["path"]}
 
 

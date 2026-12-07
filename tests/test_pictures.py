@@ -143,7 +143,7 @@ class Sources(Base):
         self.net.on("api.themoviedb.org/3/search/tv", status=401, body={"status_message": "Invalid API key"})
         self.assertEqual(picture.from_tmdb(TMDB_V3, "Riverside Town", "tv"), [])
 
-    def test_steam_gives_the_hero_art_then_two_screenshots(self):
+    def test_steam_gives_the_hero_art_then_its_screenshots(self):
         self.net.on("store.steampowered.com/api/storesearch", body={"items": [
             {"id": 111, "name": "Another Game"}, {"id": 4455660, "name": "EMBER CROWN"}]})
         self.net.on("store.steampowered.com/api/appdetails", body={"4455660": {"data": {"publishers": ["Ember Games"], "screenshots": [
@@ -155,7 +155,8 @@ class Sources(Base):
         self.assertEqual(picture.from_steam("Ember Crown")[0][0], picture.STEAM_CDN + "4455660/library_hero.jpg",
                          "the exact name before a longer one")
         self.assertEqual([u for u, _, _ in got], [picture.STEAM_CDN + "4455660/library_hero.jpg",
-                                                  "https://cdn.example/s1.jpg", "https://cdn.example/s2.jpg"])
+                                                  "https://cdn.example/s1.jpg", "https://cdn.example/s2.jpg",
+                                                  "https://cdn.example/s3.jpg"], "up to five: room for variety (1.9.1)")
         self.assertEqual(got[0][1:], ("Steam · EMBER CROWN", "Ember Games"), "the publisher's art is credited to them")
 
     def test_search_pictures_leave_out_social_posts(self):

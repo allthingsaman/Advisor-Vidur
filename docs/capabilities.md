@@ -318,6 +318,11 @@ last 24 hours:
   crop moves toward the faces. A wide picture is picked first; one tall picture fills the square, never with empty sides (your
   word, 6 Dec 2026: "use a landscape image, and if you are using vertical for any reason, use more than one image"). The
   preview card says where the photo came from and which look it is.
+- **Change a post by saying what's wrong (1.9.1,** your word: "why Vidur cannot modify that earlier post in a way I
+  want?"**):** reply to its card ("the text is cut off", "no background image", "same picture again", "make the hook
+  catchier"): Vidur redraws it and sends its new card with Post now and Skip, even for a post you skipped (it then goes
+  out an hour later unless you tap Skip). Text never runs off the card, every card has a photo behind its words (a
+  calm photo of the story's world when there is no real picture), and no picture is used twice in two weeks.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the

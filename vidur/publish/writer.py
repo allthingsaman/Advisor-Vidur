@@ -188,22 +188,25 @@ def wants_plain(idea: str) -> bool:
     return bool(PLAIN_ASK.search(idea or ""))
 
 
-def _background(settings, conn, home, query: str, now: int) -> dict | None:
+def _background(settings, conn, home, query: str, now: int, counter: str = "websearch_day:linkedin",
+                fallback: str = BACKGROUND, avoid=(), stem: str = "") -> dict | None:
     """A calm photo to sit behind a card's words: one web search (the AI's words for the post's world, else a laptop
-    with code), free photo sites first, stock sites with their watermarks never. None when nothing fits."""
+    with code), free photo sites first, stock sites with their watermarks never. None when nothing fits. The Instagram
+    posts use it too (1.9.1), with their own counter and words, and without the pictures used lately."""
     import urllib.parse
     asked = " ".join(str(query or "").split())[:100]
-    for q in dict.fromkeys(x for x in (asked, BACKGROUND) if x):
+    for q in dict.fromkeys(x for x in (asked, fallback) if x):
         try:
             _, images, _ = websearch.search_full(settings, conn, q + " photo", SUBJECT_SEARCHES, now,
-                                                 counter="websearch_day:linkedin", images=True)
+                                                 counter=counter, images=True)
         except Exception:
             images = []
         hosts = [(u, (urllib.parse.urlsplit(u).hostname or "").lower()) for u in images if isinstance(u, str)]
         usable = [u for u, host in hosts if not STOCK_MARKS.search(host)]
         usable.sort(key=lambda u: not FREE_PHOTOS.search((urllib.parse.urlsplit(u).hostname or "").lower()))
         try:
-            photo = picture.find(settings, home, {}, {"url": ""}, [], usable, f"linkedin-bg-{now}", order=("search",))
+            photo = picture.find(settings, home, {}, {"url": ""}, [], usable, stem or f"linkedin-bg-{now}",
+                                 order=("search",), avoid=avoid)
         except Exception:
             photo = None
         if photo:
