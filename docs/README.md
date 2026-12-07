@@ -6,7 +6,11 @@ He's named after Vidura, the counsellor in the Mahabharata who told the king the
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Version 1.9.2 (7 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.9.2 puts a
+*Version 1.10.0 (7 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.10.0
+gives the Instagram posts new 4:5 cards in the owner's own order of looks, colours taken from each photo that always
+read, faces found first so no head is cut or covered, a check that never uses the same picture twice (even at another
+size or cut), the source on the card and under the caption, an AI that picks the better of two drawings, and hooks from
+research on what grows a news page. 1.9.2 puts a
 critic in front of every Instagram post (it looks, finds what is weak and draws the post again), uses the whole square, chooses
 from many pictures of the story's own subject, and keeps the owner's feedback as rules for every post after. 1.9.1 lets
 him change an Instagram post from the chat, keeps text inside the card with a photo behind it, and never repeats a

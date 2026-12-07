@@ -335,6 +335,23 @@ last 24 hours:
 - **Your feedback stays (1.9.2):** what you say about how all your posts should look is kept as your Instagram rules
   (`/rule instagram: …`, or said in the chat; a change you ask for keeps its lesson by itself), and every post reads
   them with your style card.
+- **New cards in your order (1.10.0,** your word: "template number 2, then template number 1 and 3 … then template
+  number 4"**):** 4:5 cards, 1080 x 1350. The photo edge to edge with a second photo in its corner first, then a framed
+  photo (with or without a second one), then two photos side by side (first for a phone); never one photo above
+  another, never words without a picture. Colours come from each post's own photo, so the posts don't all look alike,
+  and every word is checked against what is behind it ("pink is not readable").
+- **No head cut, never the same picture (1.10.0,** your words: "the head of the Doctor Doom is being cut out"; "you
+  used same image for all the doomsday post"**):** faces are found first (OpenCV, then the AI for masks and drawn
+  characters) and kept whole and uncovered; code checks every drawing, the AI picks the better of the two best and
+  reviews it. Every picture is checked against those used in the last 90 days, even another size, crop or colour of it.
+- **The source, always (1.10.0,** your word: "like Google News"**):** in small letters at the bottom left of the card and
+  as "Source: …" under the caption (Google News when the story names no site); fan art is credited.
+- **Hooks that grow a page (1.10.0,** your word: "I want you to have that knowledge yourself"**):** the research found
+  that a plain statement with a name or a number beats a question on the picture, and that Instagram shows posts
+  asking for tags or ratings to fewer people. So the hooks are a number or record, what changes for fans, a first, a
+  this-or-that with both numbers, a fact whose why the caption tells; a question like "Is Salman Khan's stardom over?"
+  is the trial kind, about one post in six. The caption ends with a fresh open question. What Vidur learnt is on his
+  server as a playbook card the writer reads.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the

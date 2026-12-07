@@ -950,12 +950,72 @@ so what code can measure is never left to it.
   `vidur_learn` with place instagram (waits for his yes), and the lesson of a change he asks for: `vidur_instagram_edit`'s
   AI writes one general sentence when his words say how all posts should be, and `learn.add_lesson` keeps it on at once
   with his own words after it (at most 15 such lessons, never two alike). `igpost.taught()` puts his style card
-  (`cards/instagram-style.md`, now with his 7 Dec rules and the critic's checklist, up to 6,000 characters) and these
+  (`cards/instagram-style.md`, now with his 7 Dec rules and the critic's checklist, up to 6,000 characters; 10,000 since 1.10.0) and these
   rules into the writer's, the editor's and the critic's prompts. Persona 2.9 tells the chat AI to save his general
   Instagram feedback this way.
 - **A change asks for the picture it means** (`EDIT_SYSTEM`): `picture` keep, new or more (more: his picture stays and
   the best new one goes beside it); a post made before 1.9.2 gets its `subject` named by the AI, so the film's own
   pictures are searched; a post made before 1.9.1 gets its source from Vidur's news table (never Google News' address).
+
+### 3.17 Version 1.10.0 (7 Dec 2026): new cards, no head cut, never the same picture, hooks from research
+
+On 7 Dec he looked at five card templates and ranked them: "template number 2, then template number 1 and 3, which is
+equally good, then template number 4"; never "two photo above and below" ("the face or the main content would cut");
+never words alone ("there is no image to show"); for a phone "the two photos which is side by side is looks more good".
+His other words that day: "pink is not readable when you write @at.gamingthings above"; "don't attach a single color to
+the channel … just have a knowledge about which combination of colors looks better"; "switch to the taller 4:5 size";
+"you used same image for all the doomsday post"; "the head of the Doctor Doom is being cut out … if you have any way to
+found this problem prior before you send to AI, then that's well and good"; "pass it to a AI to review first, then
+only post it"; "You could write sources in caption, like Google News"; "you can credit the artist"; "go research first
+which kind of hooks is mainly working on Instagram … I want you to have that knowledge yourself". The research behind
+this build: `private/reports/Instagram news card design and engagement.md` and
+`private/reports/Viral Instagram content for news pages.md`.
+
+- **The cards** (`vidur/publish/design.py`, spec `"kit": 2`, drawn where Pillow is, like every card): 4:5, 1080 x 1350,
+  Montserrat (shipped in `vidur/publish/fonts/` with its free licence). The looks, his order first: `corner` (the photo
+  edge to edge at the top, fading into the card's colour, a second photo in a corner), `inset` (a framed photo on its
+  own blurred copy, a second photo in its corner), `split` (the corner look with one photo), `framed`, `pair` (two
+  photos side by side), `photo` (the words over the photo, only where no face is under them) and `text` (no photo at
+  all, the last resort). Each card notes next to itself what code measured: the space used, words cut, every word's
+  contrast, heads cut, faces covered, the colour used.
+- **Colours from each photo** (`vidur/publish/colour.py`): the photo's most colourful real colour (never skin, grey,
+  black or white), lifted to a lively tone; a photo with none gets a colour opposite its main tint from a small set.
+  Coloured boxes (the account's name, the fact pills) carry white words and are darkened until those words read; one
+  to three headline words (the writer's `highlight`, else its number) take a pale tint. Every word passes both the WCAG
+  ratio and the APCA lightness contrast for its role, measured against the hardest pixel behind it.
+- **No head cut, no face covered**: the faces come first from OpenCV's face finder (YuNet, `models/` in Vidur's data
+  folder), and the AI that sees pictures adds what it misses (a mask, a drawn character) and the main subject
+  (`picture.subjects`). Every crop keeps the faces whole with room above the head; the second photo goes to a corner
+  away from them; code counts any face cut by a photo's edge or under a word, a box or the second photo.
+- **The draw loop** (`igpost._draw`, `_options`): the options in his order (the last post's look behind the others of
+  its rank; two tall product pictures side by side first), drawn one by one; code's checks first (`critic.measured`:
+  empty space, words cut, hard to read, head cut, words on a face); the first two that pass go to the AI side by side,
+  asked twice with the order swapped (`critic.better`: an AI tends to pick the first); the one it prefers both times is
+  reviewed whole (`critic.review`, which may also name a head cut), then the other, then the next one that passes, with
+  another picture when the critic asks for one. Five drawings and three reviews at most; the best is kept.
+- **Never the same picture** (`igpost.fresh`, `vidur/publish/vision.py`): every picture found gets fingerprints (a
+  perceptual hash of the whole, of its middle and of its mirror image); one within 10 bits of a picture used in the
+  last 90 days (or of another in the same set) is dropped: a copy at another size or quality, a little crop, a mirror
+  image. A nearly plain picture is never matched (every plain picture has the same fingerprint). A re-cut of a used
+  picture of the same subject (another crop or colour of the same key art: the two Doomsday files were 30 bits apart)
+  is found by OpenCV's feature match with a geometry check (25 matches that agree). Each post keeps small copies of
+  its pictures for 40 days (`out/instagram/used/`) and their fingerprints in `ig_posts.made`. More searches for the
+  subject (`SUBJECT_ASKS`: character posters, concept art, fan art, press renders), so there is enough to choose from.
+- **The source**: on the card in small letters at the bottom left ("Source: <publisher> · 7 Dec 2026"; Google News when
+  the story names none with Latin letters) and under the caption (`Source: …`, or `Source: Google News`). Fan art from
+  ArtStation, DeviantArt, Reddit or Pinterest is credited as `Fan art: <site>`. The rupee sign stays on the cards.
+- **Hooks from the research** (`WRITE_SYSTEM`, `hooked`, `cards/instagram-playbook.md`): a plain statement with the name
+  or a number first beat a question on the picture in large tests, and Instagram shows posts that ask for tags, a
+  comment word or a rating to fewer people. The hook kinds are now number, change, first, versus, gap and question (the
+  trial kind, and the only form for a strong opinion); "tag" and "rate" went. Code takes "!" off the picture, swaps a
+  bait line at the caption's end ("tag a friend", "rate it out of 10", "comment YES") for an open question, and varies
+  the closing question. The playbook card (what makes a news post grow: sends, saves, the caption's first line, words
+  to avoid) goes to the writer and the editor after his style card; his style card wins. Three hashtags asked for.
+- **His rules on the server**: the style card (`cards/instagram-style.md`, up to 10,000 characters now) has his 7 Dec
+  words: his template order, any colours that read, never the same picture, the source, no head cut, the new critic.
+  His Instagram rule 4 is his template order.
+- **Vidur's own Python on the server** got OpenCV (`opencv-python-headless`) and numpy, installed with uv; the server's
+  system Python still has no Pillow, so every drawing and picture check runs in Vidur's Python (`card.helper`).
 
 ## 4. Three ways Vidur's code gets called
 
