@@ -36,7 +36,10 @@ TRIES = 3                         # TMDB from the free server drops about 1 call
 WAIT = 1.5                        # seconds between tries
 # Picture servers that belong to a site with another name: credited to the site.
 CDN_NAMES = {"media-amazon.com": "IMDb", "ssl-images-amazon.com": "IMDb", "ytimg.com": "YouTube",
-             "steamstatic.com": "Steam", "tmdb.org": "TMDB"}
+             "steamstatic.com": "Steam", "tmdb.org": "TMDB", "artstation.com": "ArtStation",
+             "wixmp.com": "DeviantArt", "deviantart.net": "DeviantArt", "deviantart.com": "DeviantArt",
+             "redd.it": "Reddit", "redditmedia.com": "Reddit", "pinimg.com": "Pinterest"}
+ART_SITES = ("ArtStation", "DeviantArt", "Reddit", "Pinterest")   # fan art: credited as "Fan art: <site>" (1.10.0)
 TMDB = "https://api.themoviedb.org/3"
 TMDB_IMG = "https://image.tmdb.org/t/p/"
 TMDB_KEY = "TMDB_API_KEY"
@@ -418,7 +421,7 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
 
 
 POOL = 8                          # pictures gathered for one Instagram post, for the AI to choose from (1.9.2)
-POOL_TRIES = 12                   # downloads tried for them, at most
+POOL_TRIES = 16                   # downloads tried for them, at most (1.10.0: some are dropped as used before)
 PER_SOURCE = 4                    # from one source, at most, so the choice has variety
 
 
@@ -485,10 +488,39 @@ SEE_PROMPT = ("Find every face in this picture (people, and drawn or animated ch
               "\"faces\": [] when there is none.")
 
 
+def _one_face(a, b) -> bool:
+    """Two boxes of the same face: their overlap is most of the smaller one."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    small = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])) or 1e-9
+    return w > 0 and h > 0 and w * h / small > 0.4
+
+
 def subjects(settings, pool, home, path: str) -> dict | None:
-    """Where the faces and the main subject are in the picture (1.9.0): {"faces": [boxes], "subject": box or None},
-    each box [x0, y0, x1, y1] as fractions of the picture. Asked once of the AI that sees pictures (NVIDIA), on a
-    small copy. None when no AI could look: the post then keeps its words off the picture."""
+    """Where the faces and the main subject are in the picture: {"faces": [boxes], "subject": box or None}, each box
+    [x0, y0, x1, y1] as fractions of the picture. Since 1.10.0 the faces of people come from OpenCV's face finder
+    (YuNet, exact boxes; his word, 7 Dec 2026: "the head of the Doctor Doom is being cut out"), when Vidur's Python
+    has it and its model file is in models/; the AI that sees pictures adds the faces it misses (a mask, a drawn or
+    animated character) and the main subject. None when neither could look: the post then keeps its words off the
+    picture."""
+    from . import card, vision
+    exact = None
+    if home:
+        try:
+            exact = card.helper(settings, {"vision": "faces", "path": str(path),
+                                           "model": str(Path(home) / "models" / vision.YUNET)}, timeout=60)
+        except Exception:
+            exact = None
+    exact = [b for b in exact if isinstance(b, list) and len(b) == 4] if isinstance(exact, list) else None
+    seen = _subjects_ai(settings, pool, home, path)
+    if exact is None:
+        return seen
+    more = [b for b in (seen or {}).get("faces") or [] if not any(_one_face(b, e) for e in exact)]
+    return {"faces": (exact + more)[:12], "subject": (seen or {}).get("subject")}
+
+
+def _subjects_ai(settings, pool, home, path: str) -> dict | None:
+    """The faces and the main subject, as the AI that sees pictures (NVIDIA) finds them on a small copy (1.9.0)."""
     import json
     from .. import ai
     from . import card

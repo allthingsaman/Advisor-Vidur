@@ -815,13 +815,52 @@ def _match(spec: dict) -> int:
     return best if score < 14 else -1
 
 
+def helper(settings, spec: dict, timeout: int = 120):
+    """Run one job of design.py or vision.py (spec "kit": 2, or "vision": the job) where Pillow is: here, else in
+    Vidur's own Python. Returns what the job returns (vision's answer as JSON, read back), or None when it couldn't
+    run."""
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        try:
+            got = _draw_spec(spec)
+        except (OSError, ValueError):
+            return None
+        return json.loads(got) if spec.get("vision") else got
+    py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
+    if not py.is_file():
+        return None
+    try:
+        r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
+                           cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None
+    out = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+    if r.returncode != 0 or not out:
+        return None
+    if spec.get("vision"):
+        try:
+            return json.loads(out)
+        except ValueError:
+            return None
+    return out
+
+
 def _draw_spec(s: dict) -> str:
+    if s.get("vision"):                          # 1.10.0: fingerprints, re-cuts, faces, A/B sheets (vision.py)
+        from . import vision
+        return json.dumps(vision.run(s))
     if s.get("match"):
         return str(_match(s))
     if s.get("shrink"):
         return _small(s)
     if s.get("sheet"):
         return _sheet(s)
+    if s.get("kit") == 2:                        # the Instagram cards since 1.10.0 (design.py)
+        from . import design
+        return design.post(s)
     s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
     if s.get("layout") and s.get("points"):
         s["points"] = [drawable(str(x)) for x in s["points"]]

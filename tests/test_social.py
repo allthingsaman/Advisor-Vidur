@@ -118,10 +118,13 @@ class Social(Base):
         looked.start()
         self.addCleanup(looked.stop)
 
-    def critic_see(self, settings, pool, home, path, prompt, max_out=400):
+    def critic_see(self, settings, pool, home, path, prompt, max_out=400, most=768):
         self.critic_asked.append(prompt)
         if "numbered pictures" in prompt:
             return self.critic_said.get("sheet")
+        if "Two versions, A and B" in prompt:          # 1.10.0: which of two drawings (asked twice, swapped)
+            said = self.critic_said.get("better") or []
+            return said.pop(0) if said else None
         said = self.critic_said.get("review") or []
         return said.pop(0) if len(said) > 1 else (said[0] if said else None)
 
@@ -218,10 +221,11 @@ class Making(Social):
         self.assertEqual(d["card_ref"], "111:501", "where the preview card is, for later")
         from PIL import Image
         with Image.open(d["image"]) as img:
-            self.assertEqual((img.size, img.format), ((1080, 1080), "JPEG"), "square (1.2.0)")
+            self.assertEqual((img.size, img.format), ((1080, 1350), "JPEG"), "4:5 (1.10.0, his yes, 7 Dec 2026)")
         p = self.conn.execute("SELECT * FROM ig_posts WHERE draft_id = 1").fetchone()
         self.assertEqual((p["kind"], p["story"], p["slot_at"]), ("launch", STORY, SLOT))
-        self.assertEqual((p["picture"], p["layout"]), ("news.example", "photo"), "the story page's own picture")
+        self.assertEqual((p["picture"], p["layout"]), ("news.example", "split"), "the story page's own picture, "
+                         "edge to edge (one picture: the corner look without its second photo)")
         self.assertEqual(list((self.home / "out" / "instagram" / "photos").iterdir()), [], "only the post is kept")
         self.assertNotIn("instagram.com", " ".join(self.net.urls()), "no one else's post as a picture")
         self.assertTrue(p["image_url"].startswith("https://raw.githubusercontent.com/"))
@@ -229,7 +233,7 @@ class Making(Social):
         self.assertEqual(methods, ["sendPhoto", "sendMessage"], "the picture, then the text with its buttons")
         text = self.tg[1][1]["text"]
         self.assertIn("post #1 goes out at 10:00 AM unless you tap Skip", text)
-        self.assertIn("The picture: news.example · look: photo", text)
+        self.assertIn("The picture: news.example · look: split", text)
         self.assertEqual([b["callback_data"] for b in self.tg[1][1]["reply_markup"]["inline_keyboard"][0]],
                          ["vd:dp:1", "vd:ds:1"])
         self.assertEqual(self.tg[1][1]["reply_markup"]["inline_keyboard"][0][0]["text"], "📤 Post #1 now")

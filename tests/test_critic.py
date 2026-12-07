@@ -193,7 +193,11 @@ class Critic(Social):
         self.plan()
         made = self.made()
         self.assertEqual(made["photo_url"], "https://img.example/stalls.jpg", "the second picture, after the critic")
-        self.assertEqual((made["critic"]["score"], made["critic"]["rounds"], made["critic"]["ok"]), (8, 2, True))
+        self.assertIsNone(made["photo2_url"], "the picture the critic turned down is not beside it either")
+        # 1.10.0: the corner and inset looks of the first picture passed code's checks; the critic turned the first
+        # picture down, so the inset (the same picture) was never reviewed: the other picture was drawn next
+        self.assertEqual([d["look"] for d in made["critic"]["drawings"]], ["corner", "inset", "split"])
+        self.assertEqual((made["critic"]["score"], made["critic"]["rounds"], made["critic"]["ok"]), (8, 3, True))
         reviews = [x for x in self.critic_asked if "strict art director" in x]
         self.assertEqual(len(reviews), 2)
         self.assertIn("use the whole square, never big empty areas", reviews[0], "the critic knows his rules")
@@ -201,18 +205,33 @@ class Critic(Social):
         self.assertEqual(len(list((self.home / "out" / "instagram").glob("*.jpg"))), 1, "only the chosen card is kept")
         self.assertFalse(list((self.home / "out" / "instagram" / "photos").glob("*")), "no picture left behind")
         card_text = igpost.preview_card(self.s, self.conn, self.home, 1).text
-        self.assertIn("Critic: 8/10 after 2 drawings · Clear and full.", card_text, "he sees what the critic thought")
+        self.assertIn("Critic: 8/10 after 3 drawings · Clear and full.", card_text, "he sees what the critic thought")
 
-    def test_empty_space_brings_a_second_picture(self):
+    def test_a_second_picture_goes_in_the_corner_first(self):
         self.photo = jpeg(860, 860)                    # the story's own picture: square, like his phone card
         db.set_meta(self.conn, igpost.LOOKS_META, {"riyacooks": ["split"]})
         self.plan()
         made = self.made()
         p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
-        self.assertEqual(p["layout"], "framed")
-        self.assertEqual(made["photo2_url"], "https://img.example/stalls.jpg", "two pictures side by side")
-        self.assertEqual((made["critic"]["rounds"], made["critic"]["by"]), (2, "code"))
+        self.assertEqual(p["layout"], "corner", "his first choice (7 Dec 2026): template 2")
+        self.assertEqual(made["photo2_url"], "https://img.example/stalls.jpg", "the second picture in its corner")
+        self.assertEqual((made["critic"]["rounds"], made["critic"]["by"]), (2, "code"), "two drawings passed code")
         self.assertGreaterEqual(made["critic"]["filled"], critic.FILL_MIN)
+
+    def test_the_ai_chooses_between_the_two_that_pass(self):
+        self.critic_said = {"better": [{"better": "B"}, {"better": "A"}]}      # B both times, swapped: the inset
+        self.plan()
+        p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
+        self.assertEqual(p["layout"], "inset")
+        asked = [x for x in self.critic_asked if "Two versions, A and B" in x]
+        self.assertEqual(len(asked), 2, "asked twice, the second time swapped")
+        self.assertFalse(list((self.home / "out" / "instagram" / "photos").glob("*")), "no sheet left behind")
+
+    def test_two_answers_that_disagree_keep_his_order(self):
+        self.critic_said = {"better": [{"better": "A"}, {"better": "A"}]}      # always the first: no real choice
+        self.plan()
+        p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
+        self.assertEqual(p["layout"], "corner")
 
     def test_the_best_drawing_is_kept_when_none_passes(self):
         self.critic_said = {"review": [{"score": 6, "problems": ["poor picture"], "fix": "other look"},
@@ -221,6 +240,7 @@ class Critic(Social):
         self.plan()
         made = self.made()
         self.assertEqual((made["critic"]["score"], made["critic"]["rounds"], made["critic"]["ok"]), (6, 3, False))
+        self.assertEqual(len([x for x in self.critic_asked if "strict art director" in x]), igpost.REVIEWS)
         self.assertIn("still weak: poor picture", igpost.preview_card(self.s, self.conn, self.home, 1).text)
 
     def test_searches_for_the_subject_itself(self):
@@ -277,7 +297,7 @@ class Lessons(Social):
         made = self.made()
         self.assertEqual((made["photo_url"], made["photo2_url"]),
                          ("https://img.example/fest.jpg", "https://img2.example/stalls.jpg"))
-        self.assertEqual(got["look"], "framed")
+        self.assertEqual(got["look"], "corner", "his picture edge to edge, the new one in its corner")
         self.assertEqual(got["lesson"], "")
         self.assertEqual(learn.rules(self.conn, "instagram"), [], "a one-off change keeps no rule")
 
@@ -292,9 +312,11 @@ class Lessons(Social):
         self.edited = {**self.edited, "picture": "more", "picture_search": "Delhi food festival stalls", "lesson": ""}
         got = self.edit(change="use more than one picture")
         made = self.made()
-        self.assertEqual((made["photo_url"], made["photo2_url"]),
-                         ("https://img.example/fest.jpg", "https://img3.example/b.jpg"), "another second picture")
-        self.assertEqual((got["look"], got["critic"]["rounds"]), ("framed", 2))
+        self.assertEqual(made["photo_url"], "https://img.example/fest.jpg")
+        self.assertIn(made["photo2_url"], ("https://img2.example/a.jpg", "https://img3.example/b.jpg"),
+                      "always two pictures")
+        self.assertEqual((got["look"], got["critic"]["rounds"]), ("inset", 2), "the critic asked for another look")
+        self.assertTrue(all(d["two"] for d in got["critic"]["drawings"]), "every drawing had two pictures")
 
     def test_a_post_from_before_names_its_subject_for_the_picture_search(self):
         self.plan()
