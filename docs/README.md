@@ -6,7 +6,10 @@ He's named after Vidura, the counsellor in the Mahabharata who told the king the
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Version 1.11.0 (7 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.11.0
+*Version 1.12.0 (7 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.12.0
+adds memes the owner leaves wholly to Vidur: a trend radar of what India is talking about (Google Trends, YouTube's
+India charts, the news, watched Instagram pages), a shelf of evergreen reaction templates, a calendar of festivals and
+fan days, and two memes a day per account written, ranked and posted by themselves. 1.11.0
 adds carousels when a story has three or more checked facts, a 9:16 Reel made from the day's first carousel for the
 owner to post with a song, and a Sunday check of what people sent and saved per 1,000 reached for each hook. 1.10.0
 gives the Instagram posts new 4:5 cards in the owner's own order of looks, colours taken from each photo that always

@@ -1061,6 +1061,65 @@ which music added by hand. Yeah, all three features is decent." The rules come f
   (`private/cards/instagram-memes.md`, from `private/reports/Indian meme marketing for Instagram.md`) is on the server
   too, for the meme posts that wait for his yes.
 
+### 3.19 Version 1.12.0 (7 Dec 2026): memes Vidur runs himself, the trend radar, the template shelf
+
+His words that day: "I want myself to be completely out from this. I am leaving the whole thing up to you. You have to
+decide what's trending and what's working for content creator"; "You can post memes by yourself. You don't have to take
+my permission for that"; "2 for a day … excluding the 3 other posts"; "post memes on policy days as well, every day";
+"keep the popular dates like festivals and all in your mind … post a greeting to our followers"; "we will keep some
+classic reaction, because there are some meme material, some meme template which is evergreen"; "Cloudflare key can
+work". The research: `private/reports/Indian meme marketing for Instagram.md` and
+`private/research_notes/Meme templates and India calendar/`.
+
+- **The timed job `vidur-memes`** (`scripts/server/vidur_memes.py`, every 10 minutes, 7 AM to midnight, India time):
+  the radar, the hourly sort, the Sunday note, then the meme slots. Silent unless a slot gets no meme after 3 tries.
+- **The trend radar** (`vidur/publish/radar.py`, table `trend_signals`, kept 3 days): Google Trends' India feed (every
+  30 minutes), YouTube's most popular videos in India for Film, Music, Gaming, Comedy and Entertainment (hourly, 5
+  points), the stories 3 or more news sites carry at once (from the collected news), and public Instagram pages on
+  `instagram.memes.watch` through Business Discovery (6 pages a run, in turn; a post of the last day whose likes are 2x
+  its page's usual for its age is a signal; a page refused 3 times rests a week; Meta's hourly limit stops the run).
+  Once an hour one AI call (70 signals, the hottest of each source) groups them into **moments** (table `moments`:
+  title, what happened and what people joke about, the line everyone repeats, the subject, kind, the page it fits,
+  rising, peaking or fading, heat 1 to 10); a moment seen again grows, one used is not used again on that account.
+  **Sundays from 9 AM** four web searches about the week in Indian memes become `out/trends/week.md` (the writer reads
+  it) and the new templates many people use go on the shelf: Vidur keeps himself up to date.
+- **The template shelf** (`vidur/publish/shelf.py`, table `meme_templates`): seeded from `cards/meme-templates.yaml`
+  (the research's evergreen templates: film or show, who, the line word for word, the short form, when it is used, its
+  emotions, the scene, a search for the still; and a star-to-line map), synced when the file changes. A template's still
+  is found the first time it is wanted: a web search's pictures, each looked at by the AI that sees pictures (that
+  scene? no words already on it?), kept in `memes/templates/`, tried again after a week when none fits. Shelf stills are
+  exempt from the "never the same picture" rule. `python -m vidur memes warm` finds them all at once.
+- **The calendar** (`cards/india-calendar.yaml`): dated festivals, national and Instagram days, star birthdays, film and
+  game anniversaries, releases, events and seasons, with the pages they fit and whether to greet. The day's first meme on
+  each account greets the followers when the day calls for it (once a day per account).
+- **One meme** (`vidur/publish/memes.py`): at `instagram.memes.times` (default 13:00 and 22:00; each next account 30
+  minutes later; `per_day` 2), the material is gathered: the moments that fit the page (a moment rising right now, heat
+  7+, new in 6 hours, brings the day's next meme forward once a day, never within 50 minutes of another post), the
+  page's stories of the day (a meme never blocks a news post on the same story), today's days, relatable fan life, 22
+  templates from the shelf (the least used first) and the star lines of stars in the material. Two AIs (the writer and
+  the checker) each write 6 options (setup, Hinglish punchline, picture: a template's still, a real still of the
+  subject, a picture made by AI, or two side by side); a third call ranks them as a tough critic and marks broken ones.
+  Code checks each: lengths, every number from the material (small numbers and years are the joke's own), the template
+  exists, an AI picture names no real person. The best one that gets its picture is drawn (`design.meme`), with a
+  short caption, its credit (Source / Template / Picture), hashtags and the signature, put online, timed and previewed
+  like a news post (`igpost.send_preview`; posts by itself at its time). ig_posts: kind and hook `meme`, layout
+  `meme-band`, `meme-top` or `meme-panels`, `made` holds the meme, its material and the critic's top options.
+- **The meme card** (`design.meme`): 4:5, a white band with the page's handle and the setup in black, the picture below,
+  the punchline last in big white letters with a black edge at its foot (in the band instead when it would cover a face:
+  look `top`), or two pictures side by side with labels (`panels`); with no picture, the punchline big on the page's
+  colours. It looks unlike the news card on purpose.
+- **Pictures made by AI** (`vidur/publish/aiimage.py`): Cloudflare Workers AI, FLUX.2 klein 4B (1024 x 1280, multipart
+  form, base64 back), FLUX.1 schnell as the spare; one free account (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`;
+  about 60 pictures a day; Cloudflare's terms forbid several accounts to get round the free limit). The day's allowance
+  used (HTTP 429, code 3036): none until 05:30 IST. Only for scenes with no real person, never words in the picture.
+- **The lines that don't move** (law and truth): no AI-made face of a real person, no words a real person never said,
+  never mock a religion, caste or community as such. `pause_on_tragedy`: a meme about a subject that is in a death or
+  disaster story today waits a day; every other meme goes on. Memes go out every day.
+- **His feedback**: a change asked in the chat (`vidur_instagram_edit`) makes that meme again with his words; his rules
+  (`/rule`) and the style card's memes section go to the meme writer. The Sunday check shows `meme` as its own kind next
+  to the news hooks (sends and saves per 1,000 reached); he judges memes against news after 4 to 6 weeks.
+- `python -m vidur memes` (status), `memes radar` (read the trends now), `memes moments`, `memes warm N`.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

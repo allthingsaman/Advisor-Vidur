@@ -360,6 +360,14 @@ last 24 hours:
 - **A Reel from the carousel (1.11.0,** your word: "a reel made from carousel slides, which music added by hand"**):**
   when the day's first carousel goes out, its slides come to your chat as an 11-second 9:16 video with the caption.
   Post it in the Instagram app as a Reel and add a trending song there (the API can't add music).
+- **Memes, run by Vidur himself (1.12.0,** your word: "I want myself to be completely out from this. I am leaving the
+  whole thing up to you"**):** two memes a day on each account on top of the news posts, every day, posted by
+  themselves (a preview card comes half an hour before, just to see it). Vidur watches what India is talking about
+  (Google Trends India, YouTube's India charts, the news, big Indian Instagram pages), keeps a shelf of evergreen
+  reaction templates with their famous lines, greets your followers on festivals and fan days, and writes many options
+  with two AIs before a tough critic picks the best. A moment rising right now brings the next meme forward. Every
+  Sunday he reads what is new in Indian memes, so his knowledge stays fresh. Pictures: real stills, and pictures made
+  by AI (Cloudflare) for scenes with no real person. Change one in the chat like any post.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **The Sunday check of sends and saves (1.11.0,** your word: "A Sunday check that ranks hook ties by send and save per
