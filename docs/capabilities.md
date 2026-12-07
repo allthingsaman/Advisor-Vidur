@@ -323,6 +323,18 @@ last 24 hours:
   catchier"): Vidur redraws it and sends its new card with Post now and Skip, even for a post you skipped (it then goes
   out an hour later unless you tap Skip). Text never runs off the card, every card has a photo behind its words (a
   calm photo of the story's world when there is no real picture), and no picture is used twice in two weeks.
+- **A critic before you see it (1.9.2,** your word: "I also want you to have a critic which review your post before
+  me"**):** every post is looked at before its preview card comes: code measures the empty space and the words, the AI
+  that sees pictures judges the picture and the card against your style card and your rules, and a weak card is drawn
+  again (another picture, two pictures, another look), three drawings at most. The card says what the critic thought
+  ("Critic: 7/10 after 2 drawings").
+- **The whole square used, the story's own pictures (1.9.2,** your words: "you are not utilizing the space"; "do a
+  Google search, use TMDB … fan art"**):** Vidur gathers up to 8 pictures (the film's stills and posters on TMDB, the
+  game's art, web searches for the subject itself) and the AI picks the best; short facts sit under the small line; the
+  photo takes the room the words leave, or two pictures go side by side.
+- **Your feedback stays (1.9.2):** what you say about how all your posts should look is kept as your Instagram rules
+  (`/rule instagram: …`, or said in the chat; a change you ask for keeps its lesson by itself), and every post reads
+  them with your style card.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
@@ -522,7 +534,7 @@ code with any of them, and runs without them.*
   kept in his database, all of it shown by `/learned` and in the Sunday review:
   - **Your rules.** Drafts are never edited (a change is a new draft), so your corrections become rules: `/rule
     linkedin: 'journey' word kabhi mat likho`, `/rule clips: political videos mat bhejo`. Each is for one place
-    (linkedin, script, news, clips) or for every place he writes for you (no place named). From then on every AI
+    (linkedin, script, news, clips, instagram) or for every place he writes for you (no place named). From then on every AI
     prompt of that place carries it, and the packs list your script rules for Claude Code. Said in the chat ("ye AI
     jaisa laga, …"), the rule waits for your yes. `/rule` lists them, `/rule drop 2` removes one.
   - **Your picks.** The ideas you take ("G12 liya") and the clips you pick (`/clip 3`). Clip Scout puts videos from

@@ -909,6 +909,54 @@ anything like I don't have necessary tools for that … I want that bot to react
   in `~/.hermes/vidur/wishes.md` for the next update (Claude Code reads it at the start of each Vidur chat), and he is
   told in one line. The Telegram chat still has no terminal or files: what it can do is what Vidur's tools allow.
 
+### 3.16 Version 1.9.2 (7 Dec 2026): a critic before every post, the whole square used, his feedback kept
+
+On 7 Dec he looked at the two remade posts and said what was still wrong. Gaming Things (a vivo phone in a small box on
+a big blurred background): "you are not utilizing the space. There are a lot of space in the picture which is empty …
+use the bigger picture … or more than one picture, or more writings below the sub headline"; what he liked: "you keep
+the same photo in the background, then you put a blur overlay and then the picture". ALL THINGS (a theatre behind the
+words): "you clearly find a lot of picture related to Doomsday … do a Google search … fan art … what's stopping your
+creativity?". And: "I also want you to have a critic which review your post before me", and "I want this feedback and
+the whole editing strategy to live on server as well, so when Vidur backend server make an image, it knows my
+feedback". The critic follows a painter-and-commenter loop that some poster-making systems use (draw, look, fix, until
+it is good or the tries run out), with the lesson those systems found: an AI that looks at a design is often too sure,
+so what code can measure is never left to it.
+
+- **Many pictures to choose from** (`picture.gather`, at most 8, 4 from one source): the film's or show's backdrops,
+  other stills and two other posters on TMDB (`from_tmdb(more=True)`), the game's Steam art, the story's own page, two
+  web searches for the subject itself (`igpost.subject_images`: "<film> movie still" and "<film> fan art", "<game> game
+  screenshot", "<product> official images"), then the story search's pictures; none used in the last two weeks. The AI
+  that sees pictures looks at all of them on one numbered sheet (`card.sheet`, `critic.pick`) and puts the best first;
+  the one it would put beside the best becomes its partner. A generic stock photo only when nothing is found.
+- **The whole square used** (`card.post`): up to three short facts as pills under the small line (the writer's
+  `points`, each under 30 characters, every number from the sources, `igpost.points`); the framed look's photo takes the
+  room the words leave (a wide photo is trimmed a little at the sides to fill it; at least 40% of the height, so one
+  row of pills there); a second picture beside the first (two square or tall ones) or in a wide one's corner. Every
+  card notes next to itself how much of the square something real covers (`card.measure`: a sharp photo, a block of
+  words across its column, the pills, the name, the mark).
+- **The critic** (`vidur/publish/critic.py`, `igpost._draw`): code finds "empty space" (under 60% covered: his vivo card
+  measured 0.49 to 0.58, a wide photo that fills its room or two pictures 0.6 and more), "words cut", "no picture" and
+  "stock picture" (a background photo for a story with a named subject). The AI that sees pictures (NVIDIA) gets the
+  card, his style card and his Instagram rules, where the photo came from and what code measured, and answers with a
+  score out of 10, problems from a fixed list and one fix. Left out as known wrong: "not about the story" for the
+  subject's own picture (TMDB, Steam), "words on a face" and "hard to read" where the words are not on the photo, and a
+  note that calls the space empty when code measured it used (all three happened on his cards in the first tries; it
+  also took Vidur's round mark for a watermark until the prompt named it). A card passes at 7 with no hard problem;
+  else it is drawn again with the fix (another picture, two pictures, another look), three drawings at most. The best
+  one is kept: one that passed, else one with no hard problem, then the score and the space used. When he asked for
+  more than one picture, every drawing keeps two (a weak one gets another second picture). The verdict and each
+  drawing are kept in `ig_posts.made` ("critic"), and the preview card says "Critic: 7/10 after 2 drawings · …".
+- **His feedback on the server** (learn.py, place `instagram`): `/rule instagram: …` (or "insta:", "ig:"), the chat's
+  `vidur_learn` with place instagram (waits for his yes), and the lesson of a change he asks for: `vidur_instagram_edit`'s
+  AI writes one general sentence when his words say how all posts should be, and `learn.add_lesson` keeps it on at once
+  with his own words after it (at most 15 such lessons, never two alike). `igpost.taught()` puts his style card
+  (`cards/instagram-style.md`, now with his 7 Dec rules and the critic's checklist, up to 6,000 characters) and these
+  rules into the writer's, the editor's and the critic's prompts. Persona 2.9 tells the chat AI to save his general
+  Instagram feedback this way.
+- **A change asks for the picture it means** (`EDIT_SYSTEM`): `picture` keep, new or more (more: his picture stays and
+  the best new one goes beside it); a post made before 1.9.2 gets its `subject` named by the AI, so the film's own
+  pictures are searched; a post made before 1.9.1 gets its source from Vidur's news table (never Google News' address).
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
