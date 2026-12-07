@@ -321,7 +321,8 @@ def tool_instagram_edit(params):
     kept += f" {said}." if said else ""
     kept += (f" Kept as your rule for every Instagram post from now on: {got['lesson']}." if got.get("lesson") else "")
     if not line:
-        return {"reply": f"Post #{got['id']} is remade (look: {got['look']}, picture: {got['picture']}). Its new preview "
+        slides = f", a carousel of {got['slides']} slides" if (got.get("slides") or 1) > 1 else ""
+        return {"reply": f"Post #{got['id']} is remade (look: {got['look']}{slides}, picture: {got['picture']}). Its new preview "
                          f"card with Post now and Skip is in your chat; with no tap it goes out at {at}.{kept}",
                 "tell_owner": "The new card is already in his chat. Tell him this in one or two short lines; don't "
                               "repeat the card."}
@@ -727,8 +728,9 @@ TOOLS = [
                                                 "every one"}}),
     ("vidur_instagram_edit", tool_instagram_edit, "Change one of the owner's Instagram posts (the ones Vidur makes for "
      "his accounts, shown on a preview card with Post now and Skip) when he asks: new words, a different or better "
-     "picture, a background photo, a different look, text that fits, or all of it ('the h is cut off', 'no background "
-     "image', 'same image again, use another', 'make the hook catchier', 'redo this post'). Vidur redraws it by code, "
+     "picture, a background photo, a different look, text that fits, a carousel (slides) or one picture, or all of it "
+     "('the h is cut off', 'no background image', 'same image again, use another', 'make the hook catchier', 'make it "
+     "a carousel', 'just one picture', 'redo this post'). Vidur redraws it by code, "
      "puts it online and sends the same post's new preview card; with no tap it goes out at its time (an hour from "
      "now if that has passed), even a post he skipped. change = what he wants, in his words. draft = the post's number "
      "if he gave it or it is in the card he replied to ('post #28'); image = the path of the picture he replied to or "

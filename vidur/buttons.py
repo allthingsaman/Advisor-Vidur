@@ -56,6 +56,7 @@ class Card:
     image: str | None = None
     tail: str = ""
     bold: tuple = ()                    # whole lines shown in bold when Vidur sends the card himself (the jobs list)
+    album: tuple = ()                   # more pictures after `image`, sent with it as one album (a carousel's slides)
 
     def plain(self) -> str:
         return self.text + self.tail
@@ -250,7 +251,12 @@ def _photo(tok: str, chat: str, path: str) -> None:
 def send(tok: str, chat: str, card: Card) -> list:
     """Send a card to a chat: its picture, its text (in parts if long), the buttons under the last part. Returns the
     message ids. Raises telegram.SendError when nothing went, Unsent when only some of it did."""
-    if card.image:
+    if card.image and card.album:
+        try:
+            telegram.send_album(tok, chat, [card.image, *card.album])
+        except telegram.SendError:
+            _photo(tok, chat, card.image)          # the cover alone, rather than nothing
+    elif card.image:
         _photo(tok, chat, card.image)
     parts = chunks(card.text)
     sent = []

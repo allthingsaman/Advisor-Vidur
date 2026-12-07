@@ -402,8 +402,8 @@ def post(spec: dict) -> str:
             second = None
     if look in TWO and second is None:
         look = {"corner": "split", "inset": "framed", "pair": "framed"}[look]
-    pal = colour.palette(photo, second) if photo is not None else {"accent": colour.CURATED[0], "base": (14, 16, 24),
-                                                           "from_photo": False}
+    pal = given_palette(spec) or (colour.palette(photo, second) if photo is not None else {
+        "accent": colour.CURATED[0], "base": (14, 16, 24), "from_photo": False})
     ground, accent = pal["base"], pal["accent"]
     plate_a, plate_b = colour.plate_pair(accent)
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
@@ -500,6 +500,9 @@ def post(spec: dict) -> str:
             words.move(-round(slack * 0.45))
     if lab:
         guard.append(list(lab))
+    arrow = swipe_box(w) if spec.get("arrow") else None
+    if arrow:
+        guard.append(list(arrow))
 
     before = img.copy()
     d = ImageDraw.Draw(img)
@@ -547,6 +550,10 @@ def post(spec: dict) -> str:
         d.text((M, words.foot_y), words.footer, font=ff, fill=(grey, grey, grey))
         note("footer", (grey, grey, grey), fb)
         used.append([M, words.foot_y, M + min(fb[2] - M, d.textlength(words.footer, font=ff)), words.foot_y + 30])
+    if arrow:
+        draw_swipe(img, d, arrow, plate_a, plate_b)
+        note("plate", colour.WHITE, arrow, plate=plate_a)
+        used.append(list(arrow))
     mk = _mark(img, spec.get("mark"))
     if mk:
         used.append(mk)
@@ -562,6 +569,155 @@ def post(spec: dict) -> str:
         "filled": round(card.filled(used, w, h), 3), "cut": bool(words.cut), "look": look,
         "points": len(words.pills), "contrast": checks,
         "unreadable": sorted({k for k, v in checks.items() if not v[2]}),
-        "faces_cut": cut, "faces_covered": covered, "accent": colour.hexs(accent),
+        "faces_cut": cut, "faces_covered": covered, "accent": colour.hexs(accent), "base": colour.hexs(ground),
+        "photo_colour": pal["from_photo"]}))
+    return out
+
+
+# --- a carousel's other slides (1.11.0) -------------------------------------------------------------------------
+# His yes, 7 Dec 2026 ("Carousels. I have no problem with carousels. Go ahead and build that"), the research's rule
+# (private/reports/Viral Instagram content for news pages.md): slide 1 is the cover (one big picture and the hook, no
+# pills, a small swipe arrow); slide 2 must make sense alone, because Instagram shows a carousel again from its second
+# slide (the name, 3 to 5 facts, the source); every slide 4:5 and in the cover's colours.
+
+SWIPE = (92, 56)                  # the swipe arrow's plate, top right, across from the account's name
+
+
+def given_palette(spec: dict) -> dict | None:
+    """The cover's colours for a carousel's other slides (spec "palette": {"accent", "base"} as #RRGGBB), or None."""
+    p = spec.get("palette") or {}
+    try:
+        a, b = (tuple(int(str(p[k]).lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) for k in ("accent", "base"))
+    except (KeyError, ValueError, TypeError):
+        return None
+    return {"accent": a, "base": b, "from_photo": True}
+
+
+def swipe_box(w: int) -> tuple:
+    return (w - M - SWIPE[0], TOP, w - M, TOP + SWIPE[1])
+
+
+def draw_swipe(img, d, box, a, b) -> None:
+    """A small plate with a chevron: there is more to swipe to."""
+    gradient_box(img, box, a, b, (box[3] - box[1]) // 2)
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    for dx in (-9, 9):
+        d.line([(cx + dx - 7, cy - 13), (cx + dx + 6, cy), (cx + dx - 7, cy + 13)], fill=colour.WHITE, width=6,
+               joint="curve")
+
+
+FACT_FONT, FACT_PAD, FACT_GAP = 40, 26, 16
+
+
+def facts_slide(spec: dict) -> str:
+    """Slide 2 of a carousel (spec: photo, faces, subject, title, hi, facts, footer, label, mark, palette, out,
+    size): the account's name, a framed photo, the subject's name, 3 to 5 facts on plates, the source line and the
+    mark, in the cover's colours. Notes what code measured next to it, like post()."""
+    from PIL import Image, ImageDraw
+    w, h = (int(x) for x in (spec.get("size") or SIZE))
+    photo, full = _open(spec.get("photo"))
+    pal = given_palette(spec) or (colour.palette(photo) if photo is not None else {
+        "accent": colour.CURATED[0], "base": (14, 16, 24), "from_photo": False})
+    ground, accent = pal["base"], pal["accent"]
+    plate_a, plate_b = colour.plate_pair(accent)
+    probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    width = w - 2 * M
+    label = safe(spec.get("label") or "")
+    lab = label_box(probe, label) if label else None
+    tf, tsize, tlines, cut = fit_text(probe, tokens(safe(spec.get("title") or ""), [safe(x) for x in spec.get("hi") or []]),
+                                      width, 2, 76, 52)
+    tlead = round(tsize * 1.1)
+    ff = font(FACT_FONT, "Bold")
+    lead = round(FACT_FONT * 1.28)
+    rows = []
+    for t in [safe(str(x)) for x in spec.get("facts") or [] if str(x).strip()][:5]:
+        lines = wrap(probe, [(x, False) for x in t.split()], ff, width - 2 * FACT_PAD)
+        if len(lines) > 2:
+            cut = True
+            lines = lines[:2]
+            lines[-1] = lines[-1] + [("…", False)]
+        rows.append(lines)
+    heights = [2 * FACT_PAD + lead * len(ln) for ln in rows]
+    facts_h = sum(heights) + FACT_GAP * max(0, len(rows) - 1)
+    bottom = h - 172                                    # above the mark and the source line, as on the cover
+    facts_y = bottom - facts_h
+    title_h = tlead * len(tlines)
+    title_y = facts_y - 40 - title_h
+    pic_top = (lab[3] if lab else TOP) + 26
+    ph = title_y - 44 - pic_top
+    foot_y = h - MARK_GAP - 30
+    boxes = [(M, title_y, M + width, title_y + title_h), (M, facts_y, M + width, bottom),
+             (M, foot_y, w - M - MARK - 30, foot_y + 32)]
+    if photo is not None:
+        img = blurred(photo, w, h, ground, boxes)
+    else:
+        img = Image.new("RGB", (w, h), ground)
+        fade(img, colour.with_lightness(accent, 0.3, 0.08), 0, h, 0.0, 0.55, ease=1.0)
+    used, kept, faces_cut = [], [], 0
+    if photo is not None and ph >= 260:
+        big, info = fit(photo, full, width, ph, spec.get("faces") or [], spec.get("subject"), HEADROOM["framed"])
+        used.append(place(img, grade(big), M, pic_top))
+        faces_cut += info["cut"]
+    elif ph > 0:                                        # no room for the photo: the words move up into its place
+        shift = round(ph * 0.5)
+        title_y -= shift
+        facts_y -= shift
+        boxes = [(M, title_y, M + width, title_y + title_h), (M, facts_y, M + width, facts_y + facts_h), boxes[2]]
+    before = img.copy()
+    d = ImageDraw.Draw(img)
+    checks: dict = {}
+
+    def note(role, text_rgb, box, plate=None):
+        bg = plate or colour.hardest(before, box, light=colour.lum(text_rgb) > 0.18)
+        r, lc = colour.score(text_rgb, bg)
+        checks[role] = [r, lc, colour.passes(text_rgb, bg, role)]
+
+    if lab:
+        _plate_text(img, d, lab, label.upper(), font(30, "Bold"), plate_a, plate_b, track=0.06)
+        note("plate", colour.WHITE, lab, plate=plate_a)
+        used.append(list(lab))
+    lit = colour.tint(accent, colour.hardest(before, boxes[0]))
+    y = title_y
+    for ln in tlines:
+        x = M
+        for t, hl in ln:
+            d.text((x, y), t, font=tf, fill=lit if hl else colour.WHITE)
+            x += d.textlength(t + " ", font=tf)
+        y += tlead
+    if tlines:
+        note("headline", colour.WHITE, boxes[0])
+        if any(hl for ln in tlines for _, hl in ln):
+            note("highlight", lit, boxes[0])
+        used.append(list(boxes[0]))
+    y = facts_y
+    for ln, rh in zip(rows, heights):
+        box = (M, y, M + width, y + rh)
+        gradient_box(img, box, plate_a, plate_a, 22)
+        for k, part in enumerate(ln):
+            d.text((M + FACT_PAD, y + FACT_PAD + k * lead + (lead - FACT_FONT) // 2 - 4), _line(part), font=ff,
+                   fill=colour.WHITE)
+        used.append(list(box))
+        y += rh + FACT_GAP
+    if rows:
+        note("plate", colour.WHITE, None, plate=plate_a)
+    footer = safe(spec.get("footer") or "")
+    if footer:
+        fnt = font(24, "SemiBold")
+        grey = next((g for g in (200, 215, 230, 245, 255)
+                     if colour.passes((g, g, g), colour.hardest(before, boxes[2]), "footer")), 255)
+        d.text((M, foot_y), footer, font=fnt, fill=(grey, grey, grey))
+        note("footer", (grey, grey, grey), boxes[2])
+        used.append([M, foot_y, M + min(boxes[2][2] - M, d.textlength(footer, font=fnt)), foot_y + 30])
+    mk = _mark(img, spec.get("mark"))
+    if mk:
+        used.append(mk)
+    out = spec["out"]
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    img.save(out, "JPEG", quality=92, subsampling=0, optimize=True)
+    from . import card
+    Path(out).with_suffix(".json").write_text(json.dumps({
+        "filled": round(card.filled(used, w, h), 3), "cut": bool(cut), "look": "facts", "points": len(rows),
+        "contrast": checks, "unreadable": sorted({k for k, v in checks.items() if not v[2]}),
+        "faces_cut": faces_cut, "faces_covered": 0, "accent": colour.hexs(accent), "base": colour.hexs(ground),
         "photo_colour": pal["from_photo"]}))
     return out

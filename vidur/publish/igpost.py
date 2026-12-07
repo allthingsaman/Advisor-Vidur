@@ -35,7 +35,7 @@ from .. import ai, db, instagram, learn, net, settings as settings_mod, websearc
 from ..collect import news as gnews
 from ..scout import news as scout_news
 from ..words import plain
-from . import card, critic, design, drafts, media, picture, vision
+from . import card, critic, design, drafts, media, picture, reel, vision
 
 KINDS = ("box office", "release date", "trailer", "review", "ott release", "casting", "award", "launch", "update",
          "price", "hardware", "esports", "deal", "other")
@@ -78,7 +78,10 @@ WRITE_SYSTEM = (
     "question only for a strong opinion or prediction, which must stay a question (like: Is Salman Khan's stardom "
     "over?). Excitement, awe and fair annoyance (a price rise, a delay) make people send a post; sadness doesn't. "
     "Never 'you won't believe', never ALL CAPS or '!', never hype words like 'best ever' or 'insane', and never ask "
-    "people to tag a friend, comment a word or rate out of 10: Instagram shows such bait to fewer people.{extra}\n"
+    "people to tag a friend, comment a word or rate out of 10: Instagram shows such bait to fewer people.\n\n"
+    "THE FORMAT: a carousel (the hook on slide 1, the facts on slide 2, one more line on slide 3) only when the story "
+    "has 3 or more checked facts worth keeping (box office by day, specs, prices, dates, a list), a this-or-that with "
+    "both numbers, or a why that needs room; otherwise single (one fact, breaking news).{extra}\n"
     'Answer only with JSON: {{"same_story": true or false, "headline": "the hook: under 60 characters, never just the '
     'news headline", "hook_kind": "number, change, first, versus, gap or question", "highlight": ["1 to 3 words of '
     'the headline to colour, exactly as written in it: the name or the number"], "line": "the picture\'s small line: '
@@ -95,7 +98,11 @@ WRITE_SYSTEM = (
     'it is known, or \'\'", "subject_kind": "movie, tv, game, person or other", "big_number": "one striking number '
     'from the sources with its unit, like 10 million players or 500 crore, or \'\'", "background": "3 to 6 words for '
     'a calm background photo of the story\'s world with no words on it, used only when no real picture of the subject '
-    'is found (like: smartphone on a dark desk)"}}')
+    'is found (like: smartphone on a dark desk)", "format": "carousel or single", "slide_title": "for a carousel: '
+    'the subject\'s name in 2 to 5 words, the facts slide\'s title, else \'\'", "slide_facts": ["for a carousel: 3 '
+    'to 5 facts from the sources, each a short sentence under 60 characters with its number in digits, the most '
+    'useful first"], "slide_more": "for a carousel: one line under 80 characters for the last slide, a fact from the '
+    'sources about what comes next or the bigger picture, else \'\'"}}')
 
 
 # The hook on the picture (1.9.0, his word, 6 Dec 2026: "no one read caption. So the catchy thing should be on image,
@@ -368,6 +375,82 @@ def learned(conn, slug: str, now: int, days: int = 28, tz=None) -> dict:
     return {"kinds": table(kinds), "times": table(times), "looks": table(looks), "hooks": table(hooks)}
 
 
+# The Sunday check (1.11.0, his yes, 7 Dec 2026: "A Sunday check that ranks hook ties by send and save per 1000
+# views. Yeah, go ahead, build that too"). The research: Instagram's head says reach to new people follows sends per
+# reach; a post's numbers count once it is 3 days old; medians, not averages; a kind needs 8 posts before it can win,
+# and wins when its sends beat the page's middle post by about a fifth.
+MATURE = 3 * 86400                # a post's numbers count once it is this old
+WIN_POSTS = 8                     # posts a hook kind needs before it can lead
+WIN_SHARE = 1.2                   # a leader's middle sends against the page's middle post
+FORMATS = {"image": "single", "carousel_album": "carousel", "reel": "Reel", "video": "video"}
+
+
+def _middle(xs: list) -> float:
+    xs = sorted(xs)
+    n = len(xs)
+    return 0.0 if not n else (xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2)
+
+
+def rates(conn, slug: str, now: int, days: int = 28) -> dict:
+    """Sends, saves and comments per 1,000 people reached, the middle (median) per hook kind of Vidur's posts and per
+    format of every post on the account (his Reels too), over the last `days` days, posts 3 days old or more. Also
+    the breakouts: posts that reached twice the page's usual people or got twice its usual sends."""
+    a, b = now - days * 86400, now - MATURE
+    posts = []
+    for r in conn.execute(
+            "SELECT p.draft_id, p.hook, p.story, m.reach, m.shares, m.saved, m.comments FROM ig_posts p JOIN ig_media m "
+            "ON m.id = p.media_id WHERE p.account = ? AND p.posted_at BETWEEN ? AND ? AND m.reach > 0 AND "
+            "m.shares IS NOT NULL", (slug, a, b)):
+        k = 1000 / r["reach"]
+        posts.append({"id": r["draft_id"], "hook": r["hook"] or "other", "story": r["story"] or "", "reach": r["reach"],
+                      "sends": (r["shares"] or 0) * k, "saves": (r["saved"] or 0) * k, "comments": (r["comments"] or 0) * k})
+    every = [dict(r) for r in conn.execute(
+        "SELECT kind, reach, shares, saved FROM ig_media WHERE account = ? AND posted_at BETWEEN ? AND ? AND reach > 0 "
+        "AND shares IS NOT NULL", (slug, a, b))]
+
+    def table(groups: dict) -> list:
+        rows = [(k, round(_middle([x["sends"] for x in v]), 1), round(_middle([x["saves"] for x in v]), 1), len(v))
+                for k, v in groups.items()]
+        return sorted(rows, key=lambda x: (-x[1], -x[2], -x[3]))
+    hooks: dict = {}
+    for x in posts:
+        hooks.setdefault(x["hook"], []).append(x)
+    formats: dict = {}
+    for r in every:
+        k = 1000 / r["reach"]
+        formats.setdefault(FORMATS.get(str(r["kind"] or ""), str(r["kind"] or "post")), []).append(
+            {"sends": (r["shares"] or 0) * k, "saves": (r["saved"] or 0) * k})
+    mid = {"reach": _middle([x["reach"] for x in posts]), "sends": _middle([x["sends"] for x in posts])}
+    big = [x for x in posts if (mid["reach"] and x["reach"] >= 2 * mid["reach"]) or
+           (mid["sends"] and x["sends"] >= 2 * mid["sends"])]
+    big.sort(key=lambda x: -(x["reach"] / (mid["reach"] or 1)))
+    return {"hooks": table(hooks), "formats": table(formats), "middle": mid, "posts": len(posts), "breakouts": big[:2]}
+
+
+def rate_lines(settings, conn, slug: str, now: int) -> list[str]:
+    """The Sunday review's lines on what people sent and saved (rates())."""
+    got = rates(conn, slug, now)
+    if not got["posts"]:
+        return []
+    out = ["  Hooks by sends per 1,000 people reached (4 weeks, posts 3+ days old; middle post of each kind): " +
+           " · ".join(f"{k} {s:g} sends, {v:g} saves ({n})" for k, s, v, n in got["hooks"])]
+    lead = [r for r in got["hooks"] if r[3] >= WIN_POSTS]
+    if lead and got["middle"]["sends"] and lead[0][1] >= WIN_SHARE * got["middle"]["sends"]:
+        k, sends, _, n = lead[0]
+        out.append(f"  Leading: {k} hooks, {round(100 * (sends / got['middle']['sends'] - 1))}% more sends than the "
+                   f"page's middle post ({n} posts). It should hold another week before it gets more posts.")
+    else:
+        out.append(f"  No hook kind leads yet (a kind needs {WIN_POSTS} posts and a fifth more sends than the page's "
+                   "middle post).")
+    if len(got["formats"]) > 1:
+        out.append("  Formats: " + " · ".join(f"{k} {s:g} sends, {v:g} saves ({n})" for k, s, v, n in got["formats"]))
+    for x in got["breakouts"]:
+        times = x["reach"] / got["middle"]["reach"] if got["middle"]["reach"] else 0
+        out.append(f"  Breakout: #{x['id']} \"{x['story'][:70]}\" ({x['hook']}): " +
+                   (f"{times:.1f}x the usual reach, " if times >= 2 else "") + f"{x['sends']:.1f} sends per 1,000")
+    return out
+
+
 def hint(conn, slug: str, now: int) -> str:
     got = learned(conn, slug, now)
     best = [f"{k} ({plain(a)} people on average, {n} posts)" for k, a, n in got["kinds"] if n >= 2][:3]
@@ -402,6 +485,7 @@ def review_lines(settings, conn, now: int) -> list[str]:
         elif n:
             line += ". Reach per post shows once the insights permission works"
         out.append(line)
+        out += rate_lines(settings, conn, slug, now)
     return out
 
 
@@ -450,7 +534,8 @@ def caption_of(answer: dict, story: dict, second: str, cfg: dict, signature: str
     sources = list(dict.fromkeys(x for x in [sorted(story["sources"])[0] if story["sources"] else "", second] if x))
     parts = [str(answer["caption"]).strip()]
     credits = ["Source: " + ", ".join(sources or ["Google News"])]      # 1.10.0, his word: "like Google News"
-    bys = list(dict.fromkeys(x for x in ((photo or {}).get("by"), (photo or {}).get("second_by")) if x))
+    bys = list(dict.fromkeys(x for x in ((photo or {}).get("by"), (photo or {}).get("second_by"),
+                                         (photo or {}).get("third_by")) if x))
     if [x for x in bys if x not in picture.ART_SITES]:
         credits.append("Picture: " + ", ".join(x for x in bys if x not in picture.ART_SITES))
     if [x for x in bys if x in picture.ART_SITES]:                     # his word: "you can credit the artist"
@@ -474,6 +559,59 @@ def points(answer: dict, facts: str) -> list[str]:
                 x.lower() not in {y.lower() for y in out}:
             out.append(x)
     return out[:3]
+
+
+# --- a carousel (1.11.0) ---------------------------------------------------------------------------------------
+# His word, 7 Dec 2026: "Carousels. I have no problem with carousels. Go ahead and build that" (and earlier: only
+# when the story fits). The research's rule (private/reports/Viral Instagram content for news pages.md): a carousel
+# for 3 or more checked facts, a versus or a why that needs room; one or two a day; slide 2 stands alone.
+CAROUSELS_A_DAY = 2               # per account, at most (instagram.posts.carousels_per_day)
+FACT_MAX = 70                     # one fact on the facts slide, at most
+MORE_MAX = 90                     # the last slide's line, at most
+
+
+def slide_facts(answer: dict, facts: str) -> list[str]:
+    """The facts slide's facts: 3 to 5, each short, every number in the sources, nothing that may not go."""
+    out: list[str] = []
+    for x in answer.get("slide_facts") or [] if isinstance(answer.get("slide_facts"), list) else []:
+        x = _card_text(" ".join(str(x).split())).strip(" ;,")
+        if 6 <= len(x) <= FACT_MAX and _numbers(x) <= _numbers(facts) and not no_go(x) and \
+                x.lower() not in {y.lower() for y in out}:
+            out.append(x)
+    return out[:5]
+
+
+def carousels_today(settings, conn, slug: str, now: int, did=None) -> int:
+    day = dt.datetime.fromtimestamp(now, settings.tz).date()
+    a = int(dt.datetime.combine(day, dt.time(0), settings.tz).timestamp())
+    n = 0
+    for (made, draft) in conn.execute(
+            "SELECT p.made, p.draft_id FROM ig_posts p JOIN drafts d ON d.id = p.draft_id WHERE p.account = ? AND "
+            "p.slot_at >= ? AND p.slot_at < ? AND d.state != 'skipped'", (slug, a, a + 86400)):
+        try:
+            n += int(draft != did and len(json.loads(made or "{}").get("carousel") or []) >= 2)
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return n
+
+
+def carousel_plan(settings, conn, slug: str, answer: dict, facts: str, now: int, did=None) -> dict | None:
+    """What the carousel's other slides say ({"title", "facts", "more"}), or None for a single post: the writer
+    didn't ask for one, fewer than 3 facts passed the checks, or the account had its carousels for today."""
+    if str(answer.get("format") or "").strip().lower() != "carousel":
+        return None
+    got = slide_facts(answer, facts)
+    title = _card_text(" ".join(str(answer.get("slide_title") or answer.get("subject") or "").split()))[:48]
+    if len(got) < 3 or not title or no_go(title):
+        return None
+    cap = settings.get("instagram.posts.carousels_per_day")
+    if carousels_today(settings, conn, slug, now, did) >= (CAROUSELS_A_DAY if cap in (None, "") else int(cap)):
+        return None
+    more = _card_text(" ".join(str(answer.get("slide_more") or "").split()))
+    if not (6 <= len(more) <= MORE_MAX) or not _numbers(more) <= _numbers(facts) or no_go(more):
+        asks = [x.strip() for x in str(answer.get("caption") or "").splitlines() if x.strip().endswith("?")]
+        more = asks[-1] if asks and len(asks[-1]) <= MORE_MAX else ""       # else the caption's own question
+    return {"title": title, "facts": got, "more": more}
 
 
 def _card_text(text: str) -> str:
@@ -570,7 +708,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
             f"\n\nHIS STYLE CARD AND RULES (his own rules for these posts: follow them first):\n{style}" if style else "") + (
             f"\n\nHOOKS: {hooks_now}" if hooks_now else "")
         try:
-            answer, _ = ai.ask_json(facts, settings=settings, pool=pool, max_out=800,
+            answer, _ = ai.ask_json(facts, settings=settings, pool=pool, max_out=1100,
                                     system=WRITE_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra))
         except ai.AIError as e:
             raise SkipSlot(f"the AI could not write the post ({e})") from None
@@ -591,14 +729,17 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
     stem = f"{slug}-{slot_at}-{now % 100000}"
     photos, background = _picture(settings, conn, home, cfg, answer, story, results, images, stem, now,
                                   used_pictures(conn, now), pool)
+    plan = carousel_plan(settings, conn, slug, answer, facts, now)
     image, look, photo, verdict = _draw(settings, conn, home, pool, slug, cfg, name, answer, sorted(story["sources"]),
                                         photos, background, number, now, stem, rules=taught(home, conn),
-                                        story_url=story.get("url") or "")
+                                        story_url=story.get("url") or "", carousel=plan)
     if not image:
         raise SkipSlot("the picture could not be drawn (no Python with Pillow here)")
+    slides = list((verdict or {}).pop("slides", None) or [])
     text = caption_of(answer, story, second, cfg, settings_mod.signature(settings), photo)
     try:
         url = put(settings, home, image, now)
+        deck = [{"path": image, "url": url}] + [{"path": x, "url": put(settings, home, x, now)} for x in slides]
     except media.MediaError as e:
         raise SkipSlot(f"the picture could not be put online: {e}") from None
     did = drafts.add(conn, text, made_by="vidur", target="instagram", now=now, image=image,
@@ -608,7 +749,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
                  "hook, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                  (did, slug, slot_at, kind, story["title"][:300], story["url"], url,
                   photo["credit"][:120] if photo else None, look, answer["hook_kind"],
-                  _made(answer, facts, sorted(story["sources"]), second, photo, background, verdict)))
+                  _made(answer, facts, sorted(story["sources"]), second, photo, background, verdict,
+                        deck if slides else None)))
     seen = db.get_meta(conn, LOOKS_META) or {}
     db.set_meta(conn, LOOKS_META, {**seen, slug: ([*(seen.get(slug) or []), look])[-5:]})
     hooks = db.get_meta(conn, HOOKS_META) or {}
@@ -635,19 +777,22 @@ def used_pictures(conn, now: int, days: int = PICTURE_DAYS) -> set:
             m = json.loads(made)
         except (TypeError, ValueError):
             continue
-        out.update(u for u in (m.get("photo_url"), m.get("photo2_url")) if u)
+        out.update(u for u in (m.get("photo_url"), m.get("photo2_url"), m.get("photo3_url")) if u)
     return out
 
 
 def _made(answer: dict, facts: str, sources: list, second: str, photo: dict | None, background: bool,
-          verdict: dict | None = None) -> str:
+          verdict: dict | None = None, deck: list | None = None) -> str:
     keep = ("headline", "line", "caption", "hashtags", "hook_kind", "subject", "subject_kind", "background",
-            "big_number", "second_source", "points", "highlight")
+            "big_number", "second_source", "points", "highlight", "format", "slide_title", "slide_facts", "slide_more")
     return json.dumps({"answer": {k: answer.get(k) for k in keep if answer.get(k) not in (None, "")},
                        "facts": facts[:MADE_FACTS], "sources": sources, "second": second,
                        "photo_url": (photo or {}).get("url"), "photo2_url": (photo or {}).get("second_url"),
                        "photo_credit": (photo or {}).get("credit"), "photo_by": (photo or {}).get("by"),
                        "photo2_by": (photo or {}).get("second_by") or None,
+                       "photo3_url": (photo or {}).get("third_url") or None,
+                       "photo3_by": (photo or {}).get("third_by") or None,
+                       "carousel": [x["url"] for x in deck or []], "carousel_paths": [x["path"] for x in deck or []],
                        "copies": (photo or {}).get("copies") or [], "prints": (photo or {}).get("prints") or [],
                        "background": bool(background), "critic": verdict or None}, ensure_ascii=False)
 
@@ -839,12 +984,13 @@ def _faces_of(settings, pool, home, cache: dict, pic: dict | None):
     return cache[pic["path"]]
 
 
-def _keep_copies(settings, home, stem: str, photo: dict | None, second: dict | None) -> tuple[list, list]:
+def _keep_copies(settings, home, stem: str, photo: dict | None, second: dict | None,
+                 third: dict | None = None) -> tuple[list, list]:
     """Small copies of the pictures a post used, kept COPY_DAYS (out/instagram/used/), and their fingerprints: the
     next posts check theirs against them (1.10.0, his word, 7 Dec 2026: "you used same image for all the doomsday
     post")."""
     copies = []
-    for n, pic in enumerate(x for x in (photo, second) if x):
+    for n, pic in enumerate(x for x in (photo, second, third) if x):
         out = Path(home).joinpath(*USED_DIR) / f"{stem}-{n + 1}.jpg"
         got = card.small_copy(settings, pic["path"], str(out), most=640)
         if got:
@@ -865,21 +1011,26 @@ def _named(sources: list, answer: dict, story_url: str = "") -> str:
 
 def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: dict, sources: list,
           photos: list, background: bool, number: str, now: int, stem: str, look: str = "", rules: str = "",
-          two: bool = False, story_url: str = ""):
+          two: bool = False, story_url: str = "", carousel: dict | None = None):
     """Draw the post and let the critic choose (1.10.0). The options (_options) are drawn in turn by design.py, the
     faces of each picture found first (OpenCV, and the AI that sees pictures); code checks each drawing at once
     (critic.measured: empty space, words cut or hard to read, a head cut by an edge, a face under a word or the second
     photo). The first two that pass are shown to the AI side by side, twice in swapped order (critic.better); the one
     it prefers is reviewed whole (critic.review), then the other if it fails, then the next option that passes (with
-    another picture when the critic asks for one). DRAWINGS drawings and REVIEWS reviews at most; the best is kept. Returns (the image's path or None, the look, the picture used or None, the critic's verdict or None)."""
+    another picture when the critic asks for one). DRAWINGS drawings and REVIEWS reviews at most; the best is kept.
+    With `carousel` (carousel_plan), the cover has no facts under its small line and a swipe arrow, and the other
+    slides follow it (_slides); the verdict's "slides" lists them (none when one failed code's checks: then a single
+    post). Returns (the image's path or None, the look, the picture used or None, the critic's verdict or None)."""
     photos = [p for p in photos or [] if p]
     subject = " ".join(str(answer.get("subject") or "").split())
     day = dt.datetime.fromtimestamp(now, settings.tz)
     base = {"kit": 2, "big": str(answer["headline"]).strip(), "small": str(answer.get("line") or "").strip(),
             "hi": highlight(answer), "footer": f"Source: {_named(sources, answer, story_url)} · {day.day} {day:%b %Y}",
             "label": name, "size": list(design.SIZE), "mark": card.mark_of(settings, home),
-            "points": list(answer.get("points") or [])}
+            "points": [] if carousel else list(answer.get("points") or []), "arrow": bool(carousel)}
     last = ((db.get_meta(conn, LOOKS_META) or {}).get(slug) or [""])[-1] if conn is not None else ""
+    specs: dict = {}                      # image -> its spec, and what code measured on it
+    measures: dict = {}
     options = iter(_options(photos, look, two, str(answer.get("subject_kind") or ""), last))
     faces: dict = {}
     passing, failing = [], []             # (image, measure, problems, (photo, second, look), faces known)
@@ -903,6 +1054,7 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
             if not image:
                 continue
             measure = card.measure(image)
+            specs[image], measures[image] = spec, measure
             drawn = measure.get("look") or look_now
             found = critic.measured(measure, photo, background, subject)
             entry = (image, measure, found, (photo, second if drawn in design.TWO else None, drawn),
@@ -958,7 +1110,13 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
         if x is not best:
             Path(x[1]).unlink(missing_ok=True)
     verdict, image, look_used, photo, second = best
-    copies, prints = _keep_copies(settings, home, stem, photo, second) if photo is not None else ([], [])
+    slides, third = [], None
+    if carousel and photo is not None:
+        slides, third = _slides(settings, home, pool, faces, carousel, base, measures.get(image) or {}, photos, photo,
+                                second, stem, background, subject)
+        if not slides:                    # a slide failed code's checks: one post, without the swipe arrow
+            image = _single(settings, specs.get(image), image, answer, photo, background, subject)
+    copies, prints = _keep_copies(settings, home, stem, photo, second, third) if photo is not None else ([], [])
     for p in photos:
         if p.get("path"):
             Path(p["path"]).unlink(missing_ok=True)      # only the finished post (and the small copies) are kept
@@ -967,10 +1125,69 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
         if second is not None:
             photo = {**photo, "second": second["path"], "second_url": second["url"], "second_by": second["by"],
                      "second_source": second.get("source")}
-    verdict = {**verdict, "rounds": len(passing) + len(failing), "drawings": [
+        if third is not None:
+            photo = {**photo, "third_url": third.get("url"), "third_by": third.get("by") or ""}
+    verdict = {**verdict, "rounds": len(passing) + len(failing), "slides": slides, "drawings": [
         {"look": x[3][2], "picture": (x[3][0] or {}).get("credit") or "none", "two": x[3][1] is not None,
          "problems": x[2]} for x in passing + failing]}
     return image, look_used, photo, verdict
+
+
+def _slides(settings, home, pool, faces: dict, plan: dict, base: dict, measure: dict, photos: list, photo: dict,
+            second: dict | None, stem: str, background: bool, subject: str) -> tuple[list, dict | None]:
+    """A carousel's slides after its cover, in the cover's colours (1.11.0): slide 2 the facts (it must make sense
+    alone: Instagram shows a carousel again from its second slide), with the cover's second picture framed, else its
+    picture; slide 3 one more line on another picture of the subject (else the cover's picture, framed), when there is
+    a line. Each is checked by code like the cover; a facts slide that fails means no carousel. Returns (the slides'
+    paths, the third picture or None)."""
+    pal = {"accent": measure.get("accent"), "base": measure.get("base")} if measure.get("base") else None
+    out = Path(home) / "out" / "instagram"
+    top = second or photo
+    b = _faces_of(settings, pool, home, faces, top)
+    two = card.render(settings, {"kit": 2, "slide": "facts", "photo": top["path"], "faces": (b or {}).get("faces"),
+                                 "subject": (b or {}).get("subject"), "title": plan["title"], "hi": [],
+                                 "facts": plan["facts"], "footer": base["footer"], "label": base["label"],
+                                 "mark": base["mark"], "size": base["size"], "palette": pal,
+                                 "out": str(out / f"{stem}-s2.jpg")})
+    if not two:
+        return [], None
+    if any(q in critic.HARD for q in critic.measured(card.measure(two), top, background, subject)):
+        Path(two).unlink(missing_ok=True)
+        return [], None
+    if not plan.get("more"):
+        return [two], None
+    others = [p for p in photos if p is not photo and p is not second and p.get("path") and Path(p["path"]).is_file()]
+    pick = others[0] if others else photo
+    look = "framed" if pick is photo or picture.is_tall(pick.get("size") or [1, 1]) else "split"
+    b3 = _faces_of(settings, pool, home, faces, pick)
+    three = card.render(settings, {**base, "look": look, "photo": pick["path"], "photo2": None,
+                                   "faces": (b3 or {}).get("faces"), "subject": (b3 or {}).get("subject"),
+                                   "big": plan["more"], "small": "", "hi": [], "points": [], "arrow": False,
+                                   "palette": pal, "out": str(out / f"{stem}-s3.jpg")})
+    if three and not any(q in critic.HARD for q in critic.measured(card.measure(three), pick, background, subject)):
+        return [two, three], (pick if pick is not photo else None)
+    if three:
+        Path(three).unlink(missing_ok=True)
+    return [two], None
+
+
+def _single(settings, spec: dict | None, image: str, answer: dict, photo: dict | None, background: bool,
+            subject: str) -> str:
+    """A carousel that could not be made: its cover drawn again as one post, without the swipe arrow, with the short
+    facts under the small line when they pass code's checks (else without them). The cover as it was when neither
+    passes."""
+    if not spec:
+        return image
+    for pts in (list(answer.get("points") or []), []):
+        out = str(Path(image).with_name(Path(image).stem + "-one.jpg"))
+        again = card.render(settings, {**spec, "arrow": False, "points": pts, "out": out})
+        if not again:
+            continue
+        if not any(q in critic.HARD for q in critic.measured(card.measure(again), photo, background, subject)):
+            Path(image).unlink(missing_ok=True)
+            return again
+        Path(again).unlink(missing_ok=True)
+    return image
 
 
 # --- a change he asks for in the chat (1.9.1) ------------------------------------------------------------------
@@ -1001,7 +1218,10 @@ EDIT_SYSTEM = (
     'words on it", "look": "only when he asks for a certain layout: corner (the photo edge to edge with a second '
     'photo in its corner), split (the photo edge to edge, the words below), inset (a framed photo with a second photo '
     'in its corner), framed (one framed photo), pair (two photos side by side), photo (the words over the photo) or '
-    'text (no photo); else \'\'", '
+    'text (no photo); else \'\'", "format": "keep, carousel (he asks for slides or a carousel) or single (he asks '
+    'for one picture only)", "slide_title": "for a carousel: the subject\'s name in 2 to 5 words", "slide_facts": '
+    '["for a carousel: 3 to 5 facts from the sources, each under 60 characters"], "slide_more": "for a carousel: one '
+    'line under 80 characters for the last slide, a fact from the sources", '
     '"lesson": "when his words say how all his posts should be from now on (his taste, not a fix for this one post '
     'only), that rule in one short general sentence a designer can follow next time (like: Use the whole square: a '
     'bigger picture, two pictures or short facts under the small line, never big empty areas), else \'\'"}}')
@@ -1099,7 +1319,7 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
            f"\ncaption: {old['caption']}\nlook: {p.get('layout') or 'text'}; picture: {p.get('picture') or 'none'}\n\n"
            f"HIS REQUEST: {change}\n\nTHE SOURCES:\n{facts}")
     try:
-        answer, _ = ai.ask_json(ask, settings=settings, pool=pool, max_out=900,
+        answer, _ = ai.ask_json(ask, settings=settings, pool=pool, max_out=1200,
                                 system=EDIT_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra))
     except ai.AIError as e:
         raise drafts.DraftError(f"The AI could not rewrite post #{did} just now ({e}). Ask me again in a minute.") \
@@ -1108,7 +1328,8 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
         raise drafts.DraftError(f"The AI's answer for post #{did} was not usable. Ask me again.")
     kept = ""
     new = hooked({**old, **{k: answer[k] for k in ("headline", "line", "caption", "hook_kind", "hashtags", "points",
-                                                   "highlight") if answer.get(k)}})
+                                                   "highlight", "slide_title", "slide_facts", "slide_more")
+                            if answer.get(k)}})
     problems = check(new, facts)
     if problems and old.get("headline"):
         new, kept = hooked(old), "; ".join(problems)           # the old words stay: they passed the checks
@@ -1153,16 +1374,23 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
         elif not photos:
             photos, background = found, found_bg
     number = big_number(new, facts)
+    fmt = str(answer.get("format") or "keep").strip().lower()       # a carousel stays one unless he asks otherwise
+    want = fmt == "carousel" or (fmt != "single" and len(made.get("carousel") or []) >= 2)
+    plan = carousel_plan(settings, conn, slug, {**new, "format": "carousel"}, facts, now, did) if want else None
+    new["format"] = "carousel" if plan else "single"
     image_path, look, photo, verdict = _draw(settings, conn, home, pool, slug, cfg, name, new, made.get("sources") or [],
                                              photos, background, number, now, stem,
                                              str(answer.get("look") or "").lower(), rules=taught(home, conn),
-                                             two=mode == "more" and len(photos) > 1, story_url=p.get("story_url") or "")
+                                             two=mode == "more" and len(photos) > 1, story_url=p.get("story_url") or "",
+                                             carousel=plan)
     if not image_path:
         raise drafts.DraftError(f"Post #{did}'s new picture could not be drawn here.")
+    slides = list((verdict or {}).pop("slides", None) or [])
     story = {"sources": made.get("sources") or [], "url": p.get("story_url")}
     text = caption_of(new, story, made.get("second") or str(new.get("second_source") or ""), cfg, signature, photo)
     try:
         url = put(settings, home, image_path, now)
+        deck = [{"path": image_path, "url": url}] + [{"path": x, "url": put(settings, home, x, now)} for x in slides]
     except media.MediaError as e:
         raise drafts.DraftError(f"Post #{did}'s new picture could not be put online: {e}") from None
     at = p["slot_at"] if p["slot_at"] and p["slot_at"] > now + 15 * 60 else (now + FIRST_LOOK + 299) // 300 * 300
@@ -1170,13 +1398,14 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
                  "WHERE id = ?", (text, image_path, at, did))
     conn.execute("UPDATE ig_posts SET image_url = ?, picture = ?, layout = ?, hook = ?, made = ? WHERE draft_id = ?",
                  (url, photo["credit"][:120] if photo else None, look, new["hook_kind"],
-                  _made(new, facts, made.get("sources") or [], made.get("second") or "", photo, background, verdict),
+                  _made(new, facts, made.get("sources") or [], made.get("second") or "", photo, background, verdict,
+                        deck if slides else None),
                   did))
     conn.commit()
     drafts.show(conn, did, now)                          # he sees it whole on the new preview card, right after this
     lesson = learn.add_lesson(conn, "instagram", str(answer.get("lesson") or ""), change, now)
     return {"id": did, "look": look, "picture": (photo or {}).get("credit") or "no photo", "at": at, "kept": kept,
-            "critic": verdict, "lesson": lesson}
+            "critic": verdict, "lesson": lesson, "slides": len(slides) + 1 if slides else 1}
 
 
 def preview_card(settings, conn, home, did: int):
@@ -1190,14 +1419,24 @@ def preview_card(settings, conn, home, did: int):
     tail = f"\n\nThe story: {p['story']}" + (f"\n{p['story_url']}" if p["story_url"] else "")
     tail += f"\nThe picture: {p['picture'] or 'no photo found, so the text card'} · look: {p['layout'] or 'text'}"
     try:
-        said = critic.line((json.loads(p["made"] or "{}") or {}).get("critic"))
-    except (ValueError, TypeError, IndexError, KeyError):
+        made = json.loads(p["made"] or "{}") or {}
+    except (ValueError, TypeError):
+        made = {}
+    try:
+        said = critic.line(made.get("critic"))
+    except (ValueError, TypeError, IndexError, KeyError, AttributeError):
         said = ""
     if said:
         tail += f"\n{said}"
     image = d["image"] if d.get("image") and Path(d["image"]).is_file() else None
+    album = [x for x in (made.get("carousel_paths") or [])[1:] if Path(str(x)).is_file()] if image else []
+    if album:
+        head = head.replace(" Exactly as it will go out:", f" A carousel of {len(album) + 1} slides, exactly as it "
+                                                           "will go out:")
     row = buttons.draft_row(d)
-    return buttons.Card(f"{head}\n\n{d['text']}{tail}", [row] if row else [], image, drafts.media_line(home, d))
+    return buttons.Card(f"{head}\n\n{d['text']}{tail}", [row] if row else [], image,
+                        drafts.media_line(home, d) + "".join(drafts.media_path_line(home, x) for x in album),
+                        album=tuple(album))
 
 
 def send_preview(settings, conn, home, did: int, environ: dict | None = None) -> str:
@@ -1276,8 +1515,13 @@ def publish(settings, conn, home, d: dict) -> dict:
     slug = d.get("account") or (p["account"] if p else None)
     if not slug:
         raise drafts.DraftError(f"Draft #{d['id']} has no Instagram account.")
+    try:
+        made = json.loads(p["made"] or "{}") if p else {}
+    except (TypeError, ValueError):
+        made = {}
+    deck = [u for u in made.get("carousel") or [] if u] if isinstance(made, dict) else []
     url = p["image_url"] if p else None
-    if not url:
+    if not url and len(deck) < 2:
         if not d.get("image"):
             raise drafts.DraftError(f"Draft #{d['id']} has no picture; an Instagram post needs one.")
         try:
@@ -1285,7 +1529,10 @@ def publish(settings, conn, home, d: dict) -> dict:
         except media.MediaError as e:
             raise drafts.DraftError(f"The picture could not be put online: {e}") from None
     try:
-        got = instagram.publish_photo(settings, conn, home, slug, url, d["text"])
+        if len(deck) >= 2:                                 # a carousel (1.11.0): its slides, already online
+            got = instagram.publish_carousel(settings, conn, home, slug, deck, d["text"])
+        else:
+            got = instagram.publish_photo(settings, conn, home, slug, url, d["text"])
     except (instagram.InstagramError, net.NetError) as e:
         raise drafts.DraftError(str(e)) from None
     if p:
@@ -1315,9 +1562,18 @@ def to_channel(settings, conn, home, d: dict, environ: dict | None = None) -> st
         return ""
     image = d.get("image") or ""
     try:
+        made = json.loads(p["made"] or "{}") or {}
+    except (TypeError, ValueError):
+        made = {}
+    deck = [x for x in made.get("carousel_paths") or [] if Path(str(x)).is_file()]
+    try:
         if not image or not Path(image).is_file():
             raise telegram.SendError("the post's picture is no longer on the server")
-        got = telegram.send_photo(telegram.token(settings, environ), chat, image, drafts.without_gaps(d["text"])[0])
+        if len(deck) >= 2:                                 # a carousel: its slides as one album (1.11.0)
+            got = (telegram.send_album(telegram.token(settings, environ), chat, deck,
+                                       drafts.without_gaps(d["text"])[0]) or [{}])[0]
+        else:
+            got = telegram.send_photo(telegram.token(settings, environ), chat, image, drafts.without_gaps(d["text"])[0])
         link = channel_link(chat, got.get("message_id"))
         ref = link or f"sent:{got.get('message_id') or ''}"
     except telegram.SendError as e:
@@ -1347,3 +1603,64 @@ def after_post(settings, conn, d: dict, link: str, environ: dict | None = None, 
     conn.execute("UPDATE drafts SET card_ref = 'posted' WHERE id = ?", (d["id"],))
     conn.commit()
     return True
+
+
+# --- a Reel from a carousel's slides, posted by him with a song (1.11.0) ----------------------------------------
+# His yes, 7 Dec 2026: "a reel made from carousel slides, which music added by hand … You can go ahead and build that."
+# Instagram's API can't add music, and Vidur never uploads videos himself, so the Reel goes to his chat.
+REELS_A_DAY = 1                   # per account, at most (instagram.reels.per_day)
+
+
+def reel_after(settings, conn, home, d: dict, environ: dict | None = None, make=None, send=None,
+               now: int | None = None) -> str:
+    """Right after a carousel went out on Instagram: the same slides as a 9:16 video (reel.py), sent to his chat
+    with the caption, to post by hand as a Reel with a trending song. The first carousel of the day per account
+    (instagram.reels.per_day); off with instagram.reels.on: false. Returns a line for him ('' when none was due or it
+    went), and never stops the post itself."""
+    from .. import buttons
+    from . import telegram
+    now = int(now if now is not None else time.time())
+    make = make or reel.make
+    send = send or telegram.send_video
+    try:
+        if settings.get("instagram.reels.on") is False:
+            return ""
+        p = conn.execute("SELECT * FROM ig_posts WHERE draft_id = ?", (d["id"],)).fetchone()
+        made = json.loads(p["made"] or "{}") if p else {}
+        deck = [x for x in made.get("carousel_paths") or [] if Path(str(x)).is_file()]
+        if len(deck) < 2 or made.get("reel"):
+            return ""
+        cap = settings.get("instagram.reels.per_day")
+        cap = REELS_A_DAY if cap in (None, "") else int(cap)
+        day = dt.datetime.fromtimestamp(now, settings.tz).date()
+        a = int(dt.datetime.combine(day, dt.time(0), settings.tz).timestamp())
+        sent = 0
+        for (m,) in conn.execute("SELECT made FROM ig_posts WHERE account = ? AND posted_at >= ? AND draft_id != ?",
+                                 (p["account"], a, d["id"])):
+            try:
+                sent += int(int((json.loads(m or "{}").get("reel") or {}).get("sent_at") or 0) >= a)
+            except (TypeError, ValueError, AttributeError):
+                continue
+        if sent >= cap:
+            return ""
+        out = Path(home) / "out" / "instagram" / "reels" / f"post-{d['id']}.mp4"
+        video = make(settings, deck, str(out))
+        if not video:
+            return f"The Reel of post #{d['id']} could not be made (ffmpeg missing or failed)."
+        chat = buttons.home_chat(settings, environ)
+        if not chat:
+            Path(video).unlink(missing_ok=True)
+            return ""
+        caption = drafts.without_gaps(d.get("text") or "")[0]
+        note = (f"🎬 Reel of post #{d['id']} ({account_name(settings, conn, p['account'])}): the carousel that just "
+                f"went out, as a {reel.length(len(deck)):g}-second video. Post it in the Instagram app as a Reel and add "
+                "a trending song there (Instagram's API can't add music; a Trial Reel shows it to new people first). "
+                "Its caption, ready to copy:\n\n" + caption)
+        send(telegram.token(settings, environ), chat, video, note)
+        Path(video).unlink(missing_ok=True)                 # it lives in his chat now
+        made["reel"] = {"sent_at": now, "slides": len(deck)}
+        conn.execute("UPDATE ig_posts SET made = ? WHERE draft_id = ?", (json.dumps(made, ensure_ascii=False), d["id"]))
+        conn.commit()
+        return ""
+    except Exception as e:                                  # the post itself went out: this is only its extra
+        return f"The Reel of post #{d['id']} was not sent: {str(e)[:200]}"

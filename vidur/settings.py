@@ -495,7 +495,7 @@ def _check_ig_posts(posts, med) -> list[str]:
         return p
     if not isinstance(posts, dict):
         return ["instagram.posts must be a block of lines."]
-    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 1000)):
+    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 1000), ("carousels_per_day", 0, 3)):
         v = posts.get(key)
         if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
             p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")

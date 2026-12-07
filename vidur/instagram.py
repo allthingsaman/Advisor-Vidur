@@ -191,9 +191,8 @@ def _send(path: str, token: str, settings, form: dict) -> dict:
     return _answer(r, path)
 
 
-def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str, wait=time.sleep) -> dict:
-    """Post one picture with its caption on the account. The picture must be a public JPEG address (Instagram fetches
-    it). Returns {"id", "link"}. Raises InstagramError with a text safe to show."""
+def _publisher(conn, home, slug: str, caption: str) -> tuple[str, str]:
+    """The account's user id and pass, for posting. Raises InstagramError."""
     info = accounts(conn).get(slug)
     if not info:
         raise InstagramError(f"The Instagram account '{slug}' is not connected: scripts/connect-instagram.sh {slug}")
@@ -203,9 +202,13 @@ def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str,
     if not token:
         raise InstagramError(f"No pass is kept for '{slug}': sign in again (scripts/connect-instagram.sh {slug}).")
     keys.hide(token)
-    uid = info["user_id"]
+    return info["user_id"], token
+
+
+def _container(settings, token: str, uid: str, slug: str, form: dict) -> str:
+    """A media container (a picture, a carousel's slide or the carousel); its id. Raises InstagramError."""
     try:
-        made = _send(f"{uid}/media", token, settings, {"image_url": image_url, "caption": caption})
+        made = _send(f"{uid}/media", token, settings, form)
     except InstagramError as e:
         if re.search(r"\(#?(10|200)\)|permission", str(e), re.I):
             raise InstagramError(PUBLISH_FIX.format(slug=slug) + f" ({e})") from None
@@ -213,15 +216,53 @@ def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str,
     box = made.get("id")
     if not box:
         raise InstagramError("Instagram gave no id for the new post.")
+    return str(box)
+
+
+def _ready(settings, token: str, box: str, what: str, wait) -> None:
+    """Wait (a minute at most) until Instagram has fetched a container's picture. Raises InstagramError."""
     for _ in range(12):                                   # a picture is usually ready at once; give it a minute
         status = _get(str(box), token, settings, fields="status_code").get("status_code")
         if status == "FINISHED":
-            break
+            return
         if status in ("ERROR", "EXPIRED"):
-            raise InstagramError(f"Instagram could not use the picture ({status}): {image_url}")
+            raise InstagramError(f"Instagram could not use the picture ({status}): {what}")
         wait(5)
-    else:
-        raise InstagramError("Instagram was still working on the picture after a minute; it was not posted.")
+    raise InstagramError("Instagram was still working on the picture after a minute; it was not posted.")
+
+
+def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str, wait=time.sleep) -> dict:
+    """Post one picture with its caption on the account. The picture must be a public JPEG address (Instagram fetches
+    it). Returns {"id", "link"}. Raises InstagramError with a text safe to show."""
+    uid, token = _publisher(conn, home, slug, caption)
+    box = _container(settings, token, uid, slug, {"image_url": image_url, "caption": caption})
+    _ready(settings, token, box, image_url, wait)
+    return _go(settings, token, uid, box)
+
+
+CAROUSEL_MAX = 10                 # slides in one carousel (Meta's docs say 20, its own error message still says 10)
+
+
+def publish_carousel(settings, conn, home, slug: str, image_urls: list, caption: str, wait=time.sleep) -> dict:
+    """Post a carousel (1.11.0, his word, 7 Dec 2026: "Carousels. I have no problem with carousels. Go ahead and build
+    that"): one container per slide (is_carousel_item), then the carousel's container with the caption, then publish.
+    Instagram counts it as one post. Returns {"id", "link"}. Raises InstagramError."""
+    urls = [u for u in image_urls if u][:CAROUSEL_MAX]
+    if len(urls) < 2:
+        raise InstagramError("A carousel needs 2 pictures at least.")
+    uid, token = _publisher(conn, home, slug, caption)
+    kids = []
+    for u in urls:
+        box = _container(settings, token, uid, slug, {"image_url": u, "is_carousel_item": "true"})
+        _ready(settings, token, box, u, wait)
+        kids.append(box)
+    box = _container(settings, token, uid, slug, {"media_type": "CAROUSEL", "children": ",".join(kids),
+                                                  "caption": caption})
+    _ready(settings, token, box, "the carousel", wait)
+    return _go(settings, token, uid, box)
+
+
+def _go(settings, token: str, uid: str, box: str) -> dict:
     media = _send(f"{uid}/media_publish", token, settings, {"creation_id": box}).get("id")
     if not media:
         raise InstagramError("Instagram gave no id for the published post.")

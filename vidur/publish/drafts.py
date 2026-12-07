@@ -172,7 +172,14 @@ def media_line(home, d: dict) -> str:
     copied to Hermes' documents folder first, the one place a reply's file can be sent from)."""
     if not d.get("image") or not Path(d["image"]).is_file():
         return ""
-    src = Path(d["image"])
+    return media_path_line(home, d["image"])
+
+
+def media_path_line(home, path: str) -> str:
+    """The "MEDIA:<path>" line for one picture (media_line), e.g. a carousel's other slides (1.11.0)."""
+    src = Path(path)
+    if not src.is_file():
+        return ""
     hermes = Path(home).parent if home else None
     if hermes is not None and hermes.name == ".hermes":
         docs = hermes / "cache" / "documents"
@@ -281,6 +288,9 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
         igpost.after_post(settings, conn, d, str(result.get("link") or ""), channel=chan)
         if chan:
             ref = f"{ref} (and on your Telegram channel: {chan})"
+        reel = igpost.reel_after(settings, conn, home, {**d, "text": text})  # a carousel's Reel, to post by hand
+        if reel:
+            ref = f"{ref}. {reel}"
     tail = ""
     if d.get("target") == "linkedin":
         tail = (" Put any link in the first comment, not in the post. In 2 days Vidur asks for its numbers "
@@ -305,6 +315,9 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
                 if failed:                        # on Instagram, but the channel copy didn't go: said once
                     out.append(f"Post #{r['id']} went out on Instagram, but not on your Telegram channel: "
                                f"{failed[0][8:]}")
+                reel = re.search(r"The Reel of post #\d+ .*", line or "")
+                if reel:                          # a carousel's Reel that didn't come (1.11.0): said once
+                    out.append(reel.group(0))
                 continue                          # an Instagram post: its preview card now says so, with the link
             out.append(line)
         except DraftError as e:                   # failed once is enough: it isn't tried again every 5 minutes
