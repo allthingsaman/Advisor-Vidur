@@ -343,6 +343,26 @@ class Memes(Social):
         self.assertEqual(shelf.get(self.conn, "majnu-control")["state"], "ready")
         self.assertEqual(shelf.still(self.s, self.conn, self.home, None, "majnu-control", RUN), got, "kept")
 
+    def test_a_small_youtube_thumbnail_is_fetched_full_size_and_crawler_links_are_skipped(self):
+        """7 Dec, first warm on the server: 15 of 19 templates found no still; every search picture was a 480 px YouTube
+        thumbnail (too small) or an Instagram crawler link (never downloads)."""
+        self.conn.execute("UPDATE meme_templates SET image = NULL, state = 'new' WHERE id = 'majnu-control'")
+        tried = []
+
+        def fetch(url):
+            tried.append(url)
+            return (jpeg(640, 480), (640, 480)) if url.endswith("/sddefault.jpg") else None
+
+        class Reply:
+            text = json.dumps({"match": True, "words": False})
+        search = lambda *a, **k: ([], ["https://lookaside.instagram.com/seo/google_widget/crawler/?media_id=1",
+                                       "https://i.ytimg.com/vi/abcdef123/hqdefault.jpg"], "")
+        got = shelf.still(self.s, self.conn, self.home, make_pool(self.conn), "majnu-control", RUN, search=search,
+                          fetch=fetch, see=lambda *a, **k: Reply())
+        self.assertTrue(got)
+        self.assertEqual(tried, ["https://i.ytimg.com/vi/abcdef123/maxresdefault.jpg",
+                                 "https://i.ytimg.com/vi/abcdef123/sddefault.jpg"])
+
     def test_the_meme_card_moves_the_punchline_off_a_face(self):
         out = self.home / "m.jpg"
         photo = self.home / "p.jpg"

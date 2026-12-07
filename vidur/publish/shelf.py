@@ -143,11 +143,34 @@ def used(conn, tid: str, now: int) -> None:
     conn.execute("UPDATE meme_templates SET uses = uses + 1, last_used = ? WHERE id = ?", (now, _id(tid)))
 
 
-def _candidates(settings, conn, t: dict, now: int, search=None) -> list[str]:
+YT_THUMB = re.compile(r"^https?://i\.ytimg\.com/vi(?:_webp)?/([\w-]{6,})/(?:hq|mq|sd|maxres)?default\.(?:jpg|webp)", re.I)
+NEVER = re.compile(r"lookaside\.(?:instagram|fbsbx)\.com|/crawler/", re.I)
+
+
+def _choices(url: str) -> list[str]:
+    """The ways to fetch one search picture, best first: a YouTube thumbnail at its full size (the small one a search
+    gives is 480 px, too small to fill a meme), never the Instagram crawler links (they don't download)."""
+    m = YT_THUMB.match(url)
+    if m:
+        return [f"https://i.ytimg.com/vi/{m.group(1)}/maxresdefault.jpg", f"https://i.ytimg.com/vi/{m.group(1)}/sddefault.jpg"]
+    return [] if NEVER.search(url) else [url]
+
+
+def _candidates(settings, conn, t: dict, now: int, search=None) -> list[list[str]]:
+    """The template's pictures from the web, each a list of ways to fetch it. A second search (the scene by name) when
+    the first gives too few."""
     search = search or websearch.search_full
     q = t.get("search") or f"{t.get('source') or ''} {t.get('who') or ''} {t.get('short') or ''}"
-    _, images, _ = search(settings, conn, f"{q} meme template", None, now, counter="websearch_day:memes", images=True)
-    return images
+    out: list[list[str]] = []
+    for query in (f"{q} meme template", f"{t.get('source') or ''} {t.get('who') or ''} {t.get('short') or t.get('line') or ''} scene"):
+        _, images, _ = search(settings, conn, " ".join(query.split()), None, now, counter="websearch_day:memes", images=True)
+        for url in images or []:
+            ways = _choices(url)
+            if ways and ways not in out:
+                out.append(ways)
+        if len(out) >= LOOKS_AT * 2:
+            break
+    return out
 
 
 def still(settings, conn, home, pool, tid: str, now: int | None = None, search=None, fetch=None, see=None) -> str | None:
@@ -169,10 +192,14 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
     folder = Path(home) / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     looked = 0
-    for url in _candidates(settings, conn, t, now, search=search):
+    for ways in _candidates(settings, conn, t, now, search=search):
         if looked >= LOOKS_AT:
             break
-        got = fetch(url)
+        got = url = None
+        for url in ways:
+            got = fetch(url)
+            if got:
+                break
         if not got:
             continue
         data, _ = got
