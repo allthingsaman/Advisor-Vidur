@@ -54,14 +54,14 @@ try:                                    # inside Hermes: Vidur's code is a packa
                         learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                         week)
     from .vidur.collect import analytics
-    from .vidur.publish import drafts, igpost, linkedin_file, telegram, writer
+    from .vidur.publish import critic, drafts, igpost, linkedin_file, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
     from vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                        week)
     from vidur.collect import analytics
-    from vidur.publish import drafts, igpost, linkedin_file, telegram, writer
+    from vidur.publish import critic, drafts, igpost, linkedin_file, telegram, writer
     from vidur.scout import watches as scout
 
 
@@ -317,6 +317,9 @@ def tool_instagram_edit(params):
         conn.close()
     kept = (f" The words stayed as they were: the new ones didn't pass the checks ({got['kept']})."
             if got.get("kept") else "")
+    said = critic.line(got.get("critic"))
+    kept += f" {said}." if said else ""
+    kept += (f" Kept as your rule for every Instagram post from now on: {got['lesson']}." if got.get("lesson") else "")
     if not line:
         return {"reply": f"Post #{got['id']} is remade (look: {got['look']}, picture: {got['picture']}). Its new preview "
                          f"card with Post now and Skip is in your chat; with no tap it goes out at {at}.{kept}",
@@ -703,12 +706,13 @@ TOOLS = [
     ("vidur_learn", tool_learn, "What Vidur has learned about the owner, and his rules. When he corrects Vidur's work ('this "
      "sounds like AI', 'don't write like this', 'don't send clips like these', 'ye AI jaisa laga', 'aisa mat likho'), "
      "save it as a rule with "
-     "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips or all. It waits for his "
+     "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips, instagram (his taste for "
+     "Vidur's Instagram posts: their words, pictures, looks) or all. It waits for his "
      "yes; after his yes call action 'confirm'. Action 'learned' shows what Vidur learned (ideas he takes, clips he "
      "picks, LinkedIn results); 'rules' lists his rules; 'drop' removes one.",
      {"action": {"type": "string", "enum": ["learned", "rules", "add", "confirm", "drop"]},
       "rule": {"type": "string", "description": "For add: the lesson in his words. For confirm or drop: the rule's number"},
-      "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "all"],
+      "place": {"type": "string", "enum": ["linkedin", "script", "news", "clips", "instagram", "all"],
                 "description": "For add: where it applies"}}),
     ("vidur_autodm_status", tool_autodm_status, "See how the owner's Instagram auto-DMs are going: on or off, how many got "
      "the DM, failed or were skipped, whether Instagram's limit paused it and until when, the DMs sent in the last hour, "
@@ -729,7 +733,9 @@ TOOLS = [
      "now if that has passed), even a post he skipped. change = what he wants, in his words. draft = the post's number "
      "if he gave it or it is in the card he replied to ('post #28'); image = the path of the picture he replied to or "
      "sent, as shown in his message (like /home/…/.hermes/cache/images/img_….jpg), so the right post is found. Takes "
-     "about a minute. Never write HTML or code for a picture, never say you can't make or change pictures.",
+     "about a minute. Vidur's critic looks at the new card first and redraws a weak one; when his words say how all "
+     "his posts should be ('use the whole space', 'always use the film's own pictures'), the lesson is kept for every "
+     "post after, by itself. Never write HTML or code for a picture, never say you can't make or change pictures.",
      {"change": {"type": "string", "description": "What to change, in the owner's words"},
       "draft": {"type": "string", "description": "Optional: the post's number, like 28"},
       "image": {"type": "string", "description": "Optional: the path of the picture he replied to or sent, from "

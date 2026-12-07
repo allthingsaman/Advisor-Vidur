@@ -2,9 +2,12 @@
 plain and in his database, so you can read all of it with /learned and change it.
 
 1. Your rules. A correction you give ("ye AI jaisa laga: 'journey' mat likho") becomes a rule for one place:
-   linkedin, script (the packs for Claude Code), news (the "why it matters" lines), clips (Clip Scout's judge), or
-   all (every place where Vidur writes for you: LinkedIn, scripts, news lines). The prompts of that place carry it
-   from then on. `/rule <words>` saves one at once (that is your yes); one the chat AI saves waits for your yes.
+   linkedin, script (the packs for Claude Code), news (the "why it matters" lines), clips (Clip Scout's judge),
+   instagram (Vidur's own Instagram posts: their words, pictures and looks, read by the writer and the critic, 1.9.2),
+   or all (every place where Vidur writes for you: LinkedIn, scripts, news lines). The prompts of that place carry it
+   from then on. `/rule <words>` saves one at once (that is your yes); one the chat AI saves waits for your yes. A
+   change you ask for to an Instagram post that says how all your posts should be keeps its lesson at once (your own
+   words, 1.9.2: "Keep it as a feedback … so when Vidur backend server make an image, it knows my feedback").
 2. Your picks. The ideas you take ("G12 liya") and the clips you pick (`/clip 3`). Clip Scout puts videos from
    channels you picked first and shows its judge your last picks as examples of your taste.
 3. Your results. The hit rate of the ideas you took (hitrate.py) and your LinkedIn numbers (`/result`): once 3 posts
@@ -19,12 +22,14 @@ import time
 
 from . import hitrate, ideas
 
-PLACES = {"linkedin": "LinkedIn", "script": "scripts", "news": "news lines", "clips": "Clip Scout", "all": "everywhere"}
+PLACES = {"linkedin": "LinkedIn", "script": "scripts", "news": "news lines", "clips": "Clip Scout",
+          "instagram": "Instagram posts", "all": "everywhere"}
 SAY = {"linkedin": "linkedin", "li": "linkedin", "script": "script", "scripts": "script", "pack": "script",
-       "packs": "script", "news": "news", "khabar": "news", "clips": "clips", "clip": "clips", "all": "all",
-       "sab": "all", "everywhere": "all"}
+       "packs": "script", "news": "news", "khabar": "news", "clips": "clips", "clip": "clips", "instagram": "instagram",
+       "insta": "instagram", "ig": "instagram", "all": "all", "sab": "all", "everywhere": "all"}
 WRITING = ("linkedin", "script", "news")       # where an "all" rule applies
 MAX_RULES = 40
+MAX_LESSONS = 15                               # lessons kept from his Instagram changes; the oldest goes first
 ENOUGH_TAKEN = 5                               # ideas taken before a taste line is said
 ENOUGH_POSTS = 3                               # LinkedIn posts with numbers before the writer is told what worked
 
@@ -53,6 +58,33 @@ def add_rule(conn, text: str, place: str | None = None, via: str = "command", wa
                        (place, words, "waiting" if waiting else "on", via, int(now or time.time())))
     conn.commit()
     return {"id": cur.lastrowid, "place": place, "text": words, "state": "waiting" if waiting else "on"}
+
+
+def add_lesson(conn, place: str, lesson: str, his_words: str = "", now: int | None = None) -> str:
+    """Keep the lesson of a change he asked for (the AI's one general sentence, with his own words after it) as a rule
+    of that place, on at once: he said it himself. Not when a rule like it is already there. At most MAX_LESSONS such
+    lessons (the oldest goes first) and never past MAX_RULES. Returns the lesson kept, or ''."""
+    import difflib
+    lesson = " ".join(str(lesson or "").split()).strip(" .")[:200]
+    if len(lesson) < 12 or place not in PLACES:
+        return ""
+    have = [r for r in rules(conn, place, waiting=True) if r["place"] == place]
+    if any(difflib.SequenceMatcher(None, lesson.lower(), r["text"].split(" (his words")[0].lower()).ratio() > 0.72
+           for r in have):
+        return ""
+    mine = [r for r in have if r["via"] == "edit"]
+    while len(mine) >= MAX_LESSONS or (mine and conn.execute("SELECT COUNT(*) FROM rules").fetchone()[0] >= MAX_RULES):
+        drop(conn, mine.pop(0)["id"])
+    if conn.execute("SELECT COUNT(*) FROM rules").fetchone()[0] >= MAX_RULES:
+        return ""
+    now = int(now or time.time())
+    said = " ".join(str(his_words or "").split())[:110]
+    day = dt.datetime.fromtimestamp(now).strftime("%d %b").lstrip("0")
+    text = f"{lesson}." + (f' (his words, {day}: "{said}")' if said else "")
+    conn.execute("INSERT INTO rules (place, text, state, via, made_at) VALUES (?, ?, 'on', 'edit', ?)",
+                 (place, text[:300], now))
+    conn.commit()
+    return lesson
 
 
 def confirm(conn, rule_id: int) -> dict | None:
@@ -94,7 +126,7 @@ def rules_text(conn) -> str:
     found = rules(conn, waiting=True)
     if not found:
         return ("No rules yet. When something looks wrong, say: /rule linkedin: never use the word 'journey' "
-                "(places: linkedin, script, news, clips; with no place, it applies everywhere Vidur writes).")
+                "(places: linkedin, script, news, clips, instagram; with no place, it applies everywhere Vidur writes).")
     out = [f"Vidur · your rules ({len(found)})"]
     for r in found:
         tail = f" · to confirm: /rule on {r['id']}" if r["state"] == "waiting" else ""

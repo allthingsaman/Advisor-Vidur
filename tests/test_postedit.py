@@ -106,7 +106,8 @@ class Making(Social):
         self.written = {**WRITTEN, "background": "street food market at night"}
         self.plan()
         p = self.conn.execute("SELECT layout, picture, made FROM ig_posts WHERE draft_id = 1").fetchone()
-        self.assertEqual(p["layout"], "text", "his word, 7 Dec 2026: never a card with no picture behind it")
+        self.assertIn(p["layout"], card.PHOTO_LOOKS, "his word, 7 Dec 2026: never a card with no picture behind it "
+                                                     "(1.9.2: the photo shows whole, not only blurred)")
         made = json.loads(p["made"])
         self.assertTrue(made["background"])
         self.assertEqual(made["photo_url"], "https://images.pexels.com/photos/9/food-market.jpg")

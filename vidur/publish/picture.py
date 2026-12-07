@@ -173,10 +173,11 @@ def _get(url: str, headers: dict, timeout: int, tries: int = 1, sleep=None):
             (sleep or time.sleep)(WAIT)
 
 
-def from_tmdb(key: str, subject: str, kind: str, avoid=()) -> list[tuple[str, str]]:
+def from_tmdb(key: str, subject: str, kind: str, avoid=(), more: bool = False) -> list[tuple[str, str]]:
     """The backdrop and poster of the film or series (or a person's photo) the story is about, as (url, credit, by).
     When its main backdrop was used lately (`avoid`), its other backdrops come first (1.9.1, his word, 7 Dec 2026:
-    "you are using same image for all doomsday related post")."""
+    "you are using same image for all doomsday related post"). With `more` (1.9.2, a post's pictures to choose from)
+    its other stills and posters come after its main ones."""
     path = {"movie": "search/movie", "tv": "search/tv", "person": "search/person"}.get(kind, "search/multi")
     ask = {"query": subject, "include_adult": "false", "language": "en-US"}
     headers = {"Accept": "application/json"}
@@ -197,15 +198,20 @@ def from_tmdb(key: str, subject: str, kind: str, avoid=()) -> list[tuple[str, st
             out.append((TMDB_IMG + "original" + x["backdrop_path"], f"TMDB · {name}", "TMDB"))   # 1920 or more: the full-photo look fits
         if x.get("poster_path"):
             out.append((TMDB_IMG + "w780" + x["poster_path"], f"TMDB · {name} (poster)", "TMDB"))
-        if out and avoid and any(u in avoid for u, _, _ in out) and media in ("movie", "tv") and x.get("id"):
-            out = [*_more_backdrops(key, headers, media, x["id"], name, avoid), *out]
+        used = bool(avoid) and any(u in avoid for u, _, _ in out)
+        if out and (used or more) and media in ("movie", "tv") and x.get("id"):
+            extra = _more_backdrops(key, headers, media, x["id"], name, avoid, posters=more)
+            have = {u for u, _, _ in out}
+            out = [*extra, *out] if used else [*out, *[e for e in extra if e[0] not in have]]
         if out:
             return out
     return []
 
 
-def _more_backdrops(key: str, headers: dict, media: str, tmdb_id, name: str, avoid) -> list[tuple[str, str, str]]:
-    """The film's or series' other backdrops on TMDB (the ones with no words on them first), not used lately."""
+def _more_backdrops(key: str, headers: dict, media: str, tmdb_id, name: str, avoid,
+                    posters: bool = False) -> list[tuple[str, str, str]]:
+    """The film's or series' other backdrops on TMDB (the ones with no words on them first), not used lately; with
+    `posters`, two of its other posters after them."""
     ask = {"include_image_language": "null,en"}
     if not key.startswith("eyJ"):
         ask["api_key"] = key
@@ -218,7 +224,13 @@ def _more_backdrops(key: str, headers: dict, media: str, tmdb_id, name: str, avo
     shots = sorted((b for b in (r.json().get("backdrops") or []) if b.get("file_path")),
                    key=lambda b: (b.get("iso_639_1") is not None, -(b.get("vote_average") or 0)))
     urls = [TMDB_IMG + "original" + b["file_path"] for b in shots]
-    return [(u, f"TMDB · {name}", "TMDB") for u in urls if u not in avoid][:6]
+    out = [(u, f"TMDB · {name}", "TMDB") for u in urls if u not in avoid][:6]
+    if posters:
+        tall = sorted((b for b in (r.json().get("posters") or []) if b.get("file_path")),
+                      key=lambda b: (b.get("iso_639_1") not in ("en", None), -(b.get("vote_average") or 0)))
+        out += [(u, f"TMDB · {name} (poster)", "TMDB") for u in (TMDB_IMG + "w780" + b["file_path"] for b in tall)
+                if u not in avoid][1:3]          # the first is usually the main poster, already in the list
+    return out
 
 
 def from_steam(subject: str) -> list[tuple[str, str]]:
@@ -403,6 +415,68 @@ def find(settings, home, answer: dict, story: dict, results: list[dict], images:
                 tall.update(second=str(path), second_by=by, second_url=url, second_size=list(size))
     _FETCHED.clear()
     return tall
+
+
+POOL = 8                          # pictures gathered for one Instagram post, for the AI to choose from (1.9.2)
+POOL_TRIES = 12                   # downloads tried for them, at most
+PER_SOURCE = 4                    # from one source, at most, so the choice has variety
+
+
+def gather(settings, home, answer: dict, story: dict, results: list[dict], images: list, stem: str,
+           environ: dict | None = None, order: tuple | list | None = None, avoid=(), extra=(),
+           most: int = POOL) -> list[dict]:
+    """Several pictures for one Instagram post, downloaded, for the AI to choose from (1.9.2, his word, 7 Dec 2026:
+    "you clearly find a lot of picture related to Doomsday … if you could see the TMDB API or just do a Google search,
+    you could find a lot of images, fan art … I don't want you to restrict only for TMDB"): the subject's own (TMDB's
+    backdrops, other stills and posters; Steam's art and screenshots), the story's page, `extra` (the pictures of web
+    searches for the subject itself: stills, official images, fan art) and the story search's pictures. Each like
+    find()'s answer, in that order, at most PER_SOURCE from one source; never one used lately (`avoid`)."""
+    avoid = set(avoid or ())
+    subject = " ".join(str(answer.get("subject") or "").split())[:80]
+    kind = str(answer.get("subject_kind") or "other").lower()
+    kind = kind if kind in KINDS else "other"
+    order = [x for x in (order or settings.get("instagram.posts.picture_from") or SOURCES) if x in ALL_SOURCES]
+    sources = [x for x in order if x != "search"] + (["extra"] if extra else []) + (["search"] if "search" in order else [])
+    out: list[dict] = []
+    seen: set[str] = set()
+    tries = 0
+    for source in sources:
+        try:
+            if source == "tmdb":
+                key = tmdb_key(settings, environ) if subject and kind in ("movie", "tv", "person") else ""
+                found = from_tmdb(key, subject, kind, avoid, more=True) if key else []
+            elif source == "steam":
+                found = from_steam(subject) if subject and kind == "game" else []
+            elif source == "repo":
+                found = from_repo(str(settings.get("business.github_user") or ""), str(answer.get("project") or ""))
+            elif source == "article":
+                found = from_pages([story.get("url") or ""] + [r.get("url") or "" for r in results or []])
+            elif source == "extra":
+                found = from_search(extra)
+            else:
+                found = from_search(images)
+        except (net.NetError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        taken = 0
+        for url, credit, by in found:
+            if len(out) >= most or tries >= POOL_TRIES or taken >= PER_SOURCE:
+                break
+            if url in seen or url in avoid:
+                continue
+            seen.add(url)
+            tries += 1
+            got = download(url, TRIES if source == "tmdb" else 1)
+            if not got:
+                continue
+            data, size = got
+            path = Path(home) / "out" / "instagram" / "photos" / f"{stem}-{len(out) + 1}{_ext(data)}"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            out.append({"path": str(path), "credit": credit, "by": by, "url": url, "size": list(size),
+                        "source": source, "second": None, "second_by": ""})
+            taken += 1
+    _FETCHED.clear()
+    return out
 
 
 SEE_PROMPT = ("Find every face in this picture (people, and drawn or animated characters) and its main subject. "

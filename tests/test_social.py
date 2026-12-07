@@ -110,6 +110,20 @@ class Social(Base):
         seen = mock.patch("vidur.publish.picture.subjects", lambda *a, **k: self.boxes)
         seen.start()
         self.addCleanup(seen.stop)
+        # the critic's AI that sees pictures (1.9.2) is pretend too: by default it doesn't answer (code's checks only);
+        # a test puts its answers in self.critic_said: {"sheet": {...}, "review": [{...}, ...]}
+        self.critic_said: dict = {}
+        self.critic_asked: list[str] = []
+        looked = mock.patch("vidur.publish.critic._see", self.critic_see)
+        looked.start()
+        self.addCleanup(looked.stop)
+
+    def critic_see(self, settings, pool, home, path, prompt, max_out=400):
+        self.critic_asked.append(prompt)
+        if "numbered pictures" in prompt:
+            return self.critic_said.get("sheet")
+        said = self.critic_said.get("review") or []
+        return said.pop(0) if len(said) > 1 else (said[0] if said else None)
 
     # the pretend services
     def ai(self, system, prompt):
