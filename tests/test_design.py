@@ -326,6 +326,21 @@ class Credits(unittest.TestCase):
         self.assertEqual(igpost._named(["दैनिक भास्कर"], {"second_source": "Bollywood Hungama"}), "Bollywood Hungama")
         self.assertEqual(igpost._named([], {}), "Google News")
 
+    def test_lines_the_code_adds_itself_are_not_written_twice(self):
+        got = igpost.hooked({"headline": "Ramayana crosses Rs 1,900 crore", "caption": "It crossed Rs 1,900 crore.\n"
+                             "Is it the year's biggest?\n\nSource: The Times of India\n#Ramayana #BoxOffice"})
+        self.assertEqual(got["caption"], "It crossed Rs 1,900 crore.\nIs it the year's biggest?")
+        self.assertEqual(picture._pretty("https://fl-i.thgim.com/public/x.jpg"), "The Hindu")
+
+    def test_the_new_film_before_an_old_one_of_the_same_name(self):
+        items = [{"title": "Ramayana", "release_date": "1987-01-25", "poster_path": "/old.jpg"},
+                 {"title": "Ramayana: Part One", "release_date": "2026-11-08", "poster_path": "/new.jpg"},
+                 {"title": "Ramayana: The Legend", "release_date": "1993-01-01"},
+                 {"title": "Mahabharata", "release_date": "2026-01-01"}]
+        got = [x["title"] for x in picture._recent_first(items, "Ramayana", this_year=2026)]
+        self.assertEqual(got, ["Ramayana: Part One", "Ramayana"], "an old title with a colon is not the subject")
+        self.assertEqual([x["title"] for x in picture._recent_first(items[:1], "Ramayana", 2026)], ["Ramayana"])
+
     def test_the_rupee_sign_stays_on_the_card(self):
         self.assertEqual(igpost.points({"points": ["₹100 crore advance"]}, "₹100 crore"), ["₹100 crore advance"])
 

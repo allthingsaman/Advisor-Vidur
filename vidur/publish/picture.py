@@ -38,7 +38,7 @@ WAIT = 1.5                        # seconds between tries
 CDN_NAMES = {"media-amazon.com": "IMDb", "ssl-images-amazon.com": "IMDb", "ytimg.com": "YouTube",
              "steamstatic.com": "Steam", "tmdb.org": "TMDB", "artstation.com": "ArtStation",
              "wixmp.com": "DeviantArt", "deviantart.net": "DeviantArt", "deviantart.com": "DeviantArt",
-             "redd.it": "Reddit", "redditmedia.com": "Reddit", "pinimg.com": "Pinterest"}
+             "redd.it": "Reddit", "redditmedia.com": "Reddit", "pinimg.com": "Pinterest", "thgim.com": "The Hindu"}
 ART_SITES = ("ArtStation", "DeviantArt", "Reddit", "Pinterest")   # fan art: credited as "Fan art: <site>" (1.10.0)
 TMDB = "https://api.themoviedb.org/3"
 TMDB_IMG = "https://image.tmdb.org/t/p/"
@@ -191,7 +191,7 @@ def from_tmdb(key: str, subject: str, kind: str, avoid=(), more: bool = False) -
     r = _get(f"{TMDB}/{path}?{urllib.parse.urlencode(ask)}", headers, 15, TRIES)
     if r.status != 200:
         return []
-    for x in _best((r.json().get("results") or [])[:6], lambda x: x.get("title") or x.get("name") or "", subject):
+    for x in _recent_first((r.json().get("results") or [])[:8], subject):
         name = x.get("title") or x.get("name") or ""
         media = x.get("media_type") or ("person" if kind == "person" else "movie")
         out = []
@@ -209,6 +209,26 @@ def from_tmdb(key: str, subject: str, kind: str, avoid=(), more: bool = False) -
         if out:
             return out
     return []
+
+
+def _recent_first(items: list, subject: str, this_year: int | None = None) -> list:
+    """TMDB's results that are the subject (_best), with a title of this year or last first (1.10.0: a search for
+    "Ramayana" matched the 1987 TV serial before the 2026 film, 7 Dec 2026; news is about the new one). A recent title
+    whose name starts with the subject's words and goes on after a colon ("Ramayana: Part One") counts too."""
+    import datetime as dt
+    this_year = this_year or dt.date.today().year
+
+    def name(x):
+        return x.get("title") or x.get("name") or ""
+
+    def recent(x):
+        y = str(x.get("release_date") or x.get("first_air_date") or "")[:4]
+        return y.isdigit() and int(y) >= this_year - 1
+    picks = _best(items, name, subject)
+    head = _words(subject)
+    picks += [x for x in items if x not in picks and recent(x) and head and ":" in name(x)
+              and _words(name(x).split(":")[0]) == head]
+    return sorted(picks, key=lambda x: not recent(x))
 
 
 def _more_backdrops(key: str, headers: dict, media: str, tmdb_id, name: str, avoid,

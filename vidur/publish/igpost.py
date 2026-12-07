@@ -116,6 +116,9 @@ BAIT = re.compile(r"\btag (a|your|that|the)\b|\bcomment (yes|no|['\"]?\w+['\"]? 
 ASK_LINES = ("What's your take on this?", "What do you expect next?", "Which side are you on, and why?",
              "Hit or miss for you? Tell us why.", "Does this change your plans? Tell us why.")
 ASK_LINE = ASK_LINES[0]
+# A line the AI copied into the caption that code adds itself (the source, the picture's credit, the tags): left out, or
+# the post shows it twice (post #29's remake, 7 Dec 2026).
+CREDIT_LINE = re.compile(r"^(sources?|pictures?|photos?|images?|fan art|credits?|via)\s*:|^(#\w+[\s,]*)+$", re.I)
 
 
 def hooked(answer: dict) -> dict:
@@ -129,7 +132,10 @@ def hooked(answer: dict) -> dict:
     kind = kind if kind in HOOKS else ("question" if head.endswith("?") else "number" if re.search(r"\d", head)
                                        else "change")
     body = str(answer.get("caption") or "").strip()
-    lines = body.splitlines()
+    lines = [x for x in body.splitlines() if not CREDIT_LINE.match(x.strip())]   # code adds the credits and tags
+    while lines and not lines[-1].strip():
+        lines.pop()
+    body = "\n".join(lines).strip()
     ask = ASK_LINES[sum(map(ord, head)) % len(ASK_LINES)]
     if lines and BAIT.search(lines[-1]):
         lines[-1] = ask
