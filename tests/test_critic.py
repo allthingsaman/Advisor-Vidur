@@ -122,6 +122,10 @@ class Verdicts(Base):
         got = self.review({"filled": 0.65, "look": "framed"}, source="tmdb")
         self.assertEqual((got["problems"], got["ok"]), ([], True), "all it named, code knows better")
         self.assertEqual(got["score"], critic.PASS)
+        self.said = {"score": 8, "problems": [], "fix": "good", "note": "Strong hook, but the bottom half is empty."}
+        self.assertEqual(self.review({"filled": 0.66, "look": "framed"})["note"], "",
+                         "his card of 7 Dec measured as used: the AI's 'empty' note is not shown to him")
+        self.said = {"score": 5, "problems": ["picture not about the story"], "fix": "other picture"}
         got = self.review({"filled": 0.65, "look": "framed"}, source="search")
         self.assertEqual((got["problems"], got["ok"]), (["picture not about the story"], False),
                          "a picture from a web search may really be about something else")

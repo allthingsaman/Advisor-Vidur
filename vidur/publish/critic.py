@@ -183,6 +183,8 @@ def review(settings, pool, home, image: str, measure: dict, *, about: str, subje
             score = max(score, PASS)                    # all it named, code knows better
         fix = str(got.get("fix") or "").strip().lower()
         note = " ".join(str(got.get("note") or "").split())[:180]
+        if "empty space" not in problems and re.search(r"\b(empty|blank|unused|wasted)\b", note, re.I):
+            note = ""                                   # code measured the space as used: the AI's guess is wrong
     if score is None:
         score = 8 if not problems else 5
     if any(p in HARD for p in problems):

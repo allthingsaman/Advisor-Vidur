@@ -671,8 +671,9 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
     locked = look if look in card.LOOKS else ""
     subject = " ".join(str(answer.get("subject") or "").split())
     day = dt.datetime.fromtimestamp(now, settings.tz)
+    named = next((s for s in sources if re.search(r"[A-Za-z]", s)), "")   # the card's font draws Latin letters
     base = {"big": _card_text(str(answer["headline"]).strip()), "small": _card_text(str(answer.get("line") or "").strip()),
-            "footer": f"Source: {sources[0]} · {day.day} {day:%b %Y}" if sources else "",
+            "footer": (f"Source: {named} · " if named else "") + f"{day.day} {day:%b %Y}",
             "label": name, "size": list(card.INSTAGRAM), "colours": cfg.get("colours") or None,
             "mark": card.mark_of(settings, home), "points": list(answer.get("points") or []),
             "number": _card_text(number)}
@@ -864,8 +865,11 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
     except ValueError:
         made = {}
     old = dict(made.get("answer") or {})
-    if not made.get("sources") and p.get("story_url"):  # a post made before 1.9.1 kept no sources: its story's site
-        made["sources"] = [picture._pretty(p["story_url"])]
+    if not made.get("sources") and p.get("story_url"):  # a post made before 1.9.1 kept no sources: its publisher
+        row = conn.execute("SELECT publisher FROM items WHERE url = ? AND COALESCE(publisher, '') != '' LIMIT 1",
+                           (p["story_url"],)).fetchone()
+        made["sources"] = [row[0]] if row else (
+            [] if picture._site(p["story_url"]).endswith("news.google.com") else [picture._pretty(p["story_url"])])
     signature = settings_mod.signature(settings)
     old.setdefault("caption", _body(d["text"], signature))
     facts = made.get("facts") or f"STORY: {p['story']}\n\nTHE POST'S CAPTION (checked when it was made):\n{old['caption']}"
