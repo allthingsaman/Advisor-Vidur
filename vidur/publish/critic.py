@@ -51,13 +51,15 @@ PICK_PROMPT = (
 
 REVIEW_PROMPT = (
     "You are a strict art director. Check this Instagram post card before its owner sees it. The post is about: "
-    "{about}. Its main subject: {subject}.\n\nThe owner's own rules for these posts:\n{rules}\n\n"
-    "Look at the card and check:\n"
-    "- Is the photo about the story: {subject} itself, not a generic stock photo of something near it?\n"
+    "{about}. Its main subject: {subject}. The photo comes from: {credit}.\n\nThe owner's own rules for these "
+    "posts:\n{rules}\n\nAlready measured by code, so don't judge them: whether the words fit and are cut, whether "
+    "words sit on the photo's faces ({faces}), and how much of the square is used ({filled}).\n"
+    "Look at the card and judge:\n"
+    "- Is the photo about the story: {subject} itself (its still, poster, key art, screenshot, the product itself), "
+    "not a generic stock photo of something near it?\n"
     "- Is it a good photo: sharp, not stretched, with no other site's words, logo or watermark on it?\n"
-    "- Can every word be read easily? Does any word sit on a face?\n"
-    "- Is the whole square used well, or are there big empty areas with nothing on them?\n"
-    "Be honest: most first drafts are not a 9 or a 10.\n"
+    "- Does the card look good as a whole: a hook that stands out, a clean layout, colours that work?\n"
+    "Be honest: most first drafts are not a 9 or a 10. Name a problem only when you clearly see it.\n"
     'Answer only with JSON: {{"score": 1 to 10, "problems": [any of: {problems}], "fix": one of: {fixes}, '
     '"note": "one short sentence for the owner: what works, or what is still weak"}}')
 
@@ -134,10 +136,19 @@ def pick(settings, pool, home, photos: list[dict], about: str, subject: str) -> 
     return keep
 
 
+OWN_SOURCES = ("tmdb", "steam", "repo")       # the subject's own page: its picture is about the story by itself
+WORDS_ON_PHOTO = ("photo",)                   # the only look whose words sit on the photo itself
+
+
 def review(settings, pool, home, image: str, measure: dict, *, about: str, subject: str, rules: str,
            photo: dict | None, background: bool) -> dict:
     """The critic's verdict on a drawn card: {"score" 1-10, "problems", "fix", "note", "by" (ai or code), "ok",
-    "filled"}. "ok" when the score is PASS or more and no HARD problem was found."""
+    "filled"}. "ok" when the score is PASS or more and no HARD problem was found. What the AI says that code knows to
+    be wrong is left out (his two cards of 7 Dec: it called the film's own TMDB still "a generic collage" and saw
+    words on faces where none were): "not about the story" for a picture from the subject's own page, "words on a
+    face" and "hard to read" where the words are not on the photo. When all it named was left out, its score counts
+    as a pass."""
+    look = str(measure.get("look") or "")
     problems: list[str] = []
     filled = measure.get("filled")
     if isinstance(filled, (int, float)) and filled < FILL_MIN:
@@ -148,9 +159,13 @@ def review(settings, pool, home, image: str, measure: dict, *, about: str, subje
         problems.append("no picture")
     elif background and subject:
         problems.append("stock picture")
+    own = bool(photo) and str(photo.get("source") or "") in OWN_SOURCES
+    on_photo = look in WORDS_ON_PHOTO
     got = _see(settings, pool, home, image, REVIEW_PROMPT.format(
         about=about, subject=subject or "the story's subject", rules=(rules or "(none written yet)")[:5000],
-        problems=", ".join(PROBLEMS), fixes=", ".join(FIXES)))
+        credit=(f"{photo.get('credit')}, the subject's own page" if own else str(photo.get("credit") or "a web search"))
+        if photo else "no photo", faces="checked: none" if not on_photo else "the faces were found first and kept clear",
+        filled=f"{round((filled or 0) * 100)}%", problems=", ".join(PROBLEMS), fixes=", ".join(FIXES)))
     score, fix, note, by = None, "", "", "code"
     if got:
         by = "ai"
@@ -159,7 +174,13 @@ def review(settings, pool, home, image: str, measure: dict, *, about: str, subje
         except (TypeError, ValueError):
             score = None
         said = [str(x).strip().lower() for x in got.get("problems") or [] if isinstance(x, str)]
-        problems += [x for x in said if x in PROBLEMS and x not in MEASURED and x not in problems]
+        known_wrong = {"picture not about the story"} if own else set()
+        if not on_photo:
+            known_wrong |= {"words on a face", "hard to read"}
+        kept = [x for x in said if x in PROBLEMS and x not in MEASURED and x not in known_wrong]
+        problems += [x for x in kept if x not in problems]
+        if said and not kept and score is not None:
+            score = max(score, PASS)                    # all it named, code knows better
         fix = str(got.get("fix") or "").strip().lower()
         note = " ".join(str(got.get("note") or "").split())[:180]
     if score is None:

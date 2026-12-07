@@ -539,6 +539,9 @@ def post(spec: dict) -> str:
     used: list = []                         # what covers the square, for the measure
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     chips, chips_h = _chips(probe, spec.get("points") or [], width)
+    if look in ("framed", "pair") and chips_h > CHIP_H:        # one row there: the pictures need the height
+        chips = [x for x in chips if x[1] == 0]
+        chips_h = CHIP_H
     reserve = chips_h + 22 if chips else 0  # the pills sit under the small line, at the bottom of the words
 
     faces = spec.get("faces") or []
@@ -575,11 +578,12 @@ def post(spec: dict) -> str:
         img = Image.blend(_cover(photo, w, h).filter(ImageFilter.GaussianBlur(36)), Image.new("RGB", (w, h), c["bg"]), 0.55)
         d = ImageDraw.Draw(img)
         top = _label(d, m, round(m * 0.6), spec.get("label", ""), c, False) + 16
-        rows, height, cut = _fit_block(d, big, small, width, round(h * 0.34), [
+        words_room = max(150, min(round(h * 0.34), block_bottom - reserve - top - 34 - round(h * 0.4)))
+        rows, height, cut = _fit_block(d, big, small, width, words_room, [
             ((72, 50), 3, 34, 2), ((62, 42), 3, 32, 2), ((54, 38), 3, 30, 2), ((46, 32), 3, 28, 2),
-            ((40, 30), 3, 28, 1)])
+            ((40, 30), 3, 28, 1), ((36, 28), 3, 26, 1)])
         words_top = block_bottom - reserve - height
-        box_h = max(240, words_top - 34 - top)          # the pictures take all the room the words leave
+        box_h = max(240, words_top - 34 - top)          # the pictures take all the room the words leave (40% or more)
         gap = round(w * 0.022)
         pics = []
         if look == "pair" or (second is not None and photo.width < photo.height * 1.25):

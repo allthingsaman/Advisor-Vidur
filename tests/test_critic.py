@@ -87,9 +87,10 @@ class Verdicts(Base):
         looked.start()
         self.addCleanup(looked.stop)
 
-    def review(self, measure, photo=True, background=False, subject="Doom Day"):
+    def review(self, measure, photo=True, background=False, subject="Doom Day", source="article"):
         return critic.review(None, None, "/tmp", "/tmp/x.jpg", measure, about="A hook (a fact)", subject=subject,
-                             rules="", photo={"path": "p"} if photo else None, background=background)
+                             rules="", photo={"path": "p", "source": source, "credit": "x"} if photo else None,
+                             background=background)
 
     def test_code_finds_what_it_can_measure(self):
         got = self.review({"filled": 0.5})
@@ -110,9 +111,20 @@ class Verdicts(Base):
         self.assertEqual(got["problems"], ["poor picture"], "code measured the space as fine; unknown words dropped")
         self.assertEqual((got["fix"], got["by"], got["note"]), ("other picture", "ai", "Blurry still."))
         self.said = {"score": 9, "problems": ["words on a face"], "fix": "other look"}
-        got = self.review({"filled": 0.8})
+        got = self.review({"filled": 1.0, "look": "photo"})
         self.assertEqual((got["score"], got["ok"]), (critic.PASS - 1, False), "a hard problem never passes")
         self.assertIn("Critic: 6/10 · still weak: words on a face", critic.line({**got, "rounds": 1}))
+
+    def test_what_code_knows_is_wrong_is_left_out(self):
+        # his two cards of 7 Dec: the film's own TMDB still called "a generic collage", words "on faces" under a photo
+        self.said = {"score": 5, "problems": ["picture not about the story", "words on a face", "hard to read"],
+                     "fix": "other picture", "note": "A generic collage."}
+        got = self.review({"filled": 0.65, "look": "framed"}, source="tmdb")
+        self.assertEqual((got["problems"], got["ok"]), ([], True), "all it named, code knows better")
+        self.assertEqual(got["score"], critic.PASS)
+        got = self.review({"filled": 0.65, "look": "framed"}, source="search")
+        self.assertEqual((got["problems"], got["ok"]), (["picture not about the story"], False),
+                         "a picture from a web search may really be about something else")
 
 
 class Gathering(Base):
@@ -199,13 +211,13 @@ class Critic(Social):
         self.assertGreaterEqual(made["critic"]["filled"], critic.FILL_MIN)
 
     def test_the_best_drawing_is_kept_when_none_passes(self):
-        self.critic_said = {"review": [{"score": 6, "problems": ["hard to read"], "fix": "other look"},
-                                       {"score": 3, "problems": ["hard to read"], "fix": "other look"},
-                                       {"score": 5, "problems": ["hard to read"], "fix": "other look"}]}
+        self.critic_said = {"review": [{"score": 6, "problems": ["poor picture"], "fix": "other look"},
+                                       {"score": 3, "problems": ["poor picture"], "fix": "other look"},
+                                       {"score": 5, "problems": ["poor picture"], "fix": "other look"}]}
         self.plan()
         made = self.made()
         self.assertEqual((made["critic"]["score"], made["critic"]["rounds"], made["critic"]["ok"]), (6, 3, False))
-        self.assertIn("still weak: hard to read", igpost.preview_card(self.s, self.conn, self.home, 1).text)
+        self.assertIn("still weak: poor picture", igpost.preview_card(self.s, self.conn, self.home, 1).text)
 
     def test_searches_for_the_subject_itself(self):
         self.written = {**WRITTEN, "subject": "Delhi Food Fest", "subject_kind": "other"}

@@ -864,6 +864,8 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
     except ValueError:
         made = {}
     old = dict(made.get("answer") or {})
+    if not made.get("sources") and p.get("story_url"):  # a post made before 1.9.1 kept no sources: its story's site
+        made["sources"] = [picture._pretty(p["story_url"])]
     signature = settings_mod.signature(settings)
     old.setdefault("caption", _body(d["text"], signature))
     facts = made.get("facts") or f"STORY: {p['story']}\n\nTHE POST'S CAPTION (checked when it was made):\n{old['caption']}"
