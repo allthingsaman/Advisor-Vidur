@@ -366,6 +366,11 @@ MIGRATIONS = [
     );
     CREATE INDEX reels_by_state ON reels (state, made_at);
     """,
+    # 32 (1.14.0): what people really wrote on a template (the captions of its top memes on imgflip this year), so the
+    # card writer learns how it is used from real memes instead of guessing ('[]' = looked, none found).
+    """
+    ALTER TABLE meme_templates ADD COLUMN examples TEXT;
+    """,
 ]
 
 

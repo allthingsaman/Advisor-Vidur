@@ -194,3 +194,73 @@ def test_the_embedding_call_asks_nvidia_for_one_fingerprint_per_text(monkeypatch
                    kind="query")
     assert got == [[1.0, 0.0], [0.0, 1.0]] and sent["body"]["input_type"] == "query"
     assert sent["url"].endswith("/v1/embeddings") and sent["body"]["model"] == "nvidia/nemotron-3.5-embed-1b"
+
+
+STREAM = """<div class='base-unit'><a class='base-img-link' href='/i/ag7zgj'><img class='base-img'
+ src='//i.imgflip.com/ag7zgj.jpg' alt='Anakin Padme 4 Panel | I&#039;M GOING TO THE GYM; FOR REAL THIS TIME, RIGHT? |
+ image tagged in anakin padme 4 panel | made w/ Imgflip meme maker'/></a>
+<div class='base-img' data-src='//i.imgflip.com/ag7zgj.jpg' data-alt='Anakin Padme 4 Panel | again'></div>
+<img class='base-img' src='//i.imgflip.com/anjxi7.jpg' alt='Money = Life | Hospitals; Now give me 100,000 dollars |
+ image tagged in anakin padme 4 panel,hospitals | made w/ Imgflip meme maker'/>
+<img class='base-img' src='//i.imgflip.com/zzzzzz.jpg' alt='Artists nowadays | image tagged in memes | made w/ Imgflip'/>
+<img class='base-img' src='//i.imgflip.com/anjxi7.jpg' alt='Money = Life | the same meme twice | made w/ Imgflip'/>
+</div>"""
+
+
+def test_the_real_memes_on_a_template_are_read_from_its_page():
+    got = library.parse_examples(STREAM, "Anakin Padme 4 Panel")
+    assert got == ["I'M GOING TO THE GYM; FOR REAL THIS TIME, RIGHT?",          # the template's name is no title
+                   "Money = Life — Hospitals; Now give me 100,000 dollars"]      # a picture with no words is left out
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        return R(200, STREAM if "top-365d" in url else "")
+
+    t = {"slug": "322841258/Anakin-Padme-4-Panel", "short": "Anakin Padme 4 Panel"}
+    assert library.fetch_examples(t, get=get, sleep=lambda s: None) == got
+    assert asked == ["https://imgflip.com/meme/322841258/Anakin-Padme-4-Panel?sort=top-365d",
+                     "https://imgflip.com/meme/322841258/Anakin-Padme-4-Panel"]   # under five: the newest ones too
+
+
+def test_a_card_is_written_from_the_real_memes_and_a_kept_look_is_not_looked_at_again():
+    told = {}
+
+    class Reply:
+        text, service, model = "{}", "groq", "openai/gpt-oss-120b"
+
+    def see(prompt, image, **kw):
+        raise AssertionError("the kept look is used")
+
+    def ask(prompt, **kw):
+        told.update(prompt=prompt, system=kw["system"])
+        return card(), Reply()
+
+    t = {"short": "Anakin Padme 4 Panel", "looks": '{"panels": 4}',
+         "examples": json.dumps(["I'M GOING TO THE GYM; FOR REAL THIS TIME, RIGHT?"])}
+    got = library.write_card(S.Settings({}), make_pool(), t, b"jpeg", see=see, ask=ask)
+    assert "- I'M GOING TO THE GYM; FOR REAL THIS TIME, RIGHT?" in told["prompt"] and '"panels": 4' in told["prompt"]
+    assert "trust the real captions" in told["system"] and "9/11" in told["prompt"]
+    assert got["looks"] == {"panels": 4}
+    assert "none found" in library.CARD_PROMPT.format(**{k: "x" for k in ("name", "aliases", "rank", "uses", "kind",
+                                                     "looks", "structures", "feelings", "situations")},
+                                                      examples="none found")
+
+
+def test_recard_writes_a_carded_template_again_with_its_real_memes_once(tmp_path, monkeypatch):
+    c = conn()
+    pic = tmp_path / "a.jpg"
+    pic.write_bytes(b"jpeg")
+    for tid, checked in (("anakin", None), ("fixed-by-hand", "claude")):
+        c.execute("INSERT INTO meme_templates (id, line, origin, kind, slug, rank, state, image, checked) VALUES "
+                  "(?, '', 'imgflip', 'still', ?, 1, 'carded', ?, ?)", (tid, tid, str(pic), checked))
+        library.save_card(c, tid, card(known=0.2), 1)
+    monkeypatch.setattr(library, "fetch_examples", lambda t: ["SO FAR SO GOOD; RIGHT?"])
+    monkeypatch.setattr(library, "write_card", lambda settings, pool, t, pic, role="writer": {
+        **card(known=0.9), "looks": {}, "by": "x", "seen": t["examples"]})
+    out = library.command(S.Settings({}), c, tmp_path, make_pool(), ["recard", "5"], now=7)
+    assert "anakin" in out and "fixed-by-hand" not in out                    # a card fixed by hand stays as it is
+    row = dict(c.execute("SELECT known, examples FROM meme_templates WHERE id = 'anakin'").fetchone())
+    assert row["known"] == 0.9 and json.loads(row["examples"]) == ["SO FAR SO GOOD; RIGHT?"]
+    assert library.command(S.Settings({}), c, tmp_path, make_pool(), ["recard", "5"], now=8) == \
+        "No template waits for a card."                                    # once is enough

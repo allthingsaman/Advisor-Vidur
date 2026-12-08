@@ -34,6 +34,8 @@ LISTS = {"imgflip": "https://imgflip.com/memetemplates?page={n}",
 PAGE_OF = {"imgflip": "https://imgflip.com/memetemplate/{slug}",
            "imgflip-gif": "https://imgflip.com/memetemplate/{slug}"}
 FILE_URL = "https://i.imgflip.com/{code}.{ext}"
+EXAMPLES_URL = "https://imgflip.com/meme/{slug}"          # the memes made on a template; ?sort=top-365d = this year's best
+MOST_EXAMPLES = 10
 API = "https://api.imgflip.com/get_memes"          # the top 100, with how many memes were made on each
 FOLDER = "memes/library"
 CARDS = "meme-library.jsonl"                       # in cards/: the written cards, shipped to the server
@@ -77,14 +79,23 @@ LOOK_PROMPT = (
 
 CARD_SYSTEM = (
     "You write reference cards for meme templates, for a meme writer who works for Indian Instagram pages (ages 16 to "
-    "30). Be exact and plain. If you don't know this exact template, say so with a low 'known' value; never invent a "
-    "film, show, year or scene: leave the source out rather than guess it. For what is in the picture (who stands "
-    "where, who shows which feeling, how many panels), trust the model that looked at it over your memory.")
+    "30). Be exact and plain. If you don't know this exact template, say so with a low 'known' value. Name a film, "
+    "show, comic, person or year only when the template's name, its other names or the captions name it; otherwise "
+    "describe only what is in the picture. For what is in the picture (who stands where, who shows which feeling, how "
+    "many panels), trust the model that looked at it over your memory. For how people use it, trust the real "
+    "captions over your memory. Read them as a set: which spot holds the setup and which the twist; when two spots "
+    "hold the same words in most memes, the template repeats them (a second read with a new face), so say that in "
+    "the slots; when a panel has no words in most memes, it is a silent reaction, so say that too. Write the card "
+    "from that pattern, and write an example that follows it exactly.")
 CARD_PROMPT = (
     "Template: {name}\nAlso called: {aliases}\nImgflip rank: {rank} of its list{uses}\nKind: {kind}\n"
-    "What the picture shows (from a model that looked at it): {looks}\n\n"
+    "What the picture shows (from a model that looked at it): {looks}\n"
+    "Real memes people made on it (their captions; ';' separates the text spots, the part before '—' is the post's "
+    "title):\n{examples}\n\n"
     "Write its card. Answer only with JSON:\n"
-    '{{"known": 0 to 1, how sure you are that you know this exact template and how people use it,\n'
+    '{{"known": 0 to 1, how sure you are that you know this exact template and how people use it (if the real '
+    "captions share a clear pattern, you know how it is used even if you never saw it before; if they disagree or "
+    "there are none, rely on what you truly know),\n"
     '"meaning": "what the template means when people use it, one sentence",\n'
     '"scene": "where the picture comes from and what is happening in it, one sentence",\n'
     '"structure": one of {structures},\n'
@@ -94,14 +105,17 @@ CARD_PROMPT = (
     '"not_fits": "one sentence: when it must not be used",\n'
     '"line": "the template\'s own famous words if it has any, else \'\'",\n'
     '"needs_line": true if the template only works with those famous words (or a one-word change of them) on it,\n'
-    '"slots": ["what goes in each text spot, in order, e.g. the thing rejected", "the thing approved"],\n'
+    '"slots": ["what goes in each text spot, in order, e.g. the thing rejected", "the thing approved"; a repeated '
+    'spot says \'the same words as spot N\', a silent panel says \'no words: the reaction\'],\n'
     '"india": 0 to 5, how well Indian Instagram users aged 16 to 30 know this template (5 = everyone, 0 = nobody),\n'
     '"pages": "films" (Indian pop culture, films, OTT), "gaming" (games and tech), "both" or "none",\n'
     '"lasting": "evergreen" (used for years), "fresh" (a recent trend) or "dated" (people moved on),\n'
-    '"harm": true only if the scene comes from sexual harassment or a real death, tragedy or grief, the template mocks '
-    'a religion, caste, community, gender or disability, or it is about Indian party politics (a famous politician\'s '
-    'meme face from abroad is not harm by itself),\n'
-    '"example": "one example meme for an Indian page in English or Hinglish (Roman letters), written into the slots"}}')
+    '"harm": true only if the scene comes from sexual harassment or a real death, tragedy or grief (a name or captions '
+    'pointing to a real attack, disaster or death, like 9/11, count), the template mocks a religion, caste, community, '
+    'gender or disability, or it is about Indian party politics (a famous politician\'s meme face from abroad is not '
+    'harm by itself),\n'
+    '"example": "one new example meme for an Indian page in English or Hinglish (Roman letters), written into the '
+    'slots in the same pattern as the real captions, never a copy of one"}}')
 
 
 # --- reading imgflip -------------------------------------------------------------------------------------------
@@ -154,6 +168,51 @@ def parse_details(page: str) -> dict:
     if m:
         got["width"], got["height"] = int(m.group(1)), int(m.group(2))
     return got
+
+
+def parse_examples(page: str, name: str = "", most: int = MOST_EXAMPLES) -> list[str]:
+    """The captions of the memes on a template's page, from each picture's alt text ('Title | box 1; box 2 | image
+    tagged in … | made w/ Imgflip …'), as 'title — box 1; box 2' (no title when it is only the template's name).
+    Each meme once; pictures with no words are left out."""
+    out, seen = [], set()
+    plain = {"", "blank", "meme", "memes", "untitled", re.sub(r"\W+", " ", name.lower()).strip()}
+    for code, a, b in re.findall(r"""src=['"](?:https?:)?//i\.imgflip\.com/([A-Za-z0-9]+)\.\w+['"]\s+"""
+                                 r"""alt=(?:'([^']*)'|"([^"]*)")""", page):
+        alt = a or b
+        if not alt or code in seen:
+            continue
+        seen.add(code)
+        parts = [p.strip() for p in re.split(r"\s+\|\s+", htmllib.unescape(alt))]
+        parts = [p for p in parts if not p.startswith("image tagged in") and not p.startswith("made w/")]
+        if len(parts) < 2 or not parts[1]:
+            continue
+        title, words = re.sub(r"\s+", " ", parts[0]), re.sub(r"\s+", " ", " ".join(parts[1:]))
+        text = words if re.sub(r"\W+", " ", title.lower()).strip() in plain else f"{title} — {words}"
+        if len(text) > 320:
+            text = text[:317].rstrip() + "…"
+        if text.lower() not in (o.lower() for o in out):
+            out.append(text)
+        if len(out) >= most:
+            break
+    return out
+
+
+def fetch_examples(t: dict, get=None, sleep=time.sleep) -> list[str]:
+    """This year's top memes made on the template, else its newest ones ([] when the page has none)."""
+    get = get or (lambda url: net.get(url, HEADERS, timeout=30))
+    url = EXAMPLES_URL.format(slug=_page_slug(t))
+    got: list[str] = []
+    for suffix in ("?sort=top-365d", ""):
+        try:
+            r = get(url + suffix)
+            page = r.text if r.status == 200 else ""
+        except net.NetError:
+            page = ""
+        got += [e for e in parse_examples(page, t.get("short") or t.get("name") or "") if e not in got]
+        sleep(PAUSE)
+        if len(got) >= 5:
+            break
+    return got[:MOST_EXAMPLES]
 
 
 def top_uses(get=None) -> dict:
@@ -305,11 +364,15 @@ def small(data: bytes, side: int = 768) -> bytes:
 
 
 def write_card(settings, pool, t: dict, picture: bytes | None, role: str = "writer", see=None, ask=None) -> dict:
-    """Look at the template, then write its card. Returns the clean card with what the looker saw."""
+    """Look at the template (unless an earlier look is kept), then write its card from the look and the real memes
+    made on it (t['examples']). Returns the clean card with what the looker saw."""
     see = see or ai.see
     ask = ask or ai.ask_json
-    looks = {}
-    if picture:
+    try:
+        looks = json.loads(t.get("looks") or "{}") if isinstance(t.get("looks"), str) else (t.get("looks") or {})
+    except ValueError:
+        looks = {}
+    if picture and not looks:
         try:
             reply = see(LOOK_PROMPT.format(name=t.get("short") or t.get("name")), small(picture),
                         settings=settings, pool=pool, max_out=500)
@@ -321,10 +384,20 @@ def write_card(settings, pool, t: dict, picture: bytes | None, role: str = "writ
         name=t.get("short") or t.get("name"), aliases=", ".join(json.loads(t.get("aliases") or "[]")) or "none",
         rank=t.get("rank") or "?", uses=uses, kind="a short moving GIF" if t.get("kind") == "gif" else "a still picture",
         looks=json.dumps(looks, ensure_ascii=False)[:900] if looks else "not looked at",
+        examples="\n".join(f"- {e}" for e in _examples(t)) or "none found",
         structures=", ".join(STRUCTURES), feelings=", ".join(FEELINGS), situations=", ".join(SITUATIONS))
     raw, reply = ask(prompt, settings=settings, pool=pool, role=role, system=CARD_SYSTEM, max_out=1600,
                      temperature=0.2)
     return {**clean_card(raw), "looks": looks, "by": f"{reply.service}/{reply.model}"}
+
+
+def _examples(t: dict) -> list[str]:
+    raw = t.get("examples")
+    try:
+        got = json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except ValueError:
+        got = []
+    return [str(e) for e in got if e][:MOST_EXAMPLES]
 
 
 def card_text(c: dict) -> str:
@@ -425,7 +498,7 @@ def embed_rows(settings, conn, pool, rows: list[dict], batch: int = 16, embed=No
 FIELDS = ("id", "origin", "kind", "code", "slug", "rank", "uses_global", "aliases", "width", "height", "short", "source",
           "meaning", "scene", "structure", "feeling", "situations", "fits", "not_fits", "line", "slots", "india", "pages",
           "lasting", "harm", "example", "known", "looks", "card_by", "card_at", "checked", "vector", "state",
-          "needs_line")
+          "needs_line", "examples")
 
 
 def export(conn, path: Path) -> int:
@@ -498,7 +571,8 @@ def status(conn) -> str:
 # --- the command line: python -m vidur memes library … ---------------------------------------------------------------
 
 def command(settings, conn, home, pool, parts: list[str], now: int | None = None) -> str:
-    """library list | files [N] | card N [role] | embed | export | find <words> | status"""
+    """library list | files [N] | card N [role] [origin] | recard N [role] [origin] | embed | export | find <words> |
+    status"""
     now = int(now or time.time())
     what = parts[0] if parts else "status"
     if what == "list":                         # the whole ranked lists, with the top 100's use counts
@@ -536,16 +610,20 @@ def command(settings, conn, home, pool, parts: list[str], now: int | None = None
             if got % 100 == 0 and got:
                 print(f"{got} files", flush=True)
         return f"{got} files fetched.\n" + status(conn)
-    if what == "card":                          # card N [role]: write the next N cards, the most used first
-        most = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 10
-        role = parts[2] if len(parts) > 2 else "writer"
+    if what in ("card", "recard"):   # card N [role] [origin]: the next N cards, the most used first; recard: write
+        most = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 10       # a carded one again with its
+        role = parts[2] if len(parts) > 2 else "writer"                             # real memes (its look is kept)
         only = parts[3] if len(parts) > 3 else None          # imgflip or imgflip-gif
         rows = [dict(r) for r in conn.execute(
-            "SELECT * FROM meme_templates WHERE origin IN ('imgflip', 'imgflip-gif') AND card_at IS NULL AND image IS NOT "
-            "NULL AND image != '' ORDER BY rank, origin")]
+            "SELECT * FROM meme_templates WHERE origin IN ('imgflip', 'imgflip-gif') AND "
+            + ("card_at IS NULL" if what == "card" else
+               "card_at IS NOT NULL AND examples IS NULL AND (checked IS NULL OR checked = '' OR checked = 0)")
+            + " AND image IS NOT NULL AND image != '' ORDER BY rank, origin")]
         rows = [r for r in rows if not only or r["origin"] == only][:most]
         out = []
         for t in rows:
+            if t.get("examples") is None:                    # a GIF's page shows almost no captions
+                t["examples"] = json.dumps(fetch_examples(t) if t["origin"] == "imgflip" else [], ensure_ascii=False)
             path = Path(t["image"])
             pic = first_frame(settings, path) if t.get("kind") == "gif" else (path.read_bytes() if path.is_file() else None)
             try:
@@ -555,6 +633,7 @@ def command(settings, conn, home, pool, parts: list[str], now: int | None = None
                 print(out[-1], flush=True)
                 continue
             save_card(conn, t["id"], c, now)
+            conn.execute("UPDATE meme_templates SET examples = ? WHERE id = ?", (t["examples"], t["id"]))
             conn.commit()
             out.append(f"✓ {t['id']} [{c['structure']}, {c['feeling']}, India {c['india']}, known {c['known']}, "
                        f"{c['pages']}{', HARM' if c['harm'] else ''}] {c['meaning'][:90]}")
