@@ -1137,7 +1137,55 @@ work". The research: `private/reports/Indian meme marketing for Instagram.md` an
   - A template whose still is not found yet is listed to the writer as "line only".
 - **Memes paused since 8 Dec 2026** (`instagram.memes.accounts: allthings {on: false}, gamingthings {on: false}` on the
   server). He rated the first two memes 0 out of 10: "I feel hard to understand them … anyone outside that field, the
-  meme feels like a jargon". The redesign is planned and waits for his yes.
+  meme feels like a jargon". The new logic is 1.13.0 (3.20); posting starts again when he likes its trial.
+
+### 3.20 Version 1.13.0 (8 Dec 2026): memes anyone gets; the database is never held
+
+His words that day, after rating the first two memes 0 out of 10: "I feel hard to understand them … anyone outside that
+field, the meme feels like a jargon"; "You could just copy someone meme, add your logo, like the same idea with our own
+touch"; "the meme … should be from our area … for all things, it can be about pop culture, movies … On gaming things, it
+should be around tech, technology, software development, like tech and gaming"; "make sure the database is locked
+problem will not occur in future"; "do 10 to 15 posts with your new logic right now, and then I can see it".
+
+- **The database is never held** (`db.release`, `net.add_before`): every web call (`net.request`), every card drawing
+  (`card.release`), the picture push (`media.put`) and the Reel (`reel.make`) first commit the open write of every
+  connection of this thread (`db.Conn` knows its thread; another thread's connection is never touched). So no job holds
+  a write while the internet or a drawing answers; the busy timeout is 60 seconds (`db.BUSY_SECONDS`). A run of the
+  YouTube replies or the memes job that still meets a lock says nothing unless three runs in a row do
+  (`db.locked_again`, meta `locked_runs`); the next run, 10 minutes later, goes on.
+- **The meme bank** (`vidur/publish/memebank.py`, table `meme_bank`, DB layout 27): memes doing much better than usual
+  on other pages. From the watched Instagram pages (radar.watched now asks Business Discovery for 20 posts with
+  `media_type` and `media_url`): a picture post of the last 4 days whose likes (plus 3 per comment) beat 1.5 times the
+  median of the page's posts older than a day, for its age. From open Lemmy communities (`instagram.memes.lemmy`,
+  default programmer_humor@programming.dev, programmerhumor@lemmy.ml, linuxmemes@lemmy.world, memes@lemmy.ml,
+  gaming@lemmy.world; Reddit refuses the server): the week's top 8 picture posts each, every 6 hours. The AI that sees
+  pictures reads each once (3 a run in `vidur-memes`): a joke or not, its words, picture, format, the joke in one plain
+  sentence, its niche (films, gaming, tech, general, none), what a viewer must know, how clear (1-10). A joke in a niche
+  is an idea (state `read`); the rest are skipped. Kept 10 days; an idea is used once per page.
+  `python -m vidur memes bank` (status), `memes bank fill [N]` (every watched page now, then read N).
+- **The niche** (`memes.niche_of`, `instagram.memes.accounts.<slug>.niche`): ALL THINGS: Indian pop culture (films,
+  OTT, stars, songs, box office, award shows, film fans' life); Gaming Things: gaming and tech (games, gamers, PC and
+  consoles, phones and gadgets, apps and AI tools, coding and developers' life). The writer stays inside it; a general
+  idea only when brought into it.
+- **The writer** (new prompt): a meme works only if a random 20-year-old Indian who casually follows the niche gets it
+  in two seconds; one idea people already feel, never a headline; at most one very famous thing to know; a top line
+  under 14 words and an optional bottom line under 8; the picture shows the feeling. Ideas, best first: PROVEN (the
+  bank's ideas for this page: the same reason to laugh, new words and picture, never their words), LIFE (8 lines of the
+  page's everyday life a meme, from `cards/meme-examples.md`), a MOMENT or NEWS everyone knows, the DAY. Each option
+  says its joke in one sentence and what a viewer must know. The examples card's good memes (real top posts) and bad
+  memes (the two rated 0/10, with why) go to the writer and the judge.
+- **The two-second test** (`memes.explain`): each option, as a viewer sees it (its words and what its picture shows,
+  nothing else), is read by an AI that did not write it (Gemini for Groq's options, Groq for Gemini's) playing a random
+  20-year-old Indian: did it get it, the joke as it read it, what it had to know, would it send it (1-10).
+- **The judge** (`memes.judge`): the meme as seen, the writer's joke and the viewer's reading; broken when the viewer
+  did not get it or read another joke, insider knowledge, outside the niche, a headline, a pasted famous line, a
+  picture that doesn't show the feeling. A meme needs 7 of 10 (`instagram.memes.floor`); with none, the slot stays
+  empty (said only after three empty tries, as before).
+- **The last look** (`memes.look`): the drawn meme goes to the AI that sees pictures with no notes: the joke in one
+  sentence, does the picture fit the words, can every word be read. A picture that doesn't fit: the next option.
+- **The trial** (`python -m vidur memes trial N [account]`): N memes per page made the whole way with nothing saved,
+  put online or posted; pictures and how each was chosen (the idea, the viewer's reading, the judge's score, the other
+  options) in `out/memes/trial/<date-time>/` with `trial.json`.
 
 ## 4. Three ways Vidur's code gets called
 
