@@ -234,7 +234,7 @@ def card_line(c: dict) -> str:
         bits.append(f'scene: {c["scene"][:150]}')
     if c.get("feeling"):
         bits.append(f'face: {c["feeling"]}')
-    if c.get("line"):
+    if c.get("line") and (c.get("needs_line") or c["line"] != c.get("short")):
         bits.append(f'line: "{c["line"][:90]}"' + (" (NEEDS this line)" if c.get("needs_line") else ""))
     if slots:
         bits.append("spots: " + " | ".join(slots))
@@ -309,7 +309,8 @@ def faults(conn, o: dict) -> list[str]:
         if o.get("offered") and tid not in o["offered"]:
             out.append("a template the map did not offer for this premise")
         t = shelf.get(conn, tid) or {}
-        if t.get("needs_line") and t.get("line") and not _has_line(words, t["line"]):
+        if t.get("needs_line") and t.get("line") and not (_has_line(words, t["line"]) or
+                                                          (t.get("short") and _has_line(words, t["short"]))):
             out.append(f"the template needs its own line (\"{t['line'][:50]}\")")
     if len(EMOJI.findall(words)) > EMOJI_MOST:
         out.append("more than two emoji")
@@ -322,12 +323,14 @@ EMOJI = re.compile(r"[\U0001F300-\U0001FAFF☀-➿⭐⭕]")
 
 
 def _has_line(words: str, line: str) -> bool:
-    """The famous line is on the meme: most of its words (a one-word change is allowed)."""
-    want = [w for w in re.findall(r"[a-z]+", line.lower()) if len(w) > 2]
+    """The famous line is on the meme: all its words but one (a one-word change), or 70% of a long line's. A note in
+    brackets is not part of the line."""
+    want = [w for w in re.findall(r"[a-z]+", re.sub(r"\([^)]*\)", " ", line.lower())) if len(w) > 2]
     have = set(re.findall(r"[a-z]+", words.lower()))
     if not want:
         return True
-    return sum(w in have for w in want) >= max(1, len(want) - 1)
+    need = max(1, len(want) - 1) if len(want) <= 5 else -(-len(want) * 7 // 10)
+    return sum(w in have for w in want) >= need
 
 
 # --- 4. the reader ----------------------------------------------------------------------------------------------------

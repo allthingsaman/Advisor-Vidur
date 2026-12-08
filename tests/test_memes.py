@@ -739,6 +739,13 @@ class Memes(Social):
         self.assertEqual(jokes.faults(self.conn, {**got[1], "punch": "Control Uday, kontrol"}), [],
                          "a one-word change of the line is fine")
         self.assertIn("no flip", jokes.faults(self.conn, {**got[1], "flip": ""}))
+        self.assertTrue(jokes._has_line("Dekh raha hai Binod, sab acting kar rahe hain", "Dekh raha hai Binod…"))
+        self.assertTrue(jokes._has_line("21 din mein paisa double", "21 din mein paisa double (Koimoi's wording)"),
+                        "a note in brackets is not part of the line")
+        self.assertFalse(jokes._has_line("Tension lene ka nahi", "Tension lene ka nahi, sirf dene ka."),
+                         "the line's own turn is missing")
+        self.assertTrue(jokes._has_line("Pushpa naam sunke flower samjhe? Fire hai main",
+                                        "Pushpa naam sunke flower samjhe kya? Fire hai main!"), "70% of a long line")
 
     def test_a_real_persons_still_must_show_a_person(self):
         shots = []
