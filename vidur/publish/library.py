@@ -78,7 +78,8 @@ LOOK_PROMPT = (
 CARD_SYSTEM = (
     "You write reference cards for meme templates, for a meme writer who works for Indian Instagram pages (ages 16 to "
     "30). Be exact and plain. If you don't know this exact template, say so with a low 'known' value; never invent a "
-    "film or scene.")
+    "film, show, year or scene: leave the source out rather than guess it. For what is in the picture (who stands "
+    "where, who shows which feeling, how many panels), trust the model that looked at it over your memory.")
 CARD_PROMPT = (
     "Template: {name}\nAlso called: {aliases}\nImgflip rank: {rank} of its list{uses}\nKind: {kind}\n"
     "What the picture shows (from a model that looked at it): {looks}\n\n"
@@ -97,8 +98,9 @@ CARD_PROMPT = (
     '"india": 0 to 5, how well Indian Instagram users aged 16 to 30 know this template (5 = everyone, 0 = nobody),\n'
     '"pages": "films" (Indian pop culture, films, OTT), "gaming" (games and tech), "both" or "none",\n'
     '"lasting": "evergreen" (used for years), "fresh" (a recent trend) or "dated" (people moved on),\n'
-    '"harm": true if the scene comes from harassment, grief, a death, a tragedy or politics, or the template mocks a '
-    'religion, caste, community, gender or disability,\n'
+    '"harm": true only if the scene comes from sexual harassment or a real death, tragedy or grief, the template mocks '
+    'a religion, caste, community, gender or disability, or it is about Indian party politics (a famous politician\'s '
+    'meme face from abroad is not harm by itself),\n'
     '"example": "one example meme for an Indian page in English or Hinglish (Roman letters), written into the slots"}}')
 
 
