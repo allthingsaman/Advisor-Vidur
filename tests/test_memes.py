@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from vidur import db, net, settings as S
-from vidur.publish import aiimage, design, drafts, igpost, jokes, library, memebank, memes, radar, shelf
+from vidur.publish import aiimage, drafts, igpost, jokes, library, memebank, memecard, memes, radar, shelf
 
 from .helpers import pool as make_pool
 from .test_social import IST, Social, jpeg
@@ -465,31 +465,63 @@ class Memes(Social):
         self.assertEqual(tried, ["https://i.ytimg.com/vi/abcdef123/maxresdefault.jpg",
                                  "https://i.ytimg.com/vi/abcdef123/sddefault.jpg"])
 
-    def test_the_meme_card_moves_the_punchline_off_a_face(self):
-        out = self.home / "m.jpg"
-        photo = self.home / "p.jpg"
-        photo.write_bytes(jpeg(1600, 900))
-        design.meme({"look": "band", "setup": "A setup", "punch": "A punchline at the foot", "photo": str(photo),
-                     "faces": [[0.3, 0.7, 0.7, 0.98]], "out": str(out)})
-        measure = json.loads(out.with_suffix(".json").read_text())
-        self.assertEqual(measure["look"], "meme-band")
-        design.meme({"look": "top", "setup": "A setup", "punch": "A punchline", "photo": str(photo), "out": str(out)})
-        self.assertEqual(json.loads(out.with_suffix(".json").read_text())["faces_covered"], 0)
-        design.meme({"look": "panels", "setup": "PS5 vs GTA 6", "punch": "", "photo": str(photo),
-                     "photo2": str(photo), "labels": ["PS5", "GTA 6"], "out": str(out)})
-        self.assertEqual(json.loads(out.with_suffix(".json").read_text())["look"], "meme-panels")
-        design.meme({"setup": "No picture today", "punch": "Bas yahi", "photo": None, "out": str(out)})
-        self.assertTrue(out.is_file())
-
-    def test_a_bottom_line_on_the_picture_stays_clear_of_the_round_mark(self):
+    def test_the_meme_card_layouts(self):
         out, photo = self.home / "m.jpg", self.home / "p.jpg"
-        photo.write_bytes(jpeg(1600, 900))
-        design.meme({"look": "band", "setup": "Fan: 'Mithai le lo'", "punch": "Hardik: 'Gym ke liye diet hai bhai'",
-                     "photo": str(photo), "out": str(out)})
-        width = json.loads(out.with_suffix(".json").read_text())["punch_width"]
-        self.assertGreater(width, 0)
-        self.assertLessEqual(width, 1080 - 2 * (design.MM + design.MEME_MARK + 12),
-                             "centred and narrower than the space between the two mark-wide margins")
+        photo.write_bytes(jpeg(1600, 900, "#3366AA"))
+
+        def drawn(**spec):
+            memecard.draw({"setup": "A setup", "punch": "", "photo": str(photo), "name": "ALL THINGS",
+                           "out": str(out), **spec})
+            return json.loads(out.with_suffix(".json").read_text())
+        for layout in memecard.LAYOUTS:
+            got = drawn(layout=layout, punch="A turn 💀", photo2=str(photo), labels=["Me", "Exam"])
+            self.assertEqual(got["look"], f"meme-{layout}")
+            self.assertEqual((got["emoji"], got["emoji_missing"]), (1, 0), f"{layout}: the emoji is drawn in colour")
+            self.assertEqual(got["unreadable"], [])
+        for band in memecard.BANDS:
+            self.assertEqual(drawn(layout="band-top", band=band)["unreadable"], [], f"a {band} band reads")
+        self.assertEqual(drawn(layout="side-by-side")["look"], "meme-band-top", "one picture can't go side by side")
+        self.assertEqual(drawn(layout="band-top", photo=None)["look"], "meme-one-liner", "no picture: words alone")
+        covered = drawn(layout="on-picture", punch="A long turn at the foot of the picture",
+                        faces=[[0.3, 0.75, 0.7, 0.98]])
+        self.assertGreaterEqual(covered["faces_covered"], 1, "words on a face are noted, so the band is used instead")
+        self.assertEqual(drawn(layout="band-top", setup="Nobody: / Me at 3 AM: bas ek aur episode")["cut"], False)
+        self.assertEqual(drawn(layout="band-top", setup="Odd sign \U0001F8FF here")["emoji_missing"], 1,
+                         "a sign the font lacks is left out, never drawn as a box")
+
+    def test_emoji_stay_whole_and_the_font_draws_them(self):
+        self.assertTrue(memecard.emoji_ok(), "the bitmap emoji font is shipped and draws in colour")
+        self.assertEqual(memecard.runs("Luck \U0001F926\U0001F3FD\u200d\u2642\ufe0f India \U0001F1EE\U0001F1F3!"),
+                         [("t", "Luck "), ("e", "\U0001F926\U0001F3FD\u200d\u2642\ufe0f"), ("t", " India "),
+                          ("e", "\U0001F1EE\U0001F1F3"), ("t", "!")])
+        self.assertEqual(memecard.runs("5 minute aur"), [("t", "5 minute aur")])
+
+    def test_the_layout_band_and_name_of_a_meme(self):
+        one, two = [{"path": "a"}], [{"path": "a"}, {"path": "b"}]
+        self.assertEqual(memes.layout_of({"layout": "subtitle"}, one), "subtitle")
+        self.assertEqual(memes.layout_of({"layout": "stacked"}, two), "stacked")
+        self.assertEqual(memes.layout_of({"layout": "on-picture"}, two), "side-by-side")
+        self.assertEqual(memes.layout_of({"layout": "labels"}, one), "band-top", "labels need words for the spots")
+        self.assertEqual(memes.layout_of({"layout": "labels", "labels": ["Me"]}, one), "labels")
+        self.assertEqual(memes.layout_of({"layout": "side by side"}, one), "band-top")
+        self.assertEqual(memes.layout_of({"layout": "made up"}, one), "band-top")
+        self.assertEqual(memes.band_of("films", {"setup": "POV: you"}, "x"), "colour")
+        styles = {memes.band_of("films", {"setup": "a"}, f"stem-{k}") for k in range(12)}
+        self.assertEqual(styles, set(memecard.BANDS), "the band's style turns from meme to meme")
+        self.assertEqual(memes.page_name(self.s, self.conn, "riyacooks"), igpost.account_name(self.s, self.conn,
+                                                                                             "riyacooks"))
+        self.s.data["instagram"]["memes"]["accounts"] = {"riyacooks": {"name": "RIYA COOKS"}}
+        self.assertEqual(memes.page_name(self.s, self.conn, "riyacooks"), "RIYA COOKS")
+        self.assertEqual(S._check_ig_memes({"accounts": {"x": {"name": "ALL THINGS"}}}), [])
+        self.assertEqual(len(S._check_ig_memes({"accounts": {"x": {"name": 5}}})), 1)
+
+    def test_a_one_liner_needs_no_picture(self):
+        self.options["options"][0].update({"layout": "one-liner", "picture": "ai", "template": "",
+                                           "ai_picture": "a cartoon wallet crying"})
+        with mock.patch("vidur.publish.memes.pictures", side_effect=AssertionError("no picture is looked for")):
+            self.run_memes()
+        made = self.made(1)
+        self.assertEqual(made["measure"]["look"], "meme-one-liner")
 
     def test_ai_pictures_from_one_cloudflare_account(self):
         env = {"CLOUDFLARE_ACCOUNT_ID": "acc", "CLOUDFLARE_API_TOKEN": "tok-FAKE"}

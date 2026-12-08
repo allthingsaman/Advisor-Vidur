@@ -583,9 +583,11 @@ def _check_ig_memes(m) -> list[str]:
             for slug, a in accounts.items():
                 if not isinstance(a, dict) or (a.get("times") is not None and not times_ok(a["times"])) or \
                         (a.get("on") is not None and not isinstance(a["on"], bool)) or \
-                        (a.get("niche") is not None and not (isinstance(a["niche"], str) and 3 <= len(a["niche"]) <= 300)):
+                        (a.get("niche") is not None and not (isinstance(a["niche"], str) and 3 <= len(a["niche"]) <= 300)) or \
+                        (a.get("name") is not None and not (isinstance(a["name"], str) and 2 <= len(a["name"]) <= 40)):
                     p.append(f'instagram.memes.accounts.{slug} takes times (like ["13:00", "22:00"]), on '
-                             f'(true or false) and niche (the page\'s world, in a few words).')
+                             f'(true or false), niche (the page\'s world, in a few words) and name (the name on '
+                             f'its memes, like ALL THINGS).')
     fl = m.get("floor")
     if fl is not None and (isinstance(fl, bool) or not isinstance(fl, (int, float)) or not 1 <= fl <= 10):
         p.append("instagram.memes.floor must be a number from 1 to 10 (the judge's score a meme needs to go out).")

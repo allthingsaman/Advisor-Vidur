@@ -35,10 +35,11 @@ import datetime as dt
 import json
 import re
 import time
+import zlib
 from pathlib import Path
 
 from .. import db, instagram, settings as settings_mod
-from . import aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, picture, radar, shelf
+from . import aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, picture, radar, shelf
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
 MEME_CARD = "instagram-memes.md"   # in cards/: what the research says about memes in India
@@ -687,40 +688,71 @@ def _item(mat: dict, o: dict) -> tuple[str, dict | None]:
     return "relatable", None
 
 
+def page_name(settings, conn, slug: str) -> str:
+    """The name on the meme's tag (his word, 8 Dec 2026: "ALL THINGS at the bottom left"): his setting
+    instagram.memes.accounts.<page>.name, else the page's handle."""
+    own = ((settings.get("instagram.memes.accounts") or {}).get(slug) or {}).get("name")
+    return " ".join(str(own).split()) if own else igpost.account_name(settings, conn, slug)
+
+
+def layout_of(o: dict, pics: list[dict]) -> str:
+    """The layout the writer chose, when the meme can carry it: two pictures go side by side (or stacked when the
+    writer said so); labels need words for the spots; a one-liner needs no picture."""
+    want = str(o.get("layout") or "").strip().lower().replace("_", "-").replace(" ", "-")
+    if len(pics) >= 2:
+        return "stacked" if want == "stacked" else "side-by-side"
+    if want == "labels" and not [x for x in o.get("labels") or [] if str(x).strip()]:
+        return "band-top"
+    if want in memecard.LAYOUTS and want not in ("side-by-side", "stacked"):
+        return want
+    return "band-top"
+
+
+def band_of(kind: str, o: dict, stem: str) -> str:
+    """The band's style, turned from meme to meme so the page never looks the same twice: paper first for films,
+    the still's dark tone first for gaming, the accent for a "POV" meme."""
+    if str(o.get("setup") or "").strip().upper().startswith("POV"):
+        return "colour"
+    order = ("dark", "colour", "white") if kind == "gaming" else ("white", "colour", "dark")
+    return order[zlib.crc32(stem.encode()) % 3]
+
+
 def draw(settings, conn, home, pool, slug: str, o: dict, pics: list[dict], stem: str) -> tuple[str | None, dict]:
-    name = igpost.account_name(settings, conn, slug)
+    """The meme card (memecard.py, 1.14.0): the writer's layout, the band's colour from the still, colour emoji and
+    the page's name at the bottom left. Words that would cover a face on the picture go up into a band instead."""
     cfg = igpost.accounts_set(settings).get(slug) or {}
     cols = cfg.get("colours") or {}
     cache: dict = {}
-    look = "panels" if len(pics) == 2 else "band"
+    layout = layout_of(o, pics)
     first = pics[0] if pics else None
-    found = igpost._faces_of(settings, pool, home, cache, first) if first else None
-    spec = {"kit": 2, "slide": "meme", "look": look, "setup": o.get("setup"), "punch": o.get("punch"),
-            "hi": o.get("highlight") or [], "photo": first["path"] if first else None,
+    found = igpost._faces_of(settings, pool, home, cache, first) if first and layout != "one-liner" else None
+    labels = [p.get("label") or "" for p in pics] if len(pics) >= 2 else [str(x) for x in o.get("labels") or []]
+    spec = {"kit": 2, "slide": "meme", "layout": layout, "band": band_of(side(cfg), o, stem),
+            "setup": o.get("setup"), "punch": o.get("punch"), "hi": o.get("highlight") or [], "labels": labels,
+            "photo": first["path"] if first and layout != "one-liner" else None,
             "faces": (found or {}).get("faces") or [], "subject": (found or {}).get("subject"),
-            "label": name, "footer": "", "mark": card.mark_of(settings, home),
+            "name": page_name(settings, conn, slug), "mark": card.mark_of(settings, home),
             "palette": {"accent": cols.get("accent") or "#FFB020", "base": cols.get("bg") or "#0E1018"},
             "out": str(Path(home) / "out" / "memes" / f"{stem}.jpg")}
-    if look == "panels":
+    if len(pics) >= 2:
         second = igpost._faces_of(settings, pool, home, cache, pics[1])
-        spec.update(photo2=pics[1]["path"], faces2=(second or {}).get("faces") or [],
-                    labels=[p.get("label") or "" for p in pics])
+        spec.update(photo2=pics[1]["path"], faces2=(second or {}).get("faces") or [])
     image = card.helper(settings, spec)
-    measure = {}
+    measure = _measure(image)
+    if image and layout in ("on-picture", "subtitle") and measure.get("faces_covered"):
+        again = card.helper(settings, {**spec, "layout": "band-top"})      # the words up in a band, off the faces
+        if again:
+            image, measure = again, _measure(again)
+    return image, measure
+
+
+def _measure(image) -> dict:
     if image and Path(image).with_suffix(".json").is_file():
         try:
-            measure = json.loads(Path(image).with_suffix(".json").read_text())
-        except ValueError:
-            measure = {}
-    if image and look == "band" and (measure.get("faces_covered") or measure.get("cut")):
-        again = card.helper(settings, {**spec, "look": "top"})      # the punchline up in the band, off the faces
-        if again:
-            image = again
-            try:
-                measure = json.loads(Path(again).with_suffix(".json").read_text())
-            except (OSError, ValueError):
-                pass
-    return image, measure
+            return json.loads(Path(image).with_suffix(".json").read_text())
+        except (OSError, ValueError):
+            pass
+    return {}
 
 
 def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=media.put, hot_key: str | None = None,
@@ -759,9 +791,10 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
             why.append("; ".join(wrong))
             continue
         conn.commit()
-        pics = pictures(settings, conn, home, pool, o, stem, now)
+        one_liner = layout_of(o, []) == "one-liner"           # the words alone: no picture to find
+        pics = [] if one_liner else pictures(settings, conn, home, pool, o, stem, now)
         conn.commit()
-        if not pics:
+        if not pics and not one_liner:
             why.append(f"no picture for '{str(o.get('setup'))[:40]}'")
             continue
         image, measure = draw(settings, conn, home, pool, slug, o, pics, stem)
@@ -813,7 +846,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
             "options": [f"{x.get('setup')} / {x.get('punch')}" for x in ranked[:5]],
             "answer": {"subject": (still or {}).get("subject") or ""},
             "copies": copies, "prints": prints, "measure": measure, "photo_url": (still or {}).get("url")}
-    layout = str(measure.get("look") or "meme-band")
+    layout = str(measure.get("look") or "meme-band-top")
     if did is None:
         did = drafts.add(conn, text, made_by="vidur", target="instagram", now=now, image=image,
                          source=f"Meme: {story[:160]}")
