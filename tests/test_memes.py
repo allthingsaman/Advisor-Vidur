@@ -623,6 +623,13 @@ class Memes(Social):
              "subject": "Family in a living room, mother covering eyes during a kiss scene", "subject_kind": "other"}
         self.assertIn("a still of a scene, not of a named person, film, show or game",
                       memes.problems(o, "", set(), set()))
+        two = {"setup": "GTA 6 wait: school vs EMI", "punch": "", "picture": "two", "panels": [
+            {"label": "School", "picture": "still:a happy school kid on a swing in the park"},
+            {"label": "EMI", "picture": "ai:a tired office worker at a desk at night"}]}
+        self.assertEqual(memes.problems(two, "", set(), set()),
+                         ["a still of a scene, not of a named person, film, show or game"])
+        two["panels"][0]["picture"] = "ai:a happy cartoon kid on a swing"
+        self.assertEqual(memes.problems(two, "", set(), set()), [], "a scene in a panel is an AI picture")
         path = self.home / "stock.jpg"
         path.write_bytes(jpeg(800, 600, "#775533"))
         self.critic_said = {"review": [{"shows": "a mother on a sofa", "right": True, "words": True, "mark": True}]}

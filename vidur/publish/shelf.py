@@ -210,7 +210,7 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
         small = _small(data)
         try:
             reply = see(CHECK.format(source=t.get("source") or "an Indian film", scene=t.get("scene") or t["line"],
-                                     who=t.get("who") or ""), small or data, settings=settings, pool=pool, max_out=120)
+                                     who=t.get("who") or ""), small or data, settings=settings, pool=pool, max_out=600)
             text = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
             verdict = json.loads(text[text.find("{"):text.rfind("}") + 1])
         except (ai.AIError, ValueError):

@@ -106,7 +106,8 @@ WRITE_SYSTEM = (
     '\'\'", "subject_kind": "person, movie, tv, game or '
     'other", "ai_picture": "for ai: a cartoon or stylised scene with no real person and nothing written in it (no '
     'signs, captions or screens with words), under 40 words{ai_note}, '
-    'else \'\'", "panels": [{{"label": "1 to 3 words", "picture": "template:<id> or still:<exact name>"}}], '
+    'else \'\'", "panels": [{{"label": "1 to 3 words", "picture": "template:<id>, still:<exact name> or ai:<a '
+    'scene with no real person>"}}], '
     '"highlight": ["1 or 2 words to colour"], "caption": "1 or 2 short lines under the post, the last a question '
     'fans will want to answer", "hashtags": ["3 real tags people in India follow for this"]}}]}}')
 
@@ -684,8 +685,16 @@ def problems(o: dict, facts: str, names: set[str], shelf_ids: set[str]) -> list[
             out.append("an AI picture with no scene")
         elif REAL_WORDS.search(prompt) or any(re.search(rf"\b{re.escape(n)}\b", prompt) for n in names):
             out.append("an AI picture of a real person")
-    if kind == "two" and len([p for p in o.get("panels") or [] if isinstance(p, dict)]) < 2:
+    panels = [p for p in o.get("panels") or [] if isinstance(p, dict)]
+    if kind == "two" and len(panels) < 2:
         out.append("two pictures with less than two")
+    for p in panels[:2] if kind == "two" else []:
+        how, _, arg = str(p.get("picture") or "").partition(":")
+        if how.strip() == "still" and len(arg.split()) > STILL_WORDS:
+            out.append("a still of a scene, not of a named person, film, show or game")
+        elif how.strip() == "ai" and (REAL_WORDS.search(arg.lower()) or
+                                      any(re.search(rf"\b{re.escape(n)}\b", arg.lower()) for n in names)):
+            out.append("an AI picture of a real person")
     if kind not in ("template", "still", "ai", "two"):
         out.append("no picture chosen")
     return out
