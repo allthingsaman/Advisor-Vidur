@@ -914,6 +914,9 @@ def _draw_spec(s: dict) -> str:
         if s.get("slide") == "meme":             # 1.14.0: the meme card's layouts (memecard.py)
             from . import memecard
             return memecard.draw(s)
+        if s.get("slide") == "reel-frame":       # 1.14.0: a GIF meme's Reel frame
+            from . import memecard
+            return memecard.reel_frame(s)
         return design.facts_slide(s) if s.get("slide") == "facts" else design.post(s)
     s = {**s, **{k: drawable(s[k]) for k in ("big", "small", "footer", "label", "number") if s.get(k)}}
     if s.get("layout") and s.get("points"):

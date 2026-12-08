@@ -179,12 +179,13 @@ def send_album(tok: str, chat: str, paths: list, caption: str = "") -> list:
     return [m for m in got or [] if isinstance(m, dict)] if isinstance(got, list) else []
 
 
-def send_video(tok: str, chat: str, path: str, caption: str = "") -> dict:
-    """Send a video (a Reel made from a carousel's slides, 1.11.0) with its caption, when it fits; a longer text
-    follows as a message. Returns the video's message. Raises SendError."""
+def send_video(tok: str, chat: str, path: str, caption: str = "", markup: dict | None = None) -> dict:
+    """Send a video (a Reel waiting for his tap, 1.11.0 and 1.14.0) with its caption, when it fits (a longer text
+    follows as a message) and its buttons (markup). Returns the video's message. Raises SendError."""
     fits = len(caption) <= CAPTION_MAX
     got = _upload(tok, "sendVideo", [("chat_id", str(chat)), ("supports_streaming", "true")]
-                  + ([("caption", caption)] if caption and fits else []), [("video", path)])
+                  + ([("caption", caption)] if caption and fits else [])
+                  + ([("reply_markup", json.dumps(markup))] if markup else []), [("video", path)])
     if caption and not fits:
         send(tok, chat, caption)
     return got if isinstance(got, dict) else {}

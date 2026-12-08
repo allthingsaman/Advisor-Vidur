@@ -39,7 +39,8 @@ import zlib
 from pathlib import Path
 
 from .. import db, instagram, settings as settings_mod
-from . import aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, picture, radar, shelf
+from . import (aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, picture, radar, reel,
+               reels, shelf)
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
 MEME_CARD = "instagram-memes.md"   # in cards/: what the research says about memes in India
@@ -419,7 +420,8 @@ def _seen_as(conn, o: dict) -> str:
         if what == "template":
             t = shelf.get(conn, arg) or {}
             if (t.get("origin") or "shelf") != "shelf":
-                return (f"the well-known meme template '{t.get('short') or arg}' ({(t.get('scene') or t.get('meaning') or '')[:140]})")
+                about = (t.get("scene") or t.get("meaning") or "")[:140]
+                return f"the well-known meme template '{t.get('short') or arg}' ({about})"
             return f"a well-known reaction still: {t.get('scene') or t.get('when') or arg}"
         if what == "still":
             return f"a picture of {arg.split('|')[0]}"
@@ -444,7 +446,8 @@ def _seen_as(conn, o: dict) -> str:
     return f"{words}. Picture: {shown}."
 
 
-def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: str = "") -> tuple[list, list]:
+def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: str = "",
+          media: str = "still") -> tuple[list, list]:
     """The joke engine (1.14.0, jokes.py): premises with a flip, the map's templates for each, finished memes from
     two writers, code's checks, a reader's yes/no checks, and the jury against his rated memes. Returns (the options
     that beat the bar, best first; every option with what happened to it)."""
@@ -466,7 +469,10 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
     if not ps:
         raise igpost.SkipSlot("no AI could find meme premises")
     conn.commit()
-    jokes.offer(settings, conn, pool, kind, ps, now)
+    if media == "gif":
+        extra += ("\n\nTHIS MEME IS A REEL: use one of the offered templates (they are short moving GIFs); "
+                  "no still, no two pictures, no AI picture.")
+    jokes.offer(settings, conn, pool, kind, ps, now, media=media)
     options = jokes.compose(settings, conn, pool, name, niche, ps, listing, examples(home, 1400), extra)
     if not options:
         raise igpost.SkipSlot("no AI could write memes on the premises")
@@ -476,6 +482,9 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         if str(o.get("picture") or "").lower() == "template":
             o["template"] = shelf.match(conn, o.get("template") or "") or o.get("template")
         o["faults"] = problems(o, facts, names, ids) + jokes.faults(conn, o)
+        if media == "gif" and (str(o.get("picture") or "").lower() != "template" or
+                               ((shelf.get(conn, o.get("template") or "") or {}).get("kind") or "still") != "gif"):
+            o["faults"].append("a Reel needs one of the GIF templates offered")
     fine = [o for o in options if not o["faults"]]
     conn.commit()
     jokes.read(settings, conn, pool, short, fine, _seen_as)
@@ -877,13 +886,111 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     return did
 
 
+# --- GIF memes as Reels (1.14.0) -----------------------------------------------------------------------------------
+# His words, 8 Dec 2026: "GIF meme … treat as short"; "So yes, you can post reels on Instagram"; but a Reel is never
+# posted without his tap: it goes to his chat with ✅ Approve and 🎵 Add music (reels.py).
+REELS_A_DAY = 1                   # per account (instagram.memes.reels_per_day; 0 turns them off)
+REEL_TIME = "18:00"               # the first account's time (instagram.memes.reel_time); each next one 30 minutes on
+REEL_TRIES = 2                    # tries a day before the day's Reel is given up
+GIFS_NEEDED = 10                  # GIF templates on the map before Reels start
+
+
+def reel_time(settings, slug: str) -> str:
+    base = str(settings.get("instagram.memes.reel_time") or REEL_TIME)
+    k = list(igpost.accounts_set(settings)).index(slug) if slug in igpost.accounts_set(settings) else 0
+    h, m = (int(x) for x in base.split(":"))
+    m += 30 * k
+    return f"{(h + m // 60) % 24:02d}:{m % 60:02d}"
+
+
+def reels_due(settings, conn, now: int) -> list[str]:
+    """The accounts whose GIF meme Reel of the day is due: its time has come (before 11 PM), none was offered today,
+    fewer than REEL_TRIES failed tries, and the map holds enough GIF templates."""
+    per = settings.get("instagram.memes.reels_per_day")
+    per = REELS_A_DAY if per in (None, "") else int(per)
+    if per <= 0:
+        return []
+    gifs = conn.execute("SELECT COUNT(*) FROM meme_templates WHERE kind = 'gif' AND vector IS NOT NULL AND "
+                        "vector != '' AND harm = 0").fetchone()[0]
+    if gifs < GIFS_NEEDED:
+        return []
+    local = dt.datetime.fromtimestamp(now, settings.tz)
+    tried = db.get_meta(conn, "meme_reels_tried") or {}
+    out = []
+    for slug in accounts(settings):
+        if not reel_time(settings, slug) <= local.strftime("%H:%M") < "23:00":
+            continue
+        if reels.today(settings, conn, slug, "meme", now) >= per:
+            continue
+        if int(tried.get(f"{slug}@{local.date().isoformat()}", 0)) >= REEL_TRIES:
+            continue
+        out.append(slug)
+    return out
+
+
+def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None) -> int:
+    """The account's GIF meme of the day, as a Reel waiting for his tap. Returns the Reel's id. Raises
+    igpost.SkipSlot."""
+    offer = offer or reels.offer
+    cfg = igpost.accounts_set(settings)[slug]
+    shelf.sync(conn, home, now)
+    mat = material(settings, conn, home, slug, cfg, now)
+    conn.commit()
+    ranked, _ = think(settings, conn, home, pool, slug, mat, now, media="gif")
+    if not ranked:
+        raise igpost.SkipSlot("no GIF meme beat the bar (his best-rated trial meme) for most of the jury")
+    exe = reel.ffmpeg(settings)
+    if not exe:
+        raise igpost.SkipSlot("no ffmpeg to make the Reel")
+    stem = f"reel-{slug}-{now}"
+    for o in ranked[:3]:
+        t = shelf.get(conn, o.get("template") or "") or {}
+        if (t.get("kind") or "still") != "gif" or not t.get("image") or not Path(t["image"]).is_file():
+            continue
+        info = reel.probe(exe, t["image"])
+        cols = cfg.get("colours") or {}
+        spec = {"kit": 2, "slide": "reel-frame", "setup": o.get("setup"), "punch": o.get("punch"),
+                "hi": o.get("highlight") or [], "clip_size": list(info.get("size") or (480, 270)),
+                "band": band_of(mat["kind"], o, stem), "name": page_name(settings, conn, slug),
+                "mark": card.mark_of(settings, home),
+                "palette": {"accent": cols.get("accent") or "#FFB020", "base": cols.get("bg") or "#0E1018"},
+                "out": str(Path(home) / "out" / "memes" / f"{stem}.png")}
+        frame = card.helper(settings, spec)
+        if not frame:
+            raise igpost.SkipSlot("the Reel's frame could not be drawn (no Python with Pillow here)")
+        hole = _measure(frame).get("hole") or [0, 600, 1080, 720]
+        got = reel.meme_video(settings, frame, t["image"], hole, str(Path(home) / "out" / "memes" / f"{stem}.mp4"))
+        Path(frame).unlink(missing_ok=True)
+        if not got:
+            continue
+        what, item = _item(mat, o)
+        caption = _caption(o, _credit(o, [], item if what == "news" else None), cfg, settings_mod.signature(settings))
+        rid = offer(settings, conn, home, slug, got["path"], caption, "meme", got["sound"],
+                    f"\"{o.get('setup')}\"" + (f" / \"{o.get('punch')}\"" if o.get("punch") else ""),
+                    made={"meme": {k: o.get(k) for k in ("setup", "punch", "flip", "template", "caption", "jury", "by")},
+                          "seconds": got["seconds"], "mood": o.get("flip") or ""}, now=now)
+        if rid is None:
+            Path(got["path"]).unlink(missing_ok=True)
+            raise igpost.SkipSlot("there is no chat to send the Reel to")
+        shelf.used(conn, t["id"], now)
+        if what == "moment" and item:
+            radar.use(conn, item["key"], slug, now)
+        if what == "proven" and item:
+            memebank.use(conn, item["key"], slug, now)
+        conn.commit()
+        return rid
+    raise igpost.SkipSlot("no GIF meme could be made into a video")
+
+
 @instagram.metered
 def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=None) -> list[str]:
     """What the timed job does every 10 minutes after the radar: make and preview each meme slot that is due."""
     now = int(now or time.time())
     send = send or igpost.send_preview
+    reels.tidy(conn, now)
     todo = due(settings, conn, now)
-    if not todo:
+    gif_reels = reels_due(settings, conn, now)
+    if not todo and not gif_reels:
         return []
     day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
     problem = "" if db.get_meta(conn, "igpost_media_ok") == day else media.can_push(settings)
@@ -908,6 +1015,17 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
         line = send(settings, conn, home, did)
         if line:
             out.append(line)
+    for slug in gif_reels:
+        try:
+            make_reel(settings, conn, home, pool, slug, now)
+        except igpost.SkipSlot:
+            tried = db.get_meta(conn, "meme_reels_tried") or {}
+            day = dt.datetime.fromtimestamp(now, settings.tz).date()
+            key = f"{slug}@{day.isoformat()}"
+            tried[key] = int(tried.get(key, 0)) + 1
+            cutoff = (day - dt.timedelta(days=2)).isoformat()
+            db.set_meta(conn, "meme_reels_tried", {k: v for k, v in tried.items() if k.rsplit("@", 1)[-1] >= cutoff})
+            conn.commit()
     return out
 
 

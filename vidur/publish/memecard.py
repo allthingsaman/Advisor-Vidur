@@ -630,3 +630,67 @@ def _panel_labels(img, labels: list, boxes: list, layout: str, faces: list) -> i
         else:                                             # at the panel's top left
             got.append(_pill(img, lab, x0 + 200, y0 + 52, f, clamp=box))
     return sum(_covered(b, faces) for b in got)
+
+
+# --- a GIF meme's Reel frame (1.14.0) -------------------------------------------------------------------------------
+# A Reel is 1080 x 1920; Instagram's own buttons and caption cover its bottom (about 400 px) and its right edge in the
+# lower half, and its header the top 230 px. The words, the clip's hole and the page's name sit in the safe middle.
+REEL_W, REEL_H = 1080, 1920
+REEL_TOP, REEL_BOTTOM, REEL_RIGHT = 230, 400, 150
+
+
+def reel_frame(spec: dict) -> str:
+    """The still frame of a GIF meme's Reel (spec: setup, punch, hi, clip_size (w, h), band, name, mark, palette,
+    out): the setup above the clip's hole, the turn under it, the page's name under that. Writes a PNG and, next to
+    it, {"hole": [x, y, w, h]} for reel.meme_video. Returns the PNG's path."""
+    from PIL import Image, ImageDraw
+    pal = {**(design.given_palette(spec) or {"accent": colour.CURATED[0], "base": (14, 16, 24)})}
+    if spec.get("accent"):
+        pal["accent"] = tuple(int(str(spec["accent"]).lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    pal["main"] = pal["base"]
+    style = spec.get("band") if spec.get("band") in BANDS else "dark"
+    bc = band_colours(style, pal)
+    img = Image.new("RGB", (REEL_W, REEL_H), bc["bg"])
+    probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    cw, ch = (int(v) for v in (spec.get("clip_size") or (480, 270)))
+    width = REEL_W - 2 * MARGIN
+    setup_w = words_of(spec.get("setup") or "", spec.get("hi"))
+    punch_w = words_of(spec.get("punch") or "", spec.get("hi"))
+    sf, sl, scut = fit(probe, setup_w, width, 3, 66, 46, "Bold") if setup_w else (None, [], False)
+    pf, pl, pcut = fit(probe, punch_w, REEL_W - MARGIN - REEL_RIGHT, 2, 70, 48, "ExtraBold") if punch_w else \
+        (None, [], False)
+    s_h = block_height(sl, sf) if sl else 0
+    p_h = block_height(pl, pf) if pl else 0
+    tag_h = TAG_LOGO + 20
+    room = REEL_H - REEL_TOP - REEL_BOTTOM
+    hw, hh = REEL_W, round(REEL_W * ch / max(1, cw))
+    fixed = s_h + (36 if sl else 0) + (36 if pl else 0) + p_h + 30 + tag_h
+    if fixed + hh > room:                                  # a tall clip: smaller, centred
+        hh = max(300, room - fixed)
+        hw = min(REEL_W, round(hh * cw / max(1, ch)))
+    y = REEL_TOP + max(0, (room - fixed - hh) // 2)
+    note = {"look": "meme-reel", "emoji": 0, "emoji_missing": 0, "cut": bool(scut or pcut), "style": style,
+            "unreadable": [] if bc["reads"] else ["band"]}
+    for ln in sl:
+        got = draw_line(img, MARGIN, y, ln, sf, bc["text"], bc["box_text"], bc["box"])
+        note["emoji"] += got["emoji"]
+        note["emoji_missing"] += got["missing"]
+        y += round(sf.size * 1.2)
+    if sl:
+        y += 36
+    hole = [(REEL_W - hw) // 2, y, hw, hh]
+    ImageDraw.Draw(img).rectangle((hole[0], hole[1], hole[0] + hw - 1, hole[1] + hh - 1), fill=(0, 0, 0))
+    y += hh + (36 if pl else 0)
+    for ln in pl:
+        got = draw_line(img, MARGIN, y, ln, pf, bc["text"], bc["box_text"], bc["box"])
+        note["emoji"] += got["emoji"]
+        note["emoji_missing"] += got["missing"]
+        y += round(pf.size * 1.2)
+    y += 30
+    tag(img, spec.get("mark"), spec.get("name") or "", False, bc["soft"], bottom=REEL_H - (y + tag_h))
+    note["hole"] = hole
+    out = spec["out"]
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    img.save(out, "PNG", optimize=True)
+    Path(out).with_suffix(".json").write_text(json.dumps(note))
+    return out

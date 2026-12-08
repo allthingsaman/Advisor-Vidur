@@ -100,3 +100,80 @@ def make(settings, slides: list, out: str, run=subprocess.run) -> str | None:
         Path(out).unlink(missing_ok=True)
         return None
     return out
+
+
+# --- a GIF meme as a Reel (1.14.0) ------------------------------------------------------------------------------------
+# His word, 8 Dec 2026: "GIF meme … treat as short"; "some meme doesn't need sound effect, they have inbuilt sound
+# effects". The meme's frame (memecard.reel_frame: its words, its page's name) is drawn once; the GIF clip plays in its
+# hole, looped a whole number of times to at least MEME_SECONDS, with its own sound when it has one (else silence).
+MEME_SECONDS = 7.0
+MEME_MOST = 15.0
+SILENT_DB = -50.0                 # a clip whose loudest moment is quieter than this has no sound worth keeping
+
+
+def probe(exe: str, path: str, run=subprocess.run) -> dict:
+    """{"seconds", "audio" (a sound track that is not silent), "size": (w, h)} of a clip, read from ffmpeg's own
+    report (no ffprobe needed)."""
+    import re
+    out = {"seconds": 0.0, "audio": False, "size": None}
+    try:
+        r = run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return out
+    text = r.stderr or ""
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", text)
+    if m:
+        out["seconds"] = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    m = re.search(r"Video: .*?(\d{2,5})x(\d{2,5})", text)
+    if m:
+        out["size"] = (int(m.group(1)), int(m.group(2)))
+    if "Audio:" in text:
+        try:
+            v = run([exe, "-hide_banner", "-i", str(path), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"],
+                    capture_output=True, text=True, timeout=60)
+            m = re.search(r"max_volume: (-?[\d.]+) dB", v.stderr or "")
+            out["audio"] = bool(m) and float(m.group(1)) > SILENT_DB
+        except (OSError, subprocess.TimeoutExpired):
+            out["audio"] = False
+    return out
+
+
+def meme_command(exe: str, frame: str, clip: str, hole: list, info: dict, out: str) -> tuple[list[str], float]:
+    """The ffmpeg command for a GIF meme Reel and its length in seconds."""
+    import math
+    one = max(0.5, float(info.get("seconds") or 2.0))
+    loops = max(2, math.ceil(MEME_SECONDS / one))
+    total = round(min(MEME_MOST, loops * one), 2)
+    x, y, w, h = (int(v) for v in hole)
+    args = [exe, "-y", "-hide_banner", "-loglevel", "error",
+            "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.2f}", "-i", str(frame),
+            "-stream_loop", str(loops - 1), "-i", str(clip)]
+    if not info.get("audio"):
+        args += ["-f", "lavfi", "-t", f"{total:.2f}", "-i", "anullsrc=r=44100:cl=stereo"]
+    graph = (f"[1:v]scale={w}:{h}:flags=lanczos,setsar=1,fps={FPS}[g];"
+             f"[0:v][g]overlay={x}:{y}:eof_action=repeat,format=yuv420p[v]")
+    args += ["-filter_complex", graph, "-map", "[v]", "-map", "1:a:0" if info.get("audio") else "2:a",
+             "-t", f"{total:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+             "-r", str(FPS), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-threads", "2", str(out)]
+    return args, total
+
+
+def meme_video(settings, frame: str, clip: str, hole: list, out: str, run=subprocess.run) -> dict | None:
+    """Make the GIF meme's Reel. Returns {"path", "seconds", "sound"} or None (no ffmpeg, a missing file, a failure)."""
+    exe = ffmpeg(settings)
+    if not exe or not Path(frame).is_file() or not Path(clip).is_file():
+        return None
+    info = probe(exe, clip, run)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    from .. import db
+    db.release()
+    args, total = meme_command(exe, frame, clip, hole, info, out)
+    try:
+        r = run(args, capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        Path(out).unlink(missing_ok=True)
+        return None
+    if r.returncode != 0 or not Path(out).is_file() or Path(out).stat().st_size < 10_000:
+        Path(out).unlink(missing_ok=True)
+        return None
+    return {"path": out, "seconds": total, "sound": bool(info.get("audio"))}

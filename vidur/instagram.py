@@ -219,16 +219,19 @@ def _container(settings, token: str, uid: str, slug: str, form: dict) -> str:
     return str(box)
 
 
-def _ready(settings, token: str, box: str, what: str, wait) -> None:
-    """Wait (a minute at most) until Instagram has fetched a container's picture. Raises InstagramError."""
-    for _ in range(12):                                   # a picture is usually ready at once; give it a minute
+def _ready(settings, token: str, box: str, what: str, wait, tries: int = 12, every: int = 5,
+           thing: str = "picture") -> None:
+    """Wait until Instagram has fetched a container's picture (a minute at most) or video (tries x every seconds).
+    Raises InstagramError."""
+    for _ in range(tries):                                # a picture is usually ready at once; a video takes minutes
         status = _get(str(box), token, settings, fields="status_code").get("status_code")
         if status == "FINISHED":
             return
         if status in ("ERROR", "EXPIRED"):
-            raise InstagramError(f"Instagram could not use the picture ({status}): {what}")
-        wait(5)
-    raise InstagramError("Instagram was still working on the picture after a minute; it was not posted.")
+            raise InstagramError(f"Instagram could not use the {thing} ({status}): {what}")
+        wait(every)
+    raise InstagramError(f"Instagram was still working on the {thing} after {tries * every // 60 or 1} minute(s); "
+                         "it was not posted.")
 
 
 def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str, wait=time.sleep) -> dict:
@@ -259,6 +262,17 @@ def publish_carousel(settings, conn, home, slug: str, image_urls: list, caption:
     box = _container(settings, token, uid, slug, {"media_type": "CAROUSEL", "children": ",".join(kids),
                                                   "caption": caption})
     _ready(settings, token, box, "the carousel", wait)
+    return _go(settings, token, uid, box)
+
+
+def publish_reel(settings, conn, home, slug: str, video_url: str, caption: str, wait=time.sleep) -> dict:
+    """Post a Reel (1.14.0, only after his ✅ Approve tap: buttons.py): a REELS container from a public MP4 address,
+    shown on the grid too, then publish once Instagram has worked through the video (10 minutes at most). Returns
+    {"id", "link"}. Raises InstagramError."""
+    uid, token = _publisher(conn, home, slug, caption)
+    box = _container(settings, token, uid, slug, {"media_type": "REELS", "video_url": video_url, "caption": caption,
+                                                  "share_to_feed": "true"})
+    _ready(settings, token, box, video_url, wait, tries=60, every=10, thing="video")
     return _go(settings, token, uid, box)
 
 

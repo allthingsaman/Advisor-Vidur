@@ -588,6 +588,12 @@ def _check_ig_memes(m) -> list[str]:
                     p.append(f'instagram.memes.accounts.{slug} takes times (like ["13:00", "22:00"]), on '
                              f'(true or false), niche (the page\'s world, in a few words) and name (the name on '
                              f'its memes, like ALL THINGS).')
+    rp = m.get("reels_per_day")
+    if rp is not None and (isinstance(rp, bool) or not isinstance(rp, int) or not 0 <= rp <= 3):
+        p.append("instagram.memes.reels_per_day must be 0 to 3 (GIF meme Reels a day per account; 0 turns them off).")
+    rt = m.get("reel_time")
+    if rt is not None and not (isinstance(rt, str) and times_ok([rt])):
+        p.append('instagram.memes.reel_time must be a time like "18:00" (each next account comes 30 minutes later).')
     fl = m.get("floor")
     if fl is not None and (isinstance(fl, bool) or not isinstance(fl, (int, float)) or not 1 <= fl <= 10):
         p.append("instagram.memes.floor must be a number from 1 to 10 (the judge's score a meme needs to go out).")

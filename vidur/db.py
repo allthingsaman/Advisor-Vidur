@@ -343,6 +343,29 @@ MIGRATIONS = [
     ALTER TABLE meme_templates ADD COLUMN needs_line INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE meme_templates ADD COLUMN frame TEXT;
     """,
+    # 31 (1.14.0): Reels waiting for his tap (his word, 8 Dec 2026: "before posting you will notify me, and without my
+    # approval you will not post that … give me a button like approve or add music"). state: waiting, posting,
+    # posted, manual (he posts it by hand with a song), expired (no tap in time), failed.
+    """
+    CREATE TABLE reels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        path TEXT,
+        caption TEXT NOT NULL DEFAULT '',
+        sound INTEGER NOT NULL DEFAULT 0,
+        state TEXT NOT NULL DEFAULT 'waiting',
+        draft_id INTEGER,
+        made TEXT,
+        made_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        posted_at INTEGER,
+        media_id TEXT,
+        link TEXT,
+        error TEXT
+    );
+    CREATE INDEX reels_by_state ON reels (state, made_at);
+    """,
 ]
 
 

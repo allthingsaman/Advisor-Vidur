@@ -1644,11 +1644,10 @@ REELS_A_DAY = 1                   # per account, at most (instagram.reels.per_da
 def reel_after(settings, conn, home, d: dict, environ: dict | None = None, make=None, send=None,
                now: int | None = None) -> str:
     """Right after a carousel went out on Instagram: the same slides as a 9:16 video (reel.py), sent to his chat
-    with the caption, to post by hand as a Reel with a trending song. The first carousel of the day per account
-    (instagram.reels.per_day); off with instagram.reels.on: false. Returns a line for him ('' when none was due or it
-    went), and never stops the post itself."""
-    from .. import buttons
-    from . import telegram
+    with ✅ Approve (Vidur posts it) and 🎵 Add music (he posts it by hand with a song; reels.py, 1.14.0). The first
+    carousel of the day per account (instagram.reels.per_day); off with instagram.reels.on: false. Returns a line for
+    him ('' when none was due or it went), and never stops the post itself."""
+    from . import reels, telegram
     now = int(now if now is not None else time.time())
     make = make or reel.make
     send = send or telegram.send_video
@@ -1677,18 +1676,14 @@ def reel_after(settings, conn, home, d: dict, environ: dict | None = None, make=
         video = make(settings, deck, str(out))
         if not video:
             return f"The Reel of post #{d['id']} could not be made (ffmpeg missing or failed)."
-        chat = buttons.home_chat(settings, environ)
-        if not chat:
+        caption = drafts.without_gaps(d.get("text") or "")[0]
+        rid = reels.offer(settings, conn, home, p["account"], video, caption, "carousel", False,
+                          f"post #{d['id']}, the carousel that just went out, as a {reel.length(len(deck)):g}-second "
+                          "video", draft_id=d["id"], now=now, environ=environ, send=send)
+        if rid is None:                                     # no chat, or Telegram refused it: nothing waits
             Path(video).unlink(missing_ok=True)
             return ""
-        caption = drafts.without_gaps(d.get("text") or "")[0]
-        note = (f"🎬 Reel of post #{d['id']} ({account_name(settings, conn, p['account'])}): the carousel that just "
-                f"went out, as a {reel.length(len(deck)):g}-second video. Post it in the Instagram app as a Reel and add "
-                "a trending song there (Instagram's API can't add music; a Trial Reel shows it to new people first). "
-                "Its caption, ready to copy:\n\n" + caption)
-        send(telegram.token(settings, environ), chat, video, note)
-        Path(video).unlink(missing_ok=True)                 # it lives in his chat now
-        made["reel"] = {"sent_at": now, "slides": len(deck)}
+        made["reel"] = {"sent_at": now, "slides": len(deck), "id": rid}
         conn.execute("UPDATE ig_posts SET made = ? WHERE draft_id = ?", (json.dumps(made, ensure_ascii=False), d["id"]))
         conn.commit()
         return ""

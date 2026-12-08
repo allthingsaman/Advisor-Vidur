@@ -115,10 +115,15 @@ class Carousels(Social):
         self.assertEqual(posts[4], ("POST", "77/media_publish", {"creation_id": "C1"}))
         self.assertEqual(drafts.get(self.conn, 1)["state"], "posted")
         self.assertEqual(len(self.videos), 1, "the Reel went to his chat")
-        self.assertIn(b"Post it in the Instagram app as a Reel and add a trending song there", self.videos[0])
+        self.assertIn("✅ Approve: I post it now. 🎵 Add music".encode(), self.videos[0])
+        self.assertIn(b'"callback_data": "vd:rp:1"', self.videos[0], "with its two buttons")
+        self.assertIn(b'"callback_data": "vd:rm:1"', self.videos[0])
         self.assertIn(b'name="chat_id"\r\n\r\n111', self.videos[0])
-        self.assertEqual(self.made()["reel"]["slides"], 3)
-        self.assertFalse(list((self.home / "out" / "instagram" / "reels").glob("*.mp4")), "it lives in his chat now")
+        self.assertEqual((self.made()["reel"]["slides"], self.made()["reel"]["id"]), (3, 1))
+        r = self.conn.execute("SELECT * FROM reels WHERE id = 1").fetchone()
+        self.assertEqual((r["state"], r["kind"], r["draft_id"], r["sound"]), ("waiting", "carousel", 1, 0),
+                         "no tap, no post: it waits")
+        self.assertTrue(Path(r["path"]).is_file(), "the video is kept until he decides")
         d = drafts.get(self.conn, 1)
         self.assertEqual(igpost.reel_after(self.s, self.conn, self.home, d, make=fake_make), "", "never twice")
         self.assertEqual(len(self.videos), 1)
@@ -137,7 +142,7 @@ class Carousels(Social):
                           "(2, 'caption', 'vidur', 'instagram', 'posted', ?)", (SLOT,))
         self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, posted_at, made) VALUES "
                           "(2, 'riyacooks', ?, ?, ?)", (SLOT, SLOT, json.dumps(made)))
-        send = lambda tok, chat, path, text: sent.append(path)     # noqa: E731
+        send = lambda tok, chat, path, text, markup=None: sent.append(path)     # noqa: E731
         self.s.data["instagram"]["reels"] = {"on": False}
         self.assertEqual(igpost.reel_after(self.s, self.conn, self.home, drafts.get(self.conn, 1), make=fake_make,
                                            send=send, now=SLOT + 60), "")

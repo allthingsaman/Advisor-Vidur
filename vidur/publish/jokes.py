@@ -209,9 +209,11 @@ def premise_text(p: dict) -> str:
 
 # --- 2. the map's offer -----------------------------------------------------------------------------------------------
 
-def offer(settings, conn, pool, kind: str, ps: list[dict], now: int, k: int = OFFER_EACH, embed=None) -> None:
+def offer(settings, conn, pool, kind: str, ps: list[dict], now: int, k: int = OFFER_EACH, embed=None,
+          media: str = "still") -> None:
     """Each premise gets the k templates closest in meaning (premise["cards"]); a template goes to one premise only, so
-    the writers don't put every joke on the same face. Without fingerprints the premise gets none."""
+    the writers don't put every joke on the same face. Stills for a picture post, GIFs for a Reel. Without
+    fingerprints the premise gets none."""
     embed = embed or ai.embed
     if not ps:
         return
@@ -221,7 +223,7 @@ def offer(settings, conn, pool, kind: str, ps: list[dict], now: int, k: int = OF
         vecs = [[] for _ in ps]
     taken: set = set()
     for p, v in zip(ps, vecs):
-        cards = library.find(conn, kind, v, n=k, media="still", now=now, avoid=taken) if v else []
+        cards = library.find(conn, kind, v, n=k, media=media, now=now, avoid=taken) if v else []
         taken |= {c["id"] for c in cards}
         p["cards"] = cards
 

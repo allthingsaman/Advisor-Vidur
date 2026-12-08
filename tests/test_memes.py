@@ -523,6 +523,60 @@ class Memes(Social):
         made = self.made(1)
         self.assertEqual(made["measure"]["look"], "meme-one-liner")
 
+    def gifs(self, n=None):
+        clip = self.home / "memes" / "library" / "c.mp4"
+        clip.parent.mkdir(parents=True, exist_ok=True)
+        clip.write_bytes(b"\x00" * 4000)
+        for k in range(memes.GIFS_NEEDED if n is None else n):
+            self.conn.execute("INSERT OR IGNORE INTO meme_templates (id, short, line, pages, state, origin, kind, image, vector, "
+                              "known, india, added_at, added_by) VALUES (?, ?, '', 'both', 'ready', 'imgflip-gif', "
+                              "'gif', ?, ?, 0.9, 4, 0, 'test')",
+                              (f"gif-{k}", f"Gif {k}", str(clip), library.pack([0.5, 0.5, 0.0])))
+        self.conn.commit()
+        return clip
+
+    def test_the_days_gif_reel_comes_at_its_time(self):
+        six = SLOT + 5 * 3600                                  # 18:00 on the day
+        self.gifs(3)
+        self.assertEqual(memes.reels_due(self.s, self.conn, six + 300), [], "too few GIF templates on the map")
+        self.gifs()
+        self.assertEqual(memes.reels_due(self.s, self.conn, six - 300), [], "not before its time")
+        self.assertEqual(memes.reels_due(self.s, self.conn, six + 300), ["riyacooks"])
+        self.s.data["instagram"]["posts"]["accounts"]["second"] = {"times": ["11:00"], "topic": "Gaming news."}
+        self.assertEqual(memes.reel_time(self.s, "second"), "18:30", "each next account 30 minutes on")
+        self.s.data["instagram"]["memes"]["reels_per_day"] = 0
+        self.assertEqual(memes.reels_due(self.s, self.conn, six + 300), [], "switched off")
+        self.assertEqual(S._check_ig_memes({"reels_per_day": 1, "reel_time": "18:00"}), [])
+        self.assertEqual(len(S._check_ig_memes({"reels_per_day": 9, "reel_time": "6 pm"})), 2)
+
+    def test_a_gif_meme_reel_waits_for_his_tap(self):
+        clip = self.gifs()
+        six = SLOT + 5 * 3600
+        o = {"setup": "Free delivery wala sale", "punch": "Platform fee sabko 💀", "flip": "fees for all",
+             "template": "gif-0", "picture": "template", "caption": "Kaun kaun?", "hashtags": ["#sale"],
+             "jury": {"above": 2, "of": 2}, "by": "writer", "material": "RELATABLE"}
+        made = []
+
+        def video(settings, frame, clip_path, hole, out):
+            made.append((frame, clip_path, hole))
+            Path(out).write_bytes(b"\x00" * 20000)
+            return {"path": out, "seconds": 7.2, "sound": True}
+        with mock.patch("vidur.publish.memes.think", lambda *a, **k: ([o], [o])), \
+                mock.patch("vidur.publish.reel.ffmpeg", lambda s: "ffmpeg"), \
+                mock.patch("vidur.publish.reel.probe", lambda exe, p, run=None: {"seconds": 2.4, "audio": True,
+                                                                                "size": (406, 276)}), \
+                mock.patch("vidur.publish.reel.meme_video", video):
+            self.run_memes(six + 300)
+        r = dict(self.conn.execute("SELECT * FROM reels").fetchone())
+        self.assertEqual((r["kind"], r["state"], r["sound"], r["account"]), ("meme", "waiting", 1, "riyacooks"))
+        self.assertEqual(made[0][1], str(clip), "the GIF plays in the frame's hole")
+        self.assertGreaterEqual(made[0][2][1], memecard.REEL_TOP)
+        self.assertIn("Kaun kaun?", r["caption"])
+        self.assertTrue(r["caption"].rstrip().endswith(S.signature(self.s)))
+        self.assertEqual(shelf.get(self.conn, "gif-0")["uses"], 1)
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone(), "nothing posted: it waits for a tap")
+        self.assertEqual(memes.reels_due(self.s, self.conn, six + 900), [], "one a day")
+
     def test_ai_pictures_from_one_cloudflare_account(self):
         env = {"CLOUDFLARE_ACCOUNT_ID": "acc", "CLOUDFLARE_API_TOKEN": "tok-FAKE"}
         out = str(self.home / "ai.jpg")

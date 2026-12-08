@@ -389,6 +389,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             return Reply(f"Draft #{n} skipped.", row=[(f"✖ #{n} skipped", OK)])
         return Reply(f"Posting #{n}…", row=[(f"⏳ #{n} posting…", f"{WAIT}:d{n}")], job=("post", n))
 
+    if what in ("rp", "rm"):                            # a Reel waiting for his tap: post it, or he adds music (1.14.0)
+        from .publish import reels
+        return reels.tap(settings, conn, what, value, now)
+
     if what in ("as", "ad", "ao", "ae", "al", "ai"):    # an Instagram auto-DM: its texts, stop, more time, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)
@@ -451,6 +455,15 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
 def finish(settings, conn, home, job: tuple) -> Reply:
     """The slow part of a tap: making a pack, posting a draft, or sending an e-mail."""
     what, value = job
+    if what == "reel":                                  # ✅ Approve on a Reel (1.14.0): online, then posted
+        from . import instagram
+        from .publish import media, reels
+        try:
+            r = reels.post(settings, conn, home, value)
+        except (instagram.InstagramError, media.MediaError) as e:
+            return Reply(row=reels.keys(value)[0], send=[Card(f"Reel #{value} was not posted: {e} Tap again to retry.")])
+        return Reply(row=[(f"✅ Reel #{value} posted", OK)],
+                     send=[Card(f"Reel #{value} is live: {r['link']}" if r.get("link") else f"Reel #{value} is live.")])
     if what == "mail":
         from . import mail
         try:
