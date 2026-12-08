@@ -1234,6 +1234,77 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
     Gemini took 130 seconds for a one-word answer that day, and a meme asks it twice; the next AI in line writes or
     reads instead. The trial prints each line as it goes.
 
+### 3.21 Version 1.14.0 (8 Dec 2026): the template library, the joke engine, a new look, Reels he taps
+
+He rated the 10 trial memes 1 to 5 out of 10 (A1 4, A2 3, A3 1, A4 3, A5 4, A6 1, G1 1, G2 2, G3 4, G4 5) while the
+judge had passed them at 7+. His asks that evening: templates from imgflip, at least 500 memes and 200 GIFs, mapped by
+meaning, fame in India and how often memes are made on them ("download all of them, the GIF and the images …
+categorize them … map them as their description"); no plain white band, emojis and colours, the same font, the page's
+name at the bottom left, layouts that change; Instagram a free hand, Reels included, but never a Reel posted silent
+without him. The research behind the engine: `private/reports/Making Indian memes that land.md`. Memes stay paused
+until he likes a trial (the test is section 3.20's `memes trial N`).
+
+- **The template library** (`vidur/publish/library.py`, DB layouts 29, 30 and 32): imgflip's meme and GIF lists
+  (`memes library list`: 1,884 stills and 5,749 GIFs on 8 Dec), their files in `memes/library/<origin>/<code>.<ext>`
+  (`library files`; a GIF is kept as a short MP4), and a card for each, written once on the laptop by the server's own
+  writer (`library card N [role] [imgflip|imgflip-gif]`). A card is written from what the AI that sees pictures says
+  about the picture (`LOOK_PROMPT`: panels, faces and their feelings, empty space) and, since the evening, from the
+  real memes made on it: the captions of its top memes on imgflip this year (`fetch_examples`, column `examples`, up to
+  10; GIF pages show almost none, so GIFs are written without). The card: what it means, the scene, structure,
+  feeling, situations, what it fits and must not be used for, its own famous line and whether the joke needs it
+  (`needs_line`), what goes in each text spot, how well India knows it (0-5), the pages it suits, whether it lasts,
+  harm (his narrow list: sexual harassment, a real death or disaster such as 9/11, mocking a religion, caste,
+  community, gender or disability, Indian party politics), and how sure the writer is that it knows the template
+  (`known`). `library recard N` writes an old card again with its real memes and keeps its look.
+  - **On the map** (`library.usable`): carded, no harm, `known` at least 0.6, India at least 3, a page it suits, and
+    (for `find`) its file on this machine. The Indian shelf (`meme-templates.yaml`, 116 templates, cleaned that day:
+    `line` holds only the words on screen, `note` where they come from) is always on it.
+  - **Finding templates is arithmetic** (`library.find`): `library embed` gives every card a meaning fingerprint
+    (NVIDIA's `nemotron-3.5-embed-1b`); a joke's premise gets one too, and the closest meanings win, lifted by fame in
+    India and what the numbers taught, held back for 3 days after use. No AI reads the whole shelf.
+  - **Checked by Claude before they ship**: the server's writer did not know about a third of the top 200 by name;
+    with the real captions it knows them and calls the 9/11 templates harm, but it still misses a template's shape
+    (Gru's last panel repeats the third; Anakin's third panel is a silent stare) and sometimes names a wrong film. So
+    every card that can reach the map is read by Claude and fixed by hand where wrong (`checked = 'claude'`; `recard`
+    never touches it). `library export` writes the cards to `cards/meme-library.jsonl`, which `deploy.sh` sends.
+  - **On the server**: the memes job reads that file when it changes (`library.sync`) and fetches the mapped
+    templates' files 5 a run (`library.fetch_missing`; a file that fails three runs turns its template off). After
+    the first deploy, `python -m vidur memes library files` fetches them all at once.
+- **The joke engine** (`vidur/publish/jokes.py`; why: cheap models write good jokes unevenly and judge badly with a
+  score out of 10, but compare well, best when anchored on his own ratings): 1. `premises`: the material's handles
+  and the fans' pains joined into premises, each a situation fans feel plus a flip (an exaggeration, an
+  understatement, a painfully true pattern, an object swap…), 6 a writer. 2. `offer`: the map's 3 closest templates
+  for each premise (one embedding call; a template goes to one premise only; `media` still or gif). 3. `compose`:
+  each writer turns every premise into one finished meme on an offered template (or a still of the famous subject,
+  two pictures, an AI scene). 4. `faults` (code): a template that wasn't offered, a needed line missing, more than 2
+  emoji, no flip. 5. `read`: a model that didn't write it reads it as a 20-year-old does, with yes/no checks; a
+  fatal one (no flip, explained, a riddle, a face that can't show the label, off the niche) drops it. 6. `jury`:
+  models from different makers each rank all survivors shuffled together with anchors (his best-rated meme is the
+  bar, one of his 1/10s and a real top Indian meme calibrate); a juror that ranks the bad anchor above the bar is
+  not counted; a meme passes when most counted jurors put it above the bar. Writer: Groq's `openai/gpt-oss-120b`
+  (also for cards; `qwen3.8-27b` makes up template sources); readers and jurors from other makers (Gemini, NVIDIA's
+  `nemotron-3.5-super-vl`).
+- **The new look** (`vidur/publish/memecard.py`, card slide `meme`): eight layouts in one 4:5 frame: band on top
+  (with "POV:" and "Nobody: / Me:" ladder kinds), band below, words on the picture, subtitle, labels over each face,
+  side by side, one above the other (then and now), and one line. Band styles: paper tinted with the still's own
+  colour, dark, or the still's vivid colour with black words (`memes.band_of` rotates them per page). Colour emoji
+  (Noto Color Emoji, OFL, `vidur/publish/fonts/NotoColorEmoji.ttf`; joined emoji like 🤦‍♂️ need Pillow with raqm),
+  one highlighted word, balanced lines, the page's name at the bottom left beside the round mark
+  (`instagram.memes.accounts.<slug>.name`, else the handle; a dark pill over a photo). Words over a face redraw the
+  meme with the band on top. `memecard.reel_frame` draws the 9:16 frame of a GIF Reel (safe space: 230 px top, 400
+  bottom, 150 right).
+- **GIF memes as Reels** (`memes.make_reel`, `reel.meme_video`): one a day per account (`instagram.memes.reels_per_day`,
+  0-3, default 1) at 18:00, each next account 30 minutes later (`instagram.memes.reel_time`), once 10 GIF templates
+  are on the map; two failed tries and the day's Reel is given up. The joke engine writes it on an offered GIF; the
+  GIF loops a whole number of times to at least 7 seconds (15 at most) inside the frame; its own sound is kept when
+  it has any (louder than -50 dB), else a silent track.
+- **A Reel waits for his tap** (`vidur/publish/reels.py`, table `reels`, layout 31; the carousel's Reel too): the video
+  comes to his chat with ✅ Approve (Vidur posts it as a Reel with its own sound, `instagram.publish_reel`, shared to
+  the feed) and 🎵 Add music (he posts it by hand with a song; Vidur sends the steps and the caption). No tap in 48
+  hours: it expires and its video is deleted; a manual Reel's video goes after a day. A failed post comes back with
+  the buttons and "Tap again to retry".
+- Tests: 871 pass (memes, library, reels, carousel).
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

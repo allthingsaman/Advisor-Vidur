@@ -122,8 +122,8 @@ def _mapped(c, tid, vec, **kw):
     c.execute("INSERT INTO meme_templates (id, line, origin, state) VALUES (?, '', ?, 'carded')",
               (tid, kw.get("origin", "imgflip")))
     library.save_card(c, tid, cc, 1)
-    c.execute("UPDATE meme_templates SET vector = ?, last_used = ?, image = ? WHERE id = ?",
-              (library.pack(vec), kw.get("last_used"), kw.get("image", f"{tid}.jpg"), tid))
+    c.execute("UPDATE meme_templates SET vector = ?, last_used = ?, image = ?, checked = ? WHERE id = ?",
+              (library.pack(vec), kw.get("last_used"), kw.get("image", f"{tid}.jpg"), kw.get("checked", "claude"), tid))
 
 
 def test_the_map_finds_the_closest_meaning_and_leaves_out_what_must_not_be_used():
@@ -135,6 +135,7 @@ def test_the_map_finds_the_closest_meaning_and_leaves_out_what_must_not_be_used(
     _mapped(c, "unsure", [1.0, 0.0, 0.0], known=0.3)                        # the writer wasn't sure what it is
     _mapped(c, "gaming-only", [1.0, 0.0, 0.0], pages="gaming")
     _mapped(c, "no-file", [1.0, 0.0, 0.0], image=None)                     # its file isn't on this machine yet
+    _mapped(c, "not-checked", [1.0, 0.0, 0.0], checked=None)                # Claude hasn't read its card
     _mapped(c, "far", [0.0, 0.0, 1.0])
     got = [t["id"] for t in library.find(c, "films", [1.0, 0.0, 0.0], n=3, now=10)]
     assert got == ["drake", "two-buttons", "far"]
@@ -286,3 +287,24 @@ def test_a_machine_with_the_cards_fetches_the_files_a_few_a_run_and_gives_up_on_
         library.fetch_missing(c, tmp_path, most=2, get=get, sleep=lambda s: None)
     rows = {r["id"]: dict(r) for r in c.execute("SELECT id, image, state FROM meme_templates")}
     assert rows["buttons"]["image"] and rows["gone"]["state"] == "off" and not rows["gone"]["image"]
+
+
+def _generator_page(user_id: int) -> str:
+    drake = [{"type": "text", "x": 612, "y": 12, "w": 576, "h": 576, "font_color": "#000000",
+              "outline_color": "#ffffff", "text_align": "center", "vertical_align": "middle"},
+             {"x": 612, "y": 612, "w": 576, "h": 576, "force_caps": True},             # an old box: no "type"
+             {"type": "image", "x": 1, "y": 1, "w": 9, "h": 9}]                       # a sticker, not words
+    memes = {"0": {"id": 181913649, "name": "Drake Hotline Bling", "w": 1200, "h": 1200,
+                   "url_name": "Drake-Hotline-Bling", "default_settings": json.dumps(drake)},
+             "U": {"id": 322841258, "name": "Anakin Padme 4 Panel", "w": 768, "h": 768,
+                   "default_settings": json.dumps([{"x": 8, "y": 276, "w": 373, "h": 107}])}}
+    return f"<script>usermemeID={user_id};memes={json.dumps(memes)};</script>"
+
+
+def test_a_templates_own_text_spots_come_from_its_generator_page():
+    got = library.parse_spots(_generator_page(0), "Drake-Hotline-Bling")
+    assert [(s["x"], s["y"], s["w"], s["color"], s["valign"], s["caps"]) for s in got] == [
+        (0.51, 0.01, 0.48, "#000000", "middle", False), (0.51, 0.51, 0.48, "#ffffff", "top", True)]  # no picture box
+    page = _generator_page(322841258)
+    assert [s["x"] for s in library.parse_spots(page, "322841258/Anakin-Padme-4-Panel")] == [0.0104]
+    assert library.parse_spots("<html>nothing</html>", "Drake-Hotline-Bling") == []

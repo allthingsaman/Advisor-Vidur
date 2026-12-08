@@ -73,7 +73,9 @@ COMPOSE_SYSTEM = (
     "2. The flip goes LAST, in as few words as possible. Never explain the joke. Plain words, the way people type: "
     "Roman Hinglish or simple English, never Devanagari. Top line under 14 words, bottom line under 8.\n"
     "3. A template that needs its line carries that line, or a one-word change of it. Labels name people or things; "
-    "the face carries the feeling. Never write a feeling as a label on a face that does not show it.\n"
+    "the face carries the feeling. Never write a feeling as a label on a face that does not show it. A card with text "
+    "spots on the picture: write the words for each spot in labels, exactly as many as it has, in its order, short "
+    "(a spot is small), and choose layout spots; then top is only a short context line above the picture, or empty.\n"
     "4. Emoji: none, one or two, at the end of a line, in today's meanings: 💀 or 😭 for dying of laughter, 🙂 for "
     "passive-aggressive, 🗿 for deadpan, 🤡 for a self-own, 👀 for leaks, 🍿 for drama, 🔥 for hype; never 😂.\n"
     "5. The caption under the post: one or two short lines; sometimes end with a question fans want to answer (guess "
@@ -86,10 +88,10 @@ COMPOSE_SYSTEM = (
     'film, show, game or product, else \'\'", "subject_kind": "person, movie, tv, game or other", "ai_picture": "for '
     'ai: a cartoon scene with no real person and nothing written in it, under 40 words, else \'\'", "panels": '
     '[{{"label": "1 to 3 words", "picture": "template:<id>, still:<exact name> or ai:<a scene>"}}], "top": "...", '
-    '"bottom": "... or \'\'", "labels": ["for a labels template: the words for each spot, in order"], "flip": "the '
+    '"bottom": "... or \'\'", "labels": ["for a labels or spots template: the words for each spot, in order"], "flip": "the '
     'turn in the last words, one line", "joke": "why it is funny, one plain sentence", "needs": "the one famous thing '
     'to know, or nothing", "layout": "band-top, band-bottom, on-picture, subtitle, labels, side-by-side, stacked, '
-    'one-liner", "highlight": ["1 or 2 words to colour"], "caption": "...", "hashtags": ["3 real tags"], '
+    'one-liner, spots", "highlight": ["1 or 2 words to colour"], "caption": "...", "hashtags": ["3 real tags"], '
     '"double_meaning": true or false}}]}}')
 
 READ_SYSTEM = (
@@ -228,8 +230,19 @@ def offer(settings, conn, pool, kind: str, ps: list[dict], now: int, k: int = OF
         p["cards"] = cards
 
 
+def spots_of(t: dict) -> list:
+    """The template's own text boxes (library.parse_spots), [] when it has none."""
+    raw = t.get("spots")
+    try:
+        got = json.loads(raw) if isinstance(raw, str) else (raw or [])
+    except ValueError:
+        got = []
+    return [x for x in got if isinstance(x, dict)] if isinstance(got, list) else []
+
+
 def card_line(c: dict) -> str:
     slots = json.loads(c.get("slots") or "[]") if isinstance(c.get("slots"), str) else (c.get("slots") or [])
+    n = len(spots_of(c))
     bits = [f'{c["id"]}: {(c.get("short") or c.get("line") or c["id"])[:60]}',
             f'means {(c.get("meaning") or "")[:150]}']
     if c.get("scene"):
@@ -238,7 +251,10 @@ def card_line(c: dict) -> str:
         bits.append(f'face: {c["feeling"]}')
     if c.get("line") and (c.get("needs_line") or c["line"] != c.get("short")):
         bits.append(f'line: "{c["line"][:90]}"' + (" (NEEDS this line)" if c.get("needs_line") else ""))
-    if slots:
+    if n:
+        bits.append(f"{n} text spots on the picture, so labels holds exactly {n} texts in this order"
+                    + (": " + " | ".join(slots[:n]) if slots else "") + " (layout spots)")
+    elif slots:
         bits.append("spots: " + " | ".join(slots))
     if c.get("not_fits"):
         bits.append(f'never for: {c["not_fits"][:120]}')
@@ -311,6 +327,12 @@ def faults(conn, o: dict) -> list[str]:
         if o.get("offered") and tid not in o["offered"]:
             out.append("a template the map did not offer for this premise")
         t = shelf.get(conn, tid) or {}
+        n = len(spots_of(t))
+        labels = [str(x).strip() for x in o.get("labels") or []]
+        if n and not any(labels):
+            out.append(f"the template has {n} text spots and labels fills none of them")
+        elif n and len(labels) > n:
+            out.append(f"{len(labels)} labels for a template with {n} text spots")
         if t.get("needs_line") and t.get("line") and not (_has_line(words, t["line"]) or
                                                           (t.get("short") and _has_line(words, t["short"]))):
             out.append(f"the template needs its own line (\"{t['line'][:50]}\")")

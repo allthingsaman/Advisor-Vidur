@@ -27,7 +27,8 @@ from pathlib import Path
 
 from . import colour, design
 
-LAYOUTS = ("band-top", "band-bottom", "on-picture", "subtitle", "labels", "side-by-side", "stacked", "one-liner")
+LAYOUTS = ("band-top", "band-bottom", "on-picture", "subtitle", "labels", "side-by-side", "stacked", "one-liner",
+           "spots")
 BANDS = ("white", "dark", "colour")
 W, H = 1080, 1350
 MARGIN = 60
@@ -393,7 +394,7 @@ def draw(spec: dict) -> str:
             f, ls, cut = fit(probe, setup_w, width, 3, 62, 44, "Bold")
             note["cut"] |= cut
             text_lines += [(ln, f) for ln in ls]
-        if punch_w and layout in ("band-top", "band-bottom", "labels", "side-by-side", "stacked"):
+        if punch_w and layout in ("band-top", "band-bottom", "labels", "side-by-side", "stacked", "spots"):
             f2, ls2, cut2 = fit(probe, punch_w, width, 2, 64, 44, "ExtraBold")
             note["cut"] |= cut2
             text_lines += [(None, None)] + [(ln, f2) for ln in ls2]
@@ -463,6 +464,20 @@ def draw(spec: dict) -> str:
         band_text(44, W - 2 * MARGIN)
         note["band"] = bh
         note["faces_covered"] += _panel_labels(img, spec.get("labels") or [], boxes, layout, seen)
+    elif layout == "spots":
+        bh = min(max(150, 44 + band_height(W - 2 * MARGIN) + 30), round(H * 0.3)) if (setup_w or punch_w) else 0
+        foot = TAG_LOGO + 2 * 10 + TAG_BOTTOM + 14
+        whole = _whole(spec.get("photo")) or pic
+        s_ = min(W / whole.width, (H - bh - foot) / whole.height)
+        pw, ph = round(whole.width * s_), round(whole.height * s_)
+        px, py = (W - pw) // 2, bh + (H - bh - foot - ph) // 2
+        img.paste(design.grade(whole.resize((pw, ph), Image.LANCZOS)), (px, py))
+        if bh:
+            band_text(44, W - 2 * MARGIN)
+        got = _spot_words(img, spec.get("spots") or [], spec.get("labels") or [], (px, py, pw, ph), spec.get("hi"))
+        count(got)
+        note.update(band=bh, spots=len(spec.get("spots") or []), cut=note["cut"] or got["cut"])
+        tag_on_photo = False
     elif layout == "on-picture":
         seen, cut = _place(img, pic, full, faces, (0, 0, W, H), spec.get("subject"), aim=0.45, headroom=0.18)
         note["faces_cut"] = cut
@@ -557,6 +572,81 @@ def draw(spec: dict) -> str:
     img.save(out, "JPEG", quality=93, subsampling=0, optimize=True)
     Path(out).with_suffix(".json").write_text(json.dumps(note))
     return out
+
+
+def _whole(path):
+    """A template's picture with nothing cut off (its spots are measured on the whole of it)."""
+    from PIL import Image
+    if not path:
+        return None
+    try:
+        with Image.open(path) as p:
+            return p.convert("RGB")
+    except (OSError, ValueError):
+        return None
+
+
+def _rgb(text: str, default):
+    t = str(text or "").strip().lstrip("#")
+    try:
+        return tuple(int(t[k:k + 2], 16) for k in (0, 2, 4)) if len(t) == 6 else default
+    except ValueError:
+        return default
+
+
+def _spot_words(img, spots: list, labels: list, at, hi) -> dict:
+    """Each label in its spot, the template makers' own place for it (spots: x, y, w, h as parts of the picture, the
+    words' colour and outline, alignment, capitals), as big as the spot allows. at: the picture's (x, y, w, h) on the
+    card. An empty label leaves its spot empty."""
+    from PIL import ImageDraw
+    px, py, pw, ph = at
+    probe = ImageDraw.Draw(img)
+    got = {"emoji": 0, "missing": 0, "cut": False}
+    for spot, text in zip(spots, labels):
+        text = str(text or "").strip()
+        if not text:
+            continue
+        if spot.get("caps"):
+            text = text.upper()
+        bx, by = px + spot["x"] * pw, py + spot["y"] * ph
+        bw, bh = spot["w"] * pw, spot["h"] * ph
+        pad = max(4, round(min(bw, bh) * 0.04))
+        width, height = bw - 2 * pad, bh - 2 * pad
+        words = words_of(text, hi)
+        chosen = None
+        for size in range(min(78, max(22, round(height))), 21, -2):
+            f = design.font(size, "ExtraBold")
+            lines = wrap(probe, words, f, width)
+            if all(line_width(probe, ln, f) <= width for ln in lines) and block_height(lines, f, 1.12) <= height:
+                chosen = (f, lines)
+                break
+        if chosen is None:
+            f = design.font(22, "ExtraBold")
+            lines = wrap(probe, words, f, width)
+            most = max(1, int(height // round(f.size * 1.12)))
+            if len(lines) > most:
+                lines = lines[:most]
+                rs, lit = lines[-1][-1]
+                lines[-1] = lines[-1][:-1] + [(rs + [("t", "…")], lit)]
+                got["cut"] = True
+            chosen = (f, lines)
+        f, lines = chosen
+        fill = _rgb(spot.get("color"), (255, 255, 255))
+        edge = _rgb(spot.get("outline"), (0, 0, 0))
+        stroke = max(2, f.size // 13) if edge != fill else 0
+        total = block_height(lines, f, 1.12)
+        valign = spot.get("valign") or "top"
+        y = by + pad + (height - total if valign == "bottom" else (height - total) / 2 if valign == "middle" else 0)
+        for ln in lines:
+            lw = line_width(probe, ln, f)
+            align = spot.get("align") or "center"
+            x = bx + pad + (0 if align == "left" else width - lw if align == "right" else (width - lw) / 2)
+            one = draw_line(img, x, y, ln, f, fill, HIGHLIGHT_ON_PICTURE if fill == (255, 255, 255) else None,
+                            stroke=stroke, stroke_fill=edge)
+            got["emoji"] += one["emoji"]
+            got["missing"] += one["missing"]
+            y += round(f.size * 1.12)
+    return got
 
 
 def _palette(spec, pic, pic2) -> dict:

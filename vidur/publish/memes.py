@@ -612,7 +612,8 @@ def _one(settings, conn, home, pool, how: str, stem: str, now: int) -> dict | No
         path = shelf.still(settings, conn, home, pool, arg, now)
         t = shelf.get(conn, arg)
         credit = (t or {}).get("source") or "" if ((t or {}).get("origin") or "shelf") == "shelf" else ""
-        return {"path": path, "credit": credit, "by": "", "template": shelf._id(arg)} if path else None
+        return {"path": path, "credit": credit, "by": "", "template": shelf._id(arg),
+                "spots": jokes.spots_of(t or {})} if path else None
     if what == "still":
         name, _, kind = arg.partition("|")
         return _still_of(settings, conn, home, pool, name, kind or "other", stem, now)
@@ -710,6 +711,10 @@ def layout_of(o: dict, pics: list[dict]) -> str:
     want = str(o.get("layout") or "").strip().lower().replace("_", "-").replace(" ", "-")
     if len(pics) >= 2:
         return "stacked" if want == "stacked" else "side-by-side"
+    if pics and pics[0].get("spots") and [x for x in o.get("labels") or [] if str(x).strip()]:
+        return "spots"                                   # the template's own text boxes carry the words
+    if want == "spots":
+        return "band-top"
     if want == "labels" and not [x for x in o.get("labels") or [] if str(x).strip()]:
         return "band-top"
     if want in memecard.LAYOUTS and want not in ("side-by-side", "stacked"):
@@ -734,11 +739,13 @@ def draw(settings, conn, home, pool, slug: str, o: dict, pics: list[dict], stem:
     cache: dict = {}
     layout = layout_of(o, pics)
     first = pics[0] if pics else None
-    found = igpost._faces_of(settings, pool, home, cache, first) if first and layout != "one-liner" else None
+    found = igpost._faces_of(settings, pool, home, cache, first) if first and layout not in ("one-liner", "spots") \
+        else None
     labels = [p.get("label") or "" for p in pics] if len(pics) >= 2 else [str(x) for x in o.get("labels") or []]
     spec = {"kit": 2, "slide": "meme", "layout": layout, "band": band_of(side(cfg), o, stem),
             "setup": o.get("setup"), "punch": o.get("punch"), "hi": o.get("highlight") or [], "labels": labels,
             "photo": first["path"] if first and layout != "one-liner" else None,
+            "spots": (first or {}).get("spots") if layout == "spots" else None,
             "faces": (found or {}).get("faces") or [], "subject": (found or {}).get("subject"),
             "name": page_name(settings, conn, slug), "mark": card.mark_of(settings, home),
             "palette": {"accent": cols.get("accent") or "#FFB020", "base": cols.get("bg") or "#0E1018"},

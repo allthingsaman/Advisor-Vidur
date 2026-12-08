@@ -35,6 +35,7 @@ PAGE_OF = {"imgflip": "https://imgflip.com/memetemplate/{slug}",
            "imgflip-gif": "https://imgflip.com/memetemplate/{slug}"}
 FILE_URL = "https://i.imgflip.com/{code}.{ext}"
 EXAMPLES_URL = "https://imgflip.com/meme/{slug}"          # the memes made on a template; ?sort=top-365d = this year's best
+SPOTS_URL = "https://imgflip.com/memegenerator/{slug}"    # its maker's text boxes (in the page's `memes` data)
 MOST_EXAMPLES = 10
 API = "https://api.imgflip.com/get_memes"          # the top 100, with how many memes were made on each
 FOLDER = "memes/library"
@@ -213,6 +214,51 @@ def fetch_examples(t: dict, get=None, sleep=time.sleep) -> list[str]:
         if len(got) >= 5:
             break
     return got[:MOST_EXAMPLES]
+
+
+def parse_spots(page: str, slug: str) -> list[dict]:
+    """The template's text boxes from its generator page (the page's `memes` data: the template is the entry with the
+    page's id, else the one named like the slug), in order, as parts of the picture (x, y, w, h from 0 to 1) with the
+    words' colour, outline, alignment and whether they are in capitals. [] when the page has none."""
+    m = re.search(r"usermemeID=(\d+);\s*memes=", page)
+    if not m:
+        return []
+    try:
+        data, _ = json.JSONDecoder().raw_decode(page[m.end():])
+    except ValueError:
+        return []
+    entries = list(data.values()) if isinstance(data, dict) else list(data)
+    name = slug.rsplit("/", 1)[-1].lower()
+    t = next((e for e in entries if str(e.get("id")) == m.group(1) and m.group(1) != "0"), None) or \
+        next((e for e in entries if str(e.get("url_name") or "").lower() == name), None)
+    if not t or not t.get("w") or not t.get("h"):
+        return []
+    try:
+        boxes = json.loads(t.get("default_settings") or "[]")
+    except ValueError:
+        return []
+    w, h = float(t["w"]), float(t["h"])
+    out = []
+    for b in boxes:
+        if not isinstance(b, dict) or b.get("type", "text") != "text" or not b.get("w") or not b.get("h"):
+            continue
+        out.append({"x": round(max(0.0, float(b.get("x") or 0)) / w, 4), "y": round(max(0.0, float(b.get("y") or 0)) / h, 4),
+                    "w": round(float(b["w"]) / w, 4), "h": round(float(b["h"]) / h, 4),
+                    "color": str(b.get("font_color") or "#ffffff"), "outline": str(b.get("outline_color") or "#000000"),
+                    "align": str(b.get("text_align") or "center"), "valign": str(b.get("vertical_align") or "top"),
+                    "caps": bool(b.get("force_caps")), "turn": round(float(b.get("rotation") or 0), 1)})
+    return out
+
+
+def fetch_spots(t: dict, get=None, sleep=time.sleep) -> list[dict]:
+    get = get or (lambda url: net.get(url, HEADERS, timeout=30))
+    try:
+        r = get(SPOTS_URL.format(slug=_page_slug(t)))
+        page = r.text if r.status == 200 else ""
+    except net.NetError:
+        page = ""
+    sleep(PAUSE)
+    return parse_spots(page, _page_slug(t))
 
 
 def top_uses(get=None) -> dict:
@@ -473,12 +519,14 @@ def save_card(conn, tid: str, c: dict, now: int) -> None:
 # --- the map ---------------------------------------------------------------------------------------------------------
 
 def usable(t: dict) -> bool:
-    """On the map: carded, not harmful, known to the card writer, and (for a global template) known in India."""
+    """On the map: carded, not harmful, known to the card writer, (for a global template) known in India, and checked
+    by Claude: the server's writer misses a template's shape and the order of its text spots often enough that no
+    unchecked card is offered (8 Dec 2026)."""
     if t.get("state") in ("bad", "listed", "off") or t.get("harm"):
         return False
     if (t.get("origin") or "shelf") in ("imgflip", "imgflip-gif"):
         return (t.get("known") or 0) >= KNOWN_FLOOR and (t.get("india") or 0) >= INDIA_FLOOR and \
-            (t.get("pages") or "none") != "none"
+            (t.get("pages") or "none") != "none" and bool(t.get("checked"))
     return True
 
 
@@ -528,7 +576,7 @@ def embed_rows(settings, conn, pool, rows: list[dict], batch: int = 16, embed=No
 FIELDS = ("id", "origin", "kind", "code", "slug", "rank", "uses_global", "aliases", "width", "height", "short", "source",
           "meaning", "scene", "structure", "feeling", "situations", "fits", "not_fits", "line", "slots", "india", "pages",
           "lasting", "harm", "example", "known", "looks", "card_by", "card_at", "checked", "vector", "state",
-          "needs_line", "examples")
+          "needs_line", "examples", "spots")
 
 
 def export(conn, path: Path) -> int:
@@ -601,8 +649,8 @@ def status(conn) -> str:
 # --- the command line: python -m vidur memes library … ---------------------------------------------------------------
 
 def command(settings, conn, home, pool, parts: list[str], now: int | None = None) -> str:
-    """library list | files [N] | card N [role] [origin] | recard N [role] [origin] | embed | export | find <words> |
-    status"""
+    """library list | files [N] | card N [role] [origin] | recard N [role] [origin] | spots N | embed | export |
+    find <words> | status"""
     now = int(now or time.time())
     what = parts[0] if parts else "status"
     if what == "list":                         # the whole ranked lists, with the top 100's use counts
@@ -654,6 +702,10 @@ def command(settings, conn, home, pool, parts: list[str], now: int | None = None
         for t in rows:
             if t.get("examples") is None:                    # a GIF's page shows almost no captions
                 t["examples"] = json.dumps(fetch_examples(t) if t["origin"] == "imgflip" else [], ensure_ascii=False)
+            if t.get("spots") is None and t["origin"] == "imgflip":       # a GIF becomes a Reel: no spots needed
+                conn.execute("UPDATE meme_templates SET spots = ? WHERE id = ?",
+                             (json.dumps(fetch_spots(t)), t["id"]))
+                conn.commit()
             path = Path(t["image"])
             pic = first_frame(settings, path) if t.get("kind") == "gif" else (path.read_bytes() if path.is_file() else None)
             try:
@@ -669,6 +721,19 @@ def command(settings, conn, home, pool, parts: list[str], now: int | None = None
                        f"{c['pages']}{', HARM' if c['harm'] else ''}] {c['meaning'][:90]}")
             print(out[-1], flush=True)
         return "\n".join(out) or "No template waits for a card."
+    if what == "spots":                         # spots N: the text boxes of carded stills that have none yet
+        most = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 100
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM meme_templates WHERE origin = 'imgflip' AND card_at IS NOT NULL AND spots IS NULL "
+            "ORDER BY rank")][:most]
+        n = 0
+        for t in rows:
+            got = fetch_spots(t)
+            conn.execute("UPDATE meme_templates SET spots = ? WHERE id = ?", (json.dumps(got), t["id"]))
+            conn.commit()
+            n += bool(got)
+            print(f"{t['id']}: {len(got)} spots", flush=True)
+        return f"{n} of {len(rows)} templates have their text spots."
     if what == "embed":                         # meaning fingerprints for every carded row (the shelf's too)
         rows = [dict(r) for r in conn.execute("SELECT * FROM meme_templates WHERE (vector IS NULL OR vector = '') AND "
                                               "(card_at IS NOT NULL OR origin IS NULL OR origin = 'shelf')")]

@@ -489,6 +489,25 @@ class Memes(Social):
         self.assertEqual(drawn(layout="band-top", setup="Odd sign \U0001F8FF here")["emoji_missing"], 1,
                          "a sign the font lacks is left out, never drawn as a box")
 
+    def test_words_sit_in_the_templates_own_spots(self):
+        out, photo = self.home / "s.jpg", self.home / "drake.jpg"
+        photo.write_bytes(jpeg(1200, 1200, "#C08040"))
+        spots = [{"x": 0.51, "y": 0.01, "w": 0.48, "h": 0.48, "color": "#000000", "outline": "#ffffff",
+                  "align": "center", "valign": "middle"},
+                 {"x": 0.51, "y": 0.51, "w": 0.48, "h": 0.48, "color": "#000000", "outline": "#ffffff",
+                  "align": "center", "valign": "middle", "caps": True}]
+        memecard.draw({"layout": "spots", "spots": spots, "labels": ["Studying for the exam", "One more reel 💀"],
+                       "photo": str(photo), "name": "ALL THINGS", "out": str(out)})
+        got = json.loads(out.with_suffix(".json").read_text())
+        self.assertEqual((got["look"], got["spots"], got["band"], got["cut"]), ("meme-spots", 2, 0, False))
+        self.assertEqual(got["emoji"], 1, "an emoji in a spot is drawn in colour")
+        from PIL import Image
+        img = Image.open(out)
+        right, left = img.crop((560, 120, 1080, 560)), img.crop((0, 120, 520, 560))
+        dark = lambda im: sum(1 for p in im.convert("L").getdata() if p < 40)
+        self.assertGreater(dark(right), 500, "the words are in the right half, where the template's spot is")
+        self.assertLess(dark(left), 50, "nothing is written on the face side")
+
     def test_emoji_stay_whole_and_the_font_draws_them(self):
         self.assertTrue(memecard.emoji_ok(), "the bitmap emoji font is shipped and draws in colour")
         self.assertEqual(memecard.runs("Luck \U0001F926\U0001F3FD\u200d\u2642\ufe0f India \U0001F1EE\U0001F1F3!"),
@@ -505,6 +524,11 @@ class Memes(Social):
         self.assertEqual(memes.layout_of({"layout": "labels", "labels": ["Me"]}, one), "labels")
         self.assertEqual(memes.layout_of({"layout": "side by side"}, one), "band-top")
         self.assertEqual(memes.layout_of({"layout": "made up"}, one), "band-top")
+        spotted = [{"path": "a", "spots": [{"x": 0, "y": 0, "w": 1, "h": 0.5}]}]
+        self.assertEqual(memes.layout_of({"layout": "band-top", "labels": ["Me"]}, spotted), "spots",
+                         "a template's own text spots carry its labels")
+        self.assertEqual(memes.layout_of({"layout": "spots", "labels": []}, spotted), "band-top")
+        self.assertEqual(memes.layout_of({"layout": "spots", "labels": ["Me"]}, one), "band-top", "no spots: a band")
         self.assertEqual(memes.band_of("films", {"setup": "POV: you"}, "x"), "colour")
         styles = {memes.band_of("films", {"setup": "a"}, f"stem-{k}") for k in range(12)}
         self.assertEqual(styles, set(memecard.BANDS), "the band's style turns from meme to meme")
@@ -825,6 +849,15 @@ class Memes(Social):
         self.assertEqual(jokes.faults(self.conn, {**got[1], "punch": "Control Uday, kontrol"}), [],
                          "a one-word change of the line is fine")
         self.assertIn("no flip", jokes.faults(self.conn, {**got[1], "flip": ""}))
+        two = json.dumps([{"x": 0.5, "y": 0, "w": 0.5, "h": 0.5}, {"x": 0.5, "y": 0.5, "w": 0.5, "h": 0.5}])
+        self.conn.execute("UPDATE meme_templates SET spots = ?, needs_line = 0 WHERE id = 'majnu-control'", (two,))
+        self.assertIn("the template has 2 text spots and labels fills none of them", jokes.faults(self.conn, got[1]))
+        self.assertIn("3 labels for a template with 2 text spots",
+                      jokes.faults(self.conn, {**got[1], "labels": ["a", "b", "c"]}))
+        self.assertEqual(jokes.faults(self.conn, {**got[1], "labels": ["Sleep", "One more reel"]}), [])
+        line = jokes.card_line(dict(self.conn.execute("SELECT * FROM meme_templates WHERE id = 'majnu-control'"
+                                                      ).fetchone()))
+        self.assertIn("2 text spots on the picture, so labels holds exactly 2 texts in this order", line)
         self.assertTrue(jokes._has_line("Dekh raha hai Binod, sab acting kar rahe hain", "Dekh raha hai Binod…"))
         self.assertTrue(jokes._has_line("21 din mein paisa double", "21 din mein paisa double (Koimoi's wording)"),
                         "a note in brackets is not part of the line")

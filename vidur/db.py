@@ -371,6 +371,11 @@ MIGRATIONS = [
     """
     ALTER TABLE meme_templates ADD COLUMN examples TEXT;
     """,
+    # 33 (1.14.0): where the words go on a template (its makers' own text boxes on imgflip's generator: place, size,
+    # colours), so Drake's words sit beside each face and Gru's on his four boards ('[]' = looked, none found).
+    """
+    ALTER TABLE meme_templates ADD COLUMN spots TEXT;
+    """,
 ]
 
 
