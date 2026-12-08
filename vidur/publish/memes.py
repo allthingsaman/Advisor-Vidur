@@ -57,6 +57,7 @@ REAL_WORDS = re.compile(r"\b(actor|actress|celebrity|cricketer|politician|real p
 EXAMPLES_CARD = "meme-examples.md"  # in cards/: real top memes, Vidur's 0/10 ones and the everyday life of each page
 FLOOR = 7                          # the judge's score a meme needs to go out (instagram.memes.floor); else the slot stays empty
 LIFE_EACH = 8                      # everyday-life lines shown to the writer per meme
+MAX_OUT = 3500                     # room to answer: Gemini and NVIDIA think first, and a small budget came back empty
 WRITER_CAP = 7600                  # the writer's and judge's calls carry the examples: their own size cap (like igpost)
 # 8 Dec 2026, his word: "for all things, it can be about pop culture, movies … On gaming things, it should be around
 # tech, technology, software development, like tech and gaming kind of thing." instagram.memes.accounts.<slug>.niche
@@ -465,13 +466,18 @@ def write(settings, conn, pool, home, slug: str, cfg: dict, mat: dict, change: s
     ai_note = "" if aiimage.ready(settings) else "; NOT available today, so don't choose it"
     listing = _listing(mat, conn)[:5600]
     out: list[dict] = []
+    system = WRITE_SYSTEM.format(name=name, niche=mat.get("niche") or NICHE[kind], short=SHORT[kind],
+                                 examples=examples(home), n=OPTIONS_EACH, ai_note=ai_note, extra=extra)
     for role in ("writer", "checker"):
-        system = WRITE_SYSTEM.format(name=name, niche=mat.get("niche") or NICHE[kind], short=SHORT[kind],
-                                     examples=examples(home), n=OPTIONS_EACH, ai_note=ai_note, extra=extra)
-        try:
-            got, _ = ai.ask_json("MATERIAL:\n" + listing, settings=settings, pool=pool, role=role, max_out=2400,
-                                 temperature=0.9, system=system, cap=WRITER_CAP)
-        except ai.AIError:
+        got = None
+        for who in (role, "advisor") if role == "checker" else (role,):    # Gemini busy: NVIDIA writes the second set
+            try:
+                got, _ = ai.ask_json("MATERIAL:\n" + listing, settings=settings, pool=pool, role=who,
+                                     max_out=MAX_OUT, temperature=0.9, system=system, cap=WRITER_CAP, backup=False)
+                break
+            except ai.AIError:
+                continue
+        if got is None:
             continue
         for o in (got or {}).get("options") or [] if isinstance(got, dict) else []:
             if isinstance(o, dict) and _top(o):
@@ -511,16 +517,23 @@ def explain(settings, conn, pool, mat: dict, options: list[dict]) -> None:
     """The two-second test (8 Dec 2026): each option is read, as a viewer sees it, by an AI that did not write it,
     playing a random 20-year-old Indian. Its reading goes into the option ("seen": got, joke, needs, send)."""
     short = SHORT[mat["kind"]]
-    for reader, by in (("checker", "writer"), ("writer", "checker")):
+    for readers, by in ((("checker", "advisor", "backup"), "writer"), (("writer", "advisor", "backup"), "checker")):
         mine = [o for o in options if o.get("by") == by]
         if not mine:
             continue
         listing = "\n".join(f"{n}. {_seen_as(conn, o)}" for n, o in enumerate(mine, 1))
-        try:
-            got, _ = ai.ask_json("MEMES:\n" + listing, settings=settings, pool=pool, role=reader, max_out=1200,
-                                 temperature=0.2, system=EXPLAIN_SYSTEM.format(short=short))
-        except ai.AIError:
-            continue
+        got = None
+        for reader in readers:                         # the first that answers; never the one that wrote them
+            if settings.get(f"ai.{reader}") == settings.get(f"ai.{by}"):
+                continue
+            try:
+                got, _ = ai.ask_json("MEMES:\n" + listing, settings=settings, pool=pool, role=reader,
+                                     max_out=MAX_OUT, temperature=0.2, system=EXPLAIN_SYSTEM.format(short=short),
+                                     backup=False)
+            except ai.AIError:
+                continue
+            if isinstance(got, dict):
+                break
         if not isinstance(got, dict):
             continue
         for n, o in enumerate(mine, 1):
@@ -528,6 +541,16 @@ def explain(settings, conn, pool, mat: dict, options: list[dict]) -> None:
             if isinstance(r, dict):
                 o["seen"] = {"got": r.get("got") is True, "joke": str(r.get("joke") or "")[:240],
                              "needs": str(r.get("needs") or "")[:120], "send": r.get("send")}
+
+
+def _both(judged: float, o: dict) -> float:
+    """The meme's score: the judge's and the viewer's "would send" together (two different AIs must both like it);
+    the judge's alone when the viewer gave no number."""
+    try:
+        send = float((o.get("seen") or {}).get("send"))
+    except (TypeError, ValueError):
+        return float(judged or 0)
+    return round((float(judged or 0) + send) / 2, 1)
 
 
 def floor(settings) -> float:
@@ -574,8 +597,8 @@ def judge(settings, conn, pool, slug: str, mat: dict, options: list[dict], home=
         except (TypeError, ValueError):
             continue
     best = [int(x) for x in got.get("best") or [] if str(x).isdigit()]
-    ranked = sorted(range(1, len(options) + 1), key=lambda n: (-scores.get(n, 0), n not in best,
-                                                                best.index(n) if n in best else 0))
+    ranked = sorted(range(1, len(options) + 1), key=lambda n: (-_both(scores.get(n, 0), options[n - 1]),
+                                                                n not in best, best.index(n) if n in best else 0))
     out = []
     for n in ranked:
         if n in broken or not 1 <= n <= len(options):
@@ -583,14 +606,16 @@ def judge(settings, conn, pool, slug: str, mat: dict, options: list[dict], home=
         o = options[n - 1]
         if "seen" in o and not o["seen"].get("got"):
             continue
-        if scores.get(n, 0) < least:
+        both = _both(scores.get(n, 0), o)
+        if both < least:
             continue
-        o["score"] = scores.get(n)
+        o["score"], o["judge"] = both, scores.get(n)
         if n == (best[0] if best else None):
             o["why"] = str(got.get("why") or "")[:200]
         out.append(o)
     for n, o in enumerate(options, 1):
-        o.setdefault("score", scores.get(n))
+        o.setdefault("score", _both(scores.get(n, 0), o))
+        o.setdefault("judge", scores.get(n))
         o["broken"] = n in broken
     return out
 
@@ -796,6 +821,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     if not options:
         raise igpost.SkipSlot("no AI could write meme options")
     explain(settings, conn, pool, mat, options)
+    options = [o for o in options if o.get("seen")]    # the two-second test is a must: no reading, no meme
+    if not options:
+        raise igpost.SkipSlot("the two-second test could not run (no AI read the memes)")
     ranked = judge(settings, conn, pool, slug, mat, options, home)
     if not ranked:
         raise igpost.SkipSlot(f"no meme option was good enough to post (the floor is {floor(settings):g} of 10)")
@@ -838,9 +866,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
                 "idea": {k: (item or {}).get(k) for k in ("joke", "words", "picture", "likes", "ratio", "key")}
                 if what == "proven" else (item or {}).get("title"),
                 "meme": {k: o.get(k) for k in ("setup", "punch", "joke", "needs", "picture", "template", "subject",
-                                               "panels", "caption", "score", "why", "seen", "look", "by")},
+                                               "panels", "caption", "score", "judge", "why", "seen", "look", "by")},
                 "others": [{"top": x.get("setup"), "bottom": x.get("punch"), "score": x.get("score"),
-                            "broken": x.get("broken"), "got": (x.get("seen") or {}).get("got"),
+                            "judge": x.get("judge"), "broken": x.get("broken"), "seen": x.get("seen"),
                             "material": x.get("material")} for x in options]}
     signature = settings_mod.signature(settings)
     text = _caption(o, _credit(o, pics, item if what == "news" else None), cfg, signature)

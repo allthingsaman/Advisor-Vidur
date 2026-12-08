@@ -528,10 +528,13 @@ class Memes(Social):
 
     def test_no_meme_good_enough_leaves_the_slot_empty(self):
         self.ranking = {"scores": {"1": 6, "2": 5}, "best": [1, 2], "broken": []}
+        self.reading = {1: {"got": True, "joke": "ok", "needs": "nothing", "send": 6},
+                        2: {"got": True, "joke": "ok", "needs": "nothing", "send": 5}}
         self.run_memes()
         self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone(), "below the floor: nothing goes")
         self.s.data["instagram"]["memes"]["floor"] = 5
         self.run_memes(RUN + 600)
+        self.assertEqual(self.made(1)["meme"]["score"], 6.0, "the judge's 6 and the viewer's 6 together")
         self.assertIsNotNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone())
 
     def test_the_last_look_turns_down_a_picture_that_does_not_fit(self):
@@ -558,3 +561,10 @@ class Memes(Social):
         self.assertIsNone(self.conn.execute("SELECT 1 FROM drafts").fetchone(), "no draft, nothing online")
         self.assertEqual(len(state["seen"]), 1)
         self.assertIn("delhi street food festival opens with 200 stalls", {x.lower() for x in state["avoid"]})
+
+    def test_the_two_second_test_is_a_must_and_never_by_the_writer(self):
+        self.s.data["ai"]["checker"] = dict(self.s.data["ai"]["writer"])   # no other AI to read the memes
+        self.s.data["ai"]["advisor"] = dict(self.s.data["ai"]["writer"])
+        self.s.data["ai"]["backup"] = dict(self.s.data["ai"]["writer"])
+        self.run_memes()
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone(), "no reading by another AI: no meme")
