@@ -89,6 +89,8 @@ def make(settings, slides: list, out: str, run=subprocess.run) -> str | None:
     if len(slides) < 2 or not exe:
         return None
     Path(out).parent.mkdir(parents=True, exist_ok=True)
+    from .. import db
+    db.release()                          # ffmpeg takes a while: no database write is held meanwhile
     try:
         r = run(command(exe, slides, out), capture_output=True, text=True, timeout=TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):

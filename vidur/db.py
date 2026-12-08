@@ -7,11 +7,16 @@ All times are stored as seconds since 1970, in UTC.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import sqlite3
+import weakref
 from pathlib import Path
 
+from . import net
+
 DAY = 86400
+BUSY_SECONDS = 60          # a write waits this long for another job's write before "database is locked"
 
 MIGRATIONS = [
     # 1: channels and videos with views over time, collected items, free limits used, the collect log
@@ -287,12 +292,77 @@ MIGRATIONS = [
 ]
 
 
+class Conn(sqlite3.Connection):
+    """A connection that knows the thread it was opened in, so release() can let go of its write."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.thread = threading.get_ident()
+
+
+_OPEN: "weakref.WeakSet[Conn]" = weakref.WeakSet()
+
+
+def release() -> int:
+    """Commit the open write of every connection of this thread. Called before every web call (net.request) and
+    every long helper program (card drawings, the Reel), so no other job waits on a write held while the internet or
+    a drawing answers: on 8 Dec 2026 the YouTube replies job failed with "database is locked" because the trend radar
+    held a write during its Instagram calls. Returns how many writes were committed."""
+    me, n = threading.get_ident(), 0
+    for c in list(_OPEN):
+        if getattr(c, "thread", None) != me:
+            continue
+        try:
+            if c.in_transaction:
+                c.commit()
+                n += 1
+        except sqlite3.Error:          # closed, or busy: left as it is
+            pass
+    return n
+
+
+net.add_before(release)
+
+
+def is_locked(e: BaseException) -> bool:
+    """True for SQLite's "database is locked" (another job's write outlasted BUSY_SECONDS)."""
+    return isinstance(e, sqlite3.OperationalError) and "locked" in str(e).lower()
+
+
+def locked_again(conn, job: str, now: int | None = None, most: int = 3) -> bool:
+    """Count a run of `job` that failed on a lock; True when `most` runs in a row did (then he hears of it). A lock
+    that the next run (10 minutes later) gets past is not worth a message. Any good run resets it (lock_cleared)."""
+    now = int(now or time.time())
+    try:
+        conn.rollback()
+        seen = get_meta(conn, "locked_runs") or {}
+        n = int((seen.get(job) or {}).get("n", 0)) + 1
+        seen[job] = {"n": n, "at": now}
+        set_meta(conn, "locked_runs", seen)
+        conn.commit()
+    except sqlite3.Error:
+        return False
+    return n >= most
+
+
+def lock_cleared(conn, job: str) -> None:
+    try:
+        seen = get_meta(conn, "locked_runs") or {}
+        if job in seen:
+            seen.pop(job)
+            set_meta(conn, "locked_runs", seen)
+            conn.commit()
+    except sqlite3.Error:
+        pass
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open the database (making it if needed) and bring it up to the newest layout."""
     if str(path) != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=30)
+    conn = sqlite3.connect(str(path), timeout=BUSY_SECONDS, factory=Conn)
     conn.row_factory = sqlite3.Row
+    _OPEN.add(conn)
     if str(path) != ":memory:":
         conn.execute("PRAGMA journal_mode=WAL")   # the chat and a timed job can use the file at the same time
     migrate(conn)

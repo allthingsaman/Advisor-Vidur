@@ -717,7 +717,11 @@ def day_line(settings, conn, start: int, end: int) -> str:
 def safe_run(settings, conn, pool, home=None, now: int | None = None) -> str:
     """The timed job's run: one message for the chat, or "" (nothing is sent)."""
     try:
-        return "\n\n".join(run(settings, conn, pool, home, now))
+        out = "\n\n".join(run(settings, conn, pool, home, now))
+        db.lock_cleared(conn, "ytreplies")
+        return out
     except Exception as e:  # one short line in the chat, not a long error
+        if db.is_locked(e) and not db.locked_again(conn, "ytreplies", now):
+            return ""      # another job held the database; the next run, 10 minutes later, goes on (8 Dec 2026)
         return keys.scrub(f"Vidur · YouTube replies: this run failed ({type(e).__name__}: {e})")[:300]
 

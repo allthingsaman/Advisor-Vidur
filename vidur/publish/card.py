@@ -36,6 +36,15 @@ MAX_POINTS = 6
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]       # the folder that holds the vidur package
 
 
+def release() -> None:
+    """Let go of any database write of this thread before a drawing (seconds long): other jobs never wait on it."""
+    try:
+        from .. import db
+        db.release()
+    except Exception:
+        pass
+
+
 def _wrap(draw, text: str, font, width: int) -> list[str]:
     lines, line = [], ""
     for word in text.split():
@@ -222,6 +231,7 @@ def render(settings, spec: dict) -> str | None:
     py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
     if not py.is_file():
         return None
+    release()
     r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
                        cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=90)
     return spec["out"] if r.returncode == 0 and Path(spec["out"]).is_file() else None
@@ -689,6 +699,7 @@ def sheet(settings, paths: list, out: str) -> str | None:
     py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
     if not py.is_file():
         return None
+    release()
     r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
                        cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=90)
     return out if r.returncode == 0 and Path(out).is_file() else None
@@ -759,6 +770,7 @@ def small_copy(settings, path: str, out: str, most: int = 768) -> str | None:
     py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
     if not py.is_file():
         return None
+    release()
     r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
                        cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=60)
     return out if r.returncode == 0 and Path(out).is_file() else None
@@ -791,6 +803,7 @@ def closest(settings, target: str, among: list) -> int | None:
     py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
     if not py.is_file():
         return None
+    release()
     r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
                        cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=60)
     out = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
@@ -833,6 +846,7 @@ def helper(settings, spec: dict, timeout: int = 120):
     if not py.is_file():
         return None
     try:
+        release()
         r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
                            cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:

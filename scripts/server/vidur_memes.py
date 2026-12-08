@@ -36,6 +36,8 @@ try:
                 else:
                     lines += memes.run(settings, conn, home, pool)
             except Exception as e:                       # one part failing leaves the others
+                if db.is_locked(e) and not db.locked_again(conn, f"memes:{part}"):
+                    continue                             # another job held the database: the next run goes on
                 told = db.get_meta(conn, "memes_told") or {}
                 key = f"{part}:{dt.date.today().isoformat()}"
                 if not told.get(key):
