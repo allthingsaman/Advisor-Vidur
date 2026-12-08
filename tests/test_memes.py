@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from vidur import db, net, settings as S
-from vidur.publish import aiimage, design, drafts, igpost, memes, radar, shelf
+from vidur.publish import aiimage, design, drafts, igpost, memebank, memes, radar, shelf
 
 from .helpers import pool as make_pool
 from .test_social import IST, Social, jpeg
@@ -89,7 +89,8 @@ class Memes(Social):
         db.set_meta(self.conn, "igpost_media_ok", DAY.isoformat())
         self.conn.commit()
         self.options = json.loads(json.dumps(OPTIONS))
-        self.ranking = {"scores": {"1": 8, "2": 6}, "best": [1, 2], "broken": [], "why": "the wallet joke lands"}
+        self.ranking = {"scores": {"1": 8, "2": 7}, "best": [1, 2], "broken": [], "why": "the wallet joke lands"}
+        self.reading = {}                    # the two-second test: every meme got, unless a test says not
         self.moments = {"moments": []}
         self.meme_systems: list[str] = []
         self.meme_prompts: list[str] = []
@@ -100,7 +101,7 @@ class Memes(Social):
         body = json.loads(call["body"])
         system = "".join(p.get("text", "") for p in (body.get("systemInstruction") or {}).get("parts") or [])
         prompt = "".join(p.get("text", "") for c in body.get("contents") or [] for p in c.get("parts") or [])
-        if "You are the meme writer" in system:
+        if "You make memes for" in system:
             self.meme_systems.append(system)
             self.meme_prompts.append(prompt)
             text = json.dumps(self.gemini_options)
@@ -109,11 +110,15 @@ class Memes(Social):
         return net.Response(200, json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode())
 
     def ai(self, system, prompt):
-        if "You are the meme writer" in system:
+        if "You make memes for" in system:
             self.meme_systems.append(system)
             self.meme_prompts.append(prompt)
             return self.options
-        if "toughest meme critic" in system:
+        if "You are a random 20-year-old in India" in system:
+            n = prompt.count("Words on top:")
+            return {str(k): self.reading.get(k, {"got": True, "joke": "it is funny", "needs": "nothing", "send": 8})
+                    for k in range(1, n + 1)}
+        if "toughest meme editor" in system:
             return self.ranking
         if "trend editor" in system:
             return self.moments
@@ -185,7 +190,7 @@ class Memes(Social):
         o = {"setup": "5 minute aur, mummy. 3 AM:", "punch": "Bas ek game", "picture": "template",
              "template": "baburao-utha-le"}
         self.assertEqual(memes.problems(o, "", set(), {"baburao-utha-le"}), [], "small numbers are the joke's own")
-        self.ranking = {"scores": {"1": 9, "2": 5}, "best": [1, 2], "broken": [1]}
+        self.ranking = {"scores": {"1": 9, "2": 7}, "best": [1, 2], "broken": [1]}
         self.run_memes()
         self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the critic's broken one is out")
 
@@ -434,10 +439,122 @@ class Memes(Social):
                              "Source: example.vn", {}, "- Vidur")
         self.assertEqual(got.count("Example.vn") + got.count("example.vn"), 1)
         self.assertTrue(got.startswith("Bathroom break hata diya!\nKya bolte ho?"))
-        self.assertIn("still must fit its joke", memes.WRITE_SYSTEM)
+        self.assertIn("The picture is half the joke", memes.WRITE_SYSTEM)
 
     def test_the_settings_check(self):
         self.assertEqual(S._check_ig_memes({"on": True, "times": ["13:00", "22:00"], "watch": ["@some.page"],
                                             "accounts": {"x": {"times": ["12:00"], "on": False}}}), [])
         self.assertEqual(len(S._check_ig_memes({"on": "yes", "per_day": 9, "times": ["25:00"],
                                                 "watch": ["not a name!"], "accounts": {"x": {"times": "noon"}}})), 5)
+
+    # --- 8 Dec 2026: memes anyone gets, from proven ideas, inside the page's niche ------------------------------
+
+    def bank_row(self, key, niche, joke="When the trailer was better than the film", ratio=4.0, state="read"):
+        memebank.save(self.conn, key, "instagram:@page", "@page", RUN - 3600, 9000, ratio, f"https://cdn.example/{key}.jpg",
+                      "", RUN)
+        self.conn.execute("UPDATE meme_bank SET state = ?, reading = ? WHERE key = ?", (state, json.dumps(
+            {"meme": True, "niche": niche, "joke": joke, "words": "Trailer vs film", "picture": "a sad face",
+             "format": "top", "needs": "nothing", "clear": 9}), key))
+
+    def test_a_watched_pages_picture_meme_that_beats_its_usual_goes_to_the_bank(self):
+        def at(hours):
+            return dt.datetime.fromtimestamp(RUN - hours * 3600, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+        old = [{"like_count": 1000, "timestamp": at(30 + k), "media_type": "IMAGE", "media_url": "u", "permalink": f"o{k}"}
+               for k in range(4)]
+        found = {"media": {"data": old + [
+            {"like_count": 3000, "timestamp": at(40), "media_type": "IMAGE", "media_url": "https://cdn/a.jpg",
+             "permalink": "https://instagram.com/p/a", "caption": "a big one"},
+            {"like_count": 9000, "timestamp": at(20), "media_type": "VIDEO", "media_url": "https://cdn/v.mp4",
+             "permalink": "https://instagram.com/p/v"},
+            {"like_count": 300, "timestamp": at(10), "media_type": "IMAGE", "media_url": "https://cdn/s.jpg",
+             "permalink": "https://instagram.com/p/s"}]}}
+        self.assertEqual(memebank.from_page(self.conn, "page", found, RUN), 1, "the reel and the slow one stay out")
+        row = self.conn.execute("SELECT * FROM meme_bank").fetchone()
+        self.assertEqual((row["key"], row["state"], row["ratio"]), ("https://instagram.com/p/a", "new", 3.0))
+
+    def test_lemmy_gives_the_weeks_top_pictures_and_the_ai_reads_them(self):
+        posts = [{"post": {"url": f"https://lemmy.example/pictrs/image/{k}.png", "ap_id": f"https://l/{k}",
+                           "name": f"meme {k}", "published": "2027-01-13T10:00:00Z"}, "counts": {"score": 100 * (k + 1)}}
+                 for k in range(4)] + [{"post": {"url": "https://news.example/story"}, "counts": {"score": 9999}}]
+        self.s.data["instagram"]["memes"]["lemmy"] = ["programmer_humor@programming.dev"]
+        got = memebank.lemmy(self.s, self.conn, RUN, get=lambda url, timeout=25: net.Response(
+            200, json.dumps({"posts": posts}).encode()))
+        self.assertEqual(got, 4, "a link with no picture is not a meme")
+        self.assertEqual(memebank.lemmy(self.s, self.conn, RUN + 60, get=None), 0, "every six hours only")
+        readings = iter([{"meme": True, "niche": "tech", "joke": "It works on my machine", "clear": 9, "format": "top"},
+                         {"meme": False, "niche": "tech", "joke": "a news photo"},
+                         {"meme": True, "niche": "none", "joke": "a joke about something else"},
+                         None])
+        n = memebank.read(self.s, self.conn, None, self.home, RUN, most=4,
+                          fetch=lambda url: (jpeg(800, 800, "#123456"), (800, 800)),
+                          see=lambda *a, **k: next(readings))
+        self.assertEqual(n, 3)
+        states = dict(self.conn.execute("SELECT key, state FROM meme_bank").fetchall())
+        self.assertEqual(sorted(states.values()), ["new", "read", "skip", "skip"], "no answer: tried again later")
+
+    def test_each_page_gets_ideas_from_its_own_niche(self):
+        self.bank_row("f", "films")
+        self.bank_row("g", "gaming")
+        self.bank_row("t", "tech")
+        self.bank_row("e", "general")
+        films = [i["key"] for i in memebank.ideas(self.conn, "allthings", "films", RUN)]
+        gaming = [i["key"] for i in memebank.ideas(self.conn, "gamingthings", "gaming", RUN)]
+        self.assertEqual(films, ["f", "e"], "its own niche first, an everyday one it can bring in after")
+        self.assertEqual(set(gaming[:2]), {"g", "t"})
+        self.assertEqual(gaming[2], "e")
+        memebank.use(self.conn, "f", "allthings", RUN)
+        self.assertEqual([i["key"] for i in memebank.ideas(self.conn, "allthings", "films", RUN)], ["e"])
+        self.assertEqual(memes.niche_of(self.s, "riyacooks", "gaming"), memes.NICHE["gaming"])
+        self.s.data["instagram"]["memes"]["accounts"] = {"riyacooks": {"niche": "street food and home cooking"}}
+        self.assertEqual(memes.niche_of(self.s, "riyacooks", "films"), "street food and home cooking")
+
+    def test_the_writer_sees_proven_ideas_life_and_the_examples(self):
+        (self.home / "cards" / memes.EXAMPLES_CARD).write_text(
+            "# x\n\n## Good memes\n\n- A cat with a loading circle\n\n## Bad memes\n\n- A headline with a pasted line\n\n"
+            "## Life: films and pop culture\n\n- The interval samosa costs more than the ticket\n- Spoilers in the group\n")
+        self.bank_row("f", "films")
+        self.run_memes()
+        self.assertIn("PROVEN", self.meme_prompts[0])
+        self.assertIn("P1. [films, 9,000 likes, 4x its page's usual, format top] Joke: When the trailer was better",
+                      self.meme_prompts[0])
+        self.assertIn("L1. ", self.meme_prompts[0])
+        self.assertIn("A cat with a loading circle", self.meme_systems[0])
+        self.assertIn("A headline with a pasted line", self.meme_systems[0])
+
+    def test_a_meme_the_viewer_did_not_get_never_goes(self):
+        self.reading = {1: {"got": False, "joke": "no idea", "needs": "what Metacritic is", "send": 2}}
+        self.run_memes()
+        self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the first one was not understood")
+
+    def test_no_meme_good_enough_leaves_the_slot_empty(self):
+        self.ranking = {"scores": {"1": 6, "2": 5}, "best": [1, 2], "broken": []}
+        self.run_memes()
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone(), "below the floor: nothing goes")
+        self.s.data["instagram"]["memes"]["floor"] = 5
+        self.run_memes(RUN + 600)
+        self.assertIsNotNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone())
+
+    def test_the_last_look_turns_down_a_picture_that_does_not_fit(self):
+        self.critic_said = {"review": [{"joke": "?", "fits": False, "readable": True},
+                                       {"joke": "holding back at a buffet", "fits": True, "readable": True}]}
+        self.run_memes()
+        self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control")
+        self.assertTrue(any("This is a meme made for" in p for p in self.critic_asked))
+
+    def test_a_one_line_meme_is_fine(self):
+        o = {"setup": "When the trailer was better than the whole film", "punch": "", "picture": "template",
+             "template": "baburao-utha-le"}
+        self.assertEqual(memes.problems(o, "", set(), {"baburao-utha-le"}), [])
+        self.assertEqual(memes._seen_as(self.conn, o).split(". Picture")[0],
+                         'Words on top: "When the trailer was better than the whole film"')
+
+    def test_the_trial_makes_memes_and_saves_or_posts_nothing(self):
+        state = {"avoid": set(), "seen": []}
+        got = memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN, put=self.put,
+                         trial=state)
+        self.assertTrue(Path(got["image"]).is_file())
+        self.assertEqual(got["meme"]["setup"], self.options["options"][0]["setup"])
+        self.assertIn("seen", got["meme"])
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM drafts").fetchone(), "no draft, nothing online")
+        self.assertEqual(len(state["seen"]), 1)
+        self.assertIn("delhi street food festival opens with 200 stalls", {x.lower() for x in state["avoid"]})

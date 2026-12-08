@@ -56,7 +56,8 @@ rsync -a --exclude __pycache__ scripts/server/ "$HOST:.hermes/scripts/"
 # The work log goes too when there is one (scripts/worklog.sh sends it daily). Nothing else of the data folder is touched.
 ssh "$HOST" 'mkdir -p .hermes/vidur/cards && chmod 700 .hermes/vidur/cards .hermes/vidur/out 2>/dev/null; true'
 for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md instagram-style.md \
-            instagram-playbook.md instagram-memes.md meme-templates.yaml india-calendar.yaml resume.pdf; do
+            instagram-playbook.md instagram-memes.md meme-examples.md meme-templates.yaml india-calendar.yaml \
+            resume.pdf; do
   if [ -f "private/cards/$card" ]; then
     rsync -aL --chmod=F600 "private/cards/$card" "$HOST:.hermes/vidur/cards/$card"
   fi

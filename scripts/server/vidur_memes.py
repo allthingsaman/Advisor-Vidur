@@ -4,7 +4,9 @@
 1. The trend radar (vidur/publish/radar.py): Google Trends India, YouTube's India charts, the news, the watched
    Instagram pages, each at its own pace; once an hour the AI turns them into moments; on Sundays the note of what is
    new in Indian memes.
-2. The memes (vidur/publish/memes.py): before each meme time of each account, the meme is written, ranked, drawn and
+2. The meme bank (vidur/publish/memebank.py, 8 Dec 2026): memes doing much better than usual on other pages, a
+   few read a run by the AI that sees pictures, so the writer can remake proven ideas.
+3. The memes (vidur/publish/memes.py): before each meme time of each account, the meme is written, ranked, drawn and
    its preview card sent; "vidur-publish" posts it at its time with no tap.
 
 It prints nothing on a normal run. One line when a meme slot gets no meme after three tries.
@@ -12,10 +14,11 @@ It prints nothing on a normal run. One line when a meme slot gets no meme after 
 import datetime as dt
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
 from vidur import db, keys, paths, settings as settings_mod  # noqa: E402
-from vidur.publish import memes, radar  # noqa: E402
+from vidur.publish import memebank, memes, radar  # noqa: E402
 
 conn = home = None
 try:
@@ -25,10 +28,15 @@ try:
         conn = db.connect(home / paths.DB_FILE)
         pool = keys.KeyPool.from_env(settings, conn)
         lines = []
-        for part in ("radar", "sort", "weekly", "memes"):
+        for part in ("radar", "bank", "sort", "weekly", "memes"):
             try:
                 if part == "radar":
                     radar.collect(settings, conn, home, pool)
+                elif part == "bank":                     # proven memes of other pages, read a few a run (8 Dec 2026)
+                    memebank.lemmy(settings, conn)
+                    memebank.read(settings, conn, pool, home, most=3)
+                    memebank.prune(conn, home, int(time.time()))
+                    conn.commit()
                 elif part == "sort":
                     radar.sort(settings, conn, pool)
                 elif part == "weekly":

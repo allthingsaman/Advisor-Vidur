@@ -289,6 +289,14 @@ MIGRATIONS = [
         scene TEXT, search TEXT, tmdb TEXT, pages TEXT, lasting TEXT, image TEXT, image_from TEXT, tried_at INTEGER,
         uses INTEGER NOT NULL DEFAULT 0, last_used INTEGER, added_at INTEGER, added_by TEXT, state TEXT);
     """,
+    # 27: the meme bank: memes doing much better than usual on other pages, read by the AI that sees pictures (8 Dec 2026)
+    """
+    CREATE TABLE meme_bank (
+        key TEXT PRIMARY KEY, source TEXT NOT NULL, page TEXT, posted_at INTEGER, seen_at INTEGER NOT NULL,
+        likes INTEGER, ratio REAL, image_url TEXT, caption TEXT, state TEXT NOT NULL DEFAULT 'new', reading TEXT,
+        read_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, used TEXT);
+    CREATE INDEX meme_bank_by_state ON meme_bank (state, seen_at);
+    """,
 ]
 
 

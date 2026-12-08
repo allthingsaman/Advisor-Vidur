@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 from .. import ai, db, instagram, net, websearch
+from . import memebank
 from ..collect import trends as gtrends
 from ..collect import youtube
 from ..scout import news as scout_news
@@ -174,8 +175,8 @@ def news_heat(settings, conn, now: int) -> int:
 
 def _discovery(settings, token: str, uid: str, handle: str, get=None) -> dict:
     get = get or instagram._get
-    fields = (f"business_discovery.username({handle}){{username,followers_count,media.limit(12)"
-              f"{{caption,like_count,comments_count,timestamp,permalink,media_product_type}}}}")
+    fields = (f"business_discovery.username({handle}){{username,followers_count,media.limit(20)"
+              f"{{caption,like_count,comments_count,timestamp,permalink,media_product_type,media_type,media_url}}}}")
     return (get(uid, token, settings, fields=fields) or {}).get("business_discovery") or {}
 
 
@@ -204,7 +205,7 @@ def fast_posts(found: dict, now: int) -> list[dict]:
     return out
 
 
-def watched(settings, conn, home, now: int, get=None) -> int:
+def watched(settings, conn, home, now: int, get=None, per_run: int | None = None) -> int:
     """A few pages of the watch list a run, in turn. Pages Instagram refuses three times rest a week."""
     from .. import connections
     handles = [str(h).lstrip("@").strip() for h in settings.get("instagram.memes.watch") or [] if str(h).strip()]
@@ -221,7 +222,7 @@ def watched(settings, conn, home, now: int, get=None) -> int:
     if not ready:
         return 0
     start = int(db.get_meta(conn, "radar_watch_next") or 0) % len(ready)
-    turn = (ready[start:] + ready[:start])[:WATCH_PER_RUN]
+    turn = (ready[start:] + ready[:start])[:per_run or WATCH_PER_RUN]
     db.set_meta(conn, "radar_watch_next", start + len(turn))
     conn.commit()
     n = 0
@@ -239,6 +240,7 @@ def watched(settings, conn, home, now: int, get=None) -> int:
         except net.NetError:
             break
         bad.pop(h, None)
+        memebank.from_page(conn, h, found, now)          # its picture memes beating the page's usual (8 Dec 2026)
         for p in fast_posts(found, now):
             save(conn, f"instagram:@{h}", p["link"] or p["caption"], p["caption"] or "(a post with no caption)",
                  p["speed"], {"hours": p["hours"], "type": p["type"], "followers": found.get("followers_count")}, now)
@@ -330,7 +332,7 @@ def use(conn, key: str, slug: str, now: int) -> None:
 
 
 def pages_line(settings) -> tuple[str, list[str]]:
-    from . import igpost
+    from . import memebank, igpost
     accounts = igpost.accounts_set(settings)
     return "; ".join(f"{slug} ({str(cfg.get('topic') or '')[:160]})" for slug, cfg in accounts.items()), list(accounts)
 
