@@ -1114,13 +1114,30 @@ work". The research: `private/reports/Indian meme marketing for Instagram.md` an
   form, base64 back), FLUX.1 schnell as the spare; one free account (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`;
   about 60 pictures a day; Cloudflare's terms forbid several accounts to get round the free limit). The day's allowance
   used (HTTP 429, code 3036): none until 05:30 IST. Only for scenes with no real person, never words in the picture.
-- **The lines that don't move** (law and truth): no AI-made face of a real person, no words a real person never said,
-  never mock a religion, caste or community as such. `pause_on_tragedy`: a meme about a subject that is in a death or
-  disaster story today waits a day; every other meme goes on. Memes go out every day.
+- **The lines that don't move** (since 8 Dec 2026, his word: "never mock a religion, caste or community … apart from
+  that, everything else we should, if it's funny"): never mock a religion, caste or community as such. A meme may put
+  words in a star's mouth, but a caption never passes an invented line off as a real quote or news. An AI picture never
+  shows a real person, because the picture tool's terms forbid it; a joke about a star uses a real still of that star.
+  `pause_on_tragedy` is off by default since 8 Dec ("turn that off as well"); set to true, a meme about a subject that
+  is in a death or disaster story today waits a day. Legends who died recently may be used, as remembrance; Andaz Apna
+  Apna and Sorry Shaktimaan stay off the shelf. Memes go out every day.
 - **His feedback**: a change asked in the chat (`vidur_instagram_edit`) makes that meme again with his words; his rules
   (`/rule`) and the style card's memes section go to the meme writer. The Sunday check shows `meme` as its own kind next
   to the news hooks (sends and saves per 1,000 reached); he judges memes against news after 4 to 6 weeks.
 - `python -m vidur memes` (status), `memes radar` (read the trends now), `memes moments`, `memes warm N`.
+- **Fixes of 8 Dec 2026** (commit b4eab60, still 1.12.0):
+  - The news writer's instructions had grown past the 6,000-token cap of one AI call (about 6,700 with the search
+    results), so 4 posts were lost on 7 and 8 Dec. The writer and the editor now have their own cap,
+    `igpost.WRITER_CAP` 7,600 (or the settings cap if higher), and `fit_results` cuts each search result shorter
+    (1,200 characters down to 60) until the call fits. Style card section 10 (memes) moved to
+    `cards/instagram-memes.md`.
+  - "database is locked" in the YouTube replies job: the radar, the meme maker and the shelf kept a write open while
+    they waited for the internet. They now commit before every network call.
+  - A literal `\n` from the AI becomes a real new line in captions, setups and punchlines.
+  - A template whose still is not found yet is listed to the writer as "line only".
+- **Memes paused since 8 Dec 2026** (`instagram.memes.accounts: allthings {on: false}, gamingthings {on: false}` on the
+  server). He rated the first two memes 0 out of 10: "I feel hard to understand them … anyone outside that field, the
+  meme feels like a jargon". The redesign is planned and waits for his yes.
 
 ## 4. Three ways Vidur's code gets called
 
