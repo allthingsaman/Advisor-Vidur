@@ -705,6 +705,12 @@ class Memes(Social):
         self.run_memes()
         self.assertEqual(self.made(1)["meme"]["template"], "majnu-control")
 
+    def test_the_template_the_writer_meant_is_found(self):
+        self.assertEqual(shelf.match(self.conn, "majnu-control"), "majnu-control")
+        self.assertEqual(shelf.match(self.conn, "Control Uday"), "majnu-control", "by its line")
+        self.assertEqual(shelf.match(self.conn, "baburao utha le"), "baburao-utha-le")
+        self.assertIsNone(shelf.match(self.conn, "shocked cat"), "nothing close: still no such template")
+
     def test_a_slow_ai_is_passed_over_for_an_hour(self):
         clock = [1000.0]
 

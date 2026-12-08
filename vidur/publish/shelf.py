@@ -135,6 +135,28 @@ def star_lines(conn, text: str) -> list[str]:
     return out[:6]
 
 
+def match(conn, text: str) -> str | None:
+    """The template the writer meant: its exact id, else the one whose id or line shares most of the words (half at
+    least), e.g. "Utha le re Baba" or "baburao-utha-le" for utha-le-re-baba (8 Dec 2026: "no such template" turned
+    down good options). None when nothing is close."""
+    want = _id(text)
+    if not want:
+        return None
+    words = set(want.split("-"))
+    best, score = None, 0.0
+    for tid, short, line in conn.execute("SELECT id, short, line FROM meme_templates WHERE state NOT IN ('bad', "
+                                         "'no-still')"):
+        if tid == want:
+            return tid
+        for name in (tid, _id(short or ""), _id(line or "")[:60]):
+            have = set(name.split("-")) - {""}
+            if have:
+                got = len(words & have) / len(words | have)
+                if got > score:
+                    best, score = tid, got
+    return best if score >= 0.5 else None
+
+
 def line_of(t: dict) -> str:
     emo = ", ".join(json.loads(t.get("emotions") or "[]"))
     return (f"{t['id']}: \"{(t.get('short') or t['line'])[:60]}\" ({(t.get('source') or '?')[:40]}; "

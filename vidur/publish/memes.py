@@ -947,6 +947,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     for o in ranked[:6]:
         for k in ("setup", "punch"):
             o[k] = " ".join(str(o.get(k) or "").replace("\\n", " ").split())
+        if str(o.get("picture") or "").lower() == "template":
+            o["template"] = shelf.match(conn, o.get("template") or "") or o.get("template")
         wrong = problems(o, facts, names, ids)
         if wrong:
             why.append("; ".join(wrong))
