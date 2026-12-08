@@ -123,6 +123,50 @@ def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "advi
     raise AIError(f"nvidia: HTTP {r.status}, {_problem(r) if r.status != 200 else 'an empty reply'}")
 
 
+EMBED_URL = "https://integrate.api.nvidia.com/v1/embeddings"
+
+
+def embed(texts: list[str], *, settings, pool: KeyPool, kind: str = "passage") -> list[list[float]]:
+    """Meaning fingerprints (embeddings) of short texts, from the model that has the embedder role (NVIDIA's free
+    embedding model). kind: "passage" for what is stored (a template's card), "query" for what is looked up (a joke
+    idea). Raises AIError."""
+    choice = settings.get("ai.embedder") or {}
+    if choice.get("service") != "nvidia":
+        raise AIError("no embedding model is set up (ai.embedder must be an NVIDIA embedding model)")
+    texts = [str(t or " ")[:2000] for t in texts]
+    said = []
+    for _ in range(TRIES_PER_MODEL):
+        try:
+            key = pool.pick("nvidia")
+        except NoKey as e:
+            raise AIError(f"nvidia: {e}") from None
+        body = {"model": choice["model"], "input": texts, "input_type": kind, "encoding_format": "float",
+                "truncate": "END"}
+        try:
+            r = net.post_json(EMBED_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=60)
+        except net.NetError as e:
+            pool.used(key)
+            said.append(str(e))
+            continue
+        pool.used(key)
+        if r.status == 200:
+            try:
+                data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
+                vecs = [[float(x) for x in d["embedding"]] for d in data]
+            except (net.NetError, KeyError, TypeError, ValueError):
+                vecs = []
+            if len(vecs) == len(texts):
+                return vecs
+            said.append("an answer without one fingerprint per text")
+            continue
+        said.append(f"HTTP {r.status}, {_problem(r)}")
+        if r.status == 429:
+            pool.block(key, _retry_after(r), "this key hit its limit")
+        elif r.status in (400, 404, 413, 422):
+            break
+    raise AIError("nvidia embeddings: " + scrub(" | ".join(said)))
+
+
 def ask_json(prompt: str, **kw):
     """Like ask(), for a JSON answer. Returns (the parsed answer, the Reply)."""
     reply = ask(prompt, want_json=True, **kw)

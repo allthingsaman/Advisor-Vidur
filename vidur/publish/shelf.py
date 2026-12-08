@@ -70,17 +70,49 @@ def add(conn, t: dict, by: str, now: int, update: bool = False) -> bool:
     row = conn.execute("SELECT id FROM meme_templates WHERE id = ?", (tid,)).fetchone()
     if row and not update:
         return False
+    card = _card(t)
     if row:
         conn.execute("UPDATE meme_templates SET source = ?, who = ?, line = ?, short = ?, meaning = ?, scene = ?, "
                      "search = ?, tmdb = ?, lasting = ?, pages = ?, emotions = ? WHERE id = ?",
                      (vals["source"], vals["who"], vals["line"], vals["short"], vals["meaning"], vals["scene"],
                       vals["search"], vals["tmdb"], vals["lasting"], vals["pages"], vals["emotions"], tid))
+        _save_card(conn, tid, card)
         return True
     conn.execute("INSERT INTO meme_templates (id, source, who, line, short, meaning, emotions, scene, search, tmdb, "
                  "pages, lasting, added_at, added_by, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')",
                  (tid, vals["source"], vals["who"], vals["line"], vals["short"], vals["meaning"], vals["emotions"],
                   vals["scene"], vals["search"], vals["tmdb"], vals["pages"], vals["lasting"], now, by))
+    _save_card(conn, tid, card)
     return True
+
+
+def _card(t: dict) -> dict:
+    """The map's fields of a shelf template (1.14.0): its structure, the feeling on the face, the situations it fits,
+    when it fits and must not be used, its text spots, whether it needs its own line, whose face, harm. Held to the
+    library's fixed lists; an Indian classic is known to everyone (India 5) unless the seed says less."""
+    from . import library
+    sits = [s for s in (library._pick(x, library.SITUATIONS) for x in (t.get("situations") or [])) if s][:3] \
+        if isinstance(t.get("situations"), list) else []
+    slots = [str(x).strip()[:80] for x in (t.get("slots") or []) if str(x).strip()][:6] \
+        if isinstance(t.get("slots"), list) else []
+    try:
+        india = max(0, min(5, int(t.get("india", 5))))
+    except (TypeError, ValueError):
+        india = 5
+    return {"structure": library._pick(t.get("structure"), library.STRUCTURES, "reaction"),
+            "feeling": library._pick(t.get("feeling"), library.FEELINGS, ""), "situations": sits,
+            "fits": str(t.get("fits") or "").strip()[:240], "not_fits": str(t.get("not_fits") or "").strip()[:200],
+            "slots": slots, "needs_line": t.get("needs_line") is True, "frame": str(t.get("frame") or "").strip()[:160],
+            "harm": t.get("harm") is True, "india": india, "origin": "shelf", "kind": "still"}
+
+
+def _save_card(conn, tid: str, c: dict) -> None:
+    conn.execute("UPDATE meme_templates SET structure = ?, feeling = ?, situations = ?, fits = ?, not_fits = ?, "
+                 "slots = ?, needs_line = ?, frame = ?, harm = ?, india = ?, origin = COALESCE(origin, ?), "
+                 "kind = COALESCE(kind, ?), vector = CASE WHEN fits IS ? THEN vector ELSE NULL END WHERE id = ?",
+                 (c["structure"], c["feeling"], json.dumps(c["situations"]), c["fits"], c["not_fits"],
+                  json.dumps(c["slots"], ensure_ascii=False), int(c["needs_line"]), c["frame"], int(c["harm"]),
+                  c["india"], c["origin"], c["kind"], c["fits"], tid))
 
 
 def sync(conn, home, now: int | None = None) -> int:
@@ -113,8 +145,8 @@ def shortlist(conn, kind: str, n: int = 30, now: int | None = None, rnd=None) ->
     """Templates for an account's side (films or gaming), the least used lately first, with some chance in it so the
     writer doesn't see the same thirty every time."""
     rnd = rnd or random.Random(int(now or time.time()) // 3600)
-    rows = [dict(r) for r in conn.execute("SELECT * FROM meme_templates WHERE state NOT IN ('bad', 'no-still') AND "
-                                          "pages IN ('both', ?)", (kind,))]   # one with no still would fail (8 Dec)
+    rows = [dict(r) for r in conn.execute("SELECT * FROM meme_templates WHERE state NOT IN ('bad', 'no-still', 'listed') AND "
+                                          "harm = 0 AND pages IN ('both', ?)", (kind,))]   # one with no still would fail (8 Dec)
     rows.sort(key=lambda r: (r["uses"] or 0) + rnd.random() * 1.5)
     return rows[:n]
 
@@ -145,7 +177,7 @@ def match(conn, text: str) -> str | None:
     words = set(want.split("-"))
     best, score = None, 0.0
     for tid, short, line, source in conn.execute("SELECT id, short, line, source FROM meme_templates WHERE state NOT "
-                                                 "IN ('bad', 'no-still') ORDER BY uses, id"):
+                                                 "IN ('bad', 'no-still', 'listed') AND harm = 0 ORDER BY uses, id"):
         if tid == want:
             return tid
         for name in (tid, _id(short or ""), _id(line or "")[:60], _id(re.sub(r"\(.*?\)", "", source or ""))):

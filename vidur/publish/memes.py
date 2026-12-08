@@ -38,7 +38,7 @@ import time
 from pathlib import Path
 
 from .. import ai, db, instagram, settings as settings_mod
-from . import aiimage, card, critic, drafts, igpost, media, memebank, picture, radar, shelf
+from . import aiimage, card, critic, drafts, igpost, library, media, memebank, picture, radar, shelf
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
 MEME_CARD = "instagram-memes.md"   # in cards/: what the research says about memes in India
@@ -1127,6 +1127,9 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
     parts = words.split()
     what = parts[0] if parts else "status"
     shelf.sync(conn, home, now)
+    library.sync(conn, home, now)
+    if what == "library":                               # memes library list|files|card|embed|export|find|status
+        return library.command(settings, conn, home, pool, parts[1:], now)
     if what == "radar":
         problems = radar.collect(settings, conn, home, pool, now)
         kept = radar.sort(settings, conn, pool, now, force=True)

@@ -55,6 +55,8 @@ DEFAULTS = {
         "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
         # Vidur's two lines of advice on top of the morning brief: the same brain as his chat.
         "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+        # Meaning fingerprints for the meme template map (1.14.0): NVIDIA's free embedding model.
+        "embedder": {"service": "nvidia", "model": "nvidia/nemotron-3.5-embed-1b"},
         "max_tokens_per_call": 6000,
     },
     # The weekly plan (Saturday 7 PM): his hours are a guide, never a cap on a good idea.

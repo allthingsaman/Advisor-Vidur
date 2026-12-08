@@ -302,6 +302,47 @@ MIGRATIONS = [
     """
     UPDATE meme_bank SET state = 'new', tries = 0 WHERE state = 'read';
     """,
+    # 29 (1.14.0): the template library and its map (his words, 8 Dec 2026: "download all of them, the GIF and the
+    # images … categorize them … map them as their description … how famous this template in India, how frequently
+    # the memes on that template will be made"): imgflip's meme and GIF templates beside the Indian shelf, each with a
+    # card (structure, feeling, situations, what it fits and must not be used for, its slots, how well India knows it,
+    # harm) and a meaning fingerprint (vector), so finding the best few for a joke is arithmetic, not an AI reading all.
+    """
+    ALTER TABLE meme_templates ADD COLUMN origin TEXT;
+    ALTER TABLE meme_templates ADD COLUMN kind TEXT;
+    ALTER TABLE meme_templates ADD COLUMN code TEXT;
+    ALTER TABLE meme_templates ADD COLUMN slug TEXT;
+    ALTER TABLE meme_templates ADD COLUMN rank INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN uses_global INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN aliases TEXT;
+    ALTER TABLE meme_templates ADD COLUMN width INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN height INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN structure TEXT;
+    ALTER TABLE meme_templates ADD COLUMN situations TEXT;
+    ALTER TABLE meme_templates ADD COLUMN feeling TEXT;
+    ALTER TABLE meme_templates ADD COLUMN fits TEXT;
+    ALTER TABLE meme_templates ADD COLUMN not_fits TEXT;
+    ALTER TABLE meme_templates ADD COLUMN slots TEXT;
+    ALTER TABLE meme_templates ADD COLUMN looks TEXT;
+    ALTER TABLE meme_templates ADD COLUMN india INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN india_seen INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN known REAL;
+    ALTER TABLE meme_templates ADD COLUMN harm INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN example TEXT;
+    ALTER TABLE meme_templates ADD COLUMN vector TEXT;
+    ALTER TABLE meme_templates ADD COLUMN card_by TEXT;
+    ALTER TABLE meme_templates ADD COLUMN card_at INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN checked TEXT;
+    ALTER TABLE meme_templates ADD COLUMN score REAL NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN seen_at INTEGER;
+    CREATE INDEX meme_templates_by_origin ON meme_templates (origin, rank);
+    """,
+    # 30 (1.14.0): a template that only works with its own famous line on it ("Dekh raha hai Binod" without the line
+    # meant nothing, 8 Dec 2026), and whose face to use (the speaker's, never the listener's)
+    """
+    ALTER TABLE meme_templates ADD COLUMN needs_line INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN frame TEXT;
+    """,
 ]
 
 
