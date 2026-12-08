@@ -776,6 +776,41 @@ def small_copy(settings, path: str, out: str, most: int = 768) -> str | None:
     return out if r.returncode == 0 and Path(out).is_file() else None
 
 
+def cut_band(settings, path: str, out: str, edge: str, share: float) -> str | None:
+    """The picture without its top or bottom `share` (a meme's caption band), as a JPEG at `out`; None when no Python
+    here can make it. Like small_copy(): Pillow here, else Vidur's own Python (8 Dec 2026: the timed jobs' Python has
+    no Pillow, so a trim there did nothing)."""
+    spec = {"trim": path, "out": out, "edge": edge, "share": share}
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        pass
+    else:
+        try:
+            return _trim(spec)
+        except (OSError, ValueError):
+            return None
+    py = Path(str(settings.get("linkedin.card_python") or "~/.hermes/vidur/venv/bin/python")).expanduser()
+    if not py.is_file():
+        return None
+    release()
+    r = subprocess.run([str(py), "-m", "vidur.publish.card", json.dumps(spec)],
+                       cwd=str(PACKAGE_ROOT), capture_output=True, text=True, timeout=60)
+    return out if r.returncode == 0 and Path(out).is_file() else None
+
+
+def _trim(spec: dict) -> str:
+    from PIL import Image
+    with Image.open(spec["trim"]) as p:
+        pic = p.convert("RGB")
+    w, h = pic.size
+    cut = int(h * float(spec.get("share") or 0.3))
+    pic = pic.crop((0, cut, w, h) if spec.get("edge") == "top" else (0, 0, w, h - cut))
+    Path(spec["out"]).parent.mkdir(parents=True, exist_ok=True)
+    pic.save(spec["out"], "JPEG", quality=92)
+    return spec["out"]
+
+
 def _small(spec: dict) -> str:
     from PIL import Image
     with Image.open(spec["shrink"]) as p:
@@ -870,6 +905,8 @@ def _draw_spec(s: dict) -> str:
         return str(_match(s))
     if s.get("shrink"):
         return _small(s)
+    if s.get("trim"):
+        return _trim(s)
     if s.get("sheet"):
         return _sheet(s)
     if s.get("kit") == 2:                        # the Instagram cards since 1.10.0 (design.py)

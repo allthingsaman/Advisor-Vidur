@@ -54,8 +54,10 @@ READ_PROMPT = (
     'series, stars, songs), gaming (games, gamers), tech (phones, gadgets, apps, AI, coding, IT jobs), general '
     '(everyday life) or none", "needs": "what a viewer must know to get it, or nothing", "clear": a number from 1 to '
     '10, how fast a random 20-year-old Indian gets it, "off": true if it is about politics, a party, a government, '
-    'a war, religion, caste, a community, crime, a tragedy or sex, "language": "the language of its words: english, '
-    'hindi, hinglish (Hindi in Roman letters), another (name it) or none"}}')
+    'a war, religion, caste, a community or identity (region, gender, sexuality), a disability or illness, crime, a '
+    'tragedy or sex, "language": "the language of its words: english, hindi, hinglish (Hindi words in Roman '
+    'letters), another (name it: Tamil, Telugu or any other language counts as another, also in Roman letters) or '
+    'none"}}')
 
 
 # --- collecting ---------------------------------------------------------------------------------------------------

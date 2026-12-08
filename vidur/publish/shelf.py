@@ -211,7 +211,7 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
         looked += 1
         verdict = _verdict(settings, pool, see, t, data)
         if verdict.get("match") is True and verdict.get("words") is True and verdict.get("where") in ("top", "bottom"):
-            cut = _trim(data, verdict["where"])      # the scene is right but carries a meme's caption: cut that band
+            cut = _trim(settings, folder, data, verdict["where"])   # the right scene with a caption: cut that band
             again = _verdict(settings, pool, see, t, cut) if cut else {}
             if again.get("match") is True and again.get("words") is not True:
                 data, verdict = cut, again
@@ -241,22 +241,20 @@ def _verdict(settings, pool, see, t: dict, data: bytes) -> dict:
     return got if isinstance(got, dict) else {}
 
 
-def _trim(data: bytes, where: str) -> bytes | None:
+def _trim(settings, folder: Path, data: bytes, where: str) -> bytes | None:
     """The picture without its top or bottom TRIM, where a meme's caption sits (8 Dec 2026: most of the web's copies
-    of a classic scene carry someone's caption). None without Pillow."""
+    of a classic scene carry someone's caption). Cut where Pillow is (card.cut_band); None when it can't be."""
+    from . import card
+    src, out = folder / "_trim-in.img", folder / "_trim-out.jpg"
     try:
-        import io
-        from PIL import Image
-        with Image.open(io.BytesIO(data)) as im:
-            im = im.convert("RGB")
-            w, h = im.size
-            cut = int(h * TRIM)
-            im = im.crop((0, cut, w, h) if where == "top" else (0, 0, w, h - cut))
-            buf = io.BytesIO()
-            im.save(buf, "JPEG", quality=92)
-            return buf.getvalue()
-    except Exception:
+        src.write_bytes(data)
+        got = card.cut_band(settings, str(src), str(out), where, TRIM)
+        return Path(got).read_bytes() if got else None
+    except OSError:
         return None
+    finally:
+        src.unlink(missing_ok=True)
+        out.unlink(missing_ok=True)
 
 
 def _small(data: bytes) -> bytes | None:
