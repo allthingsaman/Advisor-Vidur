@@ -47,7 +47,7 @@ HOT_FROM_HOUR, HOT_TO_HOUR = 9, 23
 HOT_LEAD = 150 * 60                # a hot moment brings the next meme forward only when it is this far away
 GAP = 50 * 60                      # never this close to another post on the same account
 INLINE_SOURCE = re.compile(r"\s*\((?:sources?|via|credit)\s*:[^)]*\)", re.I)
-OPTIONS_EACH = 6                   # options per writer
+OPTIONS_EACH = 8                   # options per writer (8 since 8 Dec: the checks turn many down)
 SETUP_MAX, PUNCH_MAX = (16, 110), (9, 64)       # words, characters: the top line, and the bottom line when there is one
 SMALL_NUMBERS = 12                 # numbers up to this (and years) may be the joke's own ("5 minute aur")
 TRAGEDY = re.compile(r"\b(died|dies|dead|death|killed|passes away|passed away|stampede|tragedy|crash(ed)?|accident|"
@@ -81,7 +81,8 @@ WRITE_SYSTEM = (
     "2. It stays inside {short}. A general meme idea is fine only when you bring it into that world.\n"
     "3. The viewer needs at most ONE thing to know, and it is very famous in India (a huge film, star, game, phone, "
     "app or event). Never an insider term, a website, a ranking, a trend phrase or a name most people don't know.\n"
-    "4. Few, plain words, the way people type: Roman Hinglish or simple English. The top line under 14 words. The "
+    "4. Few, plain words, the way people type: Roman Hinglish or simple English. Hindi words always in Roman "
+    "letters (\"kya scene hai\"), never in Devanagari. The top line under 14 words. The "
     "bottom line is optional and under 8 words: a one-line meme needs a picture that shows the reaction; a setup and "
     "a punchline need both lines, and the punchline is the joke, so never fold it into a flat sentence.\n"
     "5. The picture is half the joke: its face shows the reaction to the words (shock, awkwardness, pain, smugness). "
