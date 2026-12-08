@@ -1274,7 +1274,11 @@ until he likes a trial (the test is section 3.20's `memes trial N`).
     with the real captions it knows them and calls the 9/11 templates harm, but it still misses a template's shape
     (Gru's last panel repeats the third; Anakin's third panel is a silent stare) and sometimes names a wrong film. So
     every card that can reach the map is read by Claude and fixed by hand where wrong (`checked = 'claude'`; `recard`
-    never touches it). `library export` writes the cards to `cards/meme-library.jsonl`, which `deploy.sh` sends.
+    never touches it). On 8 Dec the check fixed most cards (slots in the wrong order or number, a meaning turned
+    around, words already printed on the picture not marked as printed) and found the same template uploaded more
+    than once (four Drakes, three Bernies): the copy imgflip ranks higher stays on the map and the others get pages
+    `none`, so the map never offers the same picture twice. The map then held 104 stills and 35 GIFs, plus the shelf.
+    `library export` writes the cards to `cards/meme-library.jsonl`, which `deploy.sh` sends.
   - **On the server**: the memes job reads that file when it changes (`library.sync`) and fetches the mapped
     templates' files 5 a run (`library.fetch_missing`; a file that fails three runs turns its template off). After
     the first deploy, `python -m vidur memes library files` fetches them all at once.
