@@ -1220,6 +1220,16 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
   - **Fewer good options lost**: 8 options per writer (`OPTIONS_EACH`); "template:<id>" written in the picture field
     is understood; a template named by its line or a near id is found (`shelf.match`, half the words at least).
     A trial keeps the options of each failed try, with the judge's and the viewer's scores (`failed.json`).
+  - **The writer never saw the templates**: the material was cut at 5,600 characters with the templates last (from
+    character 6,245), so it made up names ("hera_pheri", "fireworks"). `_listing` now gives up to 7,000 characters in
+    order of use (proven ideas, templates, everyday life, recent memes, then the day, moments, star lines, news), each
+    part losing its last lines first; a template named by its film is found; a left-out picture kind comes from the
+    filled field. From then on memes used the classic stills (Picture abhi baaki hai, Behen darr gayi, Binod).
+  - **The round mark never covers words**: a bottom line on the picture fits between two margins as wide as the mark
+    (`punch_width` in the card's notes).
+  - **The trial he rates**: 10 memes (6 ALL THINGS, 4 Gaming Things) from the last two runs, in
+    `private/out/meme-trial-2026-12-08/` (A1-A6, G1-G4). The last run made 8 of 14 tries; the rest stayed empty
+    (floor, picture checks, the code checks), as meant.
   - **A slow AI is passed over** (`memes._ask`, `SLOW_SECONDS` 60, `SLOW_REST` an hour, meta `meme_slow:<role>`):
     Gemini took 130 seconds for a one-word answer that day, and a meme asks it twice; the next AI in line writes or
     reads instead. The trial prints each line as it goes.
