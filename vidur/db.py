@@ -297,6 +297,11 @@ MIGRATIONS = [
         read_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, used TEXT);
     CREATE INDEX meme_bank_by_state ON meme_bank (state, seen_at);
     """,
+    # 28: the bank's ideas read again, now also for politics, religion, crime and their language (8 Dec 2026: a
+    # political community brought memes about wars and parties, and memes in Tamil came from a watched page)
+    """
+    UPDATE meme_bank SET state = 'new', tries = 0 WHERE state = 'read';
+    """,
 ]
 
 

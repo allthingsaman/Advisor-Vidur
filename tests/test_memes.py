@@ -119,6 +119,7 @@ class Memes(Social):
             return {str(k): self.reading.get(k, {"got": True, "joke": "it is funny", "needs": "nothing", "send": 8})
                     for k in range(1, n + 1)}
         if "toughest meme editor" in system:
+            self.judge_prompts = getattr(self, "judge_prompts", []) + [prompt]
             return self.ranking
         if "trend editor" in system:
             return self.moments
@@ -454,7 +455,7 @@ class Memes(Social):
                       "", RUN)
         self.conn.execute("UPDATE meme_bank SET state = ?, reading = ? WHERE key = ?", (state, json.dumps(
             {"meme": True, "niche": niche, "joke": joke, "words": "Trailer vs film", "picture": "a sad face",
-             "format": "top", "needs": "nothing", "clear": 9}), key))
+             "format": "top", "needs": "nothing", "clear": 9, "off": False, "language": "english"}), key))
 
     def test_a_watched_pages_picture_meme_that_beats_its_usual_goes_to_the_bank(self):
         def at(hours):
@@ -481,7 +482,8 @@ class Memes(Social):
             200, json.dumps({"posts": posts}).encode()))
         self.assertEqual(got, 4, "a link with no picture is not a meme")
         self.assertEqual(memebank.lemmy(self.s, self.conn, RUN + 60, get=None), 0, "every six hours only")
-        readings = iter([{"meme": True, "niche": "tech", "joke": "It works on my machine", "clear": 9, "format": "top"},
+        readings = iter([{"meme": True, "niche": "tech", "joke": "It works on my machine", "clear": 9, "format": "top",
+                          "off": False, "language": "english"},
                          {"meme": False, "niche": "tech", "joke": "a news photo"},
                          {"meme": True, "niche": "none", "joke": "a joke about something else"},
                          None])
@@ -491,6 +493,19 @@ class Memes(Social):
         self.assertEqual(n, 3)
         states = dict(self.conn.execute("SELECT key, state FROM meme_bank").fetchall())
         self.assertEqual(sorted(states.values()), ["new", "read", "skip", "skip"], "no answer: tried again later")
+
+    def test_the_bank_keeps_out_politics_and_languages_his_followers_dont_read(self):
+        ok = {"meme": True, "niche": "general", "joke": "a joke", "clear": 9, "off": False, "language": "english"}
+        self.assertTrue(memebank.usable(memebank._clean(ok)))
+        self.assertTrue(memebank.usable(memebank._clean({**ok, "language": "Hinglish"})))
+        self.assertFalse(memebank.usable(memebank._clean({**ok, "off": True})), "politics, religion, crime: out")
+        self.assertFalse(memebank.usable(memebank._clean({**ok, "language": "tamil"})), "Hindi, Hinglish, English")
+        self.assertFalse(memebank.usable(memebank._clean({k: v for k, v in ok.items() if k != "off"})),
+                         "no answer on politics: out, never a guess")
+        self.assertNotIn("memes@lemmy.ml", memebank.LEMMY_DEFAULT)
+        self.bank_row("p", "general")
+        self.conn.execute("UPDATE meme_bank SET reading = json_set(reading, '$.off', json('true')) WHERE key = 'p'")
+        self.assertEqual(memebank.ideas(self.conn, "riyacooks", "films", RUN), [], "a reading marked off is never an idea")
 
     def test_each_page_gets_ideas_from_its_own_niche(self):
         self.bank_row("f", "films")
@@ -520,6 +535,13 @@ class Memes(Social):
         self.assertIn("L1. ", self.meme_prompts[0])
         self.assertIn("A cat with a loading circle", self.meme_systems[0])
         self.assertIn("A headline with a pasted line", self.meme_systems[0])
+
+    def test_the_judge_sees_the_meme_a_remake_comes_from(self):
+        self.bank_row("f", "films")
+        self.options["options"][0]["material"] = "P1"
+        self.run_memes()
+        self.assertIn("Remakes this meme that did well: Trailer vs film", self.judge_prompts[0])
+        self.assertIn("a remake weaker or flatter than the meme it remakes", memes.JUDGE_SYSTEM)
 
     def test_a_meme_the_viewer_did_not_get_never_goes(self):
         self.reading = {1: {"got": False, "joke": "no idea", "needs": "what Metacritic is", "send": 2}}
@@ -561,6 +583,77 @@ class Memes(Social):
         self.assertIsNone(self.conn.execute("SELECT 1 FROM drafts").fetchone(), "no draft, nothing online")
         self.assertEqual(len(state["seen"]), 1)
         self.assertIn("delhi street food festival opens with 200 stalls", {x.lower() for x in state["avoid"]})
+
+    def test_the_judge_never_sees_the_viewers_number(self):
+        self.run_memes()
+        self.assertTrue(self.judge_prompts)
+        self.assertNotIn("would send", " ".join(self.judge_prompts), "it copied the number: two opinions, one in fact")
+
+    def test_a_real_persons_still_must_show_a_person(self):
+        shots = []
+        for k in range(3):
+            path = self.home / f"web-{k}.jpg"
+            path.write_bytes(jpeg(800, 600, "#335577"))
+            shots.append({"path": str(path)})
+        asked_where = []
+
+        def gather(settings, home, answer, story, results, images, stem, order=None, avoid=(), extra=(), most=4):
+            asked_where.append(tuple(order or ()))
+            return [] if order else list(shots)
+        self.critic_said = {"review": [{"shows": "a video editor's timeline", "right": False, "words": True},
+                                       {"shows": "a man at a microphone", "right": True, "words": False}]}
+        with mock.patch("vidur.publish.picture.gather", gather), \
+                mock.patch("vidur.publish.igpost.subject_images", lambda *a, **k: ["u1", "u2"]), \
+                mock.patch("vidur.publish.igpost.fresh", lambda s, c, h, photos, subject, now: photos):
+            got = memes._one(self.s, self.conn, self.home, make_pool(self.conn), "still:Pritam|person", "t", RUN)
+        self.assertEqual(asked_where, [()], "TMDB and Steam hold films and games, not people")
+        self.assertEqual(got["path"], shots[1]["path"], "the screenshot is passed over")
+        self.assertTrue(any("a photo of Pritam, a real person" in p for p in self.critic_asked))
+        self.critic_said = {"review": [{"shows": "a chart", "right": False}]}
+        with mock.patch("vidur.publish.picture.gather", gather), \
+                mock.patch("vidur.publish.igpost.subject_images", lambda *a, **k: ["u1"]), \
+                mock.patch("vidur.publish.igpost.fresh", lambda s, c, h, photos, subject, now: photos):
+            self.critic_asked.clear()
+            got = memes._one(self.s, self.conn, self.home, make_pool(self.conn), "still:Pritam|person", "t", RUN)
+        self.assertIsNone(got, "no right picture: the next option is tried")
+        self.assertEqual(len(self.critic_asked), memes.CHECKS_EACH)
+
+    def test_a_still_is_of_a_name_and_never_carries_a_watermark(self):
+        o = {"setup": "Mom when the kiss scene starts", "punch": "", "picture": "still",
+             "subject": "Family in a living room, mother covering eyes during a kiss scene", "subject_kind": "other"}
+        self.assertIn("a still of a scene, not of a named person, film, show or game",
+                      memes.problems(o, "", set(), set()))
+        path = self.home / "stock.jpg"
+        path.write_bytes(jpeg(800, 600, "#775533"))
+        self.critic_said = {"review": [{"shows": "a mother on a sofa", "right": True, "words": True, "mark": True}]}
+        ok, _ = memes.checked(self.s, make_pool(self.conn), self.home, str(path), "a picture of a mother")
+        self.assertFalse(ok, "a stock site's watermark: never used")
+
+    def test_an_ai_picture_has_nothing_written_in_it(self):
+        scenes = []
+
+        def make(settings, conn, prompt, out, now=None):
+            scenes.append(prompt)
+            Path(out).parent.mkdir(parents=True, exist_ok=True)
+            Path(out).write_bytes(jpeg(800, 600, "#553377"))
+            return out
+        self.critic_said = {"review": [{"shows": "a phone", "right": True, "words": True},
+                                       {"shows": "a phone", "right": True, "words": False}]}
+        with mock.patch("vidur.publish.aiimage.make", make):
+            got = memes._one(self.s, self.conn, self.home, make_pool(self.conn),
+                             'ai:A phone screen showing "SPOILER ALERT" in a dark room', "t", RUN)
+        self.assertNotIn("SPOILER", scenes[0], "quoted words would be drawn, misspelt")
+        self.assertEqual(len(scenes), 2, "made once more when the first had words in it")
+        self.assertIn("Nothing written anywhere", scenes[1])
+        self.assertTrue(got["ai"] and got["path"].endswith("-ai-2.jpg"))
+        self.critic_said = {"review": [{"shows": "a phone", "right": True, "words": True}]}
+        scenes.clear()
+        with mock.patch("vidur.publish.aiimage.make", make):
+            self.assertIsNone(memes._one(self.s, self.conn, self.home, make_pool(self.conn), "ai:a phone", "t", RUN))
+        self.critic_said = {}
+        with mock.patch("vidur.publish.aiimage.make", make):
+            self.assertIsNotNone(memes._one(self.s, self.conn, self.home, make_pool(self.conn), "ai:a phone", "t",
+                                            RUN), "no picture AI answers: it goes, as before")
 
     def test_the_two_second_test_is_a_must_and_never_by_the_writer(self):
         self.s.data["ai"]["checker"] = dict(self.s.data["ai"]["writer"])   # no other AI to read the memes

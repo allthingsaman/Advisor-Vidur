@@ -34,7 +34,9 @@ IDEA_DAYS = 7                     # ideas this young reach the writer
 BEATS = 1.5                       # likes this many times the page's usual (for the post's age) make a proven meme
 LEMMY_EVERY = 6 * 3600
 LEMMY_DEFAULT = ("programmer_humor@programming.dev", "programmerhumor@lemmy.ml", "linuxmemes@lemmy.world",
-                 "memes@lemmy.ml", "gaming@lemmy.world")     # checked 8 Dec 2026: active, mostly pictures
+                 "gaming@lemmy.world")     # checked 8 Dec 2026: active, mostly pictures (memes@lemmy.ml left out:
+#                                            its week's top was mostly politics)
+LANGUAGES = ("english", "hindi", "hinglish", "none")   # his followers read these (Hindi, Hinglish and English only)
 LEMMY_TOP = 8                     # the week's top picture posts kept per community
 READ_TRIES = 3
 FOLDER = "out/memes/bank"
@@ -51,7 +53,9 @@ READ_PROMPT = (
     'comic (several panels) or other", "joke": "why people laugh, in one plain sentence", "niche": "films (films, '
     'series, stars, songs), gaming (games, gamers), tech (phones, gadgets, apps, AI, coding, IT jobs), general '
     '(everyday life) or none", "needs": "what a viewer must know to get it, or nothing", "clear": a number from 1 to '
-    '10, how fast a random 20-year-old Indian gets it}}')
+    '10, how fast a random 20-year-old Indian gets it, "off": true if it is about politics, a party, a government, '
+    'a war, religion, caste, a community, crime, a tragedy or sex, "language": "the language of its words: english, '
+    'hindi, hinglish (Hindi in Roman letters), another (name it) or none"}}')
 
 
 # --- collecting ---------------------------------------------------------------------------------------------------
@@ -149,7 +153,17 @@ def _clean(reading: dict) -> dict:
         out["clear"] = max(1, min(10, int(float(reading.get("clear") or 0))))
     except (TypeError, ValueError):
         out["clear"] = 1
+    out["off"] = reading.get("off") is not False          # no answer counts as off: never a guess
+    lang = str(reading.get("language") or "").lower().split()
+    out["language"] = lang[0] if lang else "unknown"
     return out
+
+
+def usable(x: dict) -> bool:
+    """A reading the writer may take: a joke in a niche, not about politics, religion, crime or the like (Vidur's
+    posts keep those out), in a language his followers read."""
+    return bool(x.get("meme") and x.get("niche") not in (None, "none") and x.get("joke") and x.get("off") is False
+                and x.get("language") in LANGUAGES)
 
 
 def read(settings, conn, pool, home, now: int | None = None, most: int = 4, fetch=None, see=None) -> int:
@@ -178,7 +192,7 @@ def read(settings, conn, pool, home, now: int | None = None, most: int = 4, fetc
             conn.commit()
             continue
         x = _clean(reading)
-        state = "read" if x["meme"] and x["niche"] != "none" and x["joke"] else "skip"
+        state = "read" if usable(x) else "skip"
         conn.execute("UPDATE meme_bank SET reading = ?, read_at = ?, state = ? WHERE key = ?",
                      (json.dumps(x, ensure_ascii=False), now, state, r["key"]))
         conn.commit()
@@ -199,7 +213,7 @@ def ideas(conn, slug: str, side: str, now: int, most: int = 8, avoid=()) -> list
         if slug in used or r["key"] in avoid:
             continue
         x = json.loads(r["reading"] or "{}")
-        if x.get("niche") not in (*mine, "general"):
+        if x.get("niche") not in (*mine, "general") or not usable(x):
             continue
         fit = 2 if x.get("niche") in mine else 1
         out.append({**r, **x, "fit": fit, "rank": fit * 10 + min(float(r["ratio"] or 0), 10) * x.get("clear", 1) / 10})

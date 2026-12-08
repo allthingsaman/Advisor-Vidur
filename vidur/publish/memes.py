@@ -82,14 +82,15 @@ WRITE_SYSTEM = (
     "3. The viewer needs at most ONE thing to know, and it is very famous in India (a huge film, star, game, phone, "
     "app or event). Never an insider term, a website, a ranking, a trend phrase or a name most people don't know.\n"
     "4. Few, plain words, the way people type: Roman Hinglish or simple English. The top line under 14 words. The "
-    "bottom line is optional and under 8 words; most strong memes have only the top line and a picture that shows "
-    "the reaction.\n"
+    "bottom line is optional and under 8 words: a one-line meme needs a picture that shows the reaction; a setup and "
+    "a punchline need both lines, and the punchline is the joke, so never fold it into a flat sentence.\n"
     "5. The picture is half the joke: its face or scene shows the feeling of the words. A template's still is used "
     "for its emotion (its line is optional); a famous film's or game's real still when the joke is about it; two "
     "pictures side by side with 1 to 3 word labels for a comparison.\n"
     "6. Never explain the joke on the meme; no hashtag or emoji on it.\n\n"
-    "Where ideas come from, best first: PROVEN (memes that just did very well on other pages: remake the same idea, "
-    "the same reason to laugh, in your own words and picture for this page; never copy their words), LIFE (everyday "
+    "Where ideas come from, best first: PROVEN (memes that just did very well on other pages: remake the same idea "
+    "with this page's touch: keep its shape and its punchline, reword it a little, use your own picture; never a "
+    "word-for-word copy, and never a blander version of it), LIFE (everyday "
     "life of {short} fans), a MOMENT or NEWS everyone already knows (joke about the feeling around it, never the "
     "headline), and today's DAY (a festival or fan day, greeted in the page's own funny way).\n"
     "{examples}\n"
@@ -101,8 +102,10 @@ WRITE_SYSTEM = (
     'Answer only with JSON: {{"options": [{{"material": "P1, L3, M1, N2 or DAY", "top": "...", "bottom": "... or '
     '\'\'", "joke": "why it is funny, in one plain sentence", "needs": "the one famous thing a viewer must know, or '
     'nothing", "picture": "template, still, ai or two", "template": "a template id or \'\'", "subject": "for '
-    'still: the exact film, show, game or product, else \'\'", "subject_kind": "movie, tv, game or other", '
-    '"ai_picture": "for ai: a cartoon or stylised scene with no real person and no words, under 40 words{ai_note}, '
+    'still: the exact name of a person, film, show, game or product (a name, never a scene: a scene is ai), else '
+    '\'\'", "subject_kind": "person, movie, tv, game or '
+    'other", "ai_picture": "for ai: a cartoon or stylised scene with no real person and nothing written in it (no '
+    'signs, captions or screens with words), under 40 words{ai_note}, '
     'else \'\'", "panels": [{{"label": "1 to 3 words", "picture": "template:<id> or still:<exact name>"}}], '
     '"highlight": ["1 or 2 words to colour"], "caption": "1 or 2 short lines under the post, the last a question '
     'fans will want to answer", "hashtags": ["3 real tags people in India follow for this"]}}]}}')
@@ -124,7 +127,7 @@ JUDGE_SYSTEM = (
     "as the best of India's top meme pages; 7 is good enough to post; most options are 4 to 6.\n"
     "Mark as broken: the reader did not get it, or read a different joke than the writer meant; it needs insider "
     "knowledge or more than one thing to know; it is outside {short}; its top line reads like a news headline; a "
-    "famous line pasted on with no link to the situation; a picture that does not show the feeling of the words; it "
+    "famous line pasted on with no link to the situation; a remake weaker or flatter than the meme it remakes; a picture that does not show the feeling of the words; it "
     "asks for an AI picture of a real person, mocks a religion, caste or community, makes up a fact or passes an "
     "invented line off as a real quote.\n"
     "{examples}\n"
@@ -133,9 +136,19 @@ JUDGE_SYSTEM = (
 
 LOOK_PROMPT = (
     'This is a meme made for an Indian Instagram page about {short}. Answer only with JSON: {{"joke": "the joke in one '
-    'plain sentence", "fits": true if the picture shows the feeling or the thing the words are about, false if '
+    'plain sentence", "shows": "what the picture shows, in a few words", "fits": true if the picture shows the '
+    'feeling or the thing the words are about, false if '
     'picture and words have nothing to do with each other, "readable": true if every word can be read easily}}')
 
+PICTURE_PROMPT = (
+    'A meme page found this picture. It should be {want}. Answer only with JSON: {{"shows": "what the picture shows, '
+    'in a few words", "right": false if it plainly shows something else (a screenshot of an app or a website, a '
+    'chart, a logo, a different thing or person), else true (when you cannot tell who a person is, a photo of a '
+    'person is right for a person), "words": true if letters or words are written anywhere in the picture, "mark": '
+    'true if a stock-photo watermark or another page\'s logo or handle is on it}}')
+QUOTED = re.compile(r'["\u201c\u201d][^"\u201c\u201d]{1,60}["\u201c\u201d]')
+STILL_WORDS = 5                   # a still's subject is a name: longer is a scene, which is an AI picture's
+CHECKS_EACH = 3                   # pictures the check looks at for one still before the option is given up
 
 # --- the settings ---------------------------------------------------------------------------------------------
 
@@ -569,9 +582,14 @@ def judge(settings, conn, pool, slug: str, mat: dict, options: list[dict], home=
     rows = []
     for n, o in enumerate(options, 1):
         seen = o.get("seen") or {}
-        rows.append(f"{n}. {_seen_as(conn, o)}\n   Writer's joke: {o.get('joke') or '?'} (needs: "
+        what, item = _item(mat, o)
+        was = f"\n   Remakes this meme that did well: {item.get('words')}" if what == "proven" and \
+            (item or {}).get("words") else ""
+        rows.append(f"{n}. {_seen_as(conn, o)}{was}\n   Writer's joke: {o.get('joke') or '?'} (needs: "
                     f"{o.get('needs') or '?'})\n   Viewer: {'got it' if seen.get('got') else 'did NOT get it'}: "
-                    f"{seen.get('joke') or '-'} (needs: {seen.get('needs') or '-'}; would send {seen.get('send')})")
+                    f"{seen.get('joke') or '-'} (needs: {seen.get('needs') or '-'})")
+        #   never the viewer's "would send" number: the judge copied it (36 of 36 options in the trial of 8 Dec 2026),
+        #   and the score is the two opinions together only when each is its own
     try:
         got, _ = ai.ask_json("OPTIONS:\n" + "\n".join(rows), settings=settings, pool=pool, role="writer", max_out=900,
                              temperature=0.2, cap=WRITER_CAP,
@@ -657,6 +675,9 @@ def problems(o: dict, facts: str, names: set[str], shelf_ids: set[str]) -> list[
         out.append("no such template")
     if kind == "still" and not str(o.get("subject") or "").strip():
         out.append("a still with no subject")
+    elif kind == "still" and len(str(o.get("subject")).split()) > STILL_WORDS:
+        out.append("a still of a scene, not of a named person, film, show or game")   # a web search for a scene
+        #   brings stock photos with watermarks (8 Dec 2026): a scene is an AI picture
     if kind == "ai":
         prompt = str(o.get("ai_picture") or "").lower()
         if not prompt.strip():
@@ -672,17 +693,47 @@ def problems(o: dict, facts: str, names: set[str], shelf_ids: set[str]) -> list[
 
 # --- the picture ----------------------------------------------------------------------------------------------
 
-def _still_of(settings, conn, home, subject: str, kind: str, stem: str, now: int) -> dict | None:
-    """A real picture of the subject never used before: TMDB's or Steam's, else the web's pictures of it."""
+def _want(subject: str, kind: str) -> str:
+    if kind == "person":
+        return f"a photo of {subject}, a real person"
+    if kind in ("movie", "tv", "game"):
+        return f"a still, poster or picture from {subject} (a {'film' if kind == 'movie' else kind})"
+    return f"a picture of {subject}"
+
+
+def checked(settings, pool, home, path: str, want: str, ai_made: bool = False) -> tuple[bool, dict | None]:
+    """The picture check before drawing (8 Dec 2026: a real person's "still" was a video editor's screenshot, and an
+    AI picture had a misspelt word in it, a third carried a stock site's watermark): the AI that sees pictures says
+    what it shows. A wrong picture is never used, nor one with a watermark or another page's mark, nor an AI picture
+    with anything written in it. With no answer the picture goes, as before."""
+    got = critic._see(settings, pool, home, path, PICTURE_PROMPT.format(want=want), max_out=600)
+    if not isinstance(got, dict):
+        return True, None
+    if got.get("right") is False or got.get("mark") is True or (ai_made and got.get("words") is True):
+        return False, got
+    return True, got
+
+
+def _still_of(settings, conn, home, pool, subject: str, kind: str, stem: str, now: int) -> dict | None:
+    """A real picture of the subject never used before, that the picture check passed: TMDB's or Steam's (not for a
+    person), else the web's pictures of it."""
     answer = {"subject": subject, "subject_kind": kind}
     avoid = igpost.used_pictures(conn, now)
-    found = picture.gather(settings, home, answer, {}, [], [], stem, order=["tmdb", "steam"], avoid=avoid, most=4)
-    found = igpost.fresh(settings, conn, home, found, subject, now)
-    if not found:
-        extra = igpost.subject_images(settings, conn, answer, now)
-        found = picture.gather(settings, home, answer, {}, [], [], stem, order=[], avoid=avoid, extra=extra, most=4)
-        found = igpost.fresh(settings, conn, home, found, subject, now)
-    return {**found[0], "subject": subject} if found else None
+    want, looked = _want(subject, kind), 0
+    for where in (("tmdb", "steam"), ()):
+        if where and kind == "person":
+            continue
+        extra = () if where else igpost.subject_images(settings, conn, answer, now)
+        found = picture.gather(settings, home, answer, {}, [], [], stem, order=list(where), avoid=avoid,
+                               extra=extra, most=4)
+        for p in igpost.fresh(settings, conn, home, found, subject, now):
+            if looked >= CHECKS_EACH:
+                return None
+            looked += 1
+            ok, got = checked(settings, pool, home, p["path"], want)
+            if ok:
+                return {**p, "subject": subject, "check": got}
+    return None
 
 
 def _one(settings, conn, home, pool, how: str, stem: str, now: int) -> dict | None:
@@ -696,10 +747,18 @@ def _one(settings, conn, home, pool, how: str, stem: str, now: int) -> dict | No
             if path else None
     if what == "still":
         name, _, kind = arg.partition("|")
-        return _still_of(settings, conn, home, name, kind or "other", stem, now)
+        return _still_of(settings, conn, home, pool, name, kind or "other", stem, now)
     if what == "ai":
-        path = aiimage.make(settings, conn, arg, str(Path(home) / "out" / "memes" / f"{stem}-ai.jpg"), now=now)
-        return {"path": path, "credit": "", "by": "AI picture", "ai": True} if path else None
+        scene = " ".join(QUOTED.sub("", arg).split())      # words the scene quotes would be drawn, misspelt
+        for k in range(2):                                 # once more when the first has something written in it
+            out = str(Path(home) / "out" / "memes" / f"{stem}-ai{'-2' if k else ''}.jpg")
+            path = aiimage.make(settings, conn, scene + (" Nothing written anywhere." if k else ""), out, now=now)
+            if not path:
+                return None
+            ok, got = checked(settings, pool, home, path, f"an illustration of this scene: {scene}", ai_made=True)
+            if ok:
+                return {"path": path, "credit": "", "by": "AI picture", "ai": True, "check": got}
+        return None
     return None
 
 
@@ -866,7 +925,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
                 "idea": {k: (item or {}).get(k) for k in ("joke", "words", "picture", "likes", "ratio", "key")}
                 if what == "proven" else (item or {}).get("title"),
                 "meme": {k: o.get(k) for k in ("setup", "punch", "joke", "needs", "picture", "template", "subject",
-                                               "panels", "caption", "score", "judge", "why", "seen", "look", "by")},
+                                               "subject_kind", "ai_picture", "panels", "caption", "score", "judge",
+                                               "why", "seen", "look", "by")},
+                "checks": [p.get("check") for p in pics],
                 "others": [{"top": x.get("setup"), "bottom": x.get("punch"), "score": x.get("score"),
                             "judge": x.get("judge"), "broken": x.get("broken"), "seen": x.get("seen"),
                             "material": x.get("material")} for x in options]}
