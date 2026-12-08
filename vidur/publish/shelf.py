@@ -137,18 +137,18 @@ def star_lines(conn, text: str) -> list[str]:
 
 def match(conn, text: str) -> str | None:
     """The template the writer meant: its exact id, else the one whose id or line shares most of the words (half at
-    least), e.g. "Utha le re Baba" or "baburao-utha-le" for utha-le-re-baba (8 Dec 2026: "no such template" turned
-    down good options). None when nothing is close."""
+    least), e.g. "Utha le re Baba" or "baburao-utha-le" for utha-le-re-baba, or the film ("hera_pheri": its least used
+    template) (8 Dec 2026: "no such template" turned down good options). None when nothing is close."""
     want = _id(text)
     if not want:
         return None
     words = set(want.split("-"))
     best, score = None, 0.0
-    for tid, short, line in conn.execute("SELECT id, short, line FROM meme_templates WHERE state NOT IN ('bad', "
-                                         "'no-still')"):
+    for tid, short, line, source in conn.execute("SELECT id, short, line, source FROM meme_templates WHERE state NOT "
+                                                 "IN ('bad', 'no-still') ORDER BY uses, id"):
         if tid == want:
             return tid
-        for name in (tid, _id(short or ""), _id(line or "")[:60]):
+        for name in (tid, _id(short or ""), _id(line or "")[:60], _id(re.sub(r"\(.*?\)", "", source or ""))):
             have = set(name.split("-")) - {""}
             if have:
                 got = len(words & have) / len(words | have)

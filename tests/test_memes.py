@@ -710,6 +710,24 @@ class Memes(Social):
         self.assertEqual(shelf.match(self.conn, "Control Uday"), "majnu-control", "by its line")
         self.assertEqual(shelf.match(self.conn, "baburao utha le"), "baburao-utha-le")
         self.assertIsNone(shelf.match(self.conn, "shocked cat"), "nothing close: still no such template")
+        self.assertEqual(shelf.match(self.conn, "hera_pheri"), "baburao-utha-le", "by its film")
+
+    def test_the_writer_always_sees_the_templates(self):
+        self.conn.execute("INSERT INTO meme_templates (id, source, who, line, short, meaning, emotions, scene, search, "
+                          "tmdb, pages, lasting, image, state, added_at, added_by) SELECT id || '-x', source, who, line, "
+                          "short, meaning, emotions, scene, search, tmdb, pages, lasting, image, state, added_at, "
+                          "added_by FROM meme_templates")
+        mat = {"ideas": [{"page": "@p", "likes": 9000, "ratio": 4, "niche": "films", "format": "top",
+                          "joke": "a long proven joke " * 20, "words": "w " * 40, "picture": "p", "needs": "n"}] * 8,
+               "life": ["an everyday line of the page's fans"] * 8, "templates": shelf.shortlist(self.conn, "films", 16, RUN),
+               "moments": [{"title": "A moment " * 10, "key": "m", "state": "rising", "about": "about it " * 30}] * 5,
+               "news": [{"title": "A story " * 10, "sources": {"Site"}}] * 4, "greet": [], "days": [], "hot": None,
+               "recent": ["an old meme"] * 6}
+        text = memes._listing(mat, self.conn)
+        self.assertLessEqual(len(text), memes.LISTING)
+        self.assertIn("TEMPLATES", text, "the templates come before the moments and the news")
+        self.assertIn("baburao-utha-le", text)
+        self.assertIn("RECENT MEMES", text)
 
     def test_a_slow_ai_is_passed_over_for_an_hour(self):
         clock = [1000.0]
