@@ -6,11 +6,12 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from unittest import mock
 
 from vidur import db, net, settings as S
-from vidur.publish import aiimage, design, drafts, igpost, memebank, memes, radar, shelf
+from vidur.publish import aiimage, design, drafts, igpost, jokes, library, memebank, memes, radar, shelf
 
 from .helpers import pool as make_pool
 from .test_social import IST, Social, jpeg
@@ -55,12 +56,21 @@ CALENDAR = """- date: 2027-01-14
   pages: both
   greet: true
 """
+PREMISES = {"handles": ["200 stalls: a wallet that gives up"], "premises": [
+    {"material": "N1", "situation": "A food fest with 200 stalls and a student's wallet",
+     "flip": "the wallet gives up at stall 3", "kind": "impossible exaggeration", "situations": ["broke-no-money"],
+     "feeling": "angry", "needs": "nothing"},
+    {"material": "RELATABLE", "situation": "Promising yourself one plate only at a buffet",
+     "flip": "the hand is already on plate two", "kind": "misdirection", "situations": ["denial"],
+     "feeling": "holding-anger", "needs": "nothing"}]}
 OPTIONS = {"options": [
-    {"material": "N1", "setup": "Delhi food fest: 200 stalls. My wallet after stall 3:", "punch": "Utha le re baba",
-     "highlight": ["baba"], "template": "baburao-utha-le", "picture": "template", "caption": "Which stall first?",
+    {"premise": 1, "material": "N1", "setup": "Delhi food fest: 200 stalls. My wallet after stall 3:",
+     "punch": "Utha le re baba", "flip": "the wallet begs to be taken away", "highlight": ["baba"],
+     "template": "baburao-utha-le", "picture": "template", "caption": "Which stall first?",
      "hashtags": ["#DelhiFood"]},
-    {"material": "RELATABLE", "setup": "Me promising 1 plate only", "punch": "Control Uday, control",
-     "template": "majnu-control", "picture": "template", "caption": "Be honest.", "hashtags": ["#food"]}]}
+    {"premise": 2, "material": "RELATABLE", "setup": "Me promising 1 plate only", "punch": "Control Uday, control",
+     "flip": "the promise needs a bodyguard", "template": "majnu-control", "picture": "template",
+     "caption": "Be honest.", "hashtags": ["#food"]}]}
 
 
 class Memes(Social):
@@ -89,19 +99,38 @@ class Memes(Social):
         db.set_meta(self.conn, "igpost_media_ok", DAY.isoformat())
         self.conn.commit()
         self.options = json.loads(json.dumps(OPTIONS))
-        self.ranking = {"scores": {"1": 8, "2": 7}, "best": [1, 2], "broken": [], "why": "the wallet joke lands"}
-        self.reading = {}                    # the two-second test: every meme got, unless a test says not
+        self.premises = json.loads(json.dumps(PREMISES))
+        self.reading = {}                    # the reader: every meme got, unless a test says not
+        self.below_bar: set[str] = set()     # top lines every juror puts below his best-rated trial meme
+        self.never: set[str] = set()         # top lines every juror would never post
         self.moments = {"moments": []}
-        self.meme_systems: list[str] = []
+        self.meme_systems: list[str] = []    # what the writers were told
         self.meme_prompts: list[str] = []
-        self.net.on("generativelanguage.googleapis.com", self.gemini)   # the second meme writer
+        self.premise_prompts: list[str] = []
+        self.premise_systems: list[str] = []
+        self.jury_prompts: list[str] = []
+        self.reader_prompts: list[str] = []
+        self.s.data["instagram"]["memes"]["writers"] = ["writer"]      # one writer, unless a test wants two
+        self.net.on("generativelanguage.googleapis.com", self.gemini)   # the checker
         self.gemini_options = {"options": []}
+        # the map: each shelf template has a meaning fingerprint; a premise about money lands on Baburao
+        for tid, vec in (("baburao-utha-le", [1.0, 0.0, 0.0]), ("majnu-control", [0.0, 1.0, 0.0])):
+            self.conn.execute("UPDATE meme_templates SET vector = ? WHERE id = ?", (library.pack(vec), tid))
+        self.conn.commit()
+        self.embedded: list[list[str]] = []
+        fp = mock.patch("vidur.ai.embed", self.embed)
+        fp.start()
+        self.addCleanup(fp.stop)
+
+    def embed(self, texts, *, settings, pool, kind="passage"):
+        self.embedded.append(list(texts))
+        return [[1.0, 0.2, 0.0] if "wallet" in t else [0.2, 1.0, 0.0] for t in texts]
 
     def gemini(self, call):
         body = json.loads(call["body"])
         system = "".join(p.get("text", "") for p in (body.get("systemInstruction") or {}).get("parts") or [])
         prompt = "".join(p.get("text", "") for c in body.get("contents") or [] for p in c.get("parts") or [])
-        if "You make memes for" in system:
+        if "You write finished memes for" in system:
             self.meme_systems.append(system)
             self.meme_prompts.append(prompt)
             text = json.dumps(self.gemini_options)
@@ -109,18 +138,40 @@ class Memes(Social):
             text = json.dumps(self.ai(system, prompt))
         return net.Response(200, json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode())
 
+    def jury_answer(self, prompt):
+        """Every juror: the memes in the options' own order, then the anchors (a real top meme, his best-rated trial
+        meme, one of his 1/10s); a meme in self.below_bar goes under the bar."""
+        lines = [ln for ln in prompt.split("\n") if re.match(r"\d+\. ", ln)]
+        roles = {a["seen"]: a["role"] for side in jokes.ANCHORS.values() for a in side}
+        tops = [o.get("setup") or o.get("top") or "" for o in self.options["options"]]
+
+        def key(line):
+            text = line.split(". ", 1)[1]
+            if text in roles:
+                return {"good": 100, "bar": 101, "bad": 300}[roles[text]]
+            at = next((i for i, t in enumerate(tops) if t and f'"{t}"' in text), 50)
+            return at + (200 if tops[at:at + 1] and tops[at] in self.below_bar else 0) if at < 50 else 50
+        order = sorted(range(1, len(lines) + 1), key=lambda n: key(lines[n - 1]))
+        never = [n for n in order if any(f'"{t}"' in lines[n - 1] for t in self.never)]
+        return {"order": order, "never": never}
+
     def ai(self, system, prompt):
-        if "You make memes for" in system:
+        if "You find meme premises for" in system:
+            self.premise_systems.append(system)
+            self.premise_prompts.append(prompt)
+            return self.premises
+        if "You write finished memes for" in system:
             self.meme_systems.append(system)
             self.meme_prompts.append(prompt)
             return self.options
         if "You are a random 20-year-old in India" in system:
+            self.reader_prompts.append(prompt)
             n = prompt.count("Words on top:")
-            return {str(k): self.reading.get(k, {"got": True, "joke": "it is funny", "needs": "nothing", "send": 8})
-                    for k in range(1, n + 1)}
-        if "toughest meme editor" in system:
-            self.judge_prompts = getattr(self, "judge_prompts", []) + [prompt]
-            return self.ranking
+            fine = {"got": True, "joke": "it is funny", **{k: False for k in jokes.FATAL + ("buried", "cliche")}}
+            return {str(k): {**fine, **self.reading.get(k, {})} for k in range(1, n + 1)}
+        if "You choose memes for" in system:
+            self.jury_prompts.append(prompt)
+            return self.jury_answer(prompt)
         if "trend editor" in system:
             return self.moments
         if "keep an Indian meme page's knowledge" in system:
@@ -171,8 +222,13 @@ class Memes(Social):
         self.assertEqual(shelf.get(self.conn, "baburao-utha-le")["uses"], 1)
         self.assertIn("sendPhoto", [m for m, _ in self.tg], "the preview card, just to see it")
         self.assertIn("Makar Sankranti", self.meme_prompts[0], "today's festival is in the material")
-        self.assertIn("Utha le re baba", self.meme_prompts[0], "the shelf's templates are offered")
-        self.assertIn("Indians take a joke as a joke", self.meme_systems[0])
+        self.assertIn("PREMISE 1 (from N1)", self.meme_prompts[0], "the writer works on the premises")
+        self.assertIn("   - baburao-utha-le: Utha le re baba", self.meme_prompts[0], "the map offers its closest cards")
+        self.assertIn("the two-key test", self.meme_systems[0])
+        self.assertIn("Delhi street food festival", self.premise_prompts[0], "premises come from the material")
+        self.assertEqual(made["meme"]["jury"]["above"], made["meme"]["jury"]["of"], "every juror put it above the bar")
+        self.assertGreaterEqual(made["meme"]["jury"]["of"], 2)
+        self.assertTrue(any(a["seen"] in self.jury_prompts[0] for a in jokes.ANCHORS["films"] if a["role"] == "bar"))
         self.assertEqual(drafts._hash(d["text"]), d["shown_hash"], "it counts as seen, so it can post")
 
     def test_an_option_with_a_made_up_number_falls_to_the_next(self):
@@ -191,15 +247,15 @@ class Memes(Social):
         o = {"setup": "5 minute aur, mummy. 3 AM:", "punch": "Bas ek game", "picture": "template",
              "template": "baburao-utha-le"}
         self.assertEqual(memes.problems(o, "", set(), {"baburao-utha-le"}), [], "small numbers are the joke's own")
-        self.ranking = {"scores": {"1": 9, "2": 7}, "best": [1, 2], "broken": [1]}
+        self.never = {self.options["options"][0]["setup"]}
         self.run_memes()
-        self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the critic's broken one is out")
+        self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the jury would never post it")
 
     def test_the_days_greeting_comes_once(self):
         self.options["options"][0]["material"] = "DAY"
         self.run_memes()
         self.assertEqual((db.get_meta(self.conn, "memes_greeted") or {}).get("riyacooks"), DAY.isoformat())
-        self.assertIn("DAY (today, greet", self.meme_prompts[0])
+        self.assertIn("DAY (today, greet", self.premise_prompts[0])
         mat = memes.material(self.s, self.conn, self.home, "riyacooks", igpost.accounts_set(self.s)["riyacooks"],
                              RUN + 3600)
         self.assertEqual(mat["greet"], [], "greeted once a day per account")
@@ -473,7 +529,6 @@ class Memes(Social):
                              "Source: example.vn", {}, "- Vidur")
         self.assertEqual(got.count("Example.vn") + got.count("example.vn"), 1)
         self.assertTrue(got.startswith("Bathroom break hata diya!\nKya bolte ho?"))
-        self.assertIn("The picture is half the joke", memes.WRITE_SYSTEM)
 
     def test_the_settings_check(self):
         self.assertEqual(S._check_ig_memes({"on": True, "times": ["13:00", "22:00"], "watch": ["@some.page"],
@@ -578,12 +633,39 @@ class Memes(Social):
         self.assertIn("A cat with a loading circle", self.meme_systems[0])
         self.assertIn("A headline with a pasted line", self.meme_systems[0])
 
-    def test_the_judge_sees_the_meme_a_remake_comes_from(self):
+    def test_the_jury_sees_the_memes_blind_beside_his_rated_ones(self):
         self.bank_row("f", "films")
         self.options["options"][0]["material"] = "P1"
         self.run_memes()
-        self.assertIn("Remakes this meme that did well: Trailer vs film", self.judge_prompts[0])
-        self.assertIn("a remake weaker or flatter than the meme it remakes", memes.JUDGE_SYSTEM)
+        jury = "\n".join(self.jury_prompts)
+        for a in jokes.ANCHORS["films"]:
+            self.assertIn(a["seen"], jury, "his best-rated meme, one of his 1/10s and a real top meme are in the line-up")
+        self.assertNotIn("Trailer vs film", jury, "no notes, no material: the meme as a viewer sees it")
+        self.assertNotIn("it is funny", jury, "nor the reader's opinion")
+        self.assertNotIn("Daily Food", jury)
+        orders = {tuple(ln.split(". ", 1)[1] for ln in p.splitlines() if re.match(r"\d+\. ", ln))
+                  for p in self.jury_prompts}
+        self.assertEqual(len(self.jury_prompts), 2, "the writer and the backup (the advisor has no key here)")
+        self.assertEqual({frozenset(o) for o in orders}.__len__(), 1, "the same memes for every juror")
+
+    def test_a_juror_who_puts_a_one_out_of_ten_above_the_bar_is_not_counted(self):
+        opts = [{"setup": "a", "punch": "", "picture": "still", "subject": "X", "by": "writer"},
+                {"setup": "b", "punch": "", "picture": "still", "subject": "Y", "by": "writer"}]
+        seen = lambda conn, o: f'Words on top: "{o["setup"]}". Picture: a picture of {o["subject"]}.'
+        anchors = {a["role"]: a["seen"] for a in jokes.ANCHORS["films"]}
+
+        def answer(prompt, *, role, **kw):
+            lines = {ln.split(". ", 1)[1]: int(ln.split(".")[0]) for ln in prompt.splitlines() if re.match(r"\d+\. ", ln)}
+            want = {"writer": [seen(0, opts[0]), anchors["good"], anchors["bar"], seen(0, opts[1]), anchors["bad"]],
+                    "backup": [seen(0, opts[0]), seen(0, opts[1]), anchors["good"], anchors["bar"], anchors["bad"]],
+                    "advisor": [anchors["bad"], seen(0, opts[1]), anchors["bar"], seen(0, opts[0]), anchors["good"]]}
+            return {"order": [lines[x] for x in want[role]], "never": []}, None
+        self.s.data["instagram"]["memes"]["jury"] = ["writer", "backup", "advisor"]
+        with mock.patch("vidur.ai.ask_json", answer):
+            got = jokes.jury(self.s, self.conn, make_pool(self.conn), "@p", "films", "films", "films", opts, seen)
+        self.assertEqual(opts[0]["jury"]["of"], 2, "the advisor put a 1/10 meme first: its taste is not counted")
+        self.assertEqual([o["setup"] for o in got], ["a"], "b beat the bar for one juror of two: not most")
+        self.assertEqual((opts[0]["jury"]["above"], opts[1]["jury"]["above"]), (2, 1))
 
     def test_a_meme_the_viewer_did_not_get_never_goes(self):
         self.reading = {1: {"got": False, "joke": "no idea", "needs": "what Metacritic is", "send": 2}}
@@ -591,15 +673,12 @@ class Memes(Social):
         self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the first one was not understood")
 
     def test_no_meme_good_enough_leaves_the_slot_empty(self):
-        self.ranking = {"scores": {"1": 6, "2": 5}, "best": [1, 2], "broken": []}
-        self.reading = {1: {"got": True, "joke": "ok", "needs": "nothing", "send": 6},
-                        2: {"got": True, "joke": "ok", "needs": "nothing", "send": 5}}
+        self.below_bar = {o["setup"] for o in self.options["options"]}
         self.run_memes()
-        self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone(), "below the floor: nothing goes")
-        self.s.data["instagram"]["memes"]["floor"] = 5
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone(), "below his best-rated meme: nothing goes")
+        self.below_bar = {self.options["options"][0]["setup"]}
         self.run_memes(RUN + 600)
-        self.assertEqual(self.made(1)["meme"]["score"], 6.0, "the judge's 6 and the viewer's 6 together")
-        self.assertIsNotNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone())
+        self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control", "the one above the bar goes")
 
     def test_the_last_look_turns_down_a_picture_that_does_not_fit(self):
         self.critic_said = {"review": [{"joke": "?", "fits": False, "readable": True},
@@ -626,10 +705,40 @@ class Memes(Social):
         self.assertEqual(len(state["seen"]), 1)
         self.assertIn("delhi street food festival opens with 200 stalls", {x.lower() for x in state["avoid"]})
 
-    def test_the_judge_never_sees_the_viewers_number(self):
+    def test_two_writers_each_read_by_an_ai_that_did_not_write(self):
+        self.s.data["instagram"]["memes"]["writers"] = ["writer", "backup"]
         self.run_memes()
-        self.assertTrue(self.judge_prompts)
-        self.assertNotIn("would send", " ".join(self.judge_prompts), "it copied the number: two opinions, one in fact")
+        self.assertEqual(len(self.meme_prompts), 2, "both writers got the premises")
+        self.assertEqual(len(self.reader_prompts), 2, "each writer's memes read once, by the other model")
+        self.assertIsNotNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone())
+
+    def test_the_engine_parts(self):
+        pool = make_pool(self.conn)
+        self.premises["premises"].append({"material": "N1", "situation": "Food is costly", "flip": ""})
+        ps = jokes.premises(self.s, self.conn, pool, "@p", "films", "films", "MATERIAL", "")
+        self.assertEqual(len(ps), 2, "a premise with no flip is only an observation")
+        self.assertEqual((ps[0]["situations"], ps[0]["feeling"]), (["broke-no-money"], "angry"))
+        jokes.offer(self.s, self.conn, pool, "films", ps, RUN)
+        self.assertEqual([c["id"] for c in ps[0]["cards"]], ["baburao-utha-le", "majnu-control"])
+        self.assertEqual(ps[1]["cards"], [], "a template goes to one premise only")
+        self.assertEqual(self.embedded, [[jokes.premise_text(p) for p in ps]], "one embedding call for all")
+        self.conn.execute("UPDATE meme_templates SET kind = 'gif' WHERE id = 'baburao-utha-le'")
+        jokes.offer(self.s, self.conn, pool, "films", ps, RUN)
+        self.assertEqual([c["id"] for c in ps[0]["cards"]], ["majnu-control"], "GIFs only in Reels")
+        self.options = {"options": [{"premise": 1, "top": "x", "bottom": "y", "flip": "z",
+                                     "picture": "template:baburao-utha-le"},
+                                    {"premise": 2, "setup": "u", "punch": "v", "flip": "w", "template": "majnu-control"},
+                                    {"premise": 1, "top": "", "bottom": "nothing on top"}]}
+        got = jokes.compose(self.s, self.conn, pool, "@p", "films", ps, "MATERIAL", "")
+        self.assertEqual([(o["setup"], o["punch"], o["picture"], o["template"]) for o in got],
+                         [("x", "y", "template", "baburao-utha-le"), ("u", "v", "template", "majnu-control")])
+        self.assertEqual(got[0]["offered"], ["majnu-control"])
+        self.assertIn("a template the map did not offer for this premise", jokes.faults(self.conn, got[0]))
+        self.conn.execute("UPDATE meme_templates SET needs_line = 1 WHERE id = 'majnu-control'")
+        self.assertIn('the template needs its own line ("Control Uday, control")', jokes.faults(self.conn, got[1]))
+        self.assertEqual(jokes.faults(self.conn, {**got[1], "punch": "Control Uday, kontrol"}), [],
+                         "a one-word change of the line is fine")
+        self.assertIn("no flip", jokes.faults(self.conn, {**got[1], "flip": ""}))
 
     def test_a_real_persons_still_must_show_a_person(self):
         shots = []
@@ -676,8 +785,10 @@ class Memes(Social):
                  "punch": "", "picture": "template", "template": "baburao-utha-le"}
         self.assertEqual(memes.problems(hindi, "", set(), {"baburao-utha-le"}),
                          ["words in Devanagari: his followers type Hinglish in Roman letters"])
-        self.assertIn("an emoji on the meme", memes.problems(
-            {**hindi, "setup": "Ranveer's luck went up \u2764\ufe0f"}, "", set(), {"baburao-utha-le"}))
+        self.assertEqual(memes.problems({**hindi, "setup": "Ranveer's luck went up \U0001F480"}, "", set(),
+                                        {"baburao-utha-le"}), [], "one or two emoji are fine since 8 Dec 2026")
+        self.assertIn("more than two emoji", jokes.faults(self.conn, {"setup": "Luck \U0001F480\U0001F480\U0001F62D",
+                                                                      "flip": "x", "picture": "still"}))
         path = self.home / "stock.jpg"
         path.write_bytes(jpeg(800, 600, "#775533"))
         self.critic_said = {"review": [{"shows": "a mother on a sofa", "right": True, "words": True, "mark": True}]}
@@ -748,14 +859,14 @@ class Memes(Social):
         clock = [1000.0]
 
         def slow_answer(*a, **k):
-            clock[0] += memes.SLOW_SECONDS + 5
+            clock[0] += jokes.SLOW_SECONDS + 5
             return {}, None
-        with mock.patch("vidur.publish.memes.time.time", lambda: clock[0]), mock.patch("vidur.ai.ask_json", slow_answer):
-            memes._ask(self.conn, "checker", "x", settings=self.s, pool=make_pool(self.conn), max_out=50)
-            self.assertTrue(memes._slow(self.conn, "checker"), "65 seconds for one answer: passed over")
-            self.assertFalse(memes._slow(self.conn, "writer"))
-        with mock.patch("vidur.publish.memes.time.time", lambda: 1000.0 + memes.SLOW_SECONDS + 5 + memes.SLOW_REST + 1):
-            self.assertFalse(memes._slow(self.conn, "checker"), "after an hour it is asked again")
+        with mock.patch("vidur.publish.jokes.time.time", lambda: clock[0]), mock.patch("vidur.ai.ask_json", slow_answer):
+            jokes.ask(self.conn, "checker", "x", settings=self.s, pool=make_pool(self.conn), max_out=50)
+            self.assertTrue(jokes.slow(self.conn, "checker"), "65 seconds for one answer: passed over")
+            self.assertFalse(jokes.slow(self.conn, "writer"))
+        with mock.patch("vidur.publish.jokes.time.time", lambda: 1000.0 + jokes.SLOW_SECONDS + 5 + jokes.SLOW_REST + 1):
+            self.assertFalse(jokes.slow(self.conn, "checker"), "after an hour it is asked again")
 
     def test_the_two_second_test_is_a_must_and_never_by_the_writer(self):
         self.s.data["ai"]["checker"] = dict(self.s.data["ai"]["writer"])   # no other AI to read the memes
