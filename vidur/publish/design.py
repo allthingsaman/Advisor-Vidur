@@ -784,7 +784,9 @@ def meme(spec: dict) -> str:
     in_band = look in ("top", "panels")
     sf, ssize, slines, scut = fit_text(probe, tokens(setup, []), width, 4 if not in_band else 3, 64, 40)
     slead = round(ssize * 1.18)
-    pf, psize, plines, pcut = (fit_text(probe, tokens(punch, hi), width, 4 if bare else 3,
+    pwidth = width if in_band or bare else w - 2 * (MM + MEME_MARK + 12)   # on the picture, clear of the round mark
+    #   on both sides, so it stays centred (8 Dec 2026: the mark covered "die[t]" at the end of a bottom line)
+    pf, psize, plines, pcut = (fit_text(probe, tokens(punch, hi), pwidth, 4 if bare else 3,
                                         96 if bare else 60 if in_band else 72, 40) if punch else (None, 0, [], False))
     plead = round(psize * 1.16) if punch else 0
     head = 30 + 34 + 16                                # the top gap, the handle's row, the gap under it
@@ -889,5 +891,6 @@ def meme(spec: dict) -> str:
     img.save(out, "JPEG", quality=92, subsampling=0, optimize=True)
     Path(out).with_suffix(".json").write_text(json.dumps({
         "filled": 1.0, "cut": bool(scut or pcut), "look": f"meme-{look}", "points": 0, "contrast": {},
-        "unreadable": [], "faces_cut": faces_cut, "faces_covered": covered, "band": band_h}))
+        "unreadable": [], "faces_cut": faces_cut, "faces_covered": covered, "band": band_h,
+        "punch_width": round(max((probe.textlength(_line(ln), font=pf) for ln in plines), default=0)) if pf else 0}))
     return out

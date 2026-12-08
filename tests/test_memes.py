@@ -425,6 +425,16 @@ class Memes(Social):
         design.meme({"setup": "No picture today", "punch": "Bas yahi", "photo": None, "out": str(out)})
         self.assertTrue(out.is_file())
 
+    def test_a_bottom_line_on_the_picture_stays_clear_of_the_round_mark(self):
+        out, photo = self.home / "m.jpg", self.home / "p.jpg"
+        photo.write_bytes(jpeg(1600, 900))
+        design.meme({"look": "band", "setup": "Fan: 'Mithai le lo'", "punch": "Hardik: 'Gym ke liye diet hai bhai'",
+                     "photo": str(photo), "out": str(out)})
+        width = json.loads(out.with_suffix(".json").read_text())["punch_width"]
+        self.assertGreater(width, 0)
+        self.assertLessEqual(width, 1080 - 2 * (design.MM + design.MEME_MARK + 12),
+                             "centred and narrower than the space between the two mark-wide margins")
+
     def test_ai_pictures_from_one_cloudflare_account(self):
         env = {"CLOUDFLARE_ACCOUNT_ID": "acc", "CLOUDFLARE_API_TOKEN": "tok-FAKE"}
         out = str(self.home / "ai.jpg")
