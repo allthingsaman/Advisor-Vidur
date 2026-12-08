@@ -729,6 +729,11 @@ class Memes(Social):
         self.assertIn("baburao-utha-le", text)
         self.assertIn("RECENT MEMES", text)
 
+    def test_a_left_out_picture_kind_comes_from_the_filled_field(self):
+        self.options["options"][0].update({"picture": "", "template": "majnu-control"})
+        self.run_memes()
+        self.assertEqual(self.made(1)["meme"]["picture"], "template")
+
     def test_a_slow_ai_is_passed_over_for_an_hour(self):
         clock = [1000.0]
 

@@ -548,6 +548,11 @@ def write(settings, conn, pool, home, slug: str, cfg: dict, mat: dict, change: s
         for o in (got or {}).get("options") or [] if isinstance(got, dict) else []:
             if isinstance(o, dict) and _top(o):
                 o["setup"], o["punch"] = _top(o), _bottom(o)
+                if not str(o.get("picture") or "").strip():        # left out (8 Dec): the filled field says which
+                    o["picture"] = ("two" if len([p for p in o.get("panels") or [] if isinstance(p, dict)]) >= 2 else
+                                    "template" if str(o.get("template") or "").strip() else
+                                    "ai" if str(o.get("ai_picture") or "").strip() else
+                                    "still" if str(o.get("subject") or "").strip() else "")
                 how, _, arg = str(o.get("picture") or "").partition(":")    # "template:<id>" in one field (8 Dec)
                 if arg.strip() and how.strip().lower() in ("template", "still", "ai"):
                     o["picture"] = how.strip().lower()
@@ -956,6 +961,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     ranked = judge(settings, conn, pool, slug, mat, options, home)
     if trial is not None:           # what was turned down and why, for the review of a trial
         trial["last"] = [{"top": x.get("setup"), "bottom": x.get("punch"), "picture": x.get("picture"),
+                          "template": x.get("template"), "subject": x.get("subject"), "ai": x.get("ai_picture"),
                           "score": x.get("score"), "judge": x.get("judge"), "broken": x.get("broken"),
                           "seen": x.get("seen"), "material": x.get("material"), "by": x.get("by")} for x in options]
     if not ranked:
