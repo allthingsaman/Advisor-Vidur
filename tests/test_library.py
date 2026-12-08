@@ -142,6 +142,16 @@ def test_the_map_finds_the_closest_meaning_and_leaves_out_what_must_not_be_used(
     assert "gaming-only" in [t["id"] for t in library.find(c, "gaming", [1.0, 0.0, 0.0], now=10)]
 
 
+def test_the_status_counts_on_the_map_what_the_map_would_offer():
+    c = conn()
+    _mapped(c, "drake", [1.0, 0.0, 0.0])
+    _mapped(c, "gaming-only", [1.0, 0.0, 0.0], pages="gaming")
+    _mapped(c, "not-checked", [1.0, 0.0, 0.0], checked=None)
+    _mapped(c, "no-file", [1.0, 0.0, 0.0], image=None)
+    _mapped(c, "us-only", [1.0, 0.0, 0.0], india=1)
+    assert "imgflip: 5 (4 files, 5 carded, 5 mapped, 2 on the map)" in library.status(c)
+
+
 def test_the_map_holds_back_a_template_used_in_the_last_three_days():
     c = conn()
     now = 10 * 86400

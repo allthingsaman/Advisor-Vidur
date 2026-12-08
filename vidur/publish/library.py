@@ -631,8 +631,8 @@ def sync(conn, home, now: int | None = None) -> int:
 
 
 def status(conn) -> str:
-    rows = [dict(r) for r in conn.execute("SELECT origin, kind, state, india, known, harm, pages, vector IS NOT NULL "
-                                          "AND vector != '' AS mapped, image FROM meme_templates")]
+    rows = [dict(r) for r in conn.execute("SELECT origin, kind, state, india, known, harm, pages, checked, vector IS "
+                                          "NOT NULL AND vector != '' AS mapped, image FROM meme_templates")]
     by = {}
     for r in rows:
         o = r["origin"] or "shelf"
@@ -641,7 +641,7 @@ def status(conn) -> str:
         b["files"] += bool(r["image"])
         b["carded"] += r["state"] not in ("listed",) and o != "shelf" or (o == "shelf")
         b["mapped"] += bool(r["mapped"])
-        b["usable"] += usable(r) and bool(r["mapped"])
+        b["usable"] += usable(r) and bool(r["mapped"]) and (o == "shelf" or bool(r["image"]))   # as find() counts
     return "Library: " + "; ".join(f"{o}: {b['all']} ({b['files']} files, {b['carded']} carded, {b['mapped']} mapped, "
                                    f"{b['usable']} on the map)" for o, b in sorted(by.items()))
 
