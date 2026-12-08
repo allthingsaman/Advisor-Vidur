@@ -772,6 +772,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     how it was chosen come back as a dict."""
     cfg = igpost.accounts_set(settings)[slug]
     shelf.sync(conn, home, now)
+    library.sync(conn, home, now)
     avoid, seen = (trial or {}).get("avoid", set()), (trial or {}).get("seen", [])
     mat = material(settings, conn, home, slug, cfg, now, hot_key, avoid=avoid, seen=seen)
     conn.commit()        # before each long AI or picture step: other jobs must not wait on this one (8 Dec: locked)
@@ -934,6 +935,7 @@ def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None) -> in
     offer = offer or reels.offer
     cfg = igpost.accounts_set(settings)[slug]
     shelf.sync(conn, home, now)
+    library.sync(conn, home, now)
     mat = material(settings, conn, home, slug, cfg, now)
     conn.commit()
     ranked, _ = think(settings, conn, home, pool, slug, mat, now, media="gif")
@@ -988,6 +990,8 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
     now = int(now or time.time())
     send = send or igpost.send_preview
     reels.tidy(conn, now)
+    library.sync(conn, home, now)                        # the laptop's checked cards, when the file changed
+    library.fetch_missing(conn, home)                    # and the files of mapped templates, a few a run
     todo = due(settings, conn, now)
     gif_reels = reels_due(settings, conn, now)
     if not todo and not gif_reels:

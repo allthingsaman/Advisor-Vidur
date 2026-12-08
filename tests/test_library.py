@@ -122,8 +122,8 @@ def _mapped(c, tid, vec, **kw):
     c.execute("INSERT INTO meme_templates (id, line, origin, state) VALUES (?, '', ?, 'carded')",
               (tid, kw.get("origin", "imgflip")))
     library.save_card(c, tid, cc, 1)
-    c.execute("UPDATE meme_templates SET vector = ?, last_used = ? WHERE id = ?",
-              (library.pack(vec), kw.get("last_used"), tid))
+    c.execute("UPDATE meme_templates SET vector = ?, last_used = ?, image = ? WHERE id = ?",
+              (library.pack(vec), kw.get("last_used"), kw.get("image", f"{tid}.jpg"), tid))
 
 
 def test_the_map_finds_the_closest_meaning_and_leaves_out_what_must_not_be_used():
@@ -134,6 +134,7 @@ def test_the_map_finds_the_closest_meaning_and_leaves_out_what_must_not_be_used(
     _mapped(c, "harmful", [1.0, 0.0, 0.0], harm=True)
     _mapped(c, "unsure", [1.0, 0.0, 0.0], known=0.3)                        # the writer wasn't sure what it is
     _mapped(c, "gaming-only", [1.0, 0.0, 0.0], pages="gaming")
+    _mapped(c, "no-file", [1.0, 0.0, 0.0], image=None)                     # its file isn't on this machine yet
     _mapped(c, "far", [0.0, 0.0, 1.0])
     got = [t["id"] for t in library.find(c, "films", [1.0, 0.0, 0.0], n=3, now=10)]
     assert got == ["drake", "two-buttons", "far"]
@@ -264,3 +265,24 @@ def test_recard_writes_a_carded_template_again_with_its_real_memes_once(tmp_path
     assert row["known"] == 0.9 and json.loads(row["examples"]) == ["SO FAR SO GOOD; RIGHT?"]
     assert library.command(S.Settings({}), c, tmp_path, make_pool(), ["recard", "5"], now=8) == \
         "No template waits for a card."                                    # once is enough
+
+
+def test_a_machine_with_the_cards_fetches_the_files_a_few_a_run_and_gives_up_on_a_dead_one(tmp_path):
+    c = conn()
+    for tid, code, rank in (("drake", "30b1gx", 1), ("gone", "dead00", 2), ("buttons", "1g8my4", 3)):
+        _mapped(c, tid, [1.0, 0.0], image=None)
+        c.execute("UPDATE meme_templates SET code = ?, rank = ?, kind = 'still' WHERE id = ?", (code, rank, tid))
+    _mapped(c, "unsure", [1.0, 0.0], image=None, known=0.2)                 # off the map: never fetched
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        return R(404) if "dead00" in url else R(200, body=b"j" * 600)
+
+    assert library.fetch_missing(c, tmp_path, most=2, get=get, sleep=lambda s: None) == 1
+    assert not any("unsure" in u for u in asked)
+    assert library.file_of(tmp_path, {"origin": "imgflip", "code": "30b1gx", "kind": "still"}).is_file()
+    for _ in range(3):
+        library.fetch_missing(c, tmp_path, most=2, get=get, sleep=lambda s: None)
+    rows = {r["id"]: dict(r) for r in c.execute("SELECT id, image, state FROM meme_templates")}
+    assert rows["buttons"]["image"] and rows["gone"]["state"] == "off" and not rows["gone"]["image"]

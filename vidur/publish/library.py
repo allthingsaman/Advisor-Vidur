@@ -290,6 +290,34 @@ def download(home, t: dict, get=None, sleep=time.sleep) -> Path | None:
     return None
 
 
+MISSING_EACH = 5          # files fetched per memes run on a machine that got the cards but not the files
+MISSING_TRIES = 3
+
+
+def fetch_missing(conn, home, most: int = MISSING_EACH, get=None, sleep=time.sleep) -> int:
+    """Fetch the files of mapped templates this machine doesn't have yet, the best known first, a few a run (the
+    server gets the cards from the laptop, not the files). A template whose file fails three runs is turned off."""
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM meme_templates WHERE origin IN ('imgflip', 'imgflip-gif') AND card_at IS NOT NULL AND "
+        "(image IS NULL OR image = '') ORDER BY rank, origin")]
+    failed = db.get_meta(conn, "library_missing") or {}
+    got = 0
+    for t in [r for r in rows if usable(r)][:most]:
+        path = download(home, t, get=get, sleep=sleep)
+        if path:
+            conn.execute("UPDATE meme_templates SET image = ? WHERE id = ?", (str(path), t["id"]))
+            failed.pop(t["id"], None)
+            got += 1
+            continue
+        failed[t["id"]] = failed.get(t["id"], 0) + 1
+        if failed[t["id"]] >= MISSING_TRIES:
+            conn.execute("UPDATE meme_templates SET state = 'off' WHERE id = ?", (t["id"],))
+            failed.pop(t["id"])
+    db.set_meta(conn, "library_missing", failed)
+    conn.commit()
+    return got
+
+
 # --- cards ---------------------------------------------------------------------------------------------------------
 
 def _pick(value, allowed, default=None):
@@ -470,6 +498,8 @@ def find(conn, kind: str, vector: list[float], n: int = 5, structure: str | None
             continue
         if media and (t.get("kind") or "still") != media:
             continue
+        if (t.get("origin") or "shelf") in ("imgflip", "imgflip-gif") and not t.get("image"):
+            continue                                    # its file isn't on this machine yet (fetch_missing)
         close = cosine(vector, unpack(t["vector"]))
         fame = (t.get("india") or (4 if (t.get("origin") or "shelf") == "shelf" else 0)) / 5
         recent = 0.08 if t.get("last_used") and now - int(t["last_used"]) < 3 * 86400 else 0.0
