@@ -524,6 +524,15 @@ class Memes(Social):
         self.assertFalse(memebank.usable(memebank._clean({k: v for k, v in ok.items() if k != "off"})),
                          "no answer on politics: out, never a guess")
         self.assertNotIn("memes@lemmy.ml", memebank.LEMMY_DEFAULT)
+        for k, lang in enumerate(["tamil", "another", "hinglish", "english"]):     # a Tamil page, one read as Hinglish
+            memebank.save(self.conn, f"ta{k}", "instagram:@regional", "@regional", RUN - 3600, 900, 5.0,
+                          f"https://cdn.example/ta{k}.jpg", "", RUN)
+            self.conn.execute("UPDATE meme_bank SET state = ?, reading = ? WHERE key = ?", (
+                "read" if lang in memebank.LANGUAGES else "skip",
+                json.dumps({**memebank._clean({**ok, "language": lang})}), f"ta{k}"))
+        self.assertEqual(memebank.foreign_pages(self.conn), {"@regional"})
+        self.assertEqual([i["key"] for i in memebank.ideas(self.conn, "riyacooks", "films", RUN)], [],
+                         "a page that mostly posts in another language gives no ideas")
         self.bank_row("p", "general")
         self.conn.execute("UPDATE meme_bank SET reading = json_set(reading, '$.off', json('true')) WHERE key = 'p'")
         self.assertEqual(memebank.ideas(self.conn, "riyacooks", "films", RUN), [], "a reading marked off is never an idea")

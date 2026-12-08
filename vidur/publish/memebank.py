@@ -204,15 +204,36 @@ def read(settings, conn, pool, home, now: int | None = None, most: int = 4, fetc
 
 # --- for the writer ------------------------------------------------------------------------------------------------
 
+FOREIGN_SHARE = 1 / 3              # a page with this share of its memes in another language gives no ideas
+
+
+def foreign_pages(conn) -> set[str]:
+    """The pages that mostly post in a language his followers don't read (8 Dec 2026: a Tamil page's memes in Roman
+    letters were read as Hinglish; its memes in Tamil letters were not). Every reading counts, skipped ones too."""
+    count: dict[str, list[int]] = {}
+    for page, reading in conn.execute("SELECT COALESCE(page, source), reading FROM meme_bank WHERE reading IS NOT NULL"):
+        try:
+            lang = json.loads(reading).get("language")
+        except (TypeError, ValueError):
+            continue
+        if lang in (None, "none", "unknown"):
+            continue
+        n = count.setdefault(page, [0, 0])
+        n[0] += lang not in LANGUAGES
+        n[1] += 1
+    return {p for p, (bad, all_) in count.items() if bad >= 2 and bad / all_ >= FOREIGN_SHARE}
+
+
 def ideas(conn, slug: str, side: str, now: int, most: int = 8, avoid=()) -> list[dict]:
     """Proven ideas for one page, best first: its own niche first (films, or gaming and tech), then everyday ones the
     writer can bring into the niche. Never one this page used already."""
     mine = NICHES.get(side, ())
+    other = foreign_pages(conn)
     out = []
     for r in conn.execute("SELECT * FROM meme_bank WHERE state = 'read' AND seen_at >= ?", (now - IDEA_DAYS * 86400,)):
         r = dict(r)
         used = json.loads(r["used"] or "{}")
-        if slug in used or r["key"] in avoid:
+        if slug in used or r["key"] in avoid or (r["page"] or r["source"]) in other:
             continue
         x = json.loads(r["reading"] or "{}")
         if x.get("niche") not in (*mine, "general") or not usable(x):
