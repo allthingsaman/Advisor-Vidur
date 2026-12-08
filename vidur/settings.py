@@ -121,7 +121,7 @@ DEFAULTS = {
         # waits a day. watch: public Instagram pages (business or creator accounts) whose fast-growing posts show
         # what India is talking about. weekly: a Sunday note of what is new in Indian memes, read by the meme writer.
         "memes": {"on": False, "preview_minutes": 30, "per_day": 2, "times": ["13:00", "22:00"], "accounts": {},
-                  "hot": True, "pause_on_tragedy": True, "watch": [], "weekly": True},
+                  "hot": True, "pause_on_tragedy": False, "watch": [], "weekly": True},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
         # the deploy key on the server, how many days a picture stays, and (1.9.0) whose name is on its commit
         # ("Name <address>", his own GitHub account; empty: the repo's owner)

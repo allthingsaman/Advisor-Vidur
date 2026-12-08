@@ -285,6 +285,20 @@ class Memes(Social):
         memes.due(self.s, self.conn, morning)
         self.assertTrue(db.get_meta(self.conn, "memes_moved"), "a skipped post doesn't hold the time")
 
+    def test_the_radar_never_holds_the_database_while_the_internet_answers(self):
+        """8 Dec 9:01 AM: "YouTube replies: this run failed (database is locked)" while the radar fetched YouTube's
+        charts with its first signals not yet kept."""
+        held = []
+
+        def api(pool, what, **kw):
+            held.append(self.conn.in_transaction)
+            return {"items": [{"id": f"v{len(held)}", "snippet": {"title": f"Video {len(held)}", "publishedAt":
+                               "2027-01-14T00:00:00Z"}, "statistics": {"viewCount": "1000"}}]}
+        self.conn.commit()
+        self.assertEqual(radar.youtube_charts(self.s, self.conn, make_pool(self.conn), RUN, api=api), 5)
+        self.assertEqual(held, [False] * 5, "every signal is kept before the next call goes out")
+        self.assertFalse(self.conn.in_transaction)
+
     def test_a_watched_page_post_growing_fast_is_a_signal(self):
         now = int(dt.datetime(2027, 1, 14, 12, 0, tzinfo=dt.timezone.utc).timestamp())
 
@@ -401,6 +415,19 @@ class Memes(Social):
         self.assertGreater(db.get_meta(self.conn, aiimage.REST_META), RUN, "rests until the allowance resets")
         self.assertIsNone(aiimage.make(self.s, self.conn, "a cartoon cat", out, environ=env, now=RUN + 60, call=call))
         self.assertIsNone(aiimage.make(self.s, self.conn, "a cat", out, environ={}, now=RUN, call=call), "no account")
+
+    def test_the_news_writer_cuts_long_results_to_fit_the_cap(self):
+        """8 Dec: "no Instagram post … the AI could not write the post (This call is about 6702 tokens and the cap is
+        6000)": Hindi search results count three bytes a letter."""
+        from vidur import ai
+        results = [{"title": f"खबर {i}", "url": f"https://news.example/{i}", "content": "रिलीज से पहले ही गर्दा उड़ा " * 200}
+                   for i in range(5)]
+        around = "x" * 16000                               # the system prompt and the story line
+        text = igpost.fit_results(results, self.s, around, 1100)
+        self.assertLessEqual(ai.est_tokens(around) + ai.est_tokens(text) + 1100, igpost.writer_cap(self.s))
+        self.assertGreater(igpost.writer_cap(self.s), 6000, "his cards and rules alone are about 5,000 tokens")
+        self.assertEqual(text.count("https://news.example/"), 5, "every result keeps its line, only shorter")
+        self.assertEqual(igpost.fit_results(results[:1], self.s, "short", 1100).count("गर्दा"), 1200 // 28 + 1)
 
     def test_the_caption_names_its_source_once(self):
         got = memes._caption({"caption": "Bathroom break hata diya! (Source: Example.vn)\nKya bolte ho?"},

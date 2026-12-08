@@ -193,7 +193,9 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
     folder = Path(home) / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     looked = 0
-    for ways in _candidates(settings, conn, t, now, search=search):
+    found = _candidates(settings, conn, t, now, search=search)
+    conn.commit()
+    for ways in found:
         if looked >= LOOKS_AT:
             break
         got = url = None

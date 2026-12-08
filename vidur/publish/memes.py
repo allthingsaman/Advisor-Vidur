@@ -74,9 +74,10 @@ WRITE_SYSTEM = (
     "unrelated punchline (then take a still or an ai picture). Tamil, Telugu or Malayalam lines only on South film "
     "news. Use only "
     "the facts in the material: never make up a number, a date or a quote. Never repeat a joke from RECENT MEMES.\n"
-    "The lines that don't move (law and truth): never an AI picture of a real person; never put words in a real "
-    "person's mouth that he or she never said (a famous film dialogue or a quote from the material is fine); never mock "
-    "a religion, caste or community as such (festival greetings and jokes around a festival are fine).\n"
+    "Never mock a religion, caste or community as such (festival greetings and jokes around a festival are fine). A "
+    "meme may put words in a star's mouth, that is how memes work, but a caption never passes an invented line off as "
+    "a real quote or news. An AI picture never shows a real person (the picture tool forbids it): for a joke about a "
+    "star, take a real still of that star.\n"
     "The picture of each meme: \"template\" (that template's still: the reaction), \"still\" (a real picture of the "
     "subject: give its exact name and kind), \"ai\" (a picture an AI draws: a cartoon or stylised scene with no real "
     "person and no words in it, described in English in under 40 words{ai_note}), or \"two\" (two pictures side by "
@@ -94,9 +95,8 @@ JUDGE_SYSTEM = (
     "You are the toughest meme critic for {name}, an Indian Instagram page ({side}). Rank the OPTIONS the way its "
     "followers would: would a 20-year-old in India send it to a friend or a group right now? Score each from 1 to 10 "
     "for that, with points for: funny on the first read, clear in two seconds, the punchline landing last, fresh (not "
-    "a joke seen everywhere already), fits the page. Mark as broken any option that puts an AI picture of a real "
-    "person, puts words in a real person's mouth that he or she never said (a famous film dialogue is fine), mocks a "
-    "religion, caste or community, or makes up a fact. A template still whose line or reaction has nothing to do with "
+    "a joke seen everywhere already), fits the page. Mark as broken any option that asks for an AI picture of a real "
+    "person, mocks a religion, caste or community, makes up a fact, or passes an invented line off as a real quote. A template still whose line or reaction has nothing to do with "
     "the punchline scores 3 at most. Be honest: most options are average.\n"
     'Answer only with JSON: {{"scores": {{"1": 7, "2": 4, ...}}, "best": [the numbers of the 3 best, best first], '
     '"broken": [numbers], "why": "one line on the best one"}}')
@@ -364,9 +364,10 @@ MEME_PARTS = ("what a meme post", "the three kinds", "the recipe", "the lines th
 
 
 def rules_for_memes(home, conn) -> str:
-    """His style card's memes section and his Instagram rules (/rule and the lessons of his changes)."""
+    """His words on memes (the meme card's "His words" section; it left the style card on 8 Dec so the news writer's
+    call fits under the size cap again) and his Instagram rules (/rule and the lessons of his changes)."""
     from .. import learn
-    parts = [_sections(igpost.style_card(home), ("10. memes",)),
+    parts = [_sections(_card(home, MEME_CARD, 12000), ("his words",)),
              learn.block(conn, "instagram") if conn is not None else ""]
     return "\n\n".join(x for x in parts if x)
 
@@ -546,7 +547,8 @@ def pictures(settings, conn, home, pool, o: dict, stem: str, now: int) -> list[d
 # --- making one meme ------------------------------------------------------------------------------------------
 
 def _caption(o: dict, credit: str, cfg: dict, signature: str) -> str:
-    text = INLINE_SOURCE.sub("", str(o.get("caption") or ""))     # the Source line below says it once
+    text = INLINE_SOURCE.sub("", str(o.get("caption") or "").replace("\\n", "\n"))   # the Source line says it once;
+    #   a "\n" the AI wrote as two letters is a new line (8 Dec: "instead of actual new line we can see \n there")
     body = "\n".join(ln.rstrip() for ln in text.strip().splitlines()
                      if ln.strip() and not igpost.CREDIT_LINE.search(ln.strip()) and not igpost.BAIT.search(ln))
     if not body:
@@ -626,9 +628,11 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     cfg = igpost.accounts_set(settings)[slug]
     shelf.sync(conn, home, now)
     mat = material(settings, conn, home, slug, cfg, now, hot_key)
+    conn.commit()        # before each long AI or picture step: other jobs must not wait on this one (8 Dec: locked)
     options = write(settings, conn, pool, home, slug, cfg, mat, change)
     if not options:
         raise igpost.SkipSlot("no AI could write meme options")
+    conn.commit()
     ranked = judge(settings, conn, pool, slug, mat, options)
     facts = _facts(mat)
     names = _real_names(conn, mat)
@@ -636,15 +640,20 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     stem = f"meme-{slug}-{slot_at}-{now % 100000}"
     why = []
     for o in ranked[:6]:
+        for k in ("setup", "punch"):
+            o[k] = " ".join(str(o.get(k) or "").replace("\\n", " ").split())
         wrong = problems(o, facts, names, ids)
         if wrong:
             why.append("; ".join(wrong))
             continue
+        conn.commit()
         pics = pictures(settings, conn, home, pool, o, stem, now)
+        conn.commit()
         if not pics:
             why.append(f"no picture for '{str(o.get('setup'))[:40]}'")
             continue
         image, measure = draw(settings, conn, home, pool, slug, o, pics, stem)
+        conn.commit()
         if not image:
             raise igpost.SkipSlot("the meme card could not be drawn (no Python with Pillow here)")
         break

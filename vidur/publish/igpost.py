@@ -114,6 +114,7 @@ WRITE_SYSTEM = (
 HOOKS = ("number", "change", "first", "versus", "gap", "question")
 HOOKS_META = "igpost_hooks"       # {account: [the last hook kinds]}: the next post tries another kind
 STYLE_CARD = "instagram-style.md"  # his rules for the posts, in his words (cards/), read for every post
+WRITER_CAP = 7600                  # the writer's and editor's calls: see writer_cap()
 PLAYBOOK_CARD = "instagram-playbook.md"  # what makes a news post grow, from the research (cards/), read by the writer
 JUDGE = re.compile(r"\b(flop|flops|flopped|disaster|finished|dead|doomed|the end of|worst|failure|ruined|collapse[sd]?|"
                    r"bomb(?:ed|s)?|over for)\b", re.I)
@@ -138,7 +139,7 @@ def hooked(answer: dict) -> dict:
     kind = str(answer.get("hook_kind") or "").strip().lower()
     kind = kind if kind in HOOKS else ("question" if head.endswith("?") else "number" if re.search(r"\d", head)
                                        else "change")
-    body = str(answer.get("caption") or "").strip()
+    body = str(answer.get("caption") or "").replace("\\n", "\n").strip()   # a "\n" the AI wrote as two letters
     lines = [x for x in body.splitlines() if not CREDIT_LINE.match(x.strip())]   # code adds the credits and tags
     while lines and not lines[-1].strip():
         lines.pop()
@@ -200,6 +201,27 @@ def taught(home, conn) -> str:
     "instagram": what he said in /rule and the lessons of the changes he asked for in the chat)."""
     parts = [x for x in (style_card(home), learn.block(conn, "instagram") if conn is not None else "") if x]
     return "\n\n".join(parts)
+
+
+def writer_cap(settings) -> int:
+    """The size cap of the writer's and the editor's calls: his style card, his rules and the playbook alone are about
+    5,000 tokens (8 Dec), so these calls get more room than the usual cap. Each Groq key allows about 8,000 tokens a
+    minute and Vidur takes the keys in turn."""
+    return max(int(settings.get("ai.max_tokens_per_call") or 6000), WRITER_CAP)
+
+
+def fit_results(results: list[dict], settings, around: str, max_out: int) -> str:
+    """The search results as lines, each cut shorter until the whole call fits under writer_cap (8 Dec: "This call
+    is about 6702 tokens and the cap is 6000": Hindi results count three bytes a letter). The facts the post is
+    checked against are these same lines."""
+    cap = writer_cap(settings)
+    room = max(400, (cap - max_out - ai.est_tokens(around) - 60) * 4)
+    text = ""
+    for n in (1200, 800, 550, 380, 260, 170, 110, 60):
+        text = "\n".join(f"- {r['title']} ({r['url']}): {str(r.get('content') or '')[:n]}" for r in results)
+        if len(text.encode("utf-8")) <= room:
+            return text
+    return text.encode("utf-8")[:room].decode("utf-8", errors="ignore")
 
 
 def hook_hint(conn, slug: str, now: int) -> str:
@@ -701,16 +723,17 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
                                                      now, counter="websearch_day:igpost", news_days=2, images=True)
         if why:
             raise SkipSlot(f"no second source could be looked up: {WHY.get(why, why)}")
-        facts = f"STORY: {story['title']} ({', '.join(sorted(story['sources']))})\n\nSEARCH RESULTS:\n" + "\n".join(
-            f"- {r['title']} ({r['url']}): {r['content']}" for r in results)
         style, hooks_now, plays = taught(home, conn), hook_hint(conn, slug, now), playbook(home)
         extra = (f"\n\nWHAT MAKES A NEWS POST GROW ON INSTAGRAM (the research behind these posts):\n{plays}"
                  if plays else "") + (
             f"\n\nHIS STYLE CARD AND RULES (his own rules for these posts: follow them first):\n{style}" if style else "") + (
             f"\n\nHOOKS: {hooks_now}" if hooks_now else "")
+        system = WRITE_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra)
+        head = f"STORY: {story['title']} ({', '.join(sorted(story['sources']))})\n\nSEARCH RESULTS:\n"
+        facts = head + fit_results(results, settings, system + head, 1100)
         try:
-            answer, _ = ai.ask_json(facts, settings=settings, pool=pool, max_out=1100,
-                                    system=WRITE_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra))
+            answer, _ = ai.ask_json(facts, settings=settings, pool=pool, max_out=1100, system=system,
+                                    cap=writer_cap(settings))
         except ai.AIError as e:
             raise SkipSlot(f"the AI could not write the post ({e})") from None
         if not isinstance(answer, dict) or answer.get("same_story") is not True:
@@ -1321,10 +1344,13 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
         f"\n\nHIS STYLE CARD AND RULES (his own rules for these posts: follow them first):\n{style}" if style else "")
     ask = (f"THE POST NOW:\nbig line: {old.get('headline') or '(not kept)'}\nsmall line: {old.get('line') or '(not kept)'}"
            f"\ncaption: {old['caption']}\nlook: {p.get('layout') or 'text'}; picture: {p.get('picture') or 'none'}\n\n"
-           f"HIS REQUEST: {change}\n\nTHE SOURCES:\n{facts}")
+           f"HIS REQUEST: {change}\n\nTHE SOURCES:\n")
+    system = EDIT_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra)
+    room = max(400, (writer_cap(settings) - 1200 - ai.est_tokens(system + ask) - 60) * 4)
+    ask += facts.encode("utf-8")[:room].decode("utf-8", errors="ignore")     # under the cap, whatever the sources
     try:
-        answer, _ = ai.ask_json(ask, settings=settings, pool=pool, max_out=1200,
-                                system=EDIT_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra))
+        answer, _ = ai.ask_json(ask, settings=settings, pool=pool, max_out=1200, system=system,
+                                cap=writer_cap(settings))
     except ai.AIError as e:
         raise drafts.DraftError(f"The AI could not rewrite post #{did} just now ({e}). Ask me again in a minute.") \
             from None

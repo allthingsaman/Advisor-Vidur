@@ -110,6 +110,7 @@ def save(conn, source: str, key: str, title: str, heat: float, extra: dict, now:
         extra = {**extra, "runs": 1, "first": now, "first_heat": heat}
         conn.execute("INSERT INTO trend_signals (source, key, title, heat, extra, seen_at) VALUES (?, ?, ?, ?, ?, ?)",
                      (source, key, title, heat, json.dumps(extra, ensure_ascii=False), now))
+    conn.commit()        # each signal kept at once: the next source's network call never holds the database (8 Dec)
 
 
 def _traffic(text) -> float:
@@ -222,8 +223,10 @@ def watched(settings, conn, home, now: int, get=None) -> int:
     start = int(db.get_meta(conn, "radar_watch_next") or 0) % len(ready)
     turn = (ready[start:] + ready[:start])[:WATCH_PER_RUN]
     db.set_meta(conn, "radar_watch_next", start + len(turn))
+    conn.commit()
     n = 0
     for h in turn:
+        conn.commit()                                     # never hold the database while Meta answers (8 Dec: locked)
         try:
             found = _discovery(settings, token, info["user_id"], h, get=get)
         except instagram.InstagramError as e:
@@ -249,6 +252,7 @@ def collect(settings, conn, home, pool, now: int | None = None) -> list[str]:
     """Read each source whose time has come. Returns problems (for the log only: the radar never pings him)."""
     now = int(now or time.time())
     problems = []
+    conn.commit()
     for what, fn in (("gtrends", lambda: google_trends(settings, conn, now)),
                      ("youtube", lambda: youtube_charts(settings, conn, pool, now)),
                      ("news", lambda: news_heat(settings, conn, now)),
