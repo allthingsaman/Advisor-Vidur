@@ -153,6 +153,8 @@ PICTURE_PROMPT = (
     'chart, a logo, a different thing or person), else true (when you cannot tell who a person is, a photo of a '
     'person is right for a person), "words": true if letters or words are written anywhere in the picture, "mark": '
     'true if a stock-photo watermark or another page\'s logo or handle is on it}}')
+DEVANAGARI = re.compile(r"[\u0900-\u097F]")
+EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]")
 QUOTED = re.compile(r'["\u201c\u201d][^"\u201c\u201d]{1,60}["\u201c\u201d]')
 SLOW_SECONDS = 60                 # an AI that took longer for one answer is passed over by the memes for SLOW_REST
 SLOW_REST = 3600
@@ -690,6 +692,10 @@ def problems(o: dict, facts: str, names: set[str], shelf_ids: set[str]) -> list[
     setup, punch = str(o.get("setup") or "").strip(), str(o.get("punch") or "").strip()
     if not setup:
         out.append("no top line")
+    if EMOJI.search(f"{setup} {punch}"):
+        out.append("an emoji on the meme")
+    if DEVANAGARI.search(f"{setup} {punch}"):
+        out.append("words in Devanagari: his followers type Hinglish in Roman letters")   # 8 Dec 2026, third trial
     if len(setup.split()) > SETUP_MAX[0] or len(setup) > SETUP_MAX[1]:
         out.append("top line too long")
     if punch and (len(punch.split()) > PUNCH_MAX[0] or len(punch) > PUNCH_MAX[1]):

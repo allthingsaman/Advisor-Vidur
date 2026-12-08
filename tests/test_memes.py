@@ -662,6 +662,12 @@ class Memes(Social):
                          ["a still of a scene, not of a named person, film, show or game"])
         two["panels"][0]["picture"] = "ai:a happy cartoon kid on a swing"
         self.assertEqual(memes.problems(two, "", set(), set()), [], "a scene in a panel is an AI picture")
+        hindi = {"setup": "\u091c\u092c Anupama \u0928\u0947 \u0939\u0930 job \u0932\u0947 \u0932\u0940",
+                 "punch": "", "picture": "template", "template": "baburao-utha-le"}
+        self.assertEqual(memes.problems(hindi, "", set(), {"baburao-utha-le"}),
+                         ["words in Devanagari: his followers type Hinglish in Roman letters"])
+        self.assertIn("an emoji on the meme", memes.problems(
+            {**hindi, "setup": "Ranveer's luck went up \u2764\ufe0f"}, "", set(), {"baburao-utha-le"}))
         path = self.home / "stock.jpg"
         path.write_bytes(jpeg(800, 600, "#775533"))
         self.critic_said = {"review": [{"shows": "a mother on a sofa", "right": True, "words": True, "mark": True}]}
