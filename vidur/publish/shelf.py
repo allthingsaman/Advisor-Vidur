@@ -113,9 +113,9 @@ def shortlist(conn, kind: str, n: int = 30, now: int | None = None, rnd=None) ->
     """Templates for an account's side (films or gaming), the least used lately first, with some chance in it so the
     writer doesn't see the same thirty every time."""
     rnd = rnd or random.Random(int(now or time.time()) // 3600)
-    rows = [dict(r) for r in conn.execute("SELECT * FROM meme_templates WHERE state != 'bad' AND pages IN ('both', ?)",
-                                          (kind,))]
-    rows.sort(key=lambda r: (r["uses"] or 0) + rnd.random() * 1.5 + (1 if r["state"] == "no-still" else 0))
+    rows = [dict(r) for r in conn.execute("SELECT * FROM meme_templates WHERE state NOT IN ('bad', 'no-still') AND "
+                                          "pages IN ('both', ?)", (kind,))]   # one with no still would fail (8 Dec)
+    rows.sort(key=lambda r: (r["uses"] or 0) + rnd.random() * 1.5)
     return rows[:n]
 
 

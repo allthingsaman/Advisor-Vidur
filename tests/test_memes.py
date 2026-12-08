@@ -347,6 +347,8 @@ class Memes(Social):
         self.conn.execute("UPDATE meme_templates SET state = 'no-still' WHERE id = 'majnu-control'")
         self.assertIn("[line only", shelf.line_of(shelf.get(self.conn, "majnu-control")))
         self.assertNotIn("[line only", shelf.line_of(shelf.get(self.conn, "baburao-utha-le")))
+        self.assertEqual({t["id"] for t in shelf.shortlist(self.conn, "films", 10, RUN)}, {"baburao-utha-le"},
+                         "a template with no still is not offered: its meme would fail")
 
     def test_a_template_still_is_found_once_and_kept(self):
         self.conn.execute("UPDATE meme_templates SET image = NULL, state = 'new' WHERE id = 'majnu-control'")
