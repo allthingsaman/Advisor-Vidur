@@ -1202,11 +1202,15 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
     writer keeps a proven meme's shape and punchline ("the same idea with our own touch") and a setup keeps its
     punchline line.
   - **The bank is safe**: the reader now also marks politics, a party, a government, a war, religion, caste, a
-    community, crime, a tragedy or sex (`off`) and the language; only ideas not off, in English, Hindi or Hinglish are
+    community or identity (region, gender, sexuality), a disability or illness, crime, a tragedy or sex (`off`) and
+    the language (Tamil, Telugu or any other language in Roman letters is another language); only ideas not off, in English, Hindi or Hinglish are
     used (`memebank.usable`; no answer counts as off). memes@lemmy.ml is left out (its week's top was mostly politics).
     Layout 28 sets every idea back to `new`, so all are read again.
   - **The template shelf**: its still check had 120 tokens, the AI thinks first and answered nothing, so 42 of 62
-    classic templates were marked as having no still. Now 600; `memes warm` filled the shelf again.
+    classic templates were marked as having no still. Now 600; `memes warm` filled the shelf again. Most web copies
+    of a classic scene carry someone's caption: the AI says where the words are (`where`), that band (30%, `TRIM`)
+    is cut off in Vidur's own Python (`card.cut_band`; the timed jobs' Python has no Pillow) and the cut picture is
+    checked again.
 
 ## 4. Three ways Vidur's code gets called
 
