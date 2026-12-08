@@ -29,7 +29,9 @@ EMOTIONS = ("shock", "smug", "frustration", "joy", "confusion", "betrayal", "wai
 CHECK = (
     "This picture should be the meme template from {source}: {scene} ({who}). Look at it. Answer only with JSON: "
     '{{"match": true if it shows that scene or clearly that character in that moment, "words": true if any caption, '
-    'subtitle, meme text or watermark is written on the picture, "why": "under 12 words"}}')
+    'subtitle, meme text or watermark is written on the picture, "where": "where those words are: top, bottom, '
+    'middle, all over or none", "why": "under 12 words"}}')
+TRIM = 0.3                         # the share of a picture cut off the edge that holds a meme's caption
 
 
 def _seed_path(home) -> Path | None:
@@ -207,14 +209,12 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
             continue
         data, _ = got
         looked += 1
-        small = _small(data)
-        try:
-            reply = see(CHECK.format(source=t.get("source") or "an Indian film", scene=t.get("scene") or t["line"],
-                                     who=t.get("who") or ""), small or data, settings=settings, pool=pool, max_out=600)
-            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
-            verdict = json.loads(text[text.find("{"):text.rfind("}") + 1])
-        except (ai.AIError, ValueError):
-            continue
+        verdict = _verdict(settings, pool, see, t, data)
+        if verdict.get("match") is True and verdict.get("words") is True and verdict.get("where") in ("top", "bottom"):
+            cut = _trim(data, verdict["where"])      # the scene is right but carries a meme's caption: cut that band
+            again = _verdict(settings, pool, see, t, cut) if cut else {}
+            if again.get("match") is True and again.get("words") is not True:
+                data, verdict = cut, again
         if verdict.get("match") is True and verdict.get("words") is not True:
             path = folder / f"{t['id']}{picture._ext(data)}"
             path.write_bytes(data)
@@ -225,6 +225,38 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
     conn.execute("UPDATE meme_templates SET state = 'no-still' WHERE id = ?", (t["id"],))
     conn.commit()
     return None
+
+
+def _verdict(settings, pool, see, t: dict, data: bytes) -> dict:
+    """The AI's answer on one picture of the template ({} when none). 600 tokens: the AI that sees pictures thinks
+    first, and at 120 it answered nothing (42 of 62 templates had no still until 8 Dec 2026)."""
+    try:
+        reply = see(CHECK.format(source=t.get("source") or "an Indian film", scene=t.get("scene") or t["line"],
+                                 who=t.get("who") or ""), _small(data) or data, settings=settings, pool=pool,
+                    max_out=600)
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
+        got = json.loads(text[text.find("{"):text.rfind("}") + 1])
+    except (ai.AIError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _trim(data: bytes, where: str) -> bytes | None:
+    """The picture without its top or bottom TRIM, where a meme's caption sits (8 Dec 2026: most of the web's copies
+    of a classic scene carry someone's caption). None without Pillow."""
+    try:
+        import io
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as im:
+            im = im.convert("RGB")
+            w, h = im.size
+            cut = int(h * TRIM)
+            im = im.crop((0, cut, w, h) if where == "top" else (0, 0, w, h - cut))
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=92)
+            return buf.getvalue()
+    except Exception:
+        return None
 
 
 def _small(data: bytes) -> bytes | None:

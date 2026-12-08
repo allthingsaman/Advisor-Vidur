@@ -366,6 +366,27 @@ class Memes(Social):
         self.assertEqual(shelf.get(self.conn, "majnu-control")["state"], "ready")
         self.assertEqual(shelf.still(self.s, self.conn, self.home, None, "majnu-control", RUN), got, "kept")
 
+    def test_a_right_scene_with_a_caption_band_is_trimmed_and_checked_again(self):
+        self.conn.execute("UPDATE meme_templates SET image = NULL, state = 'new' WHERE id = 'majnu-control'")
+        said = [{"match": True, "words": True, "where": "bottom"}, {"match": True, "words": False, "where": "none"}]
+        sizes = []
+
+        class Reply:
+            def __init__(self, text):
+                self.text = text
+
+        def see(prompt, data, **kw):
+            sizes.append(len(data))
+            return Reply(json.dumps(said.pop(0)))
+        search = lambda *a, **k: ([], ["https://img.example/1.jpg"], "")
+        got = shelf.still(self.s, self.conn, self.home, make_pool(self.conn), "majnu-control", RUN, search=search,
+                          fetch=lambda url: (jpeg(1280, 720), (1280, 720)), see=see)
+        self.assertTrue(got and Path(got).is_file(), "the caption band cut off, the scene is kept")
+        from PIL import Image
+        with Image.open(got) as im:
+            self.assertEqual(im.size, (1280, 720 - int(720 * shelf.TRIM)))
+        self.assertEqual(len(sizes), 2, "the cut picture is checked again")
+
     def test_a_small_youtube_thumbnail_is_fetched_full_size_and_crawler_links_are_skipped(self):
         """7 Dec, first warm on the server: 15 of 19 templates found no still; every search picture was a 480 px YouTube
         thumbnail (too small) or an Instagram crawler link (never downloads)."""

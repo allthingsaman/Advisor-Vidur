@@ -1157,7 +1157,7 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
   on other pages. From the watched Instagram pages (radar.watched now asks Business Discovery for 20 posts with
   `media_type` and `media_url`): a picture post of the last 4 days whose likes (plus 3 per comment) beat 1.5 times the
   median of the page's posts older than a day, for its age. From open Lemmy communities (`instagram.memes.lemmy`,
-  default programmer_humor@programming.dev, programmerhumor@lemmy.ml, linuxmemes@lemmy.world, memes@lemmy.ml,
+  default programmer_humor@programming.dev, programmerhumor@lemmy.ml, linuxmemes@lemmy.world,
   gaming@lemmy.world; Reddit refuses the server): the week's top 8 picture posts each, every 6 hours. The AI that sees
   pictures reads each once (3 a run in `vidur-memes`): a joke or not, its words, picture, format, the joke in one plain
   sentence, its niche (films, gaming, tech, general, none), what a viewer must know, how clear (1-10). A joke in a niche
@@ -1186,6 +1186,27 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
 - **The trial** (`python -m vidur memes trial N [account]`): N memes per page made the whole way with nothing saved,
   put online or posted; pictures and how each was chosen (the idea, the viewer's reading, the judge's score, the other
   options) in `out/memes/trial/<date-time>/` with `trial.json`.
+- **What the second trial showed, and the fixes** (8 Dec 2026, same day, layout 28; I looked at every meme myself, his
+  rule: "whenever you make some critic kind of thing, you should review them once by yourself"): 11 memes, none good
+  enough. The jokes were often fine; the pictures were the weak part, and the judge was not a second opinion.
+  - **The picture check** (`memes.checked`, `PICTURE_PROMPT`): before drawing, the AI that sees pictures says what each
+    still or AI picture shows. Never used: a wrong picture (a real person's "still" was a video editor's screenshot; a
+    "Panchayat" still was a Disney cartoon), one with a stock site's watermark or another page's mark (dreamstime,
+    an artist's mark, a newspaper's logo), an AI picture with anything written in it (made once more first, with the
+    scene's quoted words taken out: "SPOIRER ALERT", "Pino: 899"). Up to 3 pictures are looked at per still
+    (`CHECKS_EACH`). A real person's picture comes from the web, not TMDB or Steam (`subject_kind` now has `person`).
+  - **A still is of a name** (`STILL_WORDS`, 5): "family in a living room, mother covering eyes" brought stock photos;
+    a scene is an AI picture now, in one picture or in a panel of two (`ai:<scene>` in panels).
+  - **The judge is its own opinion**: it no longer sees the viewer's "would send" number (it gave exactly that number
+    on all 36 options). It sees the meme a remake comes from, and a remake weaker or flatter than it is broken; the
+    writer keeps a proven meme's shape and punchline ("the same idea with our own touch") and a setup keeps its
+    punchline line.
+  - **The bank is safe**: the reader now also marks politics, a party, a government, a war, religion, caste, a
+    community, crime, a tragedy or sex (`off`) and the language; only ideas not off, in English, Hindi or Hinglish are
+    used (`memebank.usable`; no answer counts as off). memes@lemmy.ml is left out (its week's top was mostly politics).
+    Layout 28 sets every idea back to `new`, so all are read again.
+  - **The template shelf**: its still check had 120 tokens, the AI thinks first and answered nothing, so 42 of 62
+    classic templates were marked as having no still. Now 600; `memes warm` filled the shelf again.
 
 ## 4. Three ways Vidur's code gets called
 
