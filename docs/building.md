@@ -1256,8 +1256,16 @@ until he likes a trial (the test is section 3.20's `memes trial N`).
   harm (his narrow list: sexual harassment, a real death or disaster such as 9/11, mocking a religion, caste,
   community, gender or disability, Indian party politics), and how sure the writer is that it knows the template
   (`known`). `library recard N` writes an old card again with its real memes and keeps its look.
-  - **On the map** (`library.usable`): carded, no harm, `known` at least 0.6, India at least 3, a page it suits, and
-    (for `find`) its file on this machine. The Indian shelf (`meme-templates.yaml`, 116 templates, cleaned that day:
+  - **Its text spots** (`library.parse_spots`, `library spots N`, column `spots`, layout 33): imgflip's generator
+    page carries each template's own text boxes (place, size, the words' colour and outline, alignment, capitals) in
+    its `memes` data. A template with spots is drawn whole in the `spots` layout (`memecard._spot_words`): each label
+    in its box, as big as the box allows, an optional context line in a band above (Drake's words beside each face,
+    Gru's on his four boards). About a third of templates have none (imgflip's plain top and bottom text): they use
+    the band layouts. The order of the boxes is not always the order of the real captions (Running Away Balloon's
+    first box is the man, its captions start with the balloon), so a card's slots are written in box order when
+    Claude checks it, on a sheet with each slot drawn in its box.
+  - **On the map** (`library.usable`): carded, no harm, `known` at least 0.6, India at least 3, a page it suits,
+    checked by Claude (`checked`), and (for `find`) its file on this machine. The Indian shelf (`meme-templates.yaml`, 116 templates, cleaned that day:
     `line` holds only the words on screen, `note` where they come from) is always on it.
   - **Finding templates is arithmetic** (`library.find`): `library embed` gives every card a meaning fingerprint
     (NVIDIA's `nemotron-3.5-embed-1b`); a joke's premise gets one too, and the closest meanings win, lifted by fame in
@@ -1276,15 +1284,17 @@ until he likes a trial (the test is section 3.20's `memes trial N`).
   understatement, a painfully true pattern, an object swap…), 6 a writer. 2. `offer`: the map's 3 closest templates
   for each premise (one embedding call; a template goes to one premise only; `media` still or gif). 3. `compose`:
   each writer turns every premise into one finished meme on an offered template (or a still of the famous subject,
-  two pictures, an AI scene). 4. `faults` (code): a template that wasn't offered, a needed line missing, more than 2
-  emoji, no flip. 5. `read`: a model that didn't write it reads it as a 20-year-old does, with yes/no checks; a
+  two pictures, an AI scene; a card with N text spots asks for exactly N labels, in box order). 4. `faults` (code):
+  a template that wasn't offered, a needed line missing, spots with no labels or too many, more than 2 emoji, no
+  flip. 5. `read`: a model that didn't write it reads it as a 20-year-old does, with yes/no checks; a
   fatal one (no flip, explained, a riddle, a face that can't show the label, off the niche) drops it. 6. `jury`:
   models from different makers each rank all survivors shuffled together with anchors (his best-rated meme is the
   bar, one of his 1/10s and a real top Indian meme calibrate); a juror that ranks the bad anchor above the bar is
   not counted; a meme passes when most counted jurors put it above the bar. Writer: Groq's `openai/gpt-oss-120b`
   (also for cards; `qwen3.8-27b` makes up template sources); readers and jurors from other makers (Gemini, NVIDIA's
   `nemotron-3.5-super-vl`).
-- **The new look** (`vidur/publish/memecard.py`, card slide `meme`): eight layouts in one 4:5 frame: band on top
+- **The new look** (`vidur/publish/memecard.py`, card slide `meme`): nine layouts in one 4:5 frame: the template's
+  own text spots (above), band on top
   (with "POV:" and "Nobody: / Me:" ladder kinds), band below, words on the picture, subtitle, labels over each face,
   side by side, one above the other (then and now), and one line. Band styles: paper tinted with the still's own
   colour, dark, or the still's vivid colour with black words (`memes.band_of` rotates them per page). Colour emoji
