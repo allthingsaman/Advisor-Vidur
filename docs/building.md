@@ -1210,7 +1210,15 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
     classic templates were marked as having no still. Now 600; `memes warm` filled the shelf again. Most web copies
     of a classic scene carry someone's caption: the AI says where the words are (`where`), that band (30%, `TRIM`)
     is cut off in Vidur's own Python (`card.cut_band`; the timed jobs' Python has no Pillow) and the cut picture is
-    checked again.
+    checked again. The writer is offered only templates that have their still (`shelf.shortlist`).
+  - **A joke needs a twist** (third trial): clean pictures made the next fault plain: memes that only state a fact or
+    describe a situation ("Fan ne sweets diye, Hardik ne 0 khaye", the judge's 8). Writer rule 6: a surprise, an
+    exaggeration, irony or a painfully true reaction; the judge marks a plain fact or description broken. Rule 5:
+    for everyday life and most remakes, a reaction still from the shelf (a face reacting is half the joke); an AI
+    scene only when no template fits, and then it shows a face reacting.
+  - **A slow AI is passed over** (`memes._ask`, `SLOW_SECONDS` 60, `SLOW_REST` an hour, meta `meme_slow:<role>`):
+    Gemini took 130 seconds for a one-word answer that day, and a meme asks it twice; the next AI in line writes or
+    reads instead. The trial prints each line as it goes.
 
 ## 4. Three ways Vidur's code gets called
 
