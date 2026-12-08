@@ -692,6 +692,19 @@ class Memes(Social):
             self.assertIsNotNone(memes._one(self.s, self.conn, self.home, make_pool(self.conn), "ai:a phone", "t",
                                             RUN), "no picture AI answers: it goes, as before")
 
+    def test_a_slow_ai_is_passed_over_for_an_hour(self):
+        clock = [1000.0]
+
+        def slow_answer(*a, **k):
+            clock[0] += memes.SLOW_SECONDS + 5
+            return {}, None
+        with mock.patch("vidur.publish.memes.time.time", lambda: clock[0]), mock.patch("vidur.ai.ask_json", slow_answer):
+            memes._ask(self.conn, "checker", "x", settings=self.s, pool=make_pool(self.conn), max_out=50)
+            self.assertTrue(memes._slow(self.conn, "checker"), "65 seconds for one answer: passed over")
+            self.assertFalse(memes._slow(self.conn, "writer"))
+        with mock.patch("vidur.publish.memes.time.time", lambda: 1000.0 + memes.SLOW_SECONDS + 5 + memes.SLOW_REST + 1):
+            self.assertFalse(memes._slow(self.conn, "checker"), "after an hour it is asked again")
+
     def test_the_two_second_test_is_a_must_and_never_by_the_writer(self):
         self.s.data["ai"]["checker"] = dict(self.s.data["ai"]["writer"])   # no other AI to read the memes
         self.s.data["ai"]["advisor"] = dict(self.s.data["ai"]["writer"])

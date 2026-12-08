@@ -148,6 +148,8 @@ PICTURE_PROMPT = (
     'person is right for a person), "words": true if letters or words are written anywhere in the picture, "mark": '
     'true if a stock-photo watermark or another page\'s logo or handle is on it}}')
 QUOTED = re.compile(r'["\u201c\u201d][^"\u201c\u201d]{1,60}["\u201c\u201d]')
+SLOW_SECONDS = 60                 # an AI that took longer for one answer is passed over by the memes for SLOW_REST
+SLOW_REST = 3600
 STILL_WORDS = 5                   # a still's subject is a name: longer is a scene, which is an AI picture's
 CHECKS_EACH = 3                   # pictures the check looks at for one still before the option is given up
 
@@ -464,6 +466,24 @@ def _bottom(o: dict) -> str:
     return " ".join(str(o.get("bottom") if o.get("top") else o.get("punch") or "").replace("\\n", " ").split())
 
 
+def _slow(conn, role: str) -> bool:
+    return float(db.get_meta(conn, f"meme_slow:{role}") or 0) > time.time()
+
+
+def _ask(conn, role: str, prompt: str, **kw):
+    """ai.ask_json for the memes, timed: an AI that took more than SLOW_SECONDS is passed over for SLOW_REST (8 Dec
+    2026: Gemini took 130 seconds for a one-word answer, and a meme asks it twice, so a meme took over ten minutes;
+    the next AI in line answers instead). The real clock, not the slot's time."""
+    t = time.time()
+    try:
+        return ai.ask_json(prompt, role=role, **kw)
+    finally:
+        done = time.time()
+        if done - t > SLOW_SECONDS:
+            db.set_meta(conn, f"meme_slow:{role}", done + SLOW_REST)
+            conn.commit()
+
+
 def write(settings, conn, pool, home, slug: str, cfg: dict, mat: dict, change: str = "") -> list[dict]:
     """Meme options from two AIs (more kinds of humour than one), numbered from 1. Each option's "setup" is its top
     line and "punch" its bottom line ('' for a one-line meme), as design.meme draws them."""
@@ -485,9 +505,11 @@ def write(settings, conn, pool, home, slug: str, cfg: dict, mat: dict, change: s
     for role in ("writer", "checker"):
         got = None
         for who in (role, "advisor") if role == "checker" else (role,):    # Gemini busy: NVIDIA writes the second set
+            if who == "checker" and _slow(conn, who):
+                continue
             try:
-                got, _ = ai.ask_json("MATERIAL:\n" + listing, settings=settings, pool=pool, role=who,
-                                     max_out=MAX_OUT, temperature=0.9, system=system, cap=WRITER_CAP, backup=False)
+                got, _ = _ask(conn, who, "MATERIAL:\n" + listing, settings=settings, pool=pool,
+                              max_out=MAX_OUT, temperature=0.9, system=system, cap=WRITER_CAP, backup=False)
                 break
             except ai.AIError:
                 continue
@@ -538,12 +560,12 @@ def explain(settings, conn, pool, mat: dict, options: list[dict]) -> None:
         listing = "\n".join(f"{n}. {_seen_as(conn, o)}" for n, o in enumerate(mine, 1))
         got = None
         for reader in readers:                         # the first that answers; never the one that wrote them
-            if settings.get(f"ai.{reader}") == settings.get(f"ai.{by}"):
+            if settings.get(f"ai.{reader}") == settings.get(f"ai.{by}") or _slow(conn, reader):
                 continue
             try:
-                got, _ = ai.ask_json("MEMES:\n" + listing, settings=settings, pool=pool, role=reader,
-                                     max_out=MAX_OUT, temperature=0.2, system=EXPLAIN_SYSTEM.format(short=short),
-                                     backup=False)
+                got, _ = _ask(conn, reader, "MEMES:\n" + listing, settings=settings, pool=pool,
+                              max_out=MAX_OUT, temperature=0.2, system=EXPLAIN_SYSTEM.format(short=short),
+                              backup=False)
             except ai.AIError:
                 continue
             if isinstance(got, dict):
@@ -1089,6 +1111,7 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                     r = make(settings, conn, home, pool, slug, now + 3600, now + k, trial=state)
                 except igpost.SkipSlot as e:
                     lines.append(f"✗ {slug} {k + 1}: {e}")
+                    print(lines[-1], flush=True)               # as it goes, for whoever watches the log
                     continue
                 dest = folder / f"{slug}-{k + 1:02d}.jpg"
                 Path(r["image"]).replace(dest)
@@ -1096,6 +1119,7 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                 made.append(r)
                 lines.append(f"✓ {slug} {k + 1}: {r['meme']['setup']} / {r['meme']['punch'] or '-'} "
                              f"(score {r['meme']['score']}, from {r['material']})")
+                print(lines[-1], flush=True)
                 (folder / "trial.json").write_text(json.dumps(made, ensure_ascii=False, indent=1, default=list))
         return f"Trial in {folder}:\n" + "\n".join(lines)
     if what == "warm":
