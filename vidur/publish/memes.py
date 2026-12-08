@@ -527,6 +527,11 @@ def write(settings, conn, pool, home, slug: str, cfg: dict, mat: dict, change: s
         for o in (got or {}).get("options") or [] if isinstance(got, dict) else []:
             if isinstance(o, dict) and _top(o):
                 o["setup"], o["punch"] = _top(o), _bottom(o)
+                how, _, arg = str(o.get("picture") or "").partition(":")    # "template:<id>" in one field (8 Dec)
+                if arg.strip() and how.strip().lower() in ("template", "still", "ai"):
+                    o["picture"] = how.strip().lower()
+                    key = {"template": "template", "still": "subject", "ai": "ai_picture"}[o["picture"]]
+                    o[key] = o.get(key) or arg.strip()
                 out.append({**o, "by": role})
     return out
 
@@ -928,6 +933,10 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     if not options:
         raise igpost.SkipSlot("the two-second test could not run (no AI read the memes)")
     ranked = judge(settings, conn, pool, slug, mat, options, home)
+    if trial is not None:           # what was turned down and why, for the review of a trial
+        trial["last"] = [{"top": x.get("setup"), "bottom": x.get("punch"), "picture": x.get("picture"),
+                          "score": x.get("score"), "judge": x.get("judge"), "broken": x.get("broken"),
+                          "seen": x.get("seen"), "material": x.get("material"), "by": x.get("by")} for x in options]
     if not ranked:
         raise igpost.SkipSlot(f"no meme option was good enough to post (the floor is {floor(settings):g} of 10)")
     facts = _facts(mat)
@@ -1114,7 +1123,7 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
         folder = Path(home) / "out" / "memes" / "trial" / dt.datetime.fromtimestamp(now, settings.tz).strftime(
             "%Y-%m-%d-%H%M")
         folder.mkdir(parents=True, exist_ok=True)
-        made, lines = [], []
+        made, lines, failed = [], [], []
         for slug in igpost.accounts_set(settings):
             if only and slug != only:
                 continue
@@ -1125,6 +1134,8 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                 except igpost.SkipSlot as e:
                     lines.append(f"✗ {slug} {k + 1}: {e}")
                     print(lines[-1], flush=True)               # as it goes, for whoever watches the log
+                    failed.append({"account": slug, "try": k + 1, "why": str(e), "options": state.pop("last", [])})
+                    (folder / "failed.json").write_text(json.dumps(failed, ensure_ascii=False, indent=1, default=list))
                     continue
                 dest = folder / f"{slug}-{k + 1:02d}.jpg"
                 Path(r["image"]).replace(dest)

@@ -700,6 +700,11 @@ class Memes(Social):
             self.assertIsNotNone(memes._one(self.s, self.conn, self.home, make_pool(self.conn), "ai:a phone", "t",
                                             RUN), "no picture AI answers: it goes, as before")
 
+    def test_a_template_named_in_the_picture_field_is_understood(self):
+        self.options["options"][0].update({"picture": "template:majnu-control", "template": ""})
+        self.run_memes()
+        self.assertEqual(self.made(1)["meme"]["template"], "majnu-control")
+
     def test_a_slow_ai_is_passed_over_for_an_hour(self):
         clock = [1000.0]
 
