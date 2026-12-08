@@ -1217,6 +1217,9 @@ problem will not occur in future"; "do 10 to 15 posts with your new logic right 
     for everyday life and most remakes, a reaction still from the shelf (a face reacting is half the joke); an AI
     scene only when no template fits, and then it shows a face reacting. Code also turns down words in Devanagari
     (his followers type Hinglish in Roman letters) and an emoji on the meme (`DEVANAGARI`, `EMOJI`).
+  - **Fewer good options lost**: 8 options per writer (`OPTIONS_EACH`); "template:<id>" written in the picture field
+    is understood; a template named by its line or a near id is found (`shelf.match`, half the words at least).
+    A trial keeps the options of each failed try, with the judge's and the viewer's scores (`failed.json`).
   - **A slow AI is passed over** (`memes._ask`, `SLOW_SECONDS` 60, `SLOW_REST` an hour, meta `meme_slow:<role>`):
     Gemini took 130 seconds for a one-word answer that day, and a meme asks it twice; the next AI in line writes or
     reads instead. The trial prints each line as it goes.
