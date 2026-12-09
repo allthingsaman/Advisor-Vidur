@@ -21,7 +21,12 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       vidur_fill (his answer to a draft's [gap?]; only with his words in his message; cannot post),
                       vidur_mail (an e-mail from his Gmail, to an address he typed; shows the card; cannot send)
                       vidur_linkedin_numbers (LinkedIn's analytics file he sent: saves each post's numbers;
-                      read-only)
+                      read-only),
+                      1.15.0, everything the server does, from his chat: vidur_make (a news post, meme or GIF meme
+                      Reel on his topic, now: its card comes to his chat), vidur_settings (see or change Vidur's own
+                      settings: times, counts, on/off; undo), vidur_jobs (pause, resume, run now or move a timed
+                      job), vidur_command (Vidur's own safe commands, as Claude runs them over SSH). The changes and
+                      runs only work on his own turn in the chat, never from a timed job.
   Commands, code only: /drafts [N], /post N [time], /skip N, /fill N <his words>, /linkedin [about], /photo N, /result N,
                       /linkedin_numbers,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
@@ -50,14 +55,14 @@ import time
 from pathlib import Path
 
 try:                                    # inside Hermes: Vidur's code is a package next to this file
-    from .vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+    from .vidur import (alerts, audit, autodm, buttons, cards, chatctl, comments, daily, db, goals, hitrate, ideas, keys, lang,
                         learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                         week)
     from .vidur.collect import analytics
     from .vidur.publish import critic, drafts, igpost, linkedin_file, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
-    from vidur import (alerts, audit, autodm, buttons, cards, comments, daily, db, goals, hitrate, ideas, keys, lang,
+    from vidur import (alerts, audit, autodm, buttons, cards, chatctl, comments, daily, db, goals, hitrate, ideas, keys, lang,
                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                        week)
     from vidur.collect import analytics
@@ -327,6 +332,88 @@ def tool_instagram_edit(params):
                 "tell_owner": "The new card is already in his chat. Tell him this in one or two short lines; don't "
                               "repeat the card."}
     return {"reply": line + kept, "tell_owner": "Send him the reply exactly as it is."}
+
+
+def _his_turn() -> bool:
+    """A change or a run asked in his own chat message (not a timed job, not text from the web): his latest message
+    is kept when each reply starts (before_reply)."""
+    return bool(heard().strip())
+
+
+NOT_HIS_TURN = {"reply": "", "tell_owner": "This works only when he asks for it in his own message. Ask him."}
+
+
+def tool_make(params):
+    kind = str(params.get("kind") or "post").lower().strip()
+    if not _his_turn():
+        return NOT_HIS_TURN
+    home, settings, conn = _open()
+    try:
+        try:
+            slug = chatctl.which_account(settings, conn, str(params.get("account") or ""))
+            chatctl.when(settings, str(params.get("at") or ""), int(time.time()))
+        except chatctl.ChatError as e:
+            return {"reply": str(e), "tell_owner": "Ask him this in one line."}
+        name = igpost.account_name(settings, conn, slug)
+    finally:
+        conn.close()
+    topic = " ".join(str(params.get("topic") or "").split())[:300]
+    chatctl.start_make(kind if kind in ("post", "meme", "reel") else "post", slug, topic, str(params.get("at") or ""))
+    took = "3 to 5 minutes" if kind in ("meme", "reel") else "about 2 minutes"
+    return {"reply": f"Making the {kind} on '{topic or 'today'}' for {name} now. Its card comes to your chat in {took}"
+                     + (" and waits for your tap." if not params.get("at") else f", set for {params.get('at')} "
+                        "unless you tap Skip.") + " If it can't be made, you get the reason there.",
+            "tell_owner": "Tell him this in one short line. Do not write the post or meme yourself and do not give "
+                          "ideas instead: the real card is on its way."}
+
+
+def tool_settings(params):
+    action = str(params.get("action") or "show").lower().strip()
+    home, settings, conn = _open()
+    try:
+        if action == "show":
+            return {"reply": "\n".join(chatctl.shown(settings, home, str(params.get("setting") or ""))),
+                    "tell_owner": "Answer him from this in a few short lines (only what he asked about)."}
+        if not _his_turn():
+            return NOT_HIS_TURN
+        try:
+            if action == "undo":
+                last = chatctl.undo(settings, home)
+                return {"reply": f"Undone: {last['setting']} is back to "
+                                 f"{json.dumps(last.get('chat_old') if last.get('was_set') else last.get('old'), ensure_ascii=False)}.",
+                        "tell_owner": "Tell him in one line."}
+            got = chatctl.change(settings, home, str(params.get("setting") or ""), params.get("value"),
+                                 why=heard()[:200])
+        except chatctl.ChatError as e:
+            return {"reply": str(e), "tell_owner": "Tell him in one line, and what can be done instead."}
+        return {"reply": f"Changed: {got['what']}: {json.dumps(got['old'], ensure_ascii=False)} → "
+                         f"{json.dumps(got['new'], ensure_ascii=False)}. It counts from Vidur's next run; say 'undo' "
+                         "to take it back.",
+                "tell_owner": "Tell him in one or two short lines what changed."}
+    finally:
+        conn.close()
+
+
+def tool_jobs(params):
+    action = str(params.get("action") or "list").lower().strip()
+    if action != "list" and not _his_turn():
+        return NOT_HIS_TURN
+    try:
+        line = chatctl.job(action, str(params.get("job") or ""), str(params.get("time") or ""))
+    except chatctl.ChatError as e:
+        return {"reply": str(e), "tell_owner": "Tell him in one line."}
+    return {"reply": line, "tell_owner": "Tell him in one or two short lines."}
+
+
+def tool_command(params):
+    if not _his_turn():
+        return NOT_HIS_TURN
+    try:
+        out = chatctl.run_command(str(params.get("command") or ""))
+    except chatctl.ChatError as e:
+        return {"reply": str(e), "tell_owner": "Tell him in one line, and use another tool if one fits."}
+    return {"reply": out, "tell_owner": "Answer what he asked from this output, in short plain lines. Never paste "
+                                        "the whole output unless he asks for it."}
 
 
 WISHES = "wishes.md"
@@ -744,6 +831,55 @@ TOOLS = [
       "draft": {"type": "string", "description": "Optional: the post's number, like 28"},
       "image": {"type": "string", "description": "Optional: the path of the picture he replied to or sent, from "
                                                  "his message"}}),
+    ("vidur_make", tool_make, "Make a new Instagram post for one of the owner's accounts NOW, on what he names, on top "
+     "of the day's plan: a news post (kind post), a meme (kind meme) or a GIF meme Reel (kind reel). Use it whenever "
+     "he asks for a post, a meme or a reel on something ('make memes on ZeroLag in Bigg Boss', 'make a news post on "
+     "the GTA 6 trailer', 'ek aur post daalo iss pe', 'iss trend pe meme banao'), even while Vidur's own memes are "
+     "paused. Vidur searches the web for the topic, writes it with all his checks, draws it, and sends the real card "
+     "to his chat in 2 to 5 minutes: it waits for his Post or Skip tap (with 'at', it goes out at that time unless he "
+     "taps Skip; a Reel always waits for Approve or Add music). account = the account he named or the one the topic "
+     "fits: allthings for films, series and Indian pop culture, gamingthings for gaming, tech, phones and software. "
+     "For several memes, call it once per meme. Never write the post or meme yourself and never answer with ideas "
+     "instead: this tool makes the real thing.",
+     {"kind": {"type": "string", "enum": ["post", "meme", "reel"]},
+      "account": {"type": "string", "description": "allthings or gamingthings (or the account's name he used)"},
+      "topic": {"type": "string", "description": "What it is about, in his words with the key names, like 'ZeroLag "
+                                                 "(Arjun Rao) in Bigg Boss 20'"},
+      "at": {"type": "string", "description": "Optional: when it goes out unless he taps Skip, like 8pm; empty = it "
+                                              "waits for his tap"}}),
+    ("vidur_settings", tool_settings, "See or change how Vidur works, when the owner asks in his message: the number "
+     "and times of news posts per account (instagram.posts.accounts.<account>.times: one more time = one more post a "
+     "day), posts or memes on an account on or off, meme times and counts, the GIF Reel time, the daily watches (clips, "
+     "news, jobs: on, time, how many), YouTube comment replies (on, limits), the LinkedIn card time, alerts, his sleep "
+     "hours, what Vidur calls him, the post signature. Action 'show' with setting = a name or a group (like "
+     "instagram.posts.accounts.gamingthings) shows the values, or with no setting lists what can change; 'change' "
+     "sets one (setting = its dotted name, value = the new value: a list like [\"10:00\", \"15:00\"] for times, true or "
+     "false for on, a number); 'undo' takes back the last change. Show first when unsure of a name or of the current "
+     "value. The AI models, keys, service limits and the server can't be changed.",
+     {"action": {"type": "string", "enum": ["show", "change", "undo"]},
+      "setting": {"type": "string", "description": "The setting's dotted name, like "
+                                                   "instagram.posts.accounts.allthings.times"},
+      "value": {"type": "string", "description": "For change: the new value, like [\"10:00\", \"15:00\", \"20:00\", "
+                                                 "\"22:00\"], true, false or 5"}}),
+    ("vidur_jobs", tool_jobs, "Vidur's timed jobs on the server (the morning brief, the 9 AM daily report, hot alerts, "
+     "the weekly plan, the Sunday review, the health card, the 72-hour video check, posting, memes, the scout's "
+     "watches, Instagram comments, auto-DMs, YouTube replies, collecting data). Action 'list' shows them and when "
+     "they run; 'run' runs one now ('send me the brief again', 'run the daily report now'); 'pause' and 'resume' stop "
+     "or restart one; 'time' moves a once-a-day job to another time (time = like 8:30am). Use it when he asks for "
+     "any of these. Pausing posting stops every post going out.",
+     {"action": {"type": "string", "enum": ["list", "run", "pause", "resume", "time"]},
+      "job": {"type": "string", "description": "The job: brief, daily, alerts, week, review, health, videocheck, "
+                                               "publish, memes, scout, social, autodm, ytreplies, collect"},
+      "time": {"type": "string", "description": "For time: the new time, like 8:30am or 20:00"}}),
+    ("vidur_command", tool_command, "Run one of Vidur's own commands on the server and read its output, the same ones "
+     "Claude Code runs over SSH. Use it for anything about Vidur's work that no other tool covers, before ever "
+     "saying you can't. Commands: status (what is set up, limits used today), ideas [channel], numbers, daily, score "
+     "[channel], monetise, goals, review, timing [channel] (when to post), audit [channel], comments [channel], "
+     "hitrate, alerts (what is hot now), title \"<title>\" (check a title), learned, rule, scout [clips|news|jobs], "
+     "watch list, memes status | memes moments (trending moments) | memes bank | memes library find films|gaming <a "
+     "joke idea> (which meme templates fit), ytreplies [status], brief, week, pack G12, goal \"<goal>\". "
+     "command = the command and its words, like 'timing gaming' or 'memes moments'.",
+     {"command": {"type": "string", "description": "The command with its words, like 'memes moments'"}}),
     ("vidur_wish", tool_wish, "Note something the owner asked for that none of Vidur's tools can do yet, so it is "
      "built in the next update (Claude Code reads this list). Use it only after checking every other tool; then tell "
      "him in one line that it's noted, and do the nearest thing a tool can do. what = his request in his words; "
@@ -1183,7 +1319,9 @@ COMMANDS = [
 REQUIRED = {"vidur_draft": ["text"], "vidur_pack": ["idea_id"], "vidur_scout": ["action"], "vidur_learn": ["action"],
             "vidur_autodm_start": ["link"], "vidur_autodm_text": ["name"], "vidur_fill": ["answer"],
             "vidur_instagram_edit": ["change"], "vidur_wish": ["what"],
-            "vidur_mail": ["to", "subject", "body"], "vidur_linkedin_numbers": ["path"]}
+            "vidur_mail": ["to", "subject", "body"], "vidur_linkedin_numbers": ["path"],
+            "vidur_make": ["kind", "account", "topic"], "vidur_settings": ["action"], "vidur_jobs": ["action"],
+            "vidur_command": ["command"]}
 
 
 # --- buttons (code only; the AI is not involved) -------------------------------------------------------------

@@ -38,7 +38,7 @@ import time
 import zlib
 from pathlib import Path
 
-from .. import db, instagram, settings as settings_mod
+from .. import db, instagram, net, settings as settings_mod
 from . import (aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, picture, radar, reel,
                reels, shelf)
 
@@ -308,6 +308,63 @@ def material(settings, conn, home, slug: str, cfg: dict, now: int, hot_key: str 
             "hot": hot_key or "", "recent": recent(conn, slug, now) + list(seen or [])}
 
 
+ASK_SKIP = set("the and for with from this that about meme memes post news make him her his its par pe ka ki ke "
+               "aaj new trending".split())
+PROFILE_PAGES = re.compile(r"(?i)^https?://([\w-]+\.)*(linkedin\.com/(in|pub)/|crunchbase\.com/person|zoominfo\.com|"
+                           r"rocketreach\.co|contactout\.com)")
+
+
+def _ask_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", str(text or "").lower())
+            if (len(w) >= 3 or w.isdigit()) and w not in ASK_SKIP}
+
+
+def about(topic: str, text: str) -> bool:
+    """Whether a search result is about the topic: at least half of the topic's words are in it (9 Dec 2026: a search
+    for a gaming streamer in Bigg Boss, with his real name, brought three LinkedIn pages of other men of that name, and the
+    meme made from them had nothing of Scout in it)."""
+    want = _ask_words(topic)
+    return not want or 2 * len(want & _ask_words(text)) >= len(want)
+
+
+def only_asked(mat: dict, found: dict) -> dict:
+    """A meme he asked for is made from what the web says about his topic, with the templates and the proven ideas
+    (their shapes, remade on his topic: the one good meme on his topic of 9 Dec 2026 was one); the day's other material
+    stays out (that day, with fan life, moments and news still in, 12 of 13 options on his topic were about mom and the
+    Wi-Fi, GPU prices or Salman)."""
+    return {**mat, "asked": found, "life": [], "moments": [], "news": [], "greet": [], "days": [], "hot": ""}
+
+
+def asked(settings, conn, topic: str, now: int) -> dict:
+    """The material for a meme he asked for in the chat on a topic (9 Dec 2026, his word: "I asked him to make memes on
+    … It says I don't have necessary tool"): the news headlines about it (Google News, the last week, else the
+    last month) and what a web search says, only what is about the topic and never a person's profile page. Raises
+    igpost.SkipSlot when nothing could be found."""
+    from .. import websearch
+    from ..scout import news as scout_news
+    topic = " ".join(str(topic or "").split())[:200]
+    facts, url, why = [], "", ""
+    for hours in (24 * 7, 24 * 30):
+        try:
+            heads = [x for x in scout_news.google_news(topic, "en", hours) if about(topic, x["title"])]
+        except (net.NetError, ValueError):
+            heads = []
+        if heads:
+            heads.sort(key=lambda x: -(x.get("at") or 0))
+            facts += [f"{x['title']} ({x['source']})" for x in heads[:4]]
+            url = heads[0]["url"]
+            break
+    results, _, why = websearch.search_full(settings, conn, topic, None, now, counter="websearch_day:memes")
+    for r in results:
+        if PROFILE_PAGES.search(r.get("url") or "") or not about(topic, f"{r['title']} {r['content']}"):
+            continue
+        facts.append(f"{r['title']}: {r['content']}")
+        url = url or r.get("url") or ""
+    if not facts:
+        raise igpost.SkipSlot(f"nothing about '{topic}' could be found on the web ({why or 'no results'})")
+    return {"topic": topic, "facts": facts[:6], "url": url}
+
+
 LISTING = 7000                     # characters of material the writer gets, the most useful parts first
 
 
@@ -317,6 +374,9 @@ def _listing(mat: dict, conn, most: int = LISTING, templates: bool = True) -> st
     the old order and a plain cut at 5,600 characters left the templates out entirely, so the writer made up template
     names)."""
     parts: dict[str, tuple[str, list[str]]] = {}
+    if mat.get("asked"):
+        parts["asked"] = (f"ASKED (he asked for a meme on this: {mat['asked']['topic']}; what the web says now):",
+                          [f"A{n}. {x}" for n, x in enumerate(mat["asked"]["facts"], 1)])
     if mat.get("ideas"):
         parts["proven"] = ("PROVEN (memes doing much better than usual on other pages right now; remake the idea for "
                            "this page with its shape and punchline):",
@@ -349,7 +409,7 @@ def _listing(mat: dict, conn, most: int = LISTING, templates: bool = True) -> st
         parts["news"] = ("NEWS (the page's stories today):", [
             f"N{n}. {s['title']} ({', '.join(sorted(s['sources']))[:60]})" for n, s in enumerate(mat["news"], 1)])
     out, left = [], most
-    for key in ("proven", "templates", "life", "recent", "day", "also", "moments", "stars", "news"):
+    for key in ("asked", "proven", "templates", "life", "recent", "day", "also", "moments", "stars", "news"):
         if key not in parts:
             continue
         head, rows = parts[key]
@@ -366,7 +426,8 @@ def _listing(mat: dict, conn, most: int = LISTING, templates: bool = True) -> st
 
 
 def _facts(mat: dict) -> str:
-    return " ".join([f"{i.get('words') or ''} {i.get('joke') or ''}" for i in mat.get("ideas") or []] +
+    return " ".join(list((mat.get("asked") or {}).get("facts") or []) + [(mat.get("asked") or {}).get("topic") or ""] +
+                    [f"{i.get('words') or ''} {i.get('joke') or ''}" for i in mat.get("ideas") or []] +
                     list(mat.get("life") or []) +
                     [f"{m['title']} {m.get('about') or ''} {m.get('line') or ''}" for m in mat["moments"]] +
                     [s["title"] for s in mat["news"]] + [f"{d.get('name')} {d.get('angle') or ''}" for d in mat["days"]] +
@@ -462,6 +523,10 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         extra += f"\n\nHIS WORDS AND RULES (follow them first):\n{rules}"
     if change:
         extra += f"\n\nHIS CHANGE FOR THIS MEME (do what he says): {change}"
+    if mat.get("asked"):
+        extra += (f"\n\nHE ASKED FOR A MEME ON THIS: {mat['asked']['topic']}. Every premise and every option is about "
+                  "it (material ASKED), built on the facts listed under ASKED and on what fans of the page feel about "
+                  "it. Never a meme on anything else.")
     if not aiimage.ready(settings):
         extra += "\n\nAI pictures are NOT available today: never choose ai."
     listing = _listing(mat, conn, templates=False)
@@ -482,6 +547,8 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         if str(o.get("picture") or "").lower() == "template":
             o["template"] = shelf.match(conn, o.get("template") or "") or o.get("template")
         o["faults"] = problems(o, facts, names, ids) + jokes.faults(conn, o)
+        if mat.get("asked") and not on_topic(o, mat["asked"]["topic"]):
+            o["faults"].append(f"not about what he asked for ({mat['asked']['topic'][:60]})")
         if media == "gif" and (str(o.get("picture") or "").lower() != "template" or
                                ((shelf.get(conn, o.get("template") or "") or {}).get("kind") or "still") != "gif"):
             o["faults"].append("a Reel needs one of the GIF templates offered")
@@ -491,9 +558,36 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
     fine = [o for o in fine if jokes.passes_reader(o)]
     conn.commit()
     ranked = jokes.jury(settings, conn, pool, name, niche, short, kind, fine, _seen_as) if fine else []
+    if not ranked and mat.get("asked") and fine:      # he asked for it: the best one goes to him, marked below the bar
+        j = [o.get("jury") or {} for o in fine]
+        if any(x.get("of") for x in j):               # jurors were counted: their places
+            need = max(x.get("of") or 0 for x in j) // 2 + 1
+            ranked = sorted([o for o in fine if (o.get("jury") or {}).get("never", 0) < need],
+                            key=lambda o: (-(o.get("jury") or {}).get("above", 0), (o.get("jury") or {}).get("mean") or 99))
+        else:          # no juror passed the anchors (9 Dec 2026: the gaming pair, 2 of 9): every juror's places
+            need = max(x.get("all") or 0 for x in j) // 2 + 1
+            ranked = sorted([o for o in fine if (o.get("jury") or {}).get("all_never", 0) < need],
+                            key=lambda o: (o.get("jury") or {}).get("all_mean") or 99)
+        for o in ranked:
+            o["below_bar"] = True
     for o in ranked:
-        o["score"] = o["jury"]["above"]
+        o["score"] = (o.get("jury") or {}).get("above", 0)
     return ranked, options
+
+
+def why_none(options: list[dict]) -> str:
+    """Why none of the memes written on his topic could go, in a line for him: the commonest faults first."""
+    from collections import Counter
+    got = Counter()
+    for o in options:
+        for f in o.get("faults") or []:
+            got[re.sub(r" \(.*", "", f)] += 1
+        if not o.get("faults") and o.get("seen") and o["seen"].get("got") is False:
+            got["a reader did not get the joke"] += 1
+        elif not o.get("faults") and o.get("jury") and (o["jury"].get("all_never") or 0) * 2 > (o["jury"].get("all") or 0):
+            got["most jurors would never post it"] += 1
+    top = "; ".join(f"{k} ({v} of {len(options)})" for k, v in got.most_common(3))
+    return f"none of the {len(options)} memes written was good enough" + (f": {top}" if top else "")
 
 
 def look(settings, pool, home, image: str, kind: str) -> dict | None:
@@ -695,6 +789,8 @@ def _item(mat: dict, o: dict) -> tuple[str, dict | None]:
             return kind, (pool[k] if isinstance(pool[k], dict) else {"title": pool[k]})
     if tag == "DAY":
         return "greeting", (mat["greet"] or mat["days"] or [None])[0]
+    if mat.get("asked"):
+        return "asked", {"title": mat["asked"]["topic"], "url": mat["asked"].get("url") or ""}
     return "relatable", None
 
 
@@ -717,9 +813,30 @@ def layout_of(o: dict, pics: list[dict]) -> str:
         return "band-top"
     if want == "labels" and not [x for x in o.get("labels") or [] if str(x).strip()]:
         return "band-top"
+    if want == "one-liner" and _named_picture(o):
+        return "band-top"          # 9 Dec 2026: a still of the streamer the writer asked for was dropped for words alone
     if want in memecard.LAYOUTS and want not in ("side-by-side", "stacked"):
         return want
     return "band-top"
+
+
+def _named_picture(o: dict) -> bool:
+    """A still of a named person, film or game, a template or two pictures: the picture is the meme's point. An AI
+    scene is not: a one-liner with one stays words alone."""
+    kind = str(o.get("picture") or "").strip().lower().partition(":")[0]
+    return (kind == "still" and bool(str(o.get("subject") or "").strip())) or \
+        (kind == "template" and bool(str(o.get("template") or "").strip())) or \
+        (kind == "two" and len([x for x in o.get("panels") or [] if isinstance(x, dict)]) >= 2)
+
+
+def on_topic(o: dict, topic: str) -> bool:
+    """Whether a viewer sees his topic in the meme: one of its words in the meme's words or its picture's subject
+    (9 Dec 2026: of the memes on a streamer he asked for, one was about mom and the Wi-Fi)."""
+    want = [w[:max(5, len(w) - 2)] for w in _ask_words(topic) if not w.isdigit()]   # "century" finds "centuries"
+    seen = " ".join([str(o.get(k) or "") for k in ("setup", "punch", "subject")] +
+                    [str(x) for x in o.get("labels") or []] +
+                    [str(x.get("picture") or "") for x in o.get("panels") or [] if isinstance(x, dict)])
+    return not want or any(w in re.sub(r"[^a-z0-9]", "", seen.lower()) for w in want)
 
 
 def band_of(kind: str, o: dict, stem: str) -> str:
@@ -772,16 +889,18 @@ def _measure(image) -> dict:
 
 
 def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=media.put, hot_key: str | None = None,
-         change: str = "", did: int | None = None, trial: dict | None = None):
+         change: str = "", did: int | None = None, trial: dict | None = None, topic: str = "", wait: bool = False):
     """Make the slot's meme: a draft timed for the slot, its picture online. Returns the draft's id. Raises
     igpost.SkipSlot. With `did` (a change he asked for in the chat) that draft is made again. With `trial` ({"avoid":
     set, "seen": list}, the trial for his rating, 8 Dec 2026) nothing is saved, put online or posted: the meme and
-    how it was chosen come back as a dict."""
+    how it was chosen come back as a dict. `topic`: he asked for a meme on it in the chat (9 Dec 2026)."""
     cfg = igpost.accounts_set(settings)[slug]
     shelf.sync(conn, home, now)
     library.sync(conn, home, now)
     avoid, seen = (trial or {}).get("avoid", set()), (trial or {}).get("seen", [])
     mat = material(settings, conn, home, slug, cfg, now, hot_key, avoid=avoid, seen=seen)
+    if topic:
+        mat = only_asked(mat, asked(settings, conn, topic, now))
     conn.commit()        # before each long AI or picture step: other jobs must not wait on this one (8 Dec: locked)
     ranked, options = think(settings, conn, home, pool, slug, mat, now, change)
     if trial is not None:           # what was turned down and why, for the review of a trial
@@ -792,7 +911,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
                           "seen": x.get("seen"), "jury": x.get("jury"), "material": x.get("material"),
                           "by": x.get("by")} for x in options]
     if not ranked:
-        raise igpost.SkipSlot("no meme beat the bar (his best-rated trial meme) for most of the jury")
+        raise igpost.SkipSlot(why_none(options) if topic else
+                              "no meme beat the bar (his best-rated trial meme) for most of the jury")
     facts = _facts(mat)
     names = _real_names(conn, mat)
     ids = {r[0] for r in conn.execute("SELECT id FROM meme_templates WHERE state != 'bad'")}
@@ -836,7 +956,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
                 if what == "proven" else (item or {}).get("title"),
                 "meme": {**{k: o.get(k) for k in ("setup", "punch", "labels", "flip", "joke", "needs", "picture",
                                                   "template", "subject", "subject_kind", "ai_picture", "panels",
-                                                  "caption", "jury", "seen", "look", "offered", "by")},
+                                                  "caption", "jury", "seen", "look", "offered", "by", "below_bar")},
                          "premise": (o.get("premise") or {}).get("situation")},
                 "checks": [p.get("check") for p in pics],
                 "others": [{"top": x.get("setup"), "bottom": x.get("punch"), "flip": x.get("flip"),
@@ -852,13 +972,14 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
              "greeting": lambda: str((item or {}).get("name") or "today"),
              "proven": lambda: f"an idea that worked on {(item or {}).get('page') or 'another page'}",
              "life": lambda: str((item or {}).get("title") or "fan life"),
+             "asked": lambda: str((item or {}).get("title") or "his topic"),
              "relatable": lambda: "fan life"}[what]()
     credit = ", ".join(p.get("credit") or p.get("by") or "" for p in pics if p.get("credit") or p.get("by"))
     still = next((p for p in pics if not p.get("template") and not p.get("ai")), None)
     copies, prints = igpost._keep_copies(settings, home, stem, still, None) if still else ([], [])
     made = {"meme": {k: o.get(k) for k in ("setup", "punch", "highlight", "picture", "template", "subject",
                                            "subject_kind", "ai_picture", "panels", "caption", "hashtags", "material",
-                                           "flip", "jury", "by")},
+                                           "flip", "jury", "by", "below_bar")},
             "material": {"kind": what, "title": story, "key": (item or {}).get("key") if what == "moment" else None},
             "options": [f"{x.get('setup')} / {x.get('punch')}" for x in ranked[:5]],
             "answer": {"subject": (still or {}).get("subject") or ""},
@@ -888,7 +1009,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
         greeted = db.get_meta(conn, "memes_greeted") or {}
         db.set_meta(conn, "memes_greeted", {**greeted, slug: dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()})
     drafts.mark_shown(conn, did, now)
-    conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))
+    if not wait:                                          # one he asked for in the chat waits for his tap
+        conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))
     conn.commit()
     drafts.show(conn, did, now)
     return did
@@ -936,7 +1058,7 @@ def reels_due(settings, conn, now: int) -> list[str]:
     return out
 
 
-def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None) -> int:
+def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None, topic: str = "") -> int:
     """The account's GIF meme of the day, as a Reel waiting for his tap. Returns the Reel's id. Raises
     igpost.SkipSlot."""
     offer = offer or reels.offer
@@ -944,10 +1066,13 @@ def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None) -> in
     shelf.sync(conn, home, now)
     library.sync(conn, home, now)
     mat = material(settings, conn, home, slug, cfg, now)
+    if topic:
+        mat = only_asked(mat, asked(settings, conn, topic, now))
     conn.commit()
-    ranked, _ = think(settings, conn, home, pool, slug, mat, now, media="gif")
+    ranked, options = think(settings, conn, home, pool, slug, mat, now, media="gif")
     if not ranked:
-        raise igpost.SkipSlot("no GIF meme beat the bar (his best-rated trial meme) for most of the jury")
+        raise igpost.SkipSlot(why_none(options) if topic else
+                              "no GIF meme beat the bar (his best-rated trial meme) for most of the jury")
     exe = reel.ffmpeg(settings)
     if not exe:
         raise igpost.SkipSlot("no ffmpeg to make the Reel")
@@ -976,7 +1101,8 @@ def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None) -> in
         caption = _caption(o, _credit(o, [], item if what == "news" else None), cfg, settings_mod.signature(settings))
         rid = offer(settings, conn, home, slug, got["path"], caption, "meme", got["sound"],
                     f"\"{o.get('setup')}\"" + (f" / \"{o.get('punch')}\"" if o.get("punch") else ""),
-                    made={"meme": {k: o.get(k) for k in ("setup", "punch", "flip", "template", "caption", "jury", "by")},
+                    made={"meme": {k: o.get(k) for k in ("setup", "punch", "flip", "template", "caption", "jury", "by",
+                                                         "below_bar")},
                           "seconds": got["seconds"], "mood": o.get("flip") or ""}, now=now)
         if rid is None:
             Path(got["path"]).unlink(missing_ok=True)
@@ -1048,12 +1174,14 @@ def edit(settings, conn, home, pool, did: int, change: str, now: int | None = No
     slug = p["account"]
     lead = int(settings.get("instagram.memes.preview_minutes") or 30) * 60
     at = p["slot_at"] if p["slot_at"] and p["slot_at"] > now + 15 * 60 else (now + lead + 299) // 300 * 300
+    waiting = drafts.get(conn, did)["state"] in ("new", "shown")
     try:
-        make(settings, conn, home, pool, slug, at, now, put=put, change=change, did=did)
+        make(settings, conn, home, pool, slug, at, now, put=put, change=change, did=did, wait=waiting)
     except igpost.SkipSlot as e:
         raise drafts.DraftError(f"Meme #{did} could not be made again: {e}.") from None
     conn.execute("UPDATE ig_posts SET slot_at = ? WHERE draft_id = ?", (at, did))
-    conn.execute("UPDATE drafts SET scheduled_at = ? WHERE id = ?", (at, did))
+    if not waiting:
+        conn.execute("UPDATE drafts SET scheduled_at = ? WHERE id = ?", (at, did))
     conn.commit()
     drafts.show(conn, did, now)
     q = conn.execute("SELECT layout, picture FROM ig_posts WHERE draft_id = ?", (did,)).fetchone()

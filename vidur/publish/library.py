@@ -548,6 +548,8 @@ def find(conn, kind: str, vector: list[float], n: int = 5, structure: str | None
             continue
         if (t.get("origin") or "shelf") in ("imgflip", "imgflip-gif") and not t.get("image"):
             continue                                    # its file isn't on this machine yet (fetch_missing)
+        if t.get("state") == "no-still":
+            continue          # no picture was ever found for it (9 Dec 2026: "Apun hi bhagwan hai" was offered and lost)
         close = cosine(vector, unpack(t["vector"]))
         fame = (t.get("india") or (4 if (t.get("origin") or "shelf") == "shelf" else 0)) / 5
         recent = 0.08 if t.get("last_used") and now - int(t["last_used"]) < 3 * 86400 else 0.0

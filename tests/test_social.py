@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import tempfile
+from unittest import mock
 import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -242,6 +243,20 @@ class Making(Social):
         self.assertEqual(websearch.used_today(self.s, self.conn, PLAN), 0, "the auto-DM's searches are apart")
         tavily = json.loads(next(c["body"] for c in self.net.calls if "tavily" in c["url"]))
         self.assertEqual((tavily["topic"], tavily["days"], tavily["include_images"]), ("news", 2, True))
+
+    def test_a_post_he_asked_for_waits_and_takes_a_story_about_it_when_the_ai_picks_none(self):
+        found = igpost.stories(self.s, self.conn, "riyacooks", self.s.get("instagram.posts.accounts.riyacooks"), PLAN)
+        self.picks = [{"pick": 0}]
+        with mock.patch.object(igpost, "stories_on", return_value=found):
+            did = igpost.make(self.s, self.conn, self.home, pool(self.conn), "riyacooks", SLOT, PLAN,
+                              topic="Delhi street food festival", wait=True, put=self.put)
+        d = drafts.get(self.conn, did)
+        self.assertNotEqual(d["state"], "scheduled", "it waits for his Post tap")
+        self.assertEqual(self.conn.execute("SELECT story FROM ig_posts WHERE draft_id = ?", (did,)).fetchone()[0],
+                         STORY, "the AI said none, but the story is about what he asked for")
+        with mock.patch.object(igpost, "stories_on", return_value=found), self.assertRaises(igpost.SkipSlot):
+            igpost.make(self.s, self.conn, self.home, pool(self.conn), "riyacooks", SLOT, PLAN + 60,
+                        topic="Cricket world cup final", wait=True, put=self.put)
 
     def test_no_second_source_tries_the_next_story_then_leaves_the_slot(self):
         self.written = {**WRITTEN, "same_story": False}

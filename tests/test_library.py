@@ -137,6 +137,8 @@ def test_the_map_finds_the_closest_meaning_and_leaves_out_what_must_not_be_used(
     _mapped(c, "no-file", [1.0, 0.0, 0.0], image=None)                     # its file isn't on this machine yet
     _mapped(c, "not-checked", [1.0, 0.0, 0.0], checked=None)                # Claude hasn't read its card
     _mapped(c, "far", [0.0, 0.0, 1.0])
+    _mapped(c, "line-only", [1.0, 0.0, 0.0], origin="shelf", image=None)   # a shelf line no picture was found for
+    c.execute("UPDATE meme_templates SET state = 'no-still' WHERE id = 'line-only'")
     got = [t["id"] for t in library.find(c, "films", [1.0, 0.0, 0.0], n=3, now=10)]
     assert got == ["drake", "two-buttons", "far"]
     assert "gaming-only" in [t["id"] for t in library.find(c, "gaming", [1.0, 0.0, 0.0], now=10)]

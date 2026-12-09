@@ -5,6 +5,8 @@ Sections this step doesn't use yet (clip_scout, watches) are kept as they are.
 """
 from __future__ import annotations
 
+import json
+
 import copy
 import datetime as dt
 import re
@@ -774,7 +776,11 @@ def _plain(value):
     return value
 
 
-def load(path: str | Path) -> Settings:
+CHAT_FILE = "settings-chat.json"   # what he changed in the chat (1.15.0, chatctl.py), read over vidur.yaml
+
+
+def read_file(path: str | Path) -> dict:
+    """vidur.yaml as it is on disk, without his chat's changes."""
     path = Path(path).expanduser()
     if not path.exists():
         raise SettingsError(f"No settings file at {path}. Copy settings/vidur.example.yaml there and fill it in.")
@@ -786,7 +792,40 @@ def load(path: str | Path) -> Settings:
         raise SettingsError(f"The settings file {path} can't be read as YAML:\n{e}") from None
     if not isinstance(data, dict):
         raise SettingsError("\n".join(check(data)))
+    return data
+
+
+def merged(data: dict) -> dict:
+    """The settings data with the defaults filled in."""
+    return _merge(DEFAULTS, data)
+
+
+def with_chat(data: dict, path: Path) -> dict:
+    """The settings with his chat's changes on top (settings-chat.json next to vidur.yaml). A file that can't be
+    read, or changes that no longer pass the checks (vidur.yaml changed under them), are left out: Vidur keeps
+    running on vidur.yaml alone."""
+    try:
+        over = json.loads((path.parent / CHAT_FILE).read_text(encoding="utf-8"))
+        values = over.get("values") if isinstance(over, dict) else None
+    except (OSError, ValueError):
+        return data
+    if not isinstance(values, dict) or not values:
+        return data
+    out = json.loads(json.dumps(data))
+    for dotted, value in values.items():
+        parts, v = str(dotted).split("."), out
+        for part in parts[:-1]:
+            if not isinstance(v.get(part), dict):
+                v[part] = {}
+            v = v[part]
+        v[parts[-1]] = value
+    return out if not check(_merge(DEFAULTS, out)) else data
+
+
+def load(path: str | Path) -> Settings:
+    path = Path(path).expanduser()
+    data = read_file(path)
     problems = check(_merge(DEFAULTS, data))
     if problems:
         raise SettingsError("\n".join(problems))
-    return Settings(data, path)
+    return Settings(with_chat(data, path), path)

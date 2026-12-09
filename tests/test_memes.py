@@ -103,6 +103,7 @@ class Memes(Social):
         self.reading = {}                    # the reader: every meme got, unless a test says not
         self.below_bar: set[str] = set()     # top lines every juror puts below his best-rated trial meme
         self.never: set[str] = set()         # top lines every juror would never post
+        self.bad_first = False               # every juror puts his 1/10 above his best-rated meme (none counted)
         self.moments = {"moments": []}
         self.meme_systems: list[str] = []    # what the writers were told
         self.meme_prompts: list[str] = []
@@ -148,7 +149,7 @@ class Memes(Social):
         def key(line):
             text = line.split(". ", 1)[1]
             if text in roles:
-                return {"good": 100, "bar": 101, "bad": 300}[roles[text]]
+                return {"good": 100, "bar": 101, "bad": 99 if self.bad_first else 300}[roles[text]]
             at = next((i for i, t in enumerate(tops) if t and f'"{t}"' in text), 50)
             return at + (200 if tops[at:at + 1] and tops[at] in self.below_bar else 0) if at < 50 else 50
         order = sorted(range(1, len(lines) + 1), key=lambda n: key(lines[n - 1]))
@@ -482,6 +483,12 @@ class Memes(Social):
             self.assertEqual(drawn(layout="band-top", band=band)["unreadable"], [], f"a {band} band reads")
         self.assertEqual(drawn(layout="side-by-side")["look"], "meme-band-top", "one picture can't go side by side")
         self.assertEqual(drawn(layout="band-top", photo=None)["look"], "meme-one-liner", "no picture: words alone")
+        from PIL import Image, ImageDraw
+        d, f = ImageDraw.Draw(Image.new("RGB", (10, 10))), memecard.design.font(60, "ExtraBold")
+        words = memecard.words_of("BB house mein entry", None) + [memecard.BREAK] + memecard.words_of("Task aaya", None)
+        lines = memecard.wrap(d, words, f, 2000)
+        self.assertEqual([" ".join(s for rs, _ in ln for _, s in rs) for ln in lines],
+                         ["BB house mein entry", "Task aaya"], "a one-liner's bottom words start their own line")
         covered = drawn(layout="on-picture", punch="A long turn at the foot of the picture",
                         faces=[[0.3, 0.75, 0.7, 0.98]])
         self.assertGreaterEqual(covered["faces_covered"], 1, "words on a face are noted, so the band is used instead")
@@ -975,6 +982,78 @@ class Memes(Social):
         self.assertIn("TEMPLATES", text, "the templates come before the moments and the news")
         self.assertIn("baburao-utha-le", text)
         self.assertIn("RECENT MEMES", text)
+
+    def test_a_meme_he_asked_for_puts_his_topic_first(self):
+        mat = {"ideas": [], "life": ["fan life " * 30] * 8, "templates": shelf.shortlist(self.conn, "films", 16, RUN),
+               "moments": [{"title": "A moment " * 10, "key": "m", "state": "rising", "about": "about it " * 60}] * 5,
+               "news": [{"title": "A story " * 10, "sources": {"Site"}}] * 4, "greet": [], "days": [], "hot": None,
+               "recent": ["an old meme"] * 6,
+               "asked": {"topic": "Zero Lag in Bigg Boss", "facts": ["Zero Lag became captain in week 7"], "url": "u"}}
+        text = memes._listing(mat, self.conn)
+        self.assertTrue(text.startswith("ASKED (he asked for a meme on this: Zero Lag in Bigg Boss"))
+        self.assertIn("A1. Zero Lag became captain in week 7", text)
+        self.assertIn("captain in week 7", memes._facts(mat), "its facts count for the checks")
+        self.assertEqual(memes._item(mat, {"material": "A1"}), ("asked", {"title": "Zero Lag in Bigg Boss", "url": "u"}))
+
+    def test_a_meme_he_asked_for_goes_by_every_juror_when_none_passes_the_anchors(self):
+        self.bad_first = True
+        self.never = {self.options["options"][0]["setup"]}
+        found = {"topic": "Delhi food fest plate", "facts": ["Delhi food fest: 200 stalls"], "url": "u"}
+        with mock.patch.object(memes, "asked", return_value=found):
+            did = memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN,
+                             put=self.put, topic="Delhi food fest plate", wait=True)
+        meme = self.made(did)["meme"]
+        self.assertTrue(self.meme_prompts[-1].count("ASKED (") == 1 and "LIFE (" not in self.meme_prompts[-1],
+                        "his topic's facts only: the day's other material stays out")
+        self.assertTrue(meme["below_bar"], "no juror counted: it goes to him marked below the bar")
+        self.assertEqual(meme["jury"]["of"], 0)
+        self.assertNotEqual(meme["setup"], self.options["options"][0]["setup"], "most jurors would never post that one")
+        self.assertEqual(self.conn.execute("SELECT state FROM drafts WHERE id = ?", (did,)).fetchone()[0] != "scheduled",
+                         True, "it waits for his tap")
+        with self.assertRaises(igpost.SkipSlot):            # a timed slot with no counted juror stays empty
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 60, put=self.put)
+        off = {"topic": "Zero Lag in Bigg Boss", "facts": ["Zero Lag became captain in week 7"], "url": "u"}
+        trial = {"avoid": set(), "seen": []}
+        with mock.patch.object(memes, "asked", return_value=off), self.assertRaises(igpost.SkipSlot) as no:
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 120,
+                       put=self.put, topic="Zero Lag in Bigg Boss", trial=trial)
+        self.assertIn("not about what he asked for (2 of 2)", str(no.exception), "he hears the real reason")
+        self.assertTrue(all(any("not about what he asked for" in f for f in x["faults"]) for x in trial["last"]),
+                        "a meme with nothing of his topic in its words or picture never goes to him")
+        self.assertTrue(memes.on_topic({"setup": "Bas ek aur task", "subject": "ZeroLagOP"}, "Zero Lag in Bigg Boss"),
+                        "his picture counts, and ZeroLagOP is Zero Lag")
+        self.assertTrue(memes.on_topic({"setup": "80 centuries, each a samosa"}, "Virat Kohli century"))
+
+    def test_the_writers_call_always_fits_the_size_cap(self):
+        card = dict(self.conn.execute("SELECT * FROM meme_templates WHERE id = 'majnu-control'").fetchone())
+        card.update(meaning="a long meaning " * 20, scene="a long scene " * 20, feeling="a long face " * 10)
+        ps = [{"material": f"N{n}", "situation": "a situation " * 40, "flip": "a flip " * 10, "feeling": "x",
+               "needs": "", "cards": [card] * jokes.OFFER_EACH} for n in range(1, 7)]
+        sizes = []
+
+        def ask(conn, role, prompt, **kw):
+            sizes.append(jokes.ai.est_tokens(kw["system"]) + jokes.ai.est_tokens(prompt) + kw["max_out"])
+            return {"options": []}, role
+        with mock.patch.object(jokes, "ask", ask):
+            jokes.compose(self.s, self.conn, None, "@p", "films", ps, "M " * 9000, "E " * 3000, "HE ASKED " * 50)
+        self.assertTrue(sizes and max(sizes) <= jokes.CAP, sizes)
+
+    def test_his_topic_keeps_only_what_is_about_it(self):
+        heads = [{"title": "Bigg Boss 20: Zero Lag becomes captain", "url": "https://n/1", "source": "Site", "at": 5},
+                 {"title": "Arjun Rao joins a bank", "url": "https://n/2", "source": "Site", "at": 9}]
+        web = [{"title": "Arjun Rao", "url": "https://www.linkedin.com/in/arjun", "content": "Zero Lag Bigg Boss"},
+               {"title": "Arjun Rao", "url": "https://x.com/a", "content": "Product manager in Lucknow"},
+               {"title": "Zero Lag in the house", "url": "https://w/3", "content": "Zero Lag fights in Bigg Boss"}]
+        with mock.patch("vidur.scout.news.google_news", return_value=heads), \
+                mock.patch("vidur.websearch.search_full", return_value=(web, [], "")):
+            got = memes.asked(self.s, self.conn, "Zero Lag (Arjun Rao) in Bigg Boss 20", RUN)
+        self.assertEqual(got["facts"], ["Bigg Boss 20: Zero Lag becomes captain (Site)",
+                                        "Zero Lag in the house: Zero Lag fights in Bigg Boss"])
+        self.assertEqual(got["url"], "https://n/1")
+        with mock.patch("vidur.scout.news.google_news", return_value=heads[1:]), \
+                mock.patch("vidur.websearch.search_full", return_value=(web[:2], [], "")), \
+                self.assertRaises(igpost.SkipSlot):
+            memes.asked(self.s, self.conn, "Zero Lag (Arjun Rao) in Bigg Boss 20", RUN)
 
     def test_a_left_out_picture_kind_comes_from_the_filled_field(self):
         self.options["options"][0].update({"picture": "", "template": "majnu-control"})

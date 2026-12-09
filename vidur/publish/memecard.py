@@ -165,9 +165,17 @@ def line_width(d, ln, f) -> float:
     return sum(word_width(d, rs, f) for rs, _ in ln) + d.textlength(" ", font=f) * max(0, len(ln) - 1)
 
 
+BREAK = ([("br", "")], False)       # a new line here: the top words and the bottom words of a one-liner (9 Dec 2026)
+
+
 def _wrap(d, words, f, width) -> list:
     lines, cur = [], []
     for w in words:
+        if w == BREAK:
+            if cur:
+                lines.append(cur)
+            cur = []
+            continue
         if cur and line_width(d, cur + [w], f) > width:
             lines.append(cur)
             cur = [w]
@@ -539,11 +547,15 @@ def draw(spec: dict) -> str:
         a = colour.with_lightness(pal["accent"], 0.93, 0.05)
         b = colour.with_lightness(colour.turn(pal["accent"], 40), 0.86, 0.09)
         design.gradient_box(img, (0, 0, W, H), a, b, 0)
-        words = setup_w + ([( [("t", "")], False)] if setup_w and punch_w else []) + punch_w
-        words = [w for w in words if any(s for _, s in w[0])]
-        stickers = [s for rs, _ in words for k, s in rs if k == "e"]
-        plain = [([(k, s) for k, s in rs if k == "t"], lit) for rs, lit in words]
-        plain = [(rs, lit) for rs, lit in plain if rs] if stickers else words
+        setup_w = [w for w in setup_w if any(s for _, s in w[0])]
+        punch_w = [w for w in punch_w if any(s for _, s in w[0])]
+        stickers = [s for rs, _ in setup_w + punch_w for k, s in rs if k == "e"]
+
+        def bare(ws):
+            return [(rs, lit) for rs, lit in ([([(k, s) for k, s in rs if k == "t"], lit) for rs, lit in ws]) if rs] \
+                if stickers else ws
+        top_w, bottom_w = bare(setup_w), bare(punch_w)
+        plain = top_w + ([BREAK] if top_w and bottom_w else []) + bottom_w     # the bottom words on their own line
         f, ls, cut = fit(probe, plain, W - 2 * MARGIN - 40, 5, 96, 60, "ExtraBold")
         lead = round(f.size * 1.16)
         sticker_h = 220 if stickers else 0

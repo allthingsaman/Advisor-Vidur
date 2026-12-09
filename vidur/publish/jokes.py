@@ -128,7 +128,8 @@ ANCHORS = {
     ],
     "gaming": [
         {"role": "bar", "rated": 5, "seen": 'Words on top: "When every new phone is just" / at the bottom: "Phone A". '
-         'Picture: the big letter A on Captain America\'s helmet.'},
+         'Picture: a close-up of Captain America\'s helmet, its big white letter A filling the frame, so at a glance '
+         'the A on the helmet is the "A" of "Phone A".'},
         {"role": "bad", "rated": 1, "seen": 'Words on top: "Naye feature aane par: Cool!" / at the bottom: "Ab: Yeh bug '
          'bhi kya hai?". Picture: two cartoon faces, a happy one and a confused one.'},
         {"role": "good", "rated": None, "seen": 'Words on top: "Finally 16 GB RAM wala laptop liya" / at the bottom: '
@@ -268,14 +269,35 @@ def card_line(c: dict) -> str:
 def compose(settings, conn, pool, name: str, niche: str, ps: list[dict], listing: str, examples: str,
             extra: str = "") -> list[dict]:
     """Every writer turns every premise into one finished meme. Each option keeps its premise and its writer."""
-    blocks = []
-    for n, p in enumerate(ps, 1):
-        cards = "\n".join(f"   - {card_line(c)}" for c in p.get("cards") or []) or "   (no template fits: use a still, two pictures or AI)"
-        blocks.append(f"PREMISE {n} (from {p['material'] or '?'}): {p['situation']} FLIP: {p['flip']} "
-                      f"(the picture should show: {p['feeling'] or 'any feeling'}; needs: {p['needs'] or 'nothing'})\n"
-                      f"   Templates:\n{cards}")
-    system = COMPOSE_SYSTEM.format(name=name, niche=niche, k=OFFER_EACH, extra=extra, examples=examples)
-    prompt = "PREMISES:\n" + "\n".join(blocks) + "\n\nMATERIAL (for facts only):\n" + listing[:2200]
+    def blocks_of(per: int, keep: int) -> list[str]:
+        out = []
+        for n, p in enumerate(ps[:keep], 1):
+            cards = "\n".join(f"   - {card_line(c)}" for c in (p.get("cards") or [])[:per]) or \
+                "   (no template fits: use a still, two pictures or AI)"
+            out.append(f"PREMISE {n} (from {p['material'] or '?'}): {p['situation']} FLIP: {p['flip']} "
+                       f"(the picture should show: {p['feeling'] or 'any feeling'}; needs: {p['needs'] or 'nothing'})\n"
+                       f"   Templates:\n{cards}")
+        return out
+    # The call must fit the size cap, or no writer is even asked (9 Dec 2026: a meme he asked for on a topic came to
+    # 7,872 tokens and both writers were skipped; a GIF Reel's longer cards to 7,686 with the rest already cut). The
+    # material's end goes first, then the examples' end, then the third and second card of each premise, then the
+    # last premises (two stay); the material's start (his topic's facts, the moments) stays.
+    most, ex, per, keep = 2200, examples, OFFER_EACH, len(ps)
+    while True:
+        system = COMPOSE_SYSTEM.format(name=name, niche=niche, k=OFFER_EACH, extra=extra, examples=ex)
+        prompt = "PREMISES:\n" + "\n".join(blocks_of(per, keep)) + "\n\nMATERIAL (for facts only):\n" + listing[:most]
+        if ai.est_tokens(system) + ai.est_tokens(prompt) + MAX_OUT <= CAP:
+            break
+        if most > 600:
+            most -= 400
+        elif len(ex) > 400:
+            ex = ex[:max(400, len(ex) - 400)]
+        elif per > 1:
+            per -= 1
+        elif keep > 2:
+            keep -= 1
+        else:
+            break                         # as small as it goes: the writers say if it is still too big
     out = []
     for role in roles(settings, "writers", ["writer", "backup"]):
         if slow(conn, role):
@@ -396,6 +418,7 @@ def jury(settings, conn, pool, name: str, niche: str, short: str, kind: str, opt
     counted, places = 0, {i: [] for i in range(len(options))}
     above = {i: 0 for i in range(len(options))}
     never = {i: 0 for i in range(len(options))}
+    every, every_never, answered = {i: [] for i in range(len(options))}, {i: 0 for i in range(len(options))}, 0
     for role in roles(settings, "jury", ["writer", "backup", "advisor"]):
         if slow(conn, role):
             continue
@@ -419,15 +442,19 @@ def jury(settings, conn, pool, name: str, niche: str, short: str, kind: str, opt
         place = {order[n - 1][:2]: k for k, n in enumerate(ranked)}
         bar = next(place[("a", j)] for j, a in enumerate(anchors) if a["role"] == "bar")
         bad = [place[("a", j)] for j, a in enumerate(anchors) if a["role"] == "bad"]
-        if bad and min(bad) < bar:
-            continue                      # this juror put a 1/10 meme above the bar: its taste is not counted
-        counted += 1
         no = set()
-        for x in (got or {}).get("never") or []:
+        for x in (got or {}).get("never") or [] if isinstance(got, dict) else []:
             try:
                 no.add(int(x))
             except (TypeError, ValueError):
                 pass
+        answered += 1
+        for i in range(len(options)):         # every juror's view, for a meme he asked for when none is counted
+            every[i].append(place[("o", i)])
+            every_never[i] += any(order[n - 1][:2] == ("o", i) for n in no if 1 <= n <= len(order))
+        if bad and min(bad) < bar:
+            continue                      # this juror put a 1/10 meme above the bar: its taste is not counted
+        counted += 1
         for i in range(len(options)):
             p = place[("o", i)]
             places[i].append(p)
@@ -435,7 +462,9 @@ def jury(settings, conn, pool, name: str, niche: str, short: str, kind: str, opt
             never[i] += any(order[n - 1][:2] == ("o", i) for n in no if 1 <= n <= len(order))
     for i, o in enumerate(options):
         o["jury"] = {"above": above[i], "of": counted, "never": never[i],
-                     "mean": round(sum(places[i]) / len(places[i]), 2) if places[i] else None}
+                     "mean": round(sum(places[i]) / len(places[i]), 2) if places[i] else None,
+                     "all": answered, "all_never": every_never[i],
+                     "all_mean": round(sum(every[i]) / len(every[i]), 2) if every[i] else None}
     if not counted:
         return []
     need = counted // 2 + 1

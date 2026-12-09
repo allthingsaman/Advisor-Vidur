@@ -256,6 +256,15 @@ class Options(unittest.TestCase):
         self.assertEqual(igpost._options([a, b], kind="other")[0][2], "pair", "his word: 'in case of the phone'")
         self.assertEqual(igpost._options([a, b], kind="movie")[0][2], "corner")
 
+    def test_after_a_corner_post_the_other_looks_take_turns(self):
+        a, b = self.p(1600, 900), self.p(1200, 800)
+        after = [o[2] for o in igpost._options([a, b], last=["inset", "corner"])]
+        self.assertNotEqual(after[0], "corner", "his word: 'have some variety'")
+        self.assertEqual(after[0], "split", "the look least used lately comes first")
+        self.assertIn("corner", after, "corner stays, after the others, for when they cut a head")
+        self.assertEqual(igpost._options([a, b], last=["corner", "split"])[0][2], "corner", "then corner again")
+        self.assertEqual(igpost._options([a, b], last=["corner", "framed", "corner"])[0][2], "inset")
+
     def test_the_last_look_goes_behind_its_rank(self):
         a, b = self.p(1600, 900), self.p(1200, 800)
         self.assertEqual([o[2] for o in igpost._options([a, b], last="inset")][:4], ["corner", "split", "framed", "inset"])

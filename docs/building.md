@@ -1319,6 +1319,52 @@ until he likes a trial (the test is section 3.20's `memes trial N`).
   the buttons and "Tap again to retry".
 - Tests: 871 pass (memes, library, reels, carousel).
 
+### 3.22 Version 1.15.0 (9 Dec 2026): everything from the chat
+
+His word that day: "you should give me all the access, all the functionality to setting or modifying the features
+Vidur provide via the Telegram chat bot as well. I don't want to hear or see the necessary tool not have problem";
+"suppose 3 post is set for a day, but what if I want another one for that day? … it should have to give me the reply
+with that post". He had asked Vidur for a meme on a gaming streamer in a reality show and been told the tool was missing. Four chat tools
+(`plugin/__init__.py`, core in `vidur/chatctl.py`), each used only on his own turn (a timed job or the words of a web
+page can't change a setting, run a job or make a post):
+
+- **`vidur_make`**: a post, a meme or a GIF meme Reel on his topic, now. The tool checks the account and the time,
+  starts `python3 -m vidur make <kind> <account> <topic…> [--at 8pm] --tell` in the background (a meme takes minutes;
+  the log is `out/make.log`) and answers at once. The card comes to his chat by itself: it waits for his Post tap, or
+  goes out at the time he named; a Reel always waits for ✅ Approve or 🎵 Add music. If it can't be made, the reason
+  comes to his chat. The account rule in the tool's words: ALL THINGS for films, series and Indian pop culture, Gaming
+  Things for gaming, tech, phones and software.
+  - A post on his topic (`igpost.stories_on`): Google News on his words (3 days, else a week, a link's page title when
+  he sends a link), the no-go words kept out; when the picker says none fits, the best-ranked headline that holds most
+  of his words. A waiting draft stays waiting when he asks for a change.
+  - A meme on his topic (`memes.asked`, `memes.only_asked`): the news headlines about it (a week, else a month) and
+  one web search, only results holding at least half of his topic's words, never a person's profile page; then the
+  proven ideas (their shapes remade on his topic) and the templates, without the day's moments, news and fan life (on
+  9 Dec, with them in, 12 of 13 options on his topic were about mom and the Wi-Fi). An option whose words and picture
+  never show his topic is turned down (`memes.on_topic`). When no juror passes the anchors, every juror's places
+  decide; such a meme is marked below the bar and he is told so. When none can go he hears why (`memes.why_none`:
+  the commonest faults).
+- **`vidur_settings`**: show, change and undo. Changes go to `settings-chat.json` next to `vidur.yaml` (600, the last
+  50 changes kept with their old values), laid over `vidur.yaml` when settings load; a broken file is ignored. Only the
+  everyday settings may change (`chatctl.ALLOWED`: post times and topics, memes on/off and times, the scouts, YouTube
+  replies, LinkedIn's time, alerts, sleep hours, how Vidur calls him, the signature, ideas per week). Never keys, the
+  server, the models or LinkedIn's tap rule.
+- **`vidur_jobs`**: list, pause, resume, run now or move a timed job (`hermes cron …`; only Vidur's own jobs).
+- **`vidur_command`**: Vidur's read commands (status, brief, ideas, numbers, timing, memes, scout …) through
+  `python3 -m vidur`, 4 minutes at most, the last 3,500 characters back. Never the meme trial, the warm-up or the
+  library's card and file work.
+- Persona 3.0 (`private/persona.md` section 9): everything Vidur does on the server can be done from the chat; never
+  "I don't have the tool".
+- Post looks: after a corner post the other looks take turns; never the same look twice in a row.
+- Fixes found in the laptop test: the writers' call always fits the size cap (the material, then the examples, then
+  the cards, then the last premises are cut); a one-liner's bottom words start their own line; a named still or
+  template is never dropped for words alone; a template no picture was found for is never offered; the gaming bar
+  anchor says what a viewer sees.
+- Laptop test with the server's models (Hermes' NVIDIA model for the tool choice): 12 of 12 real requests went to the
+  right tool. The topic post was good; the topic memes and the Reel were weak (fresh reviewer 2/10 and 1/10), still
+  the meme engine's open problem, and the gaming jury rarely passes its anchors (2 of 9 jurors; films 5 of 8).
+- Tests: 892 pass.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

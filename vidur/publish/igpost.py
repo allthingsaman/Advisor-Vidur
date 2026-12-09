@@ -373,6 +373,33 @@ def stories(settings, conn, slug: str, cfg: dict, now: int, search=True) -> list
     return scout_news.rank(grouped, now, [str(cfg.get("topic") or "")] + [str(q) for q in cfg.get("searches") or []])
 
 
+def _on_topic(topic: str, title: str) -> bool:
+    """Whether a headline is about the topic he named: most of the topic's words are in it."""
+    want = {w for w in re.findall(r"[a-z0-9]+", topic.lower()) if len(w) >= 3 or w.isdigit()}
+    got = set(re.findall(r"[a-z0-9]+", title.lower()))
+    return bool(want) and 2 * len(want & got) >= len(want)
+
+
+def stories_on(settings, conn, topic: str, now: int) -> list[dict]:
+    """The stories on a topic he asked for in the chat (9 Dec 2026, his word: "suppose I see somewhere some trending
+    thing, then I say whether to make a news post on that, so it should have to give me the reply with that post"):
+    the last 3 days of news about it, best first, with the same no-go words kept out. A link: its page's title is
+    searched."""
+    topic = " ".join(str(topic or "").split())[:300]
+    if re.match(r"https?://", topic):
+        results, _, _ = websearch.search_full(settings, conn, topic, None, now, counter="websearch_day:igpost")
+        topic = (results[0]["title"] if results else "") or topic
+    items = []
+    for hours in (72, 24 * 7):
+        try:
+            items = [x for x in scout_news.google_news(topic, "en", hours) if not no_go(x["title"])]
+        except (net.NetError, ValueError):
+            items = []
+        if items:
+            break
+    return scout_news.rank(scout_news.group(items), now, [topic]) if items else []
+
+
 # --- what reached people (step 5 of his plan: learn from reach) ------------------------------------------------
 
 def learned(conn, slug: str, now: int, days: int = 28, tz=None) -> dict:
@@ -692,11 +719,20 @@ def find(settings, home, answer, story, results, images, stem, avoid=()):
     return picture.find(settings, home, answer, story, results, images, stem, avoid=avoid)
 
 
-def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=True, put=media.put) -> int:
-    """Make the slot's post: a draft, timed for the slot, its picture online. Returns the draft's id. Raises SkipSlot."""
+def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=True, put=media.put, topic: str = "",
+         wait: bool = False) -> int:
+    """Make the slot's post: a draft, timed for the slot, its picture online. Returns the draft's id. Raises SkipSlot.
+    `topic`: a post he asked for in the chat, on that story (9 Dec 2026); `wait`: it waits for his Post tap instead of
+    going out at the slot."""
     cfg = accounts_set(settings)[slug]
     name = account_name(settings, conn, slug)
-    found = stories(settings, conn, slug, cfg, now, search=search)[:25]
+    if topic:
+        found = stories_on(settings, conn, topic, now)[:12]
+        if not found:
+            raise SkipSlot(f"no news about '{topic[:80]}' from the last week could be found (or it is a rumour, "
+                           "a leak, politics, religion or crime)")
+    else:
+        found = stories(settings, conn, slug, cfg, now, search=search)[:25]
     if not found:
         raise SkipSlot("no story of the last 24 hours passed the checks")
     cap = settings.get("instagram.posts.searches_per_day")     # empty: no daily limit (1.8.4, his word: "remove
@@ -707,6 +743,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
                             f"{max(1, round((now - s['at']) / 3600)) if s['at'] else '?'} hours ago)"
                             for n, s in enumerate(found, 1))
         known = hint(conn, slug, now)
+        if topic:
+            known = (f"HE ASKED FOR A POST ON THIS: {topic[:200]}. Pick the story that is about it, even if it fits "
+                     "the account's topic only loosely.\n" + (known or ""))
         try:
             got, _ = ai.ask_json("STORIES:\n" + listing + ("\n\n" + known if known else ""), settings=settings,
                                  pool=pool, max_out=300, system=PICK_SYSTEM.format(
@@ -714,8 +753,11 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
             n = int(got.get("pick") or 0) if isinstance(got, dict) else 0
         except (ai.AIError, TypeError, ValueError) as e:
             raise SkipSlot(f"the AI could not pick a story ({e})") from None
+        if topic and not 1 <= n <= len(found):   # 9 Dec 2026: on "GTA 6 trailer" the AI once said 0 of 12 GTA 6 stories
+            n = next((k for k, s in enumerate(found, 1) if _on_topic(topic, s["title"])), 0)
+            got = {**(got if isinstance(got, dict) else {}), "kind": "other"} if n else got
         if not 1 <= n <= len(found):
-            raise SkipSlot("no story fits the account's topic today")
+            raise SkipSlot(f"no story about '{topic[:80]}' fits" if topic else "no story fits the account's topic today")
         story = found.pop(n - 1)
         kind = str(got.get("kind") or "other").lower()
         kind = kind if kind in KINDS else "other"
@@ -780,7 +822,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
     hooks = db.get_meta(conn, HOOKS_META) or {}
     db.set_meta(conn, HOOKS_META, {**hooks, slug: ([*(hooks.get(slug) or []), answer["hook_kind"]])[-5:]})
     drafts.mark_shown(conn, did, now)                     # it is shown on the preview card, whole, right after this
-    conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))
+    if not wait:
+        conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))
     conn.commit()
     return did
 
@@ -963,14 +1006,21 @@ LOOK_WORDS = {"number": "split", "pip": "corner", "picture in picture": "corner"
               "two": "pair", "full": "photo", "full photo": "photo", "plain": "text", "big": "split"}
 
 
-def _options(photos: list, look: str = "", two: bool = False, kind: str = "", last: str = "") -> list:
+def _options(photos: list, look: str = "", two: bool = False, kind: str = "", last="") -> list:
     """What to draw, best first (1.10.0): (picture, second picture or None, look). His order of 7 Dec 2026: the
     corner look (template 2: the photo edge to edge, a second photo in its corner) first, then the inset and framed
     looks (1 and 3; split is the corner look with one photo), then two photos side by side (4); never one photo above
     another; the words alone only with no picture at all ("there is no image to show"). For a product (a phone) with
     two tall pictures, side by side comes first (his word: "the two photos which is side by side is looks more good in
-    case of the phone"). The look of the account's last post goes behind the others of its rank. `look`: the look he
-    asked for, only that. `two`: only the looks with two pictures."""
+    case of the phone"). The look of the account's last post goes behind the others of its rank. Variety (9 Dec 2026,
+    his word: "that one I like the most, but other one are also good. So have some variety"): the corner look leads
+    but never twice in a row on one account; after a corner post the other looks lead, the one least used in the
+    account's last posts first. `last`: the account's recent looks, oldest first (or only the last one). `look`: the
+    look he asked for, only that. `two`: only the looks with two pictures."""
+    recent = [last] if isinstance(last, str) else list(last or [])
+    recent = [x for x in recent if x]
+    last = recent[-1] if recent else ""
+    after_corner = last == "corner"
     out: list = []
     for p in photos[:3]:
         q = _partner(photos, p)
@@ -983,7 +1033,11 @@ def _options(photos: list, look: str = "", two: bool = False, kind: str = "", la
             first_pair = kind == "other" and tall_p and tall_q
         if not two:
             mine += [(p, None, x) for x in ("split", "framed", "photo")]
-        mine.sort(key=lambda o: (-1 if first_pair and o[2] == "pair" else RANK[o[2]], o[2] == last))
+        if after_corner:              # the corner look rests one post: the others take turns, least used first
+            mine.sort(key=lambda o: (-1 if first_pair and o[2] == "pair" else (5 if o[2] == "corner" else 0),
+                                     recent.count(o[2]), RANK[o[2]]))
+        else:
+            mine.sort(key=lambda o: (-1 if first_pair and o[2] == "pair" else RANK[o[2]], o[2] == last))
         out += mine
     want = LOOK_WORDS.get(look, look)
     if want == "text" or (not photos and not two):
@@ -1052,7 +1106,7 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
             "hi": highlight(answer), "footer": f"Source: {_named(sources, answer, story_url)} · {day.day} {day:%b %Y}",
             "label": name, "size": list(design.SIZE), "mark": card.mark_of(settings, home),
             "points": [] if carousel else list(answer.get("points") or []), "arrow": bool(carousel)}
-    last = ((db.get_meta(conn, LOOKS_META) or {}).get(slug) or [""])[-1] if conn is not None else ""
+    last = list((db.get_meta(conn, LOOKS_META) or {}).get(slug) or []) if conn is not None else []
     specs: dict = {}                      # image -> its spec, and what code measured on it
     measures: dict = {}
     options = iter(_options(photos, look, two, str(answer.get("subject_kind") or ""), last))
@@ -1424,8 +1478,11 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
     except media.MediaError as e:
         raise drafts.DraftError(f"Post #{did}'s new picture could not be put online: {e}") from None
     at = p["slot_at"] if p["slot_at"] and p["slot_at"] > now + 15 * 60 else (now + FIRST_LOOK + 299) // 300 * 300
-    conn.execute("UPDATE drafts SET text = ?, image = ?, state = 'scheduled', scheduled_at = ?, error = NULL "
-                 "WHERE id = ?", (text, image_path, at, did))
+    if d["state"] in ("new", "shown"):                    # one he asked for in the chat keeps waiting for his tap
+        conn.execute("UPDATE drafts SET text = ?, image = ?, error = NULL WHERE id = ?", (text, image_path, did))
+    else:
+        conn.execute("UPDATE drafts SET text = ?, image = ?, state = 'scheduled', scheduled_at = ?, error = NULL "
+                     "WHERE id = ?", (text, image_path, at, did))
     conn.execute("UPDATE ig_posts SET image_url = ?, picture = ?, layout = ?, hook = ?, made = ? WHERE draft_id = ?",
                  (url, photo["credit"][:120] if photo else None, look, new["hook_kind"],
                   _made(new, facts, made.get("sources") or [], made.get("second") or "", photo, background, verdict,
@@ -1446,6 +1503,9 @@ def preview_card(settings, conn, home, did: int):
     when = dt.datetime.fromtimestamp(d["scheduled_at"] or p["slot_at"], settings.tz)
     head = (f"Instagram · {account_name(settings, conn, d['account'])} · post #{did} goes out at "
             f"{when.strftime('%I:%M %p').lstrip('0')} unless you tap Skip. Exactly as it will go out:")
+    if d["state"] in ("new", "shown"):                    # one he asked for in the chat: it waits for his tap
+        head = (f"Instagram · {account_name(settings, conn, d['account'])} · post #{did} waits for your tap: Post to "
+                "put it out now, Skip to drop it. Exactly as it will go out:")
     tail = f"\n\nThe story: {p['story']}" + (f"\n{p['story_url']}" if p["story_url"] else "")
     tail += f"\nThe picture: {p['picture'] or 'no photo found, so the text card'} · look: {p['layout'] or 'text'}"
     try:

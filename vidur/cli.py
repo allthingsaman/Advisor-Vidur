@@ -165,6 +165,13 @@ def main(argv: list[str] | None = None, out=None) -> int:
     sub.add_parser("learned", help="what Vidur has learned about you")
     p = sub.add_parser("rule", help="your rules: rule \"place: words\", rule drop N, rule on N; alone it lists them")
     p.add_argument("words", nargs="*")
+    p = sub.add_parser("make", help="make an Instagram post, meme or GIF meme Reel now on a topic; its card goes to "
+                                    "your chat (make post gamingthings GTA 6 trailer --at 8pm)")
+    p.add_argument("kind", choices=["post", "meme", "reel"])
+    p.add_argument("account", help="the account: allthings, gamingthings, or its name")
+    p.add_argument("topic", nargs="*", help="what it is about")
+    p.add_argument("--at", default="", help="when it goes out unless you tap Skip; without it, it waits for your tap")
+    p.add_argument("--tell", action="store_true", help="also send the result line (or why it failed) to your chat")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -289,6 +296,20 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if args.command == "learned":
             say(learn.text(settings, conn))
             return 0
+        if args.command == "make":                      # 1.15.0: what he asks for in the chat, made now
+            from . import chatctl
+            try:
+                line = chatctl.make_now(settings, conn, home, pool, args.kind, args.account, " ".join(args.topic),
+                                        args.at)
+                ok = True
+            except chatctl.ChatError as e:
+                line, ok = f"Vidur · {e}", False
+            except Exception as e:                      # he asked and waits: he hears why, whatever went wrong
+                line, ok = f"Vidur · the {args.kind} could not be made: {type(e).__name__}: {e}", False
+            say(line)
+            if args.tell and (not ok or chatctl.BELOW in line):     # the card came; this he should know too
+                chatctl.tell(settings, line)
+            return 0 if ok else 1
         if args.command == "rule":
             say(learn.command(conn, " ".join(args.words)))
             return 0
