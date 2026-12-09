@@ -177,3 +177,84 @@ def meme_video(settings, frame: str, clip: str, hole: list, out: str, run=subpro
         Path(out).unlink(missing_ok=True)
         return None
     return {"path": out, "seconds": total, "sound": bool(info.get("audio"))}
+
+
+# --- a song mixed into a Reel (music on every Reel, 9 Dec 2026) --------------------------------------------------------
+# His words, 9 Dec 2026: "give you a YouTube link, then from a library you download the YouTube audio, then put that
+# part which I want in that reel"; "start the music from this second to that". The part of the song he named plays over
+# the whole Reel: a longer part loops the video to its length, a shorter one cuts the video to it. The clip's own sound
+# stays under the song when it has one; the song fades out over the last second.
+SONG_MOST = 90.0                  # seconds of song at most
+UNDER = 0.6                       # the clip's own sound, under the song
+FADE_OUT = 1.0                    # seconds of fade at the end
+
+
+def seconds_of(exe: str, path: str, run=subprocess.run) -> float:
+    """A file's length in seconds, from ffmpeg's own report (0 when it can't be read)."""
+    import re
+    try:
+        r = run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return 0.0
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr or "")
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0.0
+
+
+def song_part(video_s: float, song_s: float, start=None, end=None) -> tuple[float, float]:
+    """(start, length) of the song's part: from `start` to `end` seconds (no end: as long as the video), never past the
+    song's own end, SONG_MOST at most."""
+    start = max(0.0, float(start or 0))
+    length = (float(end) - start) if end is not None else float(video_s or 0)
+    if song_s:
+        length = min(length, float(song_s) - start)
+    return round(start, 2), round(max(0.0, min(length, SONG_MOST)), 2)
+
+
+def music_command(exe: str, video: str, song: str, out: str, start: float, length: float, loop: bool,
+                  own_sound: bool) -> list[str]:
+    """The ffmpeg command that puts the song's part on the Reel: `length` seconds long, the video looped when the part
+    is longer than it."""
+    stereo = "aformat=sample_rates=44100:channel_layouts=stereo"
+    fade = f"afade=t=out:st={max(0.0, length - FADE_OUT):.2f}:d={FADE_OUT}"
+    graph = [f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=black,"
+             f"setsar=1,fps={FPS},format=yuv420p[v]"]
+    if own_sound:
+        graph += [f"[1:a]{stereo}[m]", f"[0:a]{stereo},volume={UNDER}[c]",
+                  f"[m][c]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,{fade}[a]"]
+    else:
+        graph += [f"[1:a]{stereo},{fade}[a]"]
+    return ([exe, "-y", "-hide_banner", "-loglevel", "error"] + (["-stream_loop", "-1"] if loop else [])
+            + ["-i", str(video), "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", str(song),
+               "-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]", "-t", f"{length:.2f}", "-shortest",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
+               "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", "-threads", "2", str(out)])
+
+
+def music_video(settings, video: str, song: str, out: str, start=None, end=None, sound: bool = False,
+                run=subprocess.run) -> dict | None:
+    """Put the part of `song` from `start` to `end` seconds (no end: as long as the video; SONG_MOST at most) on the
+    Reel's video, into `out`: the song at full volume, the clip's own sound under it (when `sound`), a fade at the end,
+    1080 x 1920, H.264 and AAC like the other Reels. Returns {"path", "seconds", "start", "end"}, or None (no ffmpeg,
+    a missing file, a part under a second, ffmpeg failed)."""
+    exe = ffmpeg(settings)
+    if not exe or not Path(video).is_file() or not Path(song).is_file():
+        return None
+    video_s = seconds_of(exe, video, run)
+    if not video_s:
+        return None
+    start, length = song_part(video_s, seconds_of(exe, song, run), start, end)
+    if length < 1.0:
+        return None
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    from .. import db
+    db.release()                          # ffmpeg takes a while: no database write is held meanwhile
+    args = music_command(exe, video, song, out, start, length, length > video_s + 0.05, sound)
+    try:
+        r = run(args, capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        Path(out).unlink(missing_ok=True)
+        return None
+    if r.returncode != 0 or not Path(out).is_file() or Path(out).stat().st_size < 10_000:
+        Path(out).unlink(missing_ok=True)
+        return None
+    return {"path": str(out), "seconds": length, "start": start, "end": round(start + length, 2)}

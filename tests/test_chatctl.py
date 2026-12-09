@@ -78,6 +78,51 @@ def test_show_lists_a_group_and_what_can_change(home):
     assert any(x.startswith("Can change:") for x in chatctl.shown(s, home))
 
 
+def test_an_ai_job_gets_another_model_from_the_chat_and_undo_brings_it_back(home):
+    """1.16.0 (his word, 9 Dec 2026: "I want Vidur server to control with that, the whole Vidur")."""
+    s = load(home)
+    assert s.get("ai.writer")["reasoning"] == "medium"
+    got = chatctl.change(s, home, "ai.writer", '{"service": "gemini", "model": "gemini-3.5-flash"}')
+    assert got["new"]["service"] == "gemini" and got["new"]["model"] == "gemini-3.5-flash"
+    writer = load(home).get("ai.writer")
+    assert (writer["service"], writer["model"], writer.get("reasoning")) == ("gemini", "gemini-3.5-flash", None), \
+        "the old groq model's reasoning doesn't carry over"
+    assert settings_mod.check(load(home).data) == []
+    assert chatctl.shown(load(home), home, "ai.writer") == [
+        'ai.writer = {"service": "gemini", "model": "gemini-3.5-flash", "reasoning": null}']
+    chatctl.undo(load(home), home)
+    assert load(home).get("ai.writer")["service"] == "groq"
+    got = chatctl.change(load(home), home, "ai.meme_judge",
+                         {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "high", "spare": "backup"})
+    assert got["new"]["spare"] == "backup" and got["new"]["reasoning"] == "high"
+
+
+def test_an_ai_job_takes_only_a_known_service_and_a_model_name(home):
+    s = load(home)
+    for bad, says in (('{"service": "openai", "model": "gpt-5"}', "must be one of groq, gemini, nvidia"),
+                      ("gemini-3.5-flash", "takes the service and the model together"),
+                      ('{"service": "gemini", "model": "gemini 3.5 flash"}', "exact name"),
+                      ('{"service": "gemini", "model": "x", "key": "AIza-FAKE"}', "not key"),
+                      ('{"service": "gemini", "model": "x", "reasoning": "high"}', "only for groq"),
+                      ('{"service": "groq", "model": "x", "spare": "meme_writer"}', "another AI role")):
+        with pytest.raises(chatctl.ChatError, match=says):
+            chatctl.change(s, home, "ai.meme_writer" if "spare" in bad else "ai.writer", bad)
+    assert not (home / chatctl.OVERLAY).exists(), "nothing was kept"
+
+
+def test_linkedins_tap_rule_changes_from_the_chat(home):
+    s = load(home)
+    assert s.get("linkedin.needs_tap") is True
+    assert chatctl.change(s, home, "linkedin.needs_tap", "false")["new"] is False
+    assert chatctl.change(load(home), home, "linkedin.auto_minutes", "30")["new"] == 30
+    assert load(home).get("linkedin.needs_tap") is False and load(home).get("linkedin.auto_minutes") == 30
+    with pytest.raises(chatctl.ChatError):
+        chatctl.change(load(home), home, "linkedin.auto_minutes", "500")
+    chatctl.undo(load(home), home)
+    chatctl.undo(load(home), home)
+    assert load(home).get("linkedin.needs_tap") is True
+
+
 JOBS = {"jobs": [{"id": "a1", "name": "vidur-brief", "schedule": {"kind": "cron", "expr": "0 7 * * *"}, "enabled": True},
                  {"id": "b2", "name": "vidur-publish", "schedule": {"kind": "cron", "expr": "*/5 * * * *"}},
                  {"id": "c3", "name": "someone-else", "schedule": {"kind": "cron", "expr": "0 1 * * *"}}]}

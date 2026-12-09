@@ -343,7 +343,8 @@ def faults(conn, o: dict) -> list[str]:
     that needs its line without it, too many emoji, no flip."""
     out = []
     kind = str(o.get("picture") or "").lower()
-    words = f"{o.get('setup') or ''} {o.get('punch') or ''} {' '.join(map(str, o.get('labels') or []))}"
+    words = (f"{o.get('setup') or ''} {o.get('punch') or ''} {o.get('dialogue') or ''} "
+             f"{' '.join(map(str, o.get('labels') or []))}")
     if kind == "template":
         tid = shelf._id(o.get("template") or "")
         if o.get("offered") and tid not in o["offered"]:
@@ -355,6 +356,15 @@ def faults(conn, o: dict) -> list[str]:
             out.append(f"the template has {n} text spots and labels fills none of them")
         elif n and len(labels) > n:
             out.append(f"{len(labels)} labels for a template with {n} text spots")
+        if n and any(re.fullmatch(r"(?:[^:*]{1,25}:\s*)?\*[^*]+\*\.?", x) for x in labels if x):
+            # 9 Dec 2026: "Friend: *spoils climax*" / "Group: *kicks him*" in Batman's speech bubbles: a stage
+            # direction, not words anyone says
+            out.append("a stage direction (*like this*) in a text spot: write what is said")
+        said = str(o.get("dialogue") or "").strip()
+        if n and any(labels) and said and not any(_has_line(x, said) for x in labels):
+            # the spots carry the words, so a dialogue beside them is never drawn (9 Dec 2026: "Keep the secrets" was
+            # lost and Batman's bubble held a name)
+            out.append("a dialogue on a template with text spots: what is said goes in its spots")
         if t.get("needs_line") and t.get("line") and not (_has_line(words, t["line"]) or
                                                           (t.get("short") and _has_line(words, t["short"]))):
             out.append(f"the template needs its own line (\"{t['line'][:50]}\")")

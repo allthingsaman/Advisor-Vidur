@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import json
 import os
 import re
 import secrets
@@ -265,15 +266,80 @@ def publish_carousel(settings, conn, home, slug: str, image_urls: list, caption:
     return _go(settings, token, uid, box)
 
 
-def publish_reel(settings, conn, home, slug: str, video_url: str, caption: str, wait=time.sleep) -> dict:
+def publish_reel(settings, conn, home, slug: str, video_url: str, caption: str, wait=time.sleep,
+                 audio: dict | None = None) -> dict:
     """Post a Reel (1.14.0, only after his ✅ Approve tap: buttons.py): a REELS container from a public MP4 address,
     shown on the grid too, then publish once Instagram has worked through the video (10 minutes at most). Returns
-    {"id", "link"}. Raises InstagramError."""
+    {"id", "link"}. Raises InstagramError.
+
+    `audio` (music on every Reel, his word, 9 Dec 2026: "by default add a music to the reel which is popular in India
+    and trending"): {"audio_id", "audio_volume", "video_volume"} of a track from audio(), put on the Reel by Instagram
+    itself (audio_configuration; such a track plays from its start). When Instagram won't take the Reel because of
+    the song, SongRefused: it is never posted without the song instead; only his 🔇 No song tap does that."""
     uid, token = _publisher(conn, home, slug, caption)
-    box = _container(settings, token, uid, slug, {"media_type": "REELS", "video_url": video_url, "caption": caption,
-                                                  "share_to_feed": "true"})
-    _ready(settings, token, box, video_url, wait, tries=60, every=10, thing="video")
+    song = _song(audio)
+    form = {"media_type": "REELS", "video_url": video_url, "caption": caption, "share_to_feed": "true"}
+    if song:
+        form["audio_configuration"] = song
+    try:
+        box = _container(settings, token, uid, slug, form)
+    except InstagramError as e:
+        if song and not str(e).startswith(PUBLISH_FIX[:30]) and SONG_WORDS.search(str(e)):
+            raise SongRefused(_reason(e)) from None
+        raise
+    try:
+        _ready(settings, token, box, video_url, wait, tries=60, every=10, thing="video")
+    except InstagramError as e:
+        if not song or "(ERROR)" not in str(e):
+            raise
+        try:                                              # what went wrong, in Instagram's words
+            said = str(_get(str(box), token, settings, fields="status").get("status") or "")
+        except (InstagramError, net.NetError):
+            said = ""
+        raise SongRefused(f"it could not make the video with the song ({cut(said, 160) or 'ERROR'})") from None
     return _go(settings, token, uid, box)
+
+
+# --- Instagram's music (music on every Reel, 9 Dec 2026) -------------------------------------------------------------
+
+class SongRefused(InstagramError):
+    """Instagram would not take a Reel with its song (audio_configuration). The text is its reason, safe to show."""
+
+
+SONG_WORDS = re.compile(r"audio|music|song|sound|track|licen[cs]|copyright|param", re.I)
+
+
+def _song(audio: dict | None) -> str:
+    """The audio_configuration field for a track: '{"audio_id": …, "audio_volume": 1-100, "video_volume": 1-100}'."""
+    if not isinstance(audio, dict) or not str(audio.get("audio_id") or "").strip():
+        return ""
+    got = {"audio_id": str(audio["audio_id"]).strip()}
+    for k in ("audio_volume", "video_volume"):
+        if audio.get(k) is not None:
+            got[k] = max(1, min(100, int(audio[k])))
+    return json.dumps(got)
+
+
+def _reason(e: Exception) -> str:
+    """Instagram's own words from an error ("Instagram said HTTP 400: Invalid audio" -> "Invalid audio (HTTP 400)")."""
+    m = re.match(r"Instagram said HTTP (\d+): (.*)", str(e), re.S)
+    return f"{m.group(2).strip()} (HTTP {m.group(1)})" if m else str(e)
+
+
+@metered
+def audio(settings, conn, home, slug: str, search: str = "") -> list[dict]:
+    """Instagram's music for the account (his word, 9 Dec 2026: "by default add a music to the reel which is popular in
+    India and trending"). With no search words, about 25 tracks trending in India now; with words, tracks from Meta's
+    Sound Collection, each with a download_url that lasts about a day and a half. Meta says these are "authorized for
+    third party use". Each track: audio_id, title, display_artist, duration_in_ms, is_ads_eligible,
+    on_platform_audio_preview_link (and download_url). A read: nothing changes on the account. Raises
+    InstagramError."""
+    uid, token = _publisher(conn, home, slug, "")
+    params = {"audio_type": "music", "user_id": uid}
+    if str(search or "").strip():
+        params["search_query"] = " ".join(str(search).split())[:100]
+    got = _get("ig_audio", token, settings, **params)
+    return [t for t in (got.get("audio") or []) if isinstance(t, dict) and t.get("audio_id")]
 
 
 def _go(settings, token: str, uid: str, box: str) -> dict:

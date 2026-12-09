@@ -50,6 +50,9 @@
                                         (--no-ai: without the AI's check of clips and the "why" lines of news)
     python -m vidur learned             what Vidur has learned: your rules, the ideas you take, clips, LinkedIn results
     python -m vidur rule "linkedin: 'journey' mat likho"    save a rule (rule alone lists them; rule drop N)
+    python -m vidur music todo          the songs from YouTube his laptop should download (JSON; scripts/music.sh)
+    python -m vidur music done ID       the song for a request is here: mix it into its Reel, send the card again
+    python -m vidur music failed ID "reason"   the laptop couldn't download it: he hears why in his chat
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -172,6 +175,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("topic", nargs="*", help="what it is about")
     p.add_argument("--at", default="", help="when it goes out unless you tap Skip; without it, it waits for your tap")
     p.add_argument("--tell", action="store_true", help="also send the result line (or why it failed) to your chat")
+    p = sub.add_parser("music", help="songs on the Reels: todo (the laptop's list), done ID, failed ID \"reason\"")
+    p.add_argument("words", nargs="*")
     args = parser.parse_args(argv)
 
     home = paths.home(args.home)
@@ -310,6 +315,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
             if args.tell and (not ok or chatctl.BELOW in line):     # the card came; this he should know too
                 chatctl.tell(settings, line)
             return 0 if ok else 1
+        if args.command == "music":                     # music on every Reel (9 Dec 2026): his laptop's songs
+            from .publish import music
+            return music.command(settings, conn, home, args.words, say)
         if args.command == "rule":
             say(learn.command(conn, " ".join(args.words)))
             return 0

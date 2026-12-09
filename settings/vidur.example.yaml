@@ -83,6 +83,9 @@ ai:                          # Vidur's own small calls. The main chat brain is s
   writer:  {service: groq, model: openai/gpt-oss-120b, reasoning: medium}
   checker: {service: gemini, model: gemini-3.5-flash}
   backup:  {service: groq, model: qwen/qwen3.8-27b}
+  meme_writer: {service: gemini, model: gemini-4-hydrogen, spare: meme_spare}   # memes: Gemini writes ...
+  meme_judge:  {service: gemini, model: gemini-3.5-flash, spare: meme_writer}   # ... and judges
+  meme_spare:  {service: nvidia, model: nvidia/nemotron-3-ultra-550b-a55b}      # when Gemini is overloaded
   max_tokens_per_call: 6000
 
 limits:                      # per key, per day. A key that reaches its cap rests until the next day

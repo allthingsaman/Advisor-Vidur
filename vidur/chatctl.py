@@ -8,8 +8,12 @@ for that day?").
   time he named, unless he taps Skip). A Reel always waits for ✅ Approve or 🎵 Add music.
 - His settings (`change`, `undo`, `shown`): what he changes in the chat is kept in settings-chat.json next to
   vidur.yaml, so his own file and its notes stay as they are; settings.load reads it over vidur.yaml. Each change
-  keeps its old value, so "undo" brings it back. Only the settings in ALLOWED can change: never the AI models, the
-  keys, the limits of the free services, the server or anything that would post to LinkedIn without his tap.
+  keeps its old value, so "undo" brings it back. Only the settings in ALLOWED can change. Since 1.16.0 (his words,
+  9 Dec 2026: "the LinkedIn tab rule can't be changed from the chat, I don't like this rule"; "I want Vidur server to
+  control with that, the whole Vidur") that includes the AI models (each role's service and model, checked before it
+  is kept) and LinkedIn's tap rule (linkedin.needs_tap: false lets the daily post go out by itself at its time unless
+  he taps Skip; code posts it, never the AI). Never the keys, the limits of the free services or Hermes' own
+  settings: the server itself is reached with Hermes' terminal tool, one command at a time on his tap.
 - The timed jobs (`jobs`, `job`): pause, resume, run now, or move a daily job to another time, through Hermes' own
   `hermes cron` (its jobs.json is never edited by hand).
 - Vidur's own commands (`run_command`): the same `python -m vidur …` Claude runs over SSH, the safe ones, so a request
@@ -66,7 +70,20 @@ ALLOWED = (
     ("youtube_replies.max_per_day", "comment replies a day at most"),
     ("youtube_replies.delay_minutes", "how long after a comment its reply goes, like [10, 60] minutes"),
     ("linkedin.daily_time", "the time of the daily LinkedIn card"),
-    ("linkedin.when_no_work", "on a day with no new work: ask (send him a question) or skip"),
+    ("linkedin.when_no_work", "on a day with no new work: ask (send him a question) or news (a take on tech news)"),
+    ("linkedin.needs_tap", "LinkedIn's tap rule: true (the default) = the daily LinkedIn post goes out only when he "
+                           "taps Post; false = it goes out by itself linkedin.auto_minutes after its card, unless he "
+                           "taps Skip"),
+    ("linkedin.auto_minutes", "with linkedin.needs_tap false: how many minutes after the daily LinkedIn card it goes "
+                              "out by itself (5 to 180)"),
+    ("ai.writer", "the AI that writes posts, captions and drafts: {\"service\": groq, gemini or nvidia, \"model\": "
+                  "its name} (optional \"spare\": the role that answers when it can't, \"reasoning\" for groq)"),
+    ("ai.checker", "the AI that checks facts and words: {\"service\", \"model\"}"),
+    ("ai.backup", "the AI that answers when another can't: {\"service\", \"model\"}"),
+    ("ai.advisor", "the AI behind the brief's advice lines: {\"service\", \"model\"}"),
+    ("ai.meme_writer", "the AI that writes memes: {\"service\", \"model\", \"spare\"}"),
+    ("ai.meme_judge", "the AI that judges memes: {\"service\", \"model\", \"spare\"}"),
+    ("ai.meme_spare", "the AI that answers for the meme writer when it can't: {\"service\", \"model\"}"),
     ("alerts.max_items", "how many items a hot alert carries"),
     ("alerts.kinds.*", "a kind of hot alert (rising, news), on or off"),
     ("hours.sleep", "his sleep hours, when Vidur sends nothing, like \"22:00-06:00\""),
@@ -189,29 +206,69 @@ def _times_ok(dotted: str, value) -> str:
     return ""
 
 
+REASONING = ("none", "default", "low", "medium", "high")      # groq's reasoning efforts
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")
+AI_EXAMPLE = '{"service": "gemini", "model": "gemini-3.5-flash"}'
+
+
+def _ai_role(dotted: str, raw, old: dict) -> dict:
+    """His new AI for one role (ai.writer, ai.meme_judge …), checked before it is kept (1.16.0): a service Vidur has
+    keys for and a model name; "spare" (another role that answers when this one can't) and "reasoning" (groq only)
+    when he gives them. What he doesn't give is kept from the role as it is now, except the old model's reasoning.
+    Never a key or a limit. Raises ChatError."""
+    role = dotted.split(".", 1)[1]
+    value = raw
+    if isinstance(raw, str):
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            value = None
+    if not isinstance(value, dict):
+        raise ChatError(f"'{dotted}' takes the service and the model together, like {AI_EXAMPLE}.")
+    extra = sorted(set(value) - {"service", "model", "spare", "reasoning"})
+    if extra:
+        raise ChatError(f"'{dotted}' takes only service, model, spare and reasoning, not {', '.join(extra)}. Keys "
+                        "and service limits can't be set from the chat.")
+    service = str(value.get("service") or "").strip().lower()
+    if service not in settings_mod.AI_SERVICES:
+        raise ChatError(f"The service must be one of {', '.join(settings_mod.AI_SERVICES)} (the ones Vidur has keys "
+                        f"for), not '{value.get('service') or ''}'.")
+    model = str(value.get("model") or "").strip()
+    if not MODEL_NAME.fullmatch(model):
+        raise ChatError("The model needs its exact name, like gemini-3.5-flash or openai/gpt-oss-120b.")
+    new = {**(old or {}), "service": service, "model": model}
+    if "spare" in value:
+        spare = value["spare"]
+        if spare is not None and (spare not in settings_mod.AI_ROLES or spare == role):
+            raise ChatError(f"The spare must be another AI role ({', '.join(r for r in settings_mod.AI_ROLES if r != role)}), "
+                            "or null for none.")
+        new["spare"] = spare
+    reasoning = value.get("reasoning")
+    if reasoning is not None:
+        if service != "groq" or str(reasoning).lower() not in REASONING:
+            raise ChatError(f"reasoning is only for groq models: one of {', '.join(REASONING)}.")
+        new["reasoning"] = str(reasoning).lower()
+    elif (old or {}).get("reasoning") and (service, model) != (old.get("service"), old.get("model")):
+        new["reasoning"] = None                  # the old model's reasoning effort doesn't carry to another model
+    return new
+
+
 def change(settings, home, dotted: str, raw, now: int | None = None, why: str = "") -> dict:
     """Set one of his settings from the chat. Returns {"setting", "what", "old", "new"}. Raises ChatError."""
     dotted = str(dotted or "").strip().strip(".")
     what = allowed(dotted)
     if not what:
         raise ChatError(f"'{dotted}' can't be changed from the chat (only Vidur's own settings can: post and meme "
-                        "times and counts, accounts on or off, the watches, replies, alerts, his name and signature). "
-                        "The AI models, keys, service limits and the server stay as they are.")
+                        "times and counts, accounts on or off, the watches, replies, alerts, his name and signature, "
+                        "the AI models, LinkedIn's tap rule). Keys, service limits and Hermes' own settings stay as "
+                        "they are; the server itself is reached with the terminal tool, one command at a time on his "
+                        "tap.")
     data = settings.data
     old = _get(data, dotted, _GONE)
-    if isinstance(old, dict):
-        raise ChatError(f"'{dotted}' is a group of settings: name the one inside it to change "
-                        f"({', '.join(sorted(old)[:12])}).")
-    new = _value(raw, None if old is _GONE else old)
-    if dotted.endswith(".times") and isinstance(new, list):
-        new = sorted({str(x).strip().zfill(5) for x in new})
-    bad = _times_ok(dotted, new)
-    if bad:
-        raise ChatError(f"That can't be set: {bad}.")
-    if old is not _GONE and old is not None and not isinstance(new, type(old)) and not (
-            isinstance(old, (int, float)) and isinstance(new, (int, float)) and not isinstance(new, bool)):
-        raise ChatError(f"'{dotted}' takes {type(old).__name__} values (it is {json.dumps(old, ensure_ascii=False)} "
-                        f"now), not {json.dumps(new, ensure_ascii=False)}.")
+    if dotted.startswith("ai."):
+        new = _ai_role(dotted, raw, old if isinstance(old, dict) else {})
+    else:
+        new = _plain_value(dotted, raw, old)
     over = read_overlay(home)
     values = dict(over.get("values") or {})
     values[dotted] = new
@@ -225,6 +282,24 @@ def change(settings, home, dotted: str, raw, now: int | None = None, why: str = 
                     "at": int(now or time.time()), "why": str(why or "")[:200]})
     _write_overlay(home, {"values": values, "history": history[-HISTORY:]})
     return {"setting": dotted, "what": what, "old": None if old is _GONE else old, "new": new}
+
+
+def _plain_value(dotted: str, raw, old):
+    """His value for a setting that is one value (a time, a list, a number, on or off), in the old one's type."""
+    if isinstance(old, dict):
+        raise ChatError(f"'{dotted}' is a group of settings: name the one inside it to change "
+                        f"({', '.join(sorted(old)[:12])}).")
+    new = _value(raw, None if old is _GONE else old)
+    if dotted.endswith(".times") and isinstance(new, list):
+        new = sorted({str(x).strip().zfill(5) for x in new})
+    bad = _times_ok(dotted, new)
+    if bad:
+        raise ChatError(f"That can't be set: {bad}.")
+    if old is not _GONE and old is not None and not isinstance(new, type(old)) and not (
+            isinstance(old, (int, float)) and isinstance(new, (int, float)) and not isinstance(new, bool)):
+        raise ChatError(f"'{dotted}' takes {type(old).__name__} values (it is {json.dumps(old, ensure_ascii=False)} "
+                        f"now), not {json.dumps(new, ensure_ascii=False)}.")
+    return new
 
 
 def undo(settings, home) -> dict:
@@ -250,6 +325,8 @@ def shown(settings, home, dotted: str = "") -> list[str]:
         v = settings.get(dotted)
         if v is None:
             return [f"There is no setting '{dotted}'."]
+        if isinstance(v, dict) and allowed(dotted):          # an AI role: its service and model, as one value
+            return [f"{dotted} = {json.dumps(v, ensure_ascii=False)[:400]}"]
         if isinstance(v, dict):
             return [f"{dotted}.{k} = {json.dumps(x, ensure_ascii=False)[:200]}" for k, x in v.items()
                     if allowed(f"{dotted}.{k}") or isinstance(x, dict)]

@@ -15,11 +15,10 @@ For each meme slot (instagram.memes.times, each next account 30 minutes later), 
    news of the day (posted as news or not: a meme is another post), today's festival or fan day (cards/
    india-calendar.yaml: a greeting in the page's own style, in the day's first meme), and relatable fan life (no news
    needed). A moment rising right now may bring the day's next meme forward (instagram.memes.hot).
-2. Two AIs each write meme options (setup, then the punchline in Roman-script Hinglish), each with its picture: a
-   classic still from the template shelf (shelf.py), a real still of the subject (TMDB, Steam, web pictures), a
-   picture made by AI for a scene with no real person (aiimage.py), or two pictures side by side. A third AI call
-   ranks them like a tough critic; code checks the lengths, that every number comes from the material, and that no AI
-   picture shows a real person.
+2. Meme engine v2 (1.16.0, memewriter.py): Gemini writes about 24 memes on the material (a template from the
+   library, a real still of the subject, or two pictures), code checks the lengths, that every number comes from the
+   material and that the template is real, and Gemini's judge shortlists 8 and compares every pair in both orders,
+   with his own rated memes and reasons in its prompt.
 3. The best one that gets its picture is drawn as a meme card (design.meme: a white band with the setup, the picture,
    the punchline last), with a short caption, the credit, hashtags and the signature. Its preview card comes
    preview_minutes before (just to see it, with Post now and Skip, like the news posts) and "vidur-publish" posts it
@@ -39,8 +38,8 @@ import zlib
 from pathlib import Path
 
 from .. import db, instagram, net, settings as settings_mod
-from . import (aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, picture, radar, reel,
-               reels, shelf)
+from . import (aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, memewriter, picture,
+               radar, reel, reels, shelf)
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
 MEME_CARD = "instagram-memes.md"   # in cards/: what the research says about memes in India
@@ -78,10 +77,12 @@ PICTURE_PROMPT = (
     'in a few words", "right": false if it plainly shows something else (a screenshot of an app or a website, a '
     'chart, a logo, a different thing or person), else true (when you cannot tell who a person is, a photo of a '
     'person is right for a person), "words": true if letters or words are written anywhere in the picture, "mark": '
-    'true if a stock-photo watermark or another page\'s logo or handle is on it}}')
+    'true if a stock-photo watermark or another page\'s logo or handle is on it, "ui": true if a screenshot\'s '
+    'buttons are on it (a close ×, a play button, a progress or scroll bar, a phone\'s status bar)}}')
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2B55]")
 QUOTED = re.compile(r'["\u201c\u201d][^"\u201c\u201d]{1,60}["\u201c\u201d]')
+MULTI_FRAME = ("choice", "compare", "levels", "then-now", "comic")   # template structures with two or more frames
 STILL_WORDS = 5                   # a still's subject is a name: longer is a scene, which is an AI picture's
 CHECKS_EACH = 3                   # pictures the check looks at for one still before the option is given up
 
@@ -509,14 +510,14 @@ def _seen_as(conn, o: dict) -> str:
 
 def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: str = "",
           media: str = "still") -> tuple[list, list]:
-    """The joke engine (1.14.0, jokes.py): premises with a flip, the map's templates for each, finished memes from
-    two writers, code's checks, a reader's yes/no checks, and the jury against his rated memes. Returns (the options
-    that beat the bar, best first; every option with what happened to it)."""
+    """Meme engine v2 (1.16.0, memewriter.py; his yes, 9 Dec 2026 night): the strong writer writes many memes on the
+    material, code checks each, the judge shortlists and then compares every pair in both orders, with his own rated
+    memes and reasons in its prompt. Returns (the memes that passed, best first; every meme written, with its faults)."""
     name = igpost.account_name(settings, conn, slug)
     kind = mat["kind"]
-    niche, short = mat.get("niche") or NICHE[kind], SHORT[kind]
+    niche = mat.get("niche") or NICHE[kind]
     extra = ""
-    week, rules = radar.week_note(home)[:900], rules_for_memes(home, conn)[:1400]
+    week, rules = radar.week_note(home)[:900], rules_for_memes(home, conn)[:2400]
     if week:
         extra += f"\n\nTHIS WEEK IN INDIAN MEMES:\n{week}"
     if rules:
@@ -524,55 +525,50 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
     if change:
         extra += f"\n\nHIS CHANGE FOR THIS MEME (do what he says): {change}"
     if mat.get("asked"):
-        extra += (f"\n\nHE ASKED FOR A MEME ON THIS: {mat['asked']['topic']}. Every premise and every option is about "
-                  "it (material ASKED), built on the facts listed under ASKED and on what fans of the page feel about "
-                  "it. Never a meme on anything else.")
-    if not aiimage.ready(settings):
-        extra += "\n\nAI pictures are NOT available today: never choose ai."
-    listing = _listing(mat, conn, templates=False)
-    ps = jokes.premises(settings, conn, pool, name, niche, short, listing, examples(home, 1800), extra)
-    if not ps:
-        raise igpost.SkipSlot("no AI could find meme premises")
-    conn.commit()
+        extra += (f"\n\nHE ASKED FOR A MEME ON THIS: {mat['asked']['topic']}. Every meme is about it (material "
+                  "ASKED), built on the facts listed under ASKED and on what fans of the page feel about it. Never a "
+                  "meme on anything else.")
     if media == "gif":
-        extra += ("\n\nTHIS MEME IS A REEL: use one of the offered templates (they are short moving GIFs); "
-                  "no still, no two pictures, no AI picture.")
-    jokes.offer(settings, conn, pool, kind, ps, now, media=media)
-    options = jokes.compose(settings, conn, pool, name, niche, ps, listing, examples(home, 1400), extra)
-    if not options:
-        raise igpost.SkipSlot("no AI could write memes on the premises")
+        extra += ("\n\nTHESE MEMES ARE REELS: every one uses one of the TEMPLATES above (they are short moving "
+                  "GIFs); no still, no two pictures.")
+    listing = _listing(mat, conn, templates=False)
+    templates, shown = memewriter.templates_for(conn, media, now=None if change else now,   # a change keeps its own
+                                                skip=mat.get("used_templates") or ())
+    his = his_ratings(home)
+    try:
+        options = memewriter.write(settings, pool, name, niche, listing, templates,
+                                   memewriter.donors(conn, kind, now), his, extra)
+    except memewriter.NoMemes:
+        raise igpost.SkipSlot("no AI could write memes") from None
+    conn.commit()
     facts, names = _facts(mat), _real_names(conn, mat)
     ids = {r[0] for r in conn.execute("SELECT id FROM meme_templates WHERE state != 'bad' AND harm = 0")}
+    options = memewriter.unique([memewriter.normal(conn, o) for o in options])
     for o in options:
-        if str(o.get("picture") or "").lower() == "template":
-            o["template"] = shelf.match(conn, o.get("template") or "") or o.get("template")
         o["faults"] = problems(o, facts, names, ids) + jokes.faults(conn, o)
+        if o["picture"] == "template" and shelf._id(o.get("template") or "") in ids and \
+                shelf._id(o.get("template") or "") not in shown:
+            o["faults"].append("a template the writer was not shown (no kept picture)")
         if mat.get("asked") and not on_topic(o, mat["asked"]["topic"]):
             o["faults"].append(f"not about what he asked for ({mat['asked']['topic'][:60]})")
-        if media == "gif" and (str(o.get("picture") or "").lower() != "template" or
+        if media == "gif" and (o["picture"] != "template" or
                                ((shelf.get(conn, o.get("template") or "") or {}).get("kind") or "still") != "gif"):
-            o["faults"].append("a Reel needs one of the GIF templates offered")
+            o["faults"].append("a Reel needs one of the GIF templates")
     fine = [o for o in options if not o["faults"]]
     conn.commit()
-    jokes.read(settings, conn, pool, short, fine, _seen_as)
-    fine = [o for o in fine if jokes.passes_reader(o)]
-    conn.commit()
-    ranked = jokes.jury(settings, conn, pool, name, niche, short, kind, fine, _seen_as) if fine else []
-    if not ranked and mat.get("asked") and fine:      # he asked for it: the best one goes to him, marked below the bar
-        j = [o.get("jury") or {} for o in fine]
-        if any(x.get("of") for x in j):               # jurors were counted: their places
-            need = max(x.get("of") or 0 for x in j) // 2 + 1
-            ranked = sorted([o for o in fine if (o.get("jury") or {}).get("never", 0) < need],
-                            key=lambda o: (-(o.get("jury") or {}).get("above", 0), (o.get("jury") or {}).get("mean") or 99))
-        else:          # no juror passed the anchors (9 Dec 2026: the gaming pair, 2 of 9): every juror's places
-            need = max(x.get("all") or 0 for x in j) // 2 + 1
-            ranked = sorted([o for o in fine if (o.get("jury") or {}).get("all_never", 0) < need],
-                            key=lambda o: (o.get("jury") or {}).get("all_mean") or 99)
-        for o in ranked:
-            o["below_bar"] = True
+    if not fine:
+        return [], options
+    short = memewriter.shortlist(settings, pool, his, fine)
+    ranked = memewriter.rank(settings, pool, his, short, kind)
     for o in ranked:
-        o["score"] = (o.get("jury") or {}).get("above", 0)
+        o["score"] = (o.get("beats_bar") or []).count(True)
     return ranked, options
+
+
+def his_ratings(home, most: int = 3600) -> str:
+    """His ratings of earlier memes with his reasons (the examples card's "Aman's ratings" sections, newest first):
+    the writer learns his taste from them and the judge judges as he would."""
+    return _sections(_card(home, EXAMPLES_CARD, 24000), ("aman's ratings",))[:most]
 
 
 def why_none(options: list[dict]) -> str:
@@ -582,10 +578,6 @@ def why_none(options: list[dict]) -> str:
     for o in options:
         for f in o.get("faults") or []:
             got[re.sub(r" \(.*", "", f)] += 1
-        if not o.get("faults") and o.get("seen") and o["seen"].get("got") is False:
-            got["a reader did not get the joke"] += 1
-        elif not o.get("faults") and o.get("jury") and (o["jury"].get("all_never") or 0) * 2 > (o["jury"].get("all") or 0):
-            got["most jurors would never post it"] += 1
     top = "; ".join(f"{k} ({v} of {len(options)})" for k, v in got.most_common(3))
     return f"none of the {len(options)} memes written was good enough" + (f": {top}" if top else "")
 
@@ -611,17 +603,20 @@ def problems(o: dict, facts: str, names: set[str], shelf_ids: set[str]) -> list[
     """What code finds wrong with one option ([] when it may go)."""
     out = []
     setup, punch = str(o.get("setup") or "").strip(), str(o.get("punch") or "").strip()
+    said = str(o.get("dialogue") or "").strip()
     if not setup:
         out.append("no top line")
-    if DEVANAGARI.search(f"{setup} {punch}"):
+    if DEVANAGARI.search(f"{setup} {punch} {said}"):
         out.append("words in Devanagari: his followers type Hinglish in Roman letters")   # 8 Dec 2026, third trial
     if len(setup.split()) > SETUP_MAX[0] or len(setup) > SETUP_MAX[1]:
         out.append("top line too long")
     if punch and (len(punch.split()) > PUNCH_MAX[0] or len(punch) > PUNCH_MAX[1]):
         out.append("bottom line too long")
+    if said and (len(said.split()) > PUNCH_MAX[0] + 4 or len(said) > PUNCH_MAX[1] + 24):
+        out.append("the dialogue is too long for a subtitle")
     have = set(igpost.NUMBER.findall(facts.replace(",", "")))
     year = time.gmtime().tm_year
-    for n in igpost.NUMBER.findall(f"{setup} {punch}".replace(",", "")):
+    for n in igpost.NUMBER.findall(f"{setup} {punch} {said}".replace(",", "")):
         if n not in have and not (float(n) <= SMALL_NUMBERS or year - 60 <= float(n) <= year + 2):
             out.append(f"the number {n} is not in the material")
     kind = str(o.get("picture") or "").lower()
@@ -671,7 +666,8 @@ def checked(settings, pool, home, path: str, want: str, ai_made: bool = False) -
     got = critic._see(settings, pool, home, path, PICTURE_PROMPT.format(want=want), max_out=600)
     if not isinstance(got, dict):
         return True, None
-    if got.get("right") is False or got.get("mark") is True or (ai_made and got.get("words") is True):
+    if got.get("right") is False or got.get("mark") is True or got.get("ui") is True or \
+            (ai_made and got.get("words") is True):          # "ui": A3's stray close × of the 9 Dec trial
         return False, got
     return True, got
 
@@ -688,7 +684,10 @@ def _still_of(settings, conn, home, pool, subject: str, kind: str, stem: str, no
         extra = () if where else igpost.subject_images(settings, conn, answer, now)
         found = picture.gather(settings, home, answer, {}, [], [], stem, order=list(where), avoid=avoid,
                                extra=extra, most=4)
-        for p in igpost.fresh(settings, conn, home, found, subject, now):
+        fresh = igpost.fresh(settings, conn, home, found, subject, now)
+        fresh = sorted(fresh, key=lambda p: -_area(p.get("path")))      # the sharpest first (his word, 9 Dec 2026:
+        fresh = [p for p in fresh if _area(p.get("path")) >= SMALLEST ** 2] or fresh[:1]   # "higher picture quality")
+        for p in fresh:
             if looked >= CHECKS_EACH:
                 return None
             looked += 1
@@ -696,6 +695,55 @@ def _still_of(settings, conn, home, pool, subject: str, kind: str, stem: str, no
             if ok:
                 return {**p, "subject": subject, "check": got}
     return None
+
+
+SMALLEST = 480                    # a still under this many pixels on its short side is soft on a 1080 card
+
+
+def pixels(path) -> tuple[int, int]:
+    """A JPEG's, PNG's, GIF's or WebP's width and height, read from its first bytes (Hermes' Python has no Pillow);
+    (0, 0) when unknown."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64 * 1024)
+    except (OSError, TypeError):
+        return 0, 0
+    if head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) >= 24:
+        return struct.unpack(">II", head[16:24])
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return struct.unpack("<HH", head[6:10])
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        kind = head[12:16]
+        if kind == b"VP8 " and len(head) >= 30:
+            w, h = struct.unpack("<HH", head[26:30])
+            return w & 0x3FFF, h & 0x3FFF
+        if kind == b"VP8L" and len(head) >= 25:
+            b = head[21:25]
+            return 1 + (((b[1] & 0x3F) << 8) | b[0]), 1 + (((b[3] & 0xF) << 10) | (b[2] << 2) | ((b[1] & 0xC0) >> 6))
+        if kind == b"VP8X" and len(head) >= 30:
+            return 1 + int.from_bytes(head[24:27], "little"), 1 + int.from_bytes(head[27:30], "little")
+    if head[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(head):
+            if head[i] != 0xFF:
+                i += 1
+                continue
+            marker = head[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                h, w = struct.unpack(">HH", head[i + 5:i + 9])
+                return w, h
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            i += 2 + struct.unpack(">H", head[i + 2:i + 4])[0]
+    return 0, 0
+
+
+def _area(path) -> int:
+    """How big the picture is (its short side squared, so a thin strip never wins)."""
+    w, h = pixels(path)
+    return min(w, h) ** 2
 
 
 def _one(settings, conn, home, pool, how: str, stem: str, now: int) -> dict | None:
@@ -809,6 +857,8 @@ def layout_of(o: dict, pics: list[dict]) -> str:
         return "stacked" if want == "stacked" else "side-by-side"
     if pics and pics[0].get("spots") and [x for x in o.get("labels") or [] if str(x).strip()]:
         return "spots"                                   # the template's own text boxes carry the words
+    if pics and str(o.get("dialogue") or "").strip():
+        return "subtitle"          # his rule, 9 Dec 2026: "for dialogue, always put the dialogue on the photo"
     if want == "spots":
         return "band-top"
     if want == "labels" and not [x for x in o.get("labels") or [] if str(x).strip()]:
@@ -859,10 +909,15 @@ def draw(settings, conn, home, pool, slug: str, o: dict, pics: list[dict], stem:
     found = igpost._faces_of(settings, pool, home, cache, first) if first and layout not in ("one-liner", "spots") \
         else None
     labels = [p.get("label") or "" for p in pics] if len(pics) >= 2 else [str(x) for x in o.get("labels") or []]
+    setup, punch = o.get("setup"), o.get("punch")
+    if layout == "subtitle" and str(o.get("dialogue") or "").strip():   # the band says what nobody says, the picture
+        setup, punch = " ".join(x for x in (setup, punch) if x), o["dialogue"]     # carries the line that is said
     spec = {"kit": 2, "slide": "meme", "layout": layout, "band": band_of(side(cfg), o, stem),
-            "setup": o.get("setup"), "punch": o.get("punch"), "hi": o.get("highlight") or [], "labels": labels,
+            "setup": setup, "punch": punch, "hi": o.get("highlight") or [], "labels": labels,
             "photo": first["path"] if first and layout != "one-liner" else None,
             "spots": (first or {}).get("spots") if layout == "spots" else None,
+            "frames": 2 if ((shelf.get(conn, (first or {}).get("template") or "") or {}).get("structure") in
+                            MULTI_FRAME) else 1,
             "faces": (found or {}).get("faces") or [], "subject": (found or {}).get("subject"),
             "name": page_name(settings, conn, slug), "mark": card.mark_of(settings, home),
             "palette": {"accent": cols.get("accent") or "#FFB020", "base": cols.get("bg") or "#0E1018"},
@@ -873,7 +928,8 @@ def draw(settings, conn, home, pool, slug: str, o: dict, pics: list[dict], stem:
     image = card.helper(settings, spec)
     measure = _measure(image)
     if image and layout in ("on-picture", "subtitle") and measure.get("faces_covered"):
-        again = card.helper(settings, {**spec, "layout": "band-top"})      # the words up in a band, off the faces
+        again = card.helper(settings, {**spec, "strip": True} if layout == "subtitle" else    # a line said stays on
+                            {**spec, "layout": "band-top"})       # the picture, in a strip under it (10 Dec 2026)
         if again:
             image, measure = again, _measure(again)
     return image, measure
@@ -899,12 +955,14 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     library.sync(conn, home, now)
     avoid, seen = (trial or {}).get("avoid", set()), (trial or {}).get("seen", [])
     mat = material(settings, conn, home, slug, cfg, now, hot_key, avoid=avoid, seen=seen)
+    mat["used_templates"] = set((trial or {}).get("templates") or ())    # live: each template's last_used
     if topic:
         mat = only_asked(mat, asked(settings, conn, topic, now))
     conn.commit()        # before each long AI or picture step: other jobs must not wait on this one (8 Dec: locked)
     ranked, options = think(settings, conn, home, pool, slug, mat, now, change)
     if trial is not None:           # what was turned down and why, for the review of a trial
-        trial["last"] = [{"top": x.get("setup"), "bottom": x.get("punch"), "labels": x.get("labels"),
+        trial["last"] = [{"top": x.get("setup"), "bottom": x.get("punch"), "dialogue": x.get("dialogue"),
+                          "labels": x.get("labels"), "beats_bar": x.get("beats_bar"), "wins": x.get("wins"),
                           "picture": x.get("picture"), "template": x.get("template"), "subject": x.get("subject"),
                           "ai": x.get("ai_picture"), "flip": x.get("flip"), "premise": (x.get("premise") or {}).get(
                               "situation"), "offered": x.get("offered"), "faults": x.get("faults"),
@@ -951,17 +1009,21 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
         if key:
             avoid.add(key)
         seen.append(f"{o.get('setup')} / {o.get('punch')}")
+        trial.setdefault("templates", set()).update(p["template"] for p in pics if p.get("template"))
         return {"image": image, "account": slug, "material": what, "from": (item or {}).get("page") or "",
+                "beats_bar": o.get("beats_bar"), "wins": o.get("wins"), "layout": measure.get("look"),
                 "idea": {k: (item or {}).get(k) for k in ("joke", "words", "picture", "likes", "ratio", "key")}
                 if what == "proven" else (item or {}).get("title"),
-                "meme": {**{k: o.get(k) for k in ("setup", "punch", "labels", "flip", "joke", "needs", "picture",
+                "meme": {**{k: o.get(k) for k in ("setup", "punch", "dialogue", "labels", "flip", "joke", "needs", "picture",
                                                   "template", "subject", "subject_kind", "ai_picture", "panels",
                                                   "caption", "jury", "seen", "look", "offered", "by", "below_bar")},
                          "premise": (o.get("premise") or {}).get("situation")},
                 "checks": [p.get("check") for p in pics],
                 "others": [{"top": x.get("setup"), "bottom": x.get("punch"), "flip": x.get("flip"),
                             "faults": x.get("faults"), "seen": x.get("seen"), "jury": x.get("jury"),
-                            "material": x.get("material"), "by": x.get("by")} for x in options if x is not o]}
+                            "material": x.get("material"), "by": x.get("by"), "dialogue": x.get("dialogue"),
+                            "template": x.get("template"), "labels": x.get("labels"), "wins": x.get("wins"),
+                            "beats_bar": x.get("beats_bar")} for x in options if x is not o]}
     signature = settings_mod.signature(settings)
     text = _caption(o, _credit(o, pics, item if what == "news" else None), cfg, signature)
     try:
@@ -977,9 +1039,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     credit = ", ".join(p.get("credit") or p.get("by") or "" for p in pics if p.get("credit") or p.get("by"))
     still = next((p for p in pics if not p.get("template") and not p.get("ai")), None)
     copies, prints = igpost._keep_copies(settings, home, stem, still, None) if still else ([], [])
-    made = {"meme": {k: o.get(k) for k in ("setup", "punch", "highlight", "picture", "template", "subject",
+    made = {"meme": {k: o.get(k) for k in ("setup", "punch", "dialogue", "highlight", "picture", "template", "subject",
                                            "subject_kind", "ai_picture", "panels", "caption", "hashtags", "material",
-                                           "flip", "jury", "by", "below_bar")},
+                                           "flip", "jury", "by", "below_bar", "beats_bar", "wins")},
             "material": {"kind": what, "title": story, "key": (item or {}).get("key") if what == "moment" else None},
             "options": [f"{x.get('setup')} / {x.get('punch')}" for x in ranked[:5]],
             "answer": {"subject": (still or {}).get("subject") or ""},
@@ -1242,9 +1304,9 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                 Path(r["image"]).replace(dest)
                 r["image"] = str(dest)
                 made.append(r)
-                lines.append(f"✓ {slug} {k + 1}: {r['meme']['setup']} / {r['meme']['punch'] or '-'} "
-                             f"(jury {(r['meme']['jury'] or {}).get('above')}/{(r['meme']['jury'] or {}).get('of')} "
-                             f"above the bar, from {r['material']})")
+                said = f" | said: {r['meme']['dialogue']}" if r["meme"].get("dialogue") else ""
+                lines.append(f"✓ {slug} {k + 1}: {r['meme']['setup']} / {r['meme']['punch'] or '-'}{said} "
+                             f"(above his rated meme {r.get('beats_bar')}, wins {r.get('wins')}, from {r['material']})")
                 print(lines[-1], flush=True)
                 (folder / "trial.json").write_text(json.dumps(made, ensure_ascii=False, indent=1, default=list))
         return f"Trial in {folder}:\n" + "\n".join(lines)

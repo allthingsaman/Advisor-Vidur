@@ -2,6 +2,13 @@
 linkedin.daily_time (never before 19:00) the timed job "vidur-social" writes one draft and sends its card, with its
 picture, 📤 Post (one tap) and ✖ Skip. Nothing is posted without that tap, as LinkedIn's rules want.
 
+His tap rule can change (1.16.0, his word, 9 Dec 2026: "the LinkedIn tab rule can't be changed from the chat, I don't
+like this rule"): with linkedin.needs_tap false (he sets it in the chat, vidur_settings), the card says the post goes
+out by itself linkedin.auto_minutes after it (60 by default) unless he taps Skip, and the timed job "vidur-publish"
+posts it then, the way an Instagram post goes out after its preview card: the draft counts as seen and is timed, and
+it goes out exactly as shown. Code posts it; the AI still has no publish tool. A draft with a [gap?] for him still
+waits for his tap, because the gap is his to answer. Drafts he asks for (/linkedin, the chat) always wait for his tap.
+
 What it is written from: the new work in the work log (his own projects' git history, sent from the laptop at 18:30;
 company work is never in it), the lines not used by an earlier daily card. On a day with no new work (his word, 6 Dec
 2026: "you could ask me for the idea like what to post today"), linkedin.when_no_work says what happens: "ask" (the
@@ -28,6 +35,17 @@ ASK = ("No new work in your projects today, so nothing of yours to write about f
        "a picture for your OK. Nothing goes out without your tap.")
 TECH_NOTE = ("Tech news of the day, for a professional take (what it means for people who build software; never say "
              "he built or used it): ")
+
+
+def needs_tap(settings) -> bool:
+    """LinkedIn's tap rule (linkedin.needs_tap): True unless he switched it off in the chat."""
+    return settings.get("linkedin.needs_tap") is not False
+
+
+def auto_minutes(settings) -> int:
+    """With the tap rule off: minutes from the card to the post (linkedin.auto_minutes, 5 to 180; 60 by default)."""
+    v = settings.get("linkedin.auto_minutes")
+    return v if isinstance(v, int) and not isinstance(v, bool) and 5 <= v <= 180 else 60
 
 
 def time_of(settings) -> tuple[int, int] | None:
@@ -110,8 +128,21 @@ def run(settings, conn, pool, home, now: int | None = None, deliver=None) -> lis
         return [f"Vidur · no LinkedIn draft today: {e}."]
     if got["kind"] == "ask":
         return [ASK]                     # no buttons: the timed job prints it, Hermes sends it to his chat
+    head = "One tap on Post sends it."
+    if not needs_tap(settings):          # his tap rule is off: it goes out by itself at its time unless he taps Skip
+        if drafts.gaps(drafts.get(conn, got["id"])["text"]):
+            head = ("One tap on Post sends it. It has a gap for you to answer, so this one waits for your tap even "
+                    "though your LinkedIn tap rule is off.")
+        else:
+            at = now + auto_minutes(settings) * 60
+            drafts.mark_shown(conn, got["id"], now)          # the card right below shows it whole
+            conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (at, got["id"]))
+            conn.commit()
+            when = dt.datetime.fromtimestamp(at, settings.tz).strftime("%I:%M %p").lstrip("0")
+            head = (f"It goes out by itself at {when} (in {auto_minutes(settings)} minutes) unless you tap Skip. "
+                    "Post now sends it at once.")
     c = buttons.draft_card(settings, conn, home, got["id"])
     why = "from today's work" if got["kind"] == "work" else "no new work today, so a take on today's tech news"
-    c.text = f"Your LinkedIn post for today ({why}). One tap on Post sends it.\n\n" + c.text
+    c.text = f"Your LinkedIn post for today ({why}). {head}\n\n" + c.text
     out = deliver(settings, c)
     return [out] if out else []

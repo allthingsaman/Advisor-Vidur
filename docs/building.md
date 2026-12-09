@@ -1365,6 +1365,172 @@ page can't change a setting, run a job or make a post):
   the meme engine's open problem, and the gaming jury rarely passes its anchors (2 of 9 jurors; films 5 of 8).
 - Tests: 892 pass.
 
+### 3.23 Version 1.16.0 (9 Dec 2026): meme engine v2, keys one after another, Reel music, the server from the chat
+
+He rated the 9 Dec laptop trial (built the v2 way) 3 to 7 out of 10 (A1 7, A2 5, A3 3, A4 3-4, G1 4 as drawn, G2 6,
+G3 6, G4 6-7) and said "all 8 of them are decent and postable … we can post them and see what response we are
+getting". His words that night: "for dialogue, always put the dialogue on the photo"; "the photo should cover the whole
+row" (no blank space beside it); "higher picture quality"; a joke must pinch many people ("not so much kind of people do
+these kind of things"); names everyone knows; "with humor, they should also follow the trend". The research behind v2:
+`private/reports/Stronger meme writers and judges.md` (the Groq writers scored 1.9 and 2.8 out of 10 in a blind review,
+Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.accounts.<slug>.on`).
+
+- **Meme engine v2** (`vidur/publish/memewriter.py`, called by `memes.think`): one strong writer writes many memes,
+  code checks them, a judge compares them two at a time.
+  1. `write`: 2 calls to `ai.meme_writer` (Gemini `gemini-4-hydrogen`, spare `ai.meme_spare`, NVIDIA
+     `nemotron-3-ultra`), 12 memes each, from the day's material (moments first: at least half on what India talks
+     about now), the 110 best-known templates in India with a kept picture (`templates_for`), up to 8 real memes that
+     beat their page's usual 8 times or more in the last month (`donors`, the shape only) and his own ratings with his
+     reasons (`memes.his_ratings`, the "Aman's ratings" sections of `cards/meme-examples.md`).
+     The writer's rules: about the viewer and his friends, pinch many people, ride the trend, a turn with the laugh word
+     last, the picture carries the feeling, a line a character says goes in `dialogue` (drawn ON the picture), labels
+     for who is who, names everyone knows, no made-up facts, Roman Hinglish, never mock a religion, caste or community.
+     Who says it to whom must make sense: a template's card says who speaks the line to whom (`who`, listed as
+     "said by"), the setup names the situation or who the speaker stands for, never the people the line is about,
+     and the judge marks down a meme that fails it (trial 3's fresh reviewer: "Indian tech companies:" above Bhushan's
+     line to Binod, and "Main" on the trade offer's dealer).
+     A template with text spots is listed with what goes in each spot, in box order (from its card's `slots`), and
+     all its words go in those spots; a template used in the last 3 days rests (`REST_DAYS`, its `last_used`;
+     a change he asks for keeps its own). Both found in the laptop trial: told only "4 text spots", the writer put
+     "Me in my 20s" under Buff Doge and names in Batman's speech bubbles, and two memes used the same template.
+  2. Code: `memewriter.normal` (one shape for every answer), `unique` (the same meme from both calls once),
+     `memes.problems` and `jokes.faults` (length, Devanagari, numbers not in the material, a template the writer was not
+     shown, off his topic when he asked for one, a dialogue on a template with text spots that none of its spots
+     holds, a stage direction like "*kicks him*" in a text spot).
+  3. `shortlist`: `ai.meme_judge` (Gemini `gemini-3.5-flash`, spare the writer) picks 8.
+  4. `pairwise`: every pair of the 8 in both orders (a judge prefers whichever it reads first; asking twice cancels
+     that), 30 pairs a call, beside his rated meme (`BAR`, one per page). `rank`: most wins first; `beats_bar` says how
+     often a meme beat his rated meme. The bar only orders the list, never stops a meme (he rated memes under it 6-7).
+  The other checks of 1.13.0 to 1.15.0 stay (the drawn meme's last look, the critic, the picture checks).
+- **Drawing** (`vidur/publish/memecard.py`):
+  - A `dialogue` is drawn at the bottom centre of the picture like a film subtitle; the setup stays in the band
+    (layout `subtitle`).
+  - The card's height follows the picture (566 to 1,350 px tall, 1,080 wide), so a wide still fills its row and no
+    band is left empty.
+  - Blank edges (flat black or white bars, a template's empty text side) are trimmed before drawing (`blank_box`,
+    `trimmed`), and the faces move with the crop.
+  - A picture of two frames (a comic, then and now) is shown whole over a blurred copy of itself (`has_frames`,
+    `backdrop`), never cut.
+  - On frames one above the other (Thanos, then Iron Man), the line said sits at the foot of the first frame, where
+    its speaker is (`frame_split`: a thin line right across, or a sharp change right across, since a 1-pixel line
+    is lost when the picture is made small); such a picture is always shown whole (Jethalal's reaction frame was cut).
+  - A blank edge may have a thin line across it (Jethalal's black half has one between its frames): up to 4% of a
+    side is allowed. The page's name gets its dark pill wherever the strip under it is a blurred photo.
+  - When the subtitle would cover a face, the line goes in a dark strip right under the picture, as a letterboxed
+    film shows it (spec `strip`), never back up to the band (trial 3: Akshay's "Zor zor se bol ke" went to the band
+    because a head sat where the subtitle goes). A lone "/" or a new line in the band's words starts a new line.
+  - Dark stills are lifted (`lift`); an enlarged picture is sharpened. Stills under 480 px on the short side are
+    dropped when a bigger one exists (`memes.pixels`, `SMALLEST`); a picture of a screen (`ui`) is refused.
+- **Keys one after another** (his word: "use all the keys in rotation, but don't use the one with higher limit. Only
+  use the second one if one fully fails or fully like exhaust"): `KeyPool.pick` takes the first usable key: the main
+  key (a name with no number) first, then `_1`, `_2` … Only a key that rests (its limit hit, refused) hands the call to
+  the next. A 429 that says "per day" rests the key until the service's next day. A busy reply or a dropped connection
+  waits 4, then 12 seconds before the next try (`ai.BUSY_PAUSE`).
+- **Long answers get a long wait** (`ai.waited`): a call's time limit follows its answer's size, 60 seconds for a
+  short one up to 300 for 15,000 tokens or more (until then every Gemini call had 60 seconds, and the meme writer timed
+  out every time on the laptop trial). Two timeouts in a row hand the call to the spare model. When every key of a
+  service rests for under 75 seconds (a per-minute limit), the call waits once for the first instead of going to
+  the spare (`KeyPool.soonest`, `ai.SHORT_REST`).
+- **The AI roles** are `settings.AI_ROLES` (writer, checker, backup, advisor, meme_writer, meme_judge, meme_spare);
+  each may name its `spare`, another role.
+- **Music on every Reel** (`vidur/publish/music.py`, `reels.py`, `reel.py`, `instagram.audio`; his words: "by default
+  choose any music to put on according to the vibe, and if I like your taste I will just post it, and if I don't …
+  give you a YouTube link, then from a library you download the YouTube audio, then put that part which I want in
+  that reel"; setting `instagram.reels.music.on`, default true):
+  - **The default song** (`music.pick`): Instagram's own list of about 25 tracks trending in India (`ig_audio`, read at
+    most every 6 hours per account; on 9 Dec it held 12 Indian songs, mostly Bhojpuri, Haryanvi and Punjabi, and 13
+    stock tracks). `ai.meme_judge` picks the one that fits the Reel from what it knows of each song (it can't hear
+    them; stock tracks are marked so their titles are not taken for their mood). Never a song used on that account in
+    the last 3 days, and never a devotional song (`music.DEVOTIONAL`, read in the title by code too: the list held a
+    Krishna bhajan). Laptop test with Gemini 3.5 Flash on the real list, 5 Reels twice each: an upbeat Punjabi hit for
+    box-office news, an energetic one for gaming news, neutral stock music under a dialogue meme; the first prompt
+    picked songs for their titles' words, the second does not.
+  - **The card**: the song's name and a link to hear it, and four buttons: ✅ Approve (Instagram puts the song on the
+    Reel, `audio_configuration`; it plays from its start; volume 70 song / 60 the clip's own sound, or 100 / 1 for a
+    silent clip), 🔁 Other song (the next best; the old card's buttons say it was replaced), 🎵 My song (how to give
+    his own), 🔇 No song (only its own sound). When no song can be found, the card is the old one (✅ Approve /
+    🎵 Add music). When Instagram refuses the song, nothing is posted: the Reel waits again and he hears why, with
+    🔇 No song and 🎵 My song as the ways out.
+  - **His own song** (chat tool `vidur_reel_music`, only on his turn, a link only from his own message): a song name
+    Instagram has is put on by Instagram (with his seconds, its file is mixed in instead); a song file he sent in the
+    chat is mixed in at once; a YouTube link (or a name Instagram doesn't have) waits for his laptop, because YouTube
+    answers the server "Sign in to confirm you're not a bot" and Vidur doesn't get around that. The laptop's
+    `scripts/music.sh` (a timer of his own user every 2 minutes: `install`, `status`, `remove`, `now`) asks the server
+    for waiting songs (`music todo`), downloads only his part with ClipKaro's yt-dlp (the first 60 seconds when he gave
+    no times), copies it to `~/.hermes/vidur/music/in/` and calls `music done`. When the laptop has not asked for 10
+    minutes, the reply says so. The mix (`reel.music_video`): his part (90 seconds at most), the video looped or cut to
+    fit, the clip's sound at 60% under it, a 1-second fade, 1080x1920; the card comes again and ✅ Approve posts that
+    video. "none" and "steps" work too.
+  - DB layout 34: `reels.music`, `reels.original` (its own video, kept for 🔇 No song), `reels.message_id`; table
+    `music_asks`.
+  - Not yet tried against the real API: posting a Reel with `audio_configuration` and what a refusal looks like. The
+    first Reel he approves is the test (a refusal is never silent: he hears it and the Reel waits).
+- **The server from the chat, each command on his tap** (his words: "I want Vidur server to control with that, the
+  whole Vidur"; "full server control from Telegram, then each command run only when I tap"):
+  - `scripts/hermes-control.sh` (run once from the laptop; `--dry-run` shows the change) gives his Telegram chat
+    Hermes' `terminal` and `file` tools and sets Hermes' approvals: `mode: manual`, `timeout: 300`, `approvers`: his
+    Telegram id only, and 138 `deny` rules (root, the Oracle account, keys, Hermes' code, stopping Hermes…). It edits
+    only those lines of `~/.hermes/config.yaml`, keeps a copy as `config.yaml.before-1.16.0`, checks the result with
+    `hermes config get` and puts the old file back if anything differs. Hermes' timed jobs run Vidur's scripts
+    directly, so the deny rules never touch them.
+  - **The guard** (`plugin/__init__.py`, `guard`, Hermes' `pre_tool_call`): the six hand tools (terminal,
+    process_manage, read_file, write_file, patch, search_files) run only on his own turn, in the session his message
+    came in, and only through Hermes' card (Allow Once / Session / Always / Deny; no answer in 5 minutes = no). The
+    card shows the whole command in plain words ("Vidur asks to run this on the server: df -h /"); a command too long
+    to show whole is refused. Blocked even with his tap: root, the Oracle account and its metadata address, keys and
+    the files that hold them (and `~/.hermes/config.yaml`), wide reads of the home folder, writing Hermes' or Vidur's
+    code, scripts, timed jobs or shell start-up files, stopping or restarting Hermes, reboot, deleting the home folder
+    or `~/.hermes`, hidden code (a pipe into a shell, eval, base64), posting by hand to LinkedIn, Instagram, Telegram
+    or Gmail. Always blocked: execute_code, send_message, delegate_task, image_generate, computer_use, browser tools.
+    Any error in the guard blocks the call; the log never holds the command.
+  - **A fresh security review** (it saw only the guard's code) found 11 ways around the first guard: a call with no
+    session id, Hermes tool names it didn't know, an "Always" tap reused for another command, `{a,b}` lists, `$( )`
+    and backticks, inline code (`python -c`, `bash -c`, `sed e`, `git -c`), other programs' `/proc` files, key dumps
+    (`ps e`, `xargs -a`, a `<` redirect, `%ENV`), a file card cut short, `cd` into a wildcard, links, and local ports
+    written another way, plus hidden characters and new lines that make the card show less than runs. Each is now a
+    test that must block (`TheServersHands`, 47 tests at the time). What the guard does since:
+    - A call runs only when its session and turn are his message's and the platform is Telegram; Hermes'
+      `post_llm_call` (its end of turn) and every timed job clear his turn.
+    - One tap allows one call: the tap's key is the tool, its arguments and the call's id.
+    - The card shows all that runs: hidden characters, `$( )`, backticks, `<( )`, here-strings, inline code in any
+      language, pagers that run commands, `{a,b}` lists and more than two new lines in a row are refused. File
+      content too long for the card is refused (write the first part, then add the rest with patch), never cut.
+    - Refused too: other programs' `/proc` files and `/dev/fd`; key hunts (`ps e`, `env`, `%ENV`, `os.environ`,
+      `process.env`, `getenv`, grep patterns for keys); a bare `cd` (Hermes keeps the folder for the next call: only
+      `( cd <folder> && <command> )`); file tools without a full path; every local address and listening port of
+      the server (read live from `/proc/net/tcp`), `nc`, `socat`, `telnet`; deleting or moving Vidur's and Hermes'
+      data (`vidur.db`, `state.db`, sessions, memories, `SOUL.md`); a fork bomb, `fallocate`, `dd` to a file;
+      installs (`pip`, `npm`, `npx`, `uv`, `pipx`); shell state that lasts (`export`, `alias`, `trap`, functions,
+      risky variable names); a script in a writable folder that he has not seen whole; git outside Vidur's and
+      Hermes' folders; programs that wait for typing (editors, REPLs, `tmux`); a kill that could reach Hermes; and
+      root in all but name: `unshare`, `nsenter`, `chroot`, containers (`docker`, `podman`, `lxc`: his user is in
+      the `lxd` group on the server) and raw D-Bus (`busctl`, `gdbus`, `dbus-send`, which could stop Hermes without
+      `systemctl`).
+    - Hermes compares `approvers` as text, so `hermes-control.sh` writes his id in quotes.
+    - Left open, outside the guard: Hermes' own `memory` tool; a Python script's contents are shown whole on the
+      card but read only by the text rules; a DNS name that points back to the server is caught only on a
+      listening port.
+  - Persona 3.1 (`private/persona.md` section 9): Vidur's own tools first, one plain line on what a command does
+    before it, full paths for the file tools and `( cd <folder> && <command> )`, where the logs are, and "Claude's work from the laptop" for updating Hermes, installing software or
+    changing code. Laptop test with Hermes' chat model (NVIDIA `nemotron-3.5-super-vl`), 12 real requests: 12 right
+    after the "where things are" line was added (before it, "the gateway's last 50 log lines" ran `ls -la`);
+    12 again after the full-path line, and every command it wrote reaches his card through the new guard.
+  - `vidur_settings` now also changes each job's AI model (`ai.<role>`: writer, checker, backup, advisor,
+    meme_writer, meme_judge, meme_spare) and LinkedIn's tap rule (his word: "the LinkedIn tab rule can't be changed
+    from the chat, I don't like this rule"): `linkedin.needs_tap` (default true) and `linkedin.auto_minutes` (60).
+    With the tap rule off, the 7 PM card says when the post goes out by itself unless he taps Skip; Vidur's code posts
+    it (`vidur-publish`), never the AI. A draft with an unanswered gap still waits for his tap.
+- **Laptop trials** (his rule: the server's models on the laptop, every output looked at by me and a fresh reviewer):
+  - Trial 2 (4 memes a page, 9 Dec night): my scores 3 to 6.5, the fresh reviewer's 2 to 6 (both: Munna's "Hum amar
+    hain" the best; old Western templates carrying evergreen jokes the weakest). Its faults became the fixes above:
+    the spots' order, the stage directions, the template rest, frames one above the other, the blank edge with a line,
+    the name's pill, and the wait for a key resting under a minute (one meme was lost to a per-minute limit).
+  - Trial 3 (Gaming Things, 3 memes, every fix in): "Dekh raha hai Binod, DSA pooch ke button ka colour badalwa rahe
+    hain" (Panchayat), the trade offer on AI code and "Zor zor se bol ke logon ko schemein bata de" (Bhagam Bhag) on
+    Discord showing "Playing Valorant" during a sick day. My scores 7, 5.5 and 6 (after the strip), the fresh
+    reviewer's 5, 4 and 6. Its drawing fault (the line in the band) became the strip; the reviewer's main point, the
+    setup not matching who speaks to whom in all three, became the "said by" rule.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

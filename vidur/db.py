@@ -376,6 +376,31 @@ MIGRATIONS = [
     """
     ALTER TABLE meme_templates ADD COLUMN spots TEXT;
     """,
+    # 34 (music on every Reel, his words, 9 Dec 2026: "by default add a music to the reel which is popular in India and
+    # trending and fit the vibe of that reel"; "give you a YouTube link … then put that part which I want in that
+    # reel"): the Reel's song (music, JSON), its own video before a song was mixed in (original), its card's message
+    # (message_id, so a card sent again retires the old one's buttons), and the songs he asked for (music_asks).
+    # music_asks.kind: link (a YouTube link) and name (a YouTube search), both downloaded by his laptop; file (a song
+    # he sent in the chat); meta (an Instagram track's own file). state: pending, done, failed, replaced, dropped.
+    """
+    ALTER TABLE reels ADD COLUMN music TEXT;
+    ALTER TABLE reels ADD COLUMN original TEXT;
+    ALTER TABLE reels ADD COLUMN message_id INTEGER;
+    CREATE TABLE music_asks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reel_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        query TEXT NOT NULL DEFAULT '',
+        title TEXT,
+        start_s REAL,
+        end_s REAL,
+        state TEXT NOT NULL DEFAULT 'pending',
+        made_at INTEGER NOT NULL,
+        done_at INTEGER,
+        error TEXT
+    );
+    CREATE INDEX music_asks_by_state ON music_asks (state, made_at);
+    """,
 ]
 
 

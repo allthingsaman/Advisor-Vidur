@@ -573,6 +573,43 @@ class LinkedInDay(Social):
         self.assertEqual(out, ["Vidur · no LinkedIn draft today: no new work in the work log today, and no tech news "
                                "list today."])
 
+    def test_with_his_tap_rule_off_the_post_goes_out_by_itself_unless_he_taps_skip(self):
+        """1.16.0, his word, 9 Dec 2026: "the LinkedIn tab rule can't be changed from the chat, I don't like this rule"."""
+        self.s.data["linkedin"]["needs_tap"] = False
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        self.day(self.at(19, 0))
+        c = self.sent[0]
+        self.assertTrue(c.text.startswith("Your LinkedIn post for today (from today's work). It goes out by itself at "
+                                          "8:00 PM (in 60 minutes) unless you tap Skip. Post now sends it at once."))
+        self.assertEqual(c.keys, [[("📤 Post #1 now", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")]])
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["state"], d["scheduled_at"]), ("scheduled", self.at(20, 0)))
+        sent = []
+        send = lambda text: sent.append(text) or {"id": "urn:li:share:9", "link": "https://lnkd/9"}   # noqa: E731
+        self.assertEqual(drafts.publish_due(self.s, self.conn, None, now=self.at(19, 59), send=send), [])
+        out = drafts.publish_due(self.s, self.conn, None, now=self.at(20, 1), send=send)
+        self.assertIn("Posted draft #1. https://lnkd/9", out[0])
+        self.assertEqual(len(sent), 1, "posted by Vidur's code at its time, once")
+
+    def test_a_skip_tap_stops_it_and_the_wait_is_his_setting(self):
+        self.s.data["linkedin"].update(needs_tap=False, auto_minutes=30)
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        self.day(self.at(19, 0))
+        self.assertIn("It goes out by itself at 7:30 PM (in 30 minutes) unless you tap Skip.", self.sent[0].text)
+        drafts.skip(self.conn, 1)
+        sent = []
+        self.assertEqual(drafts.publish_due(self.s, self.conn, None, now=self.at(20), send=sent.append), [])
+        self.assertEqual((sent, drafts.get(self.conn, 1)["state"]), ([], "skipped"))
+
+    def test_a_post_with_a_gap_still_waits_for_his_tap(self):
+        self.s.data["linkedin"]["needs_tap"] = False
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        with mock.patch.object(linkedin_day.drafts, "gaps", return_value=["what was hard?"]):
+            self.day(self.at(19, 0))
+        self.assertIn("It has a gap for you to answer, so this one waits for your tap even though your LinkedIn tap "
+                      "rule is off.", self.sent[0].text)
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "shown")
+
     def test_a_daily_time_before_7_pm_counts_as_7_pm(self):
         self.s.data["linkedin"]["daily_time"] = "17:30"
         self.assertEqual(linkedin_day.time_of(self.s), (19, 0))
@@ -591,3 +628,10 @@ class Settings(Base):
                      "instagram.posts.accounts.x.channel", "linkedin.when_no_work", "publish.channel_from"):
             self.assertIn(part, text)
         self.assertEqual(S.check(S._merge(S.DEFAULTS, {})), [], "off by default")
+
+    def test_linkedins_tap_rule_is_checked(self):
+        self.assertTrue(S.DEFAULTS["linkedin"]["needs_tap"], "his tap stays the rule until he changes it")
+        bad = " ".join(S.check(S._merge(S.DEFAULTS, {"linkedin": {"needs_tap": "no", "auto_minutes": 500}})))
+        self.assertIn("linkedin.needs_tap", bad)
+        self.assertIn("linkedin.auto_minutes", bad)
+        self.assertEqual(S.check(S._merge(S.DEFAULTS, {"linkedin": {"needs_tap": False, "auto_minutes": 30}})), [])

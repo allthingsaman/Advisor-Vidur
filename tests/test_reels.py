@@ -1,6 +1,8 @@
 """Vidur 1.14.0 (his words, 8 Dec 2026: "So yes, you can post reels on Instagram"; "before posting you will notify me, and
-without my approval you will not post that … give me a button like approve or add music"): a Reel waits in his chat
-with ✅ Approve and 🎵 Add music; no tap, no post. Also the GIF meme's video and its frame. All against a pretend
+without my approval you will not post that … give me a button like approve or add music"): a Reel waits in his chat;
+no tap, no post. Since 9 Dec 2026 (his words: music on every Reel) a Reel with a trending song gets four buttons
+(tests/test_music.py); when no song is found, as here (the pretend Instagram has no music list), the card is the one
+from before, with ✅ Approve and 🎵 Add music. Also the GIF meme's video and its frame. All against a pretend
 internet: no keys."""
 from __future__ import annotations
 
@@ -105,6 +107,17 @@ class Reels(Social):
         late = buttons.tap(self.s, self.conn, self.home, "vd:rp:1", now=SLOT + 50 * 3600)
         self.assertTrue(late.alert)
         self.assertEqual(reels.today(self.s, self.conn, "riyacooks", "meme", SLOT), 1)
+
+    def test_a_reel_with_a_song_mixed_in_lets_go_of_both_videos(self):
+        self.offer()
+        mixed = self.home / "out" / "reel-1-song-1.mp4"
+        mixed.write_bytes(b"\x00" * 20000)
+        reels.set_song(self.conn, reels.get(self.conn, 1), {"source": "file", "name": "a.mp3"}, str(mixed))
+        r = reels.get(self.conn, 1)
+        self.assertEqual((r["path"], r["original"]), (str(mixed), str(self.video)))
+        self.assertEqual(reels.tidy(self.conn, SLOT + 49 * 3600), 1)
+        self.assertFalse(self.video.exists(), "its own video goes")
+        self.assertFalse(mixed.exists(), "and the one with the song")
 
     def test_the_gif_meme_video_command(self):
         cmd, total = reel.meme_command("ffmpeg", "f.png", "c.mp4", [0, 500, 1080, 720],

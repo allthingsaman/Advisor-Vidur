@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import functools
 import json
+import re
 from pathlib import Path
 
 from . import colour, design
@@ -31,11 +32,13 @@ LAYOUTS = ("band-top", "band-bottom", "on-picture", "subtitle", "labels", "side-
            "spots")
 BANDS = ("white", "dark", "colour")
 W, H = 1080, 1350
+MIN_H = 566                    # Instagram's widest picture, 1.91:1: a card is never shorter (1.16.0)
 MARGIN = 60
 EMOJI_FONT = design.FONT_DIR / "NotoColorEmoji.ttf"      # the bitmap (CBDT) build: 109 is its only size
 EMOJI_SIZE = 109
 EMOJI_SCALE = 1.18                                        # an emoji is this much of the words' size
 TAG_LOGO, TAG_TEXT, TAG_LEFT, TAG_BOTTOM = 44, 29, 48, 40
+STRIP = (12, 12, 14)                                       # the dark strip under a picture for its subtitle
 SUBTITLE_YELLOW = (255, 226, 110)
 PUNCH = (255, 255, 255)
 HIGHLIGHT_ON_PICTURE = (255, 214, 10)
@@ -129,11 +132,18 @@ def emoji_ok() -> bool:
 
 # --- words with emoji -----------------------------------------------------------------------------------------------
 
-def words_of(text: str, hi) -> list[tuple[list, bool]]:
-    """Each word as (its runs, highlighted). Text runs are made drawable by Montserrat; highlighted neighbours join."""
+def words_of(text: str, hi, breaks: bool = False) -> list[tuple[list, bool]]:
+    """Each word as (its runs, highlighted). Text runs are made drawable by Montserrat; highlighted neighbours join.
+    With `breaks`, a lone "/" or a new line between words starts a new line (10 Dec 2026: the writer's "Wi-Fi down' /
+    Discord status" showed its slash)."""
     want = {design._norm(w) for h in hi or [] for w in str(h).split() if design._norm(w)}
     out: list = []
-    for word in str(text or "").replace("\\n", " ").split():
+    text = str(text or "").replace("\\n", "\n")
+    for word in (re.sub(r"\s*\n\s*", " / ", text) if breaks else text.replace("\n", " ")).split():
+        if breaks and word == "/":
+            if out and out[-1] != BREAK:
+                out.append(BREAK)
+            continue
         rs = [(k, design.safe(s) if k == "t" else s) for k, s in runs(word)]
         rs = [(k, s) for k, s in rs if s]
         if not rs:
@@ -320,11 +330,28 @@ def _picture(spec, key="photo", faces_key="faces"):
     return pic, full, design._boxes(spec.get(faces_key) or [], full) if pic is not None else []
 
 
-def _place(img, pic, full, faces, box, subject=None, aim=0.36, headroom=0.06):
-    """The picture cover-cropped into box (x0, y0, x1, y1) around its faces. Returns (the faces seen, in the card's
+def _place(img, pic, full, faces, box, subject=None, aim=0.36, headroom=0.06, whole=False):
+    """The picture cover-cropped into box (x0, y0, x1, y1) around its faces; with `whole` (a template of two or more
+    frames, which a crop would cut) shown whole over a blurred copy of itself when its shape differs from the box. A
+    dark picture is lifted first, and one made much bigger is sharpened. Returns (the faces seen, in the card's
     pixels; how many an edge cuts)."""
+    from PIL import Image, ImageFilter
     x0, y0, x1, y1 = box
-    got, info = design.fit(pic, full, x1 - x0, y1 - y0, faces or [], subject, headroom, aim=aim)
+    w, h = x1 - x0, y1 - y0
+    pic = lift(pic)
+    if whole and abs((pic.width / pic.height) / (w / h) - 1) > 0.06:
+        s = min(w / pic.width, h / pic.height)
+        pw, ph = round(pic.width * s), round(pic.height * s)
+        backdrop(img, pic, box)
+        got = pic.resize((pw, ph), Image.LANCZOS)
+        if s > 1.3:
+            got = got.filter(ImageFilter.UnsharpMask(2, 110, 2))
+        px, py = x0 + (w - pw) // 2, y0 + (h - ph) // 2
+        img.paste(design.grade(got), (px, py))
+        return [], 0
+    got, info = design.fit(pic, full, w, h, faces or [], subject, headroom, aim=aim)
+    if max(w / pic.width, h / pic.height) > 1.3:
+        got = got.filter(ImageFilter.UnsharpMask(2, 110, 2))
     img.paste(design.grade(got), (x0, y0))
     return [[b[0] + x0, b[1] + y0, b[2] + x0, b[3] + y0] for b in info["keep"]], info["cut"]
 
@@ -354,6 +381,179 @@ def _covered(box, faces) -> int:
     return sum(1 for f in faces if design._overlap(box, f, 6))
 
 
+# --- the picture made ready (1.16.0, his words, 9 Dec 2026) -----------------------------------------------------------
+# "the photo should cover the whole row. Like, I can see blank spaces on the right side"; "for G2 we could use higher
+# picture quality"; the trial's own faults: a template's blank text area drawn as part of the picture, a two-frame
+# template cut through its second frame, big empty bands around a wide picture, dark and soft stills.
+
+def blank_box(pic) -> tuple[int, int, int, int] | None:
+    """The picture without its blank edges (a template's empty black or white text area, a film's letterbox bars): the
+    box (left, top, right, bottom) to keep, or None when no edge is blank. Only edges of nearly one colour, black or
+    white, at least 4% of the side; at least 40% of each side is always kept."""
+    g = pic.convert("L")
+    sw = 240
+    sh = max(8, round(sw * g.height / max(1, g.width)))
+    small = g.resize((sw, sh))
+    px = small.load()
+
+    def flat(vals) -> bool:
+        # nearly all of one colour, black or white; a thin line across it (Jethalal's black text side has a line
+        # between its two frames, 9 Dec 2026) is at most 4% of the side
+        vals = sorted(vals)
+        k = max(1, round(len(vals) * 0.04))
+        core = vals[k:-k] if len(vals) > 2 * k + 2 else vals
+        mean = sum(core) / len(core)
+        return core[-1] - core[0] <= 22 and (mean < 28 or mean > 232)
+    cols = [flat([px[x, y] for y in range(sh)]) for x in range(sw)]
+    rows = [flat([px[x, y] for x in range(sw)]) for y in range(sh)]
+    l, r, t, b = 0, sw, 0, sh
+    while l < sw and cols[l]:
+        l += 1
+    while r > l and cols[r - 1]:
+        r -= 1
+    while t < sh and rows[t]:
+        t += 1
+    while b > t and rows[b - 1]:
+        b -= 1
+    l, r = (l if l >= 0.04 * sw else 0), (r if sw - r >= 0.04 * sw else sw)
+    t, b = (t if t >= 0.04 * sh else 0), (b if sh - b >= 0.04 * sh else sh)
+    if (l, t, r, b) == (0, 0, sw, sh) or r - l < 0.4 * sw or b - t < 0.4 * sh:
+        return None
+    fx, fy = g.width / sw, g.height / sh
+    return round(l * fx), round(t * fy), round(r * fx), round(b * fy)
+
+
+def trimmed(spec: dict, key: str = "photo", faces_key: str = "faces") -> dict:
+    """The spec with the picture's blank edges cut away (blank_box), as a copy next to the card, and its faces moved to
+    the copy. Never for a template drawn whole with its text spots (their places are measured on the whole picture)."""
+    from PIL import Image
+    path = spec.get(key)
+    if not path or spec.get("layout") == "spots":
+        return spec
+    try:
+        with Image.open(path) as p:
+            pic = p.convert("RGB")
+    except (OSError, ValueError):
+        return spec
+    box = blank_box(pic)
+    if not box:
+        return spec
+    l, t, r, b = box
+    out = str(Path(spec["out"]).with_name(Path(spec["out"]).stem + f"-{key}.jpg"))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    pic.crop(box).save(out, "JPEG", quality=95)
+    w0, h0, w1, h1 = pic.width, pic.height, r - l, b - t
+    moved = []
+    for f in spec.get(faces_key) or []:
+        if len(f) != 4:
+            continue
+        x0, y0, x1, y1 = ((f[0] * w0 - l) / w1, (f[1] * h0 - t) / h1, (f[2] * w0 - l) / w1, (f[3] * h0 - t) / h1)
+        if x1 > 0 and y1 > 0 and x0 < 1 and y0 < 1:
+            moved.append([max(0.0, x0), max(0.0, y0), min(1.0, x1), min(1.0, y1)])
+    return {**spec, key: out, faces_key: moved}
+
+
+def has_frames(pic) -> bool:
+    """Whether the picture is two or more frames: a thin line of one colour right across it, away from its edges, with
+    picture on both sides (a plain wall is not a line). A crop would cut a frame (A2 of the 9 Dec trial), so such a
+    picture is shown whole."""
+    rows, cols = _dividers(pic)
+    return rows is not None or cols is not None
+
+
+def frame_split(pic) -> float | None:
+    """Where the first frame of a picture of frames stacked one above the other ends, as a share of its height, else
+    None: a thin line of one colour right across it, or a sharp change right across it (a 1-pixel line is lost when
+    the picture is made small: Thanos and Iron Man in "I am inevitable", 9 Dec 2026). Tried on the 24 Indian shelf
+    stills, it found only the two that are frames. Then a change across part of it, in the middle, far sharper than any
+    other row (10 Dec 2026: Panchayat's two frames of the same wall, "Dekh raha hai Binod"; on the 215 library stills it
+    found only frames: Binod, Anakin and Padme, Hannibal, Drake, the math lady and a four-panel comic)."""
+    line = _dividers(pic)[0]
+    if line is not None:
+        return line
+    g = pic.convert("L")
+    sw = 200
+    sh = max(8, min(600, round(g.height * sw / max(1, g.width) * 2)))
+    px = g.resize((sw, sh)).load()
+    best = None
+    for y in range(int(sh * 0.2), int(sh * 0.8)):
+        jump = sum(1 for x in range(sw) if abs(px[x, min(sh - 1, y + 1)] - px[x, max(0, y - 1)]) > 25)
+        if jump >= 0.8 * sw and (best is None or jump > best[1]):
+            best = (y / sh, jump)
+    if best:
+        return best[0]
+    rgb = pic.convert("RGB").resize((sw, sh)).load()
+    jumps = {y: sum(1 for x in range(sw) if max(abs(a - b) for a, b in zip(rgb[x, min(sh - 1, y + 1)],
+                                                                       rgb[x, max(0, y - 1)])) > 25)
+             for y in range(int(sh * 0.3), int(sh * 0.7))}
+    if not jumps:
+        return None
+    y0 = max(jumps, key=jumps.get)
+    rest = max([j for y, j in jumps.items() if abs(y - y0) > 0.03 * sh] or [0])
+    if jumps[y0] >= 0.4 * sw and jumps[y0] >= 3 * max(rest, 1) and 0.4 <= y0 / sh <= 0.6:
+        return y0 / sh                                     # (a sheet of paper held up at 35% was the one look-alike)
+    return None
+
+
+def _dividers(pic) -> tuple:
+    """The first line right across the picture (rows, then columns), each as a share of the side, or None."""
+    g = pic.convert("L")
+    sw = 200
+    sh = max(8, round(sw * g.height / max(1, g.width)))
+    px = g.resize((sw, sh)).load()
+
+    def divider(flat: list[bool]) -> float | None:
+        n, i = len(flat), 0
+        while i < n:
+            if not flat[i]:
+                i += 1
+                continue
+            j = i
+            while j < n and flat[j]:
+                j += 1
+            inside = 0.15 * n <= i and j <= 0.85 * n
+            if inside and j - i <= max(2, 0.08 * n) and not flat[max(0, i - 3)] and not flat[min(n - 1, j + 2)]:
+                return (i + j) / 2 / n
+            i = j
+        return None
+    rows = [max(v) - min(v) <= 26 for v in ([px[x, y] for x in range(sw)] for y in range(sh))]
+    cols = [max(v) - min(v) <= 26 for v in ([px[x, y] for y in range(sh)] for x in range(sw))]
+    return divider(rows), divider(cols)
+
+
+def lift(pic):
+    """A dark still made lighter (G2 and G3 of the 9 Dec trial were murky), so faces and the scene read."""
+    from PIL import ImageEnhance, ImageOps, ImageStat
+    mean = ImageStat.Stat(pic.convert("L").resize((64, 64))).mean[0]
+    if mean >= 82:
+        return pic
+    pic = ImageEnhance.Brightness(pic).enhance(min(1.45, 1 + (82 - mean) / 120))
+    return ImageOps.autocontrast(pic, cutoff=1)
+
+
+def backdrop(img, pic, box) -> None:
+    """The box filled with the picture itself, blurred and darkened, behind a picture shown whole: never an empty band
+    beside it."""
+    from PIL import Image, ImageEnhance, ImageFilter
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    s = max(w / pic.width, h / pic.height)
+    big = pic.resize((max(w, round(pic.width * s)), max(h, round(pic.height * s))), Image.BILINEAR)
+    big = big.crop(((big.width - w) // 2, (big.height - h) // 2, (big.width - w) // 2 + w, (big.height - h) // 2 + h))
+    img.paste(ImageEnhance.Brightness(big.filter(ImageFilter.GaussianBlur(28))).enhance(0.55), (x0, y0))
+
+
+def natural(pic, width: int = W) -> int:
+    """The picture's height when it is `width` wide."""
+    return round(width * pic.height / max(1, pic.width)) if pic is not None else 0
+
+
+def card_height(top: int, pic, bottom: int = 0) -> int:
+    """How tall the card is: the band(s) and the whole picture at full width, between 1.91:1 and 4:5 (1.16.0: a wide
+    picture no longer leaves big empty bands; A4 of the 9 Dec trial)."""
+    return max(MIN_H, min(H, top + natural(pic) + bottom))
+
+
 # --- the card -------------------------------------------------------------------------------------------------------
 
 def draw(spec: dict) -> str:
@@ -362,7 +562,10 @@ def draw(spec: dict) -> str:
     no picture), out. Writes the JPEG and, next to it, what code measured. Returns the JPEG's path."""
     from PIL import Image, ImageDraw
     layout = spec.get("layout") if spec.get("layout") in LAYOUTS else "band-top"
+    spec = trimmed(trimmed({**spec, "layout": layout}), "photo2", "faces2")
     pic, full, faces = _picture(spec)
+    whole = pic is not None and (int(spec.get("frames") or 1) >= 2 or has_frames(pic)   # two or more frames: never cut
+                                 or frame_split(pic) is not None)          # (9 Dec 2026: Jethalal's reaction was cut)
     pic2, full2, faces2 = _picture(spec, "photo2", "faces2")
     if layout in ("side-by-side", "stacked") and pic2 is None:
         layout = "band-top"
@@ -373,8 +576,8 @@ def draw(spec: dict) -> str:
     bc = band_colours(style, pal)
     img = Image.new("RGB", (W, H), bc["bg"])
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    setup_w = words_of(spec.get("setup") or "", spec.get("hi"))
-    punch_w = words_of(spec.get("punch") or "", spec.get("hi"))
+    setup_w = words_of(spec.get("setup") or "", spec.get("hi"), True)
+    punch_w = words_of(spec.get("punch") or "", spec.get("hi"), True)
     note = {"look": f"meme-{layout}", "band": 0, "faces_covered": 0, "faces_cut": 0, "cut": False, "emoji": 0,
             "emoji_missing": 0, "filled": 1.0, "points": 0, "contrast": {}, "unreadable": [], "style": style,
             "accent": colour.hexs(pal["accent"])}
@@ -439,19 +642,23 @@ def draw(spec: dict) -> str:
         return end
 
     tag_on_photo = True
+    hh = H                                                 # the card's height: the picture's own shape (1.16.0)
     if layout in ("band-top", "labels"):
         bh = max(200, 44 + band_height(W - 2 * MARGIN) + 36)
         bh = min(bh, round(H * 0.46))
-        seen, cut = _place(img, pic, full, faces, (0, bh, W, H), spec.get("subject"), aim=0.34)
+        hh = card_height(bh, pic)
+        seen, cut = _place(img, pic, full, faces, (0, bh, W, hh), spec.get("subject"), aim=0.34, whole=whole)
         band_text(44, W - 2 * MARGIN)
         note.update(band=bh, faces_cut=cut)
         if layout == "labels":
-            note["faces_covered"] += _labels(img, spec.get("labels") or [], seen, (0, bh, W, H), pal)
+            note["faces_covered"] += _labels(img, spec.get("labels") or [], seen, (0, bh, W, hh), pal)
     elif layout == "band-bottom":
         text_h = band_height(W - 2 * MARGIN)
         bh = min(max(250, 40 + text_h + 30 + TAG_LOGO + 2 * 10 + TAG_BOTTOM), round(H * 0.5))
-        seen, cut = _place(img, pic, full, faces, (0, 0, W, H - bh), spec.get("subject"), aim=0.4)
-        band_text(H - bh + 40, W - 2 * MARGIN)
+        hh = card_height(0, pic, bh)
+        seen, cut = _place(img, pic, full, faces, (0, 0, W, hh - bh), spec.get("subject"), aim=0.4, whole=whole)
+        img.paste(bc["bg"], (0, hh - bh, W, H))
+        band_text(hh - bh + 40, W - 2 * MARGIN)
         note.update(band=bh, faces_cut=cut)
         tag_on_photo = False
     elif layout in ("side-by-side", "stacked"):
@@ -475,17 +682,20 @@ def draw(spec: dict) -> str:
     elif layout == "spots":
         bh = min(max(150, 44 + band_height(W - 2 * MARGIN) + 30), round(H * 0.3)) if (setup_w or punch_w) else 0
         foot = TAG_LOGO + 2 * 10 + TAG_BOTTOM + 14
-        whole = _whole(spec.get("photo")) or pic
-        s_ = min(W / whole.width, (H - bh - foot) / whole.height)
-        pw, ph = round(whole.width * s_), round(whole.height * s_)
-        px, py = (W - pw) // 2, bh + (H - bh - foot - ph) // 2
-        img.paste(design.grade(whole.resize((pw, ph), Image.LANCZOS)), (px, py))
+        entire = _whole(spec.get("photo")) or pic
+        s_ = min(W / entire.width, (H - bh - foot) / entire.height)
+        pw, ph = round(entire.width * s_), round(entire.height * s_)
+        hh = max(MIN_H, min(H, bh + ph + foot))
+        if pw < W - 8:                                     # narrower than the card: its own blurred copy beside it
+            backdrop(img, entire, (0, bh, W, hh))
+        px, py = (W - pw) // 2, bh + (hh - bh - foot - ph) // 2
+        img.paste(design.grade(entire.resize((pw, ph), Image.LANCZOS)), (px, py))
         if bh:
             band_text(44, W - 2 * MARGIN)
         got = _spot_words(img, spec.get("spots") or [], spec.get("labels") or [], (px, py, pw, ph), spec.get("hi"))
         count(got)
         note.update(band=bh, spots=len(spec.get("spots") or []), cut=note["cut"] or got["cut"])
-        tag_on_photo = False
+        tag_on_photo = pw < W - 8          # the foot is the blurred copy then: the name needs its dark pill (9 Dec 2026)
     elif layout == "on-picture":
         seen, cut = _place(img, pic, full, faces, (0, 0, W, H), spec.get("subject"), aim=0.45, headroom=0.18)
         note["faces_cut"] = cut
@@ -514,34 +724,47 @@ def draw(spec: dict) -> str:
             note["faces_covered"] += _covered(box, seen)
             note["cut"] |= c2
     elif layout == "subtitle":
+        # His rule (9 Dec 2026): "for dialogue, always put the dialogue on the photo … bottom center"; what nobody
+        # says (the setup, who is speaking) stays in the band above. punch is the line said; setup the band's words.
         line_w, top_w = (punch_w, setup_w) if punch_w else (setup_w, [])
-        top = 0
-        if top_w:
-            f0, ls0, c0 = fit(probe, top_w, W - 2 * MARGIN, 3, 54, 40, "Bold")
-            top = 40 + block_height(ls0, f0) + 30
-            note["cut"] |= c0
-        bar = 64
-        seen, cut = _place(img, pic, full, faces, (0, max(top, bar), W, H - bar), spec.get("subject"), aim=0.38)
+        bh = 0
+        if top_w and punch_w:
+            bh = min(max(150, 44 + band_height(W - 2 * MARGIN) + 32), round(H * 0.4))
+        f, ls, c1 = fit(probe, line_w, W - 2 * MARGIN, 2, 62, 44, "Bold")
+        # spec "strip": a face sits where the line would go, so it goes in a dark strip right under the picture, as a
+        # letterboxed film shows it, and never back up to the band (10 Dec 2026: Akshay's line went to the band)
+        strip = (30 + block_height(ls, f, 1.18) + 22 + TAG_LOGO + 2 * 10 + TAG_BOTTOM) if spec.get("strip") else 0
+        hh = card_height(bh, pic, strip)
+        seen, cut = _place(img, pic, full, faces, (0, bh, W, hh - strip), spec.get("subject"), aim=0.38, whole=whole)
+        if bh:
+            band_text(44, W - 2 * MARGIN)
         d = ImageDraw.Draw(img)
-        d.rectangle((0, 0, W, max(top, bar)), fill=(8, 8, 10))
-        d.rectangle((0, H - bar, W, H), fill=(8, 8, 10))
-        if top_w:
-            y = 40
-            for ln in ls0:
-                count(draw_line(img, MARGIN, y, ln, f0, colour.WHITE, colour.INK, colour.with_lightness(
-                    pal["accent"], 0.82, 0.15)))
-                y += round(f0.size * 1.2)
-        f, ls, c1 = fit(probe, line_w, W - 2 * MARGIN, 2, 54, 42, "SemiBold")
-        last = H - 200
-        y = last - block_height(ls, f, 1.18) + round(f.size * 0.25)
-        box = (MARGIN, y, W - MARGIN, last + round(f.size * 0.3))
-        _shade(img, y - 140, H - bar, False, max(0.35, _shade_for(img, box) - 0.15))
+        last, floor = hh - (TAG_LOGO + 2 * 10 + TAG_BOTTOM + 34), hh
+        split = frame_split(pic) if pic is not None and not strip else None
+        if split:          # frames one above the other: the line is said in the first, so it sits at that frame's foot
+            y0_, ph_ = bh, hh - bh                        # (9 Dec 2026: "I am inevitable" went up to the band)
+            if abs((pic.width / pic.height) / (W / ph_) - 1) > 0.06:
+                ph_ = round(pic.height * min(W / pic.width, (hh - bh) / pic.height))
+                y0_ = bh + (hh - bh - ph_) // 2
+            floor = round(y0_ + split * ph_)
+            last = floor - 26
+        if strip:
+            img.paste(STRIP, (0, hh - strip, W, hh))
+            y = hh - strip + 30 + round(f.size * 0.12)
+            box = (MARGIN, y, W - MARGIN, y + block_height(ls, f, 1.18))
+            tag_on_photo = False
+            bc = {**bc, "soft": (150, 150, 156)}
+        else:
+            y = last - block_height(ls, f, 1.18) + round(f.size * 0.25)
+            box = (MARGIN, y, W - MARGIN, last + round(f.size * 0.3))
+            _shade(img, max(bh, y - 150), floor, False, max(0.35, _shade_for(img, box) - 0.12))
         fill = SUBTITLE_YELLOW if spec.get("yellow") else colour.WHITE
         for ln in ls:
             x = (W - line_width(d, ln, f)) / 2
-            count(draw_line(img, x, y, ln, f, fill, HIGHLIGHT_ON_PICTURE, stroke=2, stroke_fill=(0, 0, 0)))
+            count(draw_line(img, x, y, ln, f, fill, HIGHLIGHT_ON_PICTURE, stroke=max(3, f.size // 22),
+                            stroke_fill=(0, 0, 0)))
             y += round(f.size * 1.18)
-        note.update(band=max(top, bar), faces_cut=cut, faces_covered=_covered(box, seen))
+        note.update(band=bh, faces_cut=cut, faces_covered=0 if strip else _covered(box, seen), strip=strip)
         note["cut"] |= c1
     else:                                                  # one-liner: the words alone
         a = colour.with_lightness(pal["accent"], 0.93, 0.05)
@@ -577,6 +800,9 @@ def draw(spec: dict) -> str:
         note["cut"] = cut
         tag_on_photo = False
         bc = {**bc, "soft": (90, 90, 96)}
+    if hh < H:
+        img = img.crop((0, 0, W, hh))
+    note["height"] = img.height
     tag(img, spec.get("mark"), spec.get("name") or spec.get("label") or "", tag_on_photo,
         None if tag_on_photo else bc["soft"])
     out = spec["out"]
@@ -756,8 +982,8 @@ def reel_frame(spec: dict) -> str:
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     cw, ch = (int(v) for v in (spec.get("clip_size") or (480, 270)))
     width = REEL_W - 2 * MARGIN
-    setup_w = words_of(spec.get("setup") or "", spec.get("hi"))
-    punch_w = words_of(spec.get("punch") or "", spec.get("hi"))
+    setup_w = words_of(spec.get("setup") or "", spec.get("hi"), True)
+    punch_w = words_of(spec.get("punch") or "", spec.get("hi"), True)
     sf, sl, scut = fit(probe, setup_w, width, 3, 66, 46, "Bold") if setup_w else (None, [], False)
     pf, pl, pcut = fit(probe, punch_w, REEL_W - MARGIN - REEL_RIGHT, 2, 70, 48, "ExtraBold") if punch_w else \
         (None, [], False)
