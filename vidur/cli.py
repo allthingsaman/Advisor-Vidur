@@ -41,6 +41,7 @@
     python -m vidur worklog add "ClipKaro: round logos for every brand"    add one note by hand
     python -m vidur worklog show        the work log of the last 14 days
     python -m vidur transcripts         pack ClipKaro's transcripts of your videos for the server (--from FOLDER)
+    python -m vidur memes               the memes: status, radar (read the trends now), moments, warm N
     python -m vidur ytreplies           the comment replies: on or off per channel, the last ones (on/off CHANNEL)
     python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
     python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
@@ -49,6 +50,9 @@
                                         (--no-ai: without the AI's check of clips and the "why" lines of news)
     python -m vidur learned             what Vidur has learned: your rules, the ideas you take, clips, LinkedIn results
     python -m vidur rule "linkedin: 'journey' mat likho"    save a rule (rule alone lists them; rule drop N)
+    python -m vidur music todo          the songs from YouTube his laptop should download (JSON; scripts/music.sh)
+    python -m vidur music done ID       the song for a request is here: mix it into its Reel, send the card again
+    python -m vidur music failed ID "reason"   the laptop couldn't download it: he hears why in his chat
 
 Nothing here ever prints a key: keys are shown by name only.
 """
@@ -151,6 +155,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p = sub.add_parser("transcripts", help="pack ClipKaro's transcripts of your videos for the server")
     p.add_argument("--from", dest="source", default="~/Desktop/Vishwakarma/ClipKaro/output",
                    help="ClipKaro's output folder (default ~/Desktop/Vishwakarma/ClipKaro/output)")
+    p = sub.add_parser("memes", help="the memes Vidur runs: status, radar (read the trends now), moments, warm N")
+    p.add_argument("words", nargs="*")
     p = sub.add_parser("ytreplies", help="the replies to comments on your videos: status, on/off CHANNEL")
     p.add_argument("words", nargs="*", help="on CHANNEL or off CHANNEL")
     p = sub.add_parser("linkedin", help="write a LinkedIn draft in your voice (it is only saved; /post publishes it)")
@@ -161,6 +167,15 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("--no-ai", action="store_true", help="without the AI's check of clips and the 'why' lines")
     sub.add_parser("learned", help="what Vidur has learned about you")
     p = sub.add_parser("rule", help="your rules: rule \"place: words\", rule drop N, rule on N; alone it lists them")
+    p.add_argument("words", nargs="*")
+    p = sub.add_parser("make", help="make an Instagram post, meme or GIF meme Reel now on a topic; its card goes to "
+                                    "your chat (make post gamingthings GTA 6 trailer --at 8pm)")
+    p.add_argument("kind", choices=["post", "meme", "reel"])
+    p.add_argument("account", help="the account: allthings, gamingthings, or its name")
+    p.add_argument("topic", nargs="*", help="what it is about")
+    p.add_argument("--at", default="", help="when it goes out unless you tap Skip; without it, it waits for your tap")
+    p.add_argument("--tell", action="store_true", help="also send the result line (or why it failed) to your chat")
+    p = sub.add_parser("music", help="songs on the Reels: todo (the laptop's list), done ID, failed ID \"reason\"")
     p.add_argument("words", nargs="*")
     args = parser.parse_args(argv)
 
@@ -264,6 +279,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
             say(f"ClipKaro transcripts of your channels' videos: {total}; new or changed: {len(written)}"
                 + (f" ({', '.join(written)})" if written else "") + f". In {home / 'transcripts'}.")
             return 0
+        if args.command == "memes":
+            from .publish import memes
+            say(memes.command(settings, conn, home, pool, " ".join(args.words)))
+            return 0
         if args.command == "ytreplies":
             from .publish import ytreplies
             say(ytreplies.command(settings, conn, " ".join(args.words)))
@@ -282,6 +301,23 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if args.command == "learned":
             say(learn.text(settings, conn))
             return 0
+        if args.command == "make":                      # 1.15.0: what he asks for in the chat, made now
+            from . import chatctl
+            try:
+                line = chatctl.make_now(settings, conn, home, pool, args.kind, args.account, " ".join(args.topic),
+                                        args.at)
+                ok = True
+            except chatctl.ChatError as e:
+                line, ok = f"Vidur · {e}", False
+            except Exception as e:                      # he asked and waits: he hears why, whatever went wrong
+                line, ok = f"Vidur · the {args.kind} could not be made: {type(e).__name__}: {e}", False
+            say(line)
+            if args.tell and (not ok or chatctl.BELOW in line):     # the card came; this he should know too
+                chatctl.tell(settings, line)
+            return 0 if ok else 1
+        if args.command == "music":                     # music on every Reel (9 Dec 2026): his laptop's songs
+            from .publish import music
+            return music.command(settings, conn, home, args.words, say)
         if args.command == "rule":
             say(learn.command(conn, " ".join(args.words)))
             return 0

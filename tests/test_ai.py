@@ -28,10 +28,10 @@ class Asking(Base):
         self.net.on(GROQ, body=data("groq_ok.json"))
         r = self.ask(system="Tum ek dost ho.", max_out=800)
         self.assertEqual((r.text, r.service, r.model, r.key_name, r.tokens),
-                         ("Paneer tikka 10 minute mein ban jata hai.", "groq", "openai/gpt-oss-120b", "API_KEY_1", 62))
+                         ("Paneer tikka 10 minute mein ban jata hai.", "groq", "openai/gpt-oss-120b", "GROQ_API_KEY", 62))
         call = self.net.calls[0]
         sent = json.loads(call["body"])
-        self.assertEqual(call["headers"]["Authorization"], f"Bearer {GROQ_SECRETS[0]}")
+        self.assertEqual(call["headers"]["Authorization"], f"Bearer {GROQ_SECRETS[2]}")
         self.assertEqual(sent["model"], "openai/gpt-oss-120b")
         self.assertEqual([m["role"] for m in sent["messages"]], ["system", "user"])
         self.assertEqual((sent["max_completion_tokens"], sent["reasoning_effort"], sent["temperature"]),
@@ -71,19 +71,75 @@ class Asking(Base):
                         net.Response(200, json.dumps(groq_says("theek hai")).encode())])
         self.net.on(GROQ, lambda call: next(replies))
         r = self.ask()
-        self.assertEqual((r.text, r.key_name), ("theek hai", "API_KEY_2"))
+        self.assertEqual((r.text, r.key_name), ("theek hai", "API_KEY_1"))
         used = [c["headers"]["Authorization"][-4:] for c in self.net.calls]
-        self.assertEqual(used, ["0001", "0002"])
+        self.assertEqual(used, ["0003", "0001"])          # the main key (GROQ_API_KEY) first, then the next
         self.assertEqual(self.usage("groq")["resting"], 1)
-        row = self.conn.execute("SELECT blocked_until, last_error FROM usage WHERE key_name = 'API_KEY_1'").fetchone()
+        row = self.conn.execute("SELECT blocked_until, last_error FROM usage WHERE key_name = 'GROQ_API_KEY'").fetchone()
         self.assertEqual((row["blocked_until"], row["last_error"]), (self.pool.clock() + 30, "this key hit its limit"))
+
+    def test_a_daily_limit_rests_the_key_until_the_services_new_day(self):
+        replies = iter([net.Response(429, b'{"error": {"message": "Quota exceeded for metric: requests per day"}}',
+                                     {"retry-after": "20"}),
+                        net.Response(200, json.dumps(groq_says("ok")).encode())])
+        self.net.on(GROQ, lambda call: next(replies))
+        self.assertEqual(self.ask().key_name, "API_KEY_1")
+        row = self.conn.execute("SELECT blocked_until FROM usage WHERE key_name = 'GROQ_API_KEY'").fetchone()
+        self.assertGreater(row["blocked_until"], self.pool.clock() + 60)
+
+    def test_a_meme_role_falls_to_its_own_spare(self):
+        from vidur.settings import Settings
+        s = Settings({"ai": {"meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "checker"},
+                             "checker": {"service": "groq", "model": "openai/gpt-oss-120b"}}})
+        self.net.on(GEMINI, status=503, body={"error": {"message": "The model is overloaded."}})
+        self.net.on(GROQ, body=data("groq_ok.json"))
+        r = ai.ask("Ek line likho.", settings=s, pool=self.pool, role="meme_writer")
+        self.assertEqual((r.service, r.model), ("groq", "openai/gpt-oss-120b"))
+
+    def test_a_long_answer_gets_a_long_wait_and_two_timeouts_go_to_the_spare(self):
+        # 9 Dec 2026: the meme writer's 16,000-token answer timed out at the old 60 seconds, every try
+        from vidur.settings import Settings
+        s = Settings({"ai": {"meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "checker"},
+                             "checker": {"service": "groq", "model": "openai/gpt-oss-120b"}}})
+
+        def slow(call):
+            raise TimeoutError("The read operation timed out")
+        self.net.on(GEMINI, slow)
+        self.net.on(GROQ, body=data("groq_ok.json"))
+        r = ai.ask("Write 12 memes.", settings=s, pool=self.pool, role="meme_writer", max_out=16000, cap=60000)
+        self.assertEqual(r.service, "groq")
+        self.assertEqual([c["timeout"] for c in self.net.calls if GEMINI in c["url"]], [300, 300],
+                         "a third long wait won't help: the spare answers after two timeouts")
+        self.assertEqual((ai.waited(1500), ai.waited(6000), ai.waited(16000), ai.waited(1500, 120)), (60, 120, 300, 120))
+
+    def test_when_every_key_rests_under_a_minute_the_call_waits_once_instead_of_the_spare(self):
+        # 9 Dec 2026: on the laptop trial every Gemini key hit its per-minute limit and the writer fell to its spare
+        from unittest import mock
+        from vidur.settings import Settings
+        now = [1_800_000_000.0]
+        p = pool(self.conn, env={"GEMINI_API_KEY": GEMINI_SECRET}, clock=lambda: now[0])
+        p.block(p.pick("gemini"), 30, "this key hit its limit")
+        s = Settings({"ai": {"meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "checker"},
+                             "checker": {"service": "groq", "model": "openai/gpt-oss-120b"}}})
+        self.net.on(GEMINI, body=data("gemini_ok.json"))
+        waits = []
+
+        def wait(seconds):
+            waits.append(seconds)
+            now[0] += seconds
+        with mock.patch.object(ai, "pause", wait):
+            r = ai.ask("Ek line likho.", settings=s, pool=p, role="meme_writer")
+        self.assertEqual((r.service, waits), ("gemini", [31.0]))
+        self.assertEqual(p.soonest("gemini"), 0.0)
+        p.block_for_today(p.pick("gemini"), "this key used today's limit")
+        self.assertGreater(p.soonest("gemini"), ai.SHORT_REST, "a day's rest is never waited for")
 
     def test_a_refused_key_rests_for_the_day(self):
         replies = iter([net.Response(401, b'{"error": {"message": "Invalid API Key"}}'),
                         net.Response(200, json.dumps(groq_says("ok")).encode())])
         self.net.on(GROQ, lambda call: next(replies))
-        self.assertEqual(self.ask().key_name, "API_KEY_2")
-        row = self.conn.execute("SELECT blocked_until FROM usage WHERE key_name = 'API_KEY_1'").fetchone()
+        self.assertEqual(self.ask().key_name, "API_KEY_1")
+        row = self.conn.execute("SELECT blocked_until FROM usage WHERE key_name = 'GROQ_API_KEY'").fetchone()
         self.assertGreater(row["blocked_until"], self.pool.clock() + 3600)
 
     def test_an_empty_answer_is_asked_again(self):

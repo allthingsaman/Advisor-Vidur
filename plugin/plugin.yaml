@@ -1,6 +1,6 @@
 name: vidur
-version: "1.9.0"
-description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, the 9 AM daily report, the weekly plan file (Saturday 7 PM), channel audits, viewers' comments, hit rate, numbers and the morning brief from Vidur's own data; LinkedIn drafts in his voice with a picture card, and the day's draft card at 7 PM; Instagram posts Vidur makes himself, each previewed on Telegram with Skip an hour before; drafts that only the owner's /post or his own Post button publishes (now or at a time); Telegram buttons (Le liya / Chhodo on ideas, Post / Skip on drafts, a button per idea, draft and Clip Scout video under lists); the scout's daily lists (Clip Scout, tech news, jobs, keyword watches); his rules and what Vidur learned; hand-offs to his other tools; the Vidur tab on the configuration page (setup, connections, settings, the post queue, the persona); no terminal, files, code or browser for the chat."
+version: "1.16.1"
+description: "Vidur: the owner's advisor. Ideas, packs, hot alerts, title checks, the 9 AM daily report, the weekly plan file (Saturday 7 PM), channel audits, viewers' comments, hit rate, numbers and the morning brief from Vidur's own data; LinkedIn drafts in his voice with a picture card, and the day's draft card at 7 PM; Instagram posts Vidur makes himself, each previewed on Telegram with Skip an hour before; drafts that only the owner's /post or his own Post button publishes (now or at a time); Telegram buttons (Le liya / Chhodo on ideas, Post / Skip on drafts, a button per idea, draft and Clip Scout video under lists); the scout's daily lists (Clip Scout, tech news, jobs, keyword watches); his rules and what Vidur learned; hand-offs to his other tools; the Vidur tab on the configuration page (setup, connections, settings, the post queue, the persona); posts, memes, settings and jobs from the chat; the terminal and file tools only in the owner's own chat, each call on his tap and behind Vidur's guard; no code or browser for the chat."
 provides_tools:
   - vidur_today
   - vidur_ideas
@@ -16,8 +16,19 @@ provides_tools:
   - vidur_autodm_status
   - vidur_autodm_stop
   - vidur_autodm_extend
+  - vidur_instagram_edit
+  - vidur_wish
   - vidur_autodm_start
   - vidur_autodm_text
+  - vidur_fill
+  - vidur_mail
+  - vidur_linkedin_numbers
+  - vidur_make
+  - vidur_settings
+  - vidur_jobs
+  - vidur_command
+  - vidur_reel_music
 provides_hooks:
   - pre_tool_call
   - pre_llm_call
+  - post_llm_call

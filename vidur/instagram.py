@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import json
 import os
 import re
 import secrets
@@ -191,9 +192,8 @@ def _send(path: str, token: str, settings, form: dict) -> dict:
     return _answer(r, path)
 
 
-def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str, wait=time.sleep) -> dict:
-    """Post one picture with its caption on the account. The picture must be a public JPEG address (Instagram fetches
-    it). Returns {"id", "link"}. Raises InstagramError with a text safe to show."""
+def _publisher(conn, home, slug: str, caption: str) -> tuple[str, str]:
+    """The account's user id and pass, for posting. Raises InstagramError."""
     info = accounts(conn).get(slug)
     if not info:
         raise InstagramError(f"The Instagram account '{slug}' is not connected: scripts/connect-instagram.sh {slug}")
@@ -203,9 +203,13 @@ def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str,
     if not token:
         raise InstagramError(f"No pass is kept for '{slug}': sign in again (scripts/connect-instagram.sh {slug}).")
     keys.hide(token)
-    uid = info["user_id"]
+    return info["user_id"], token
+
+
+def _container(settings, token: str, uid: str, slug: str, form: dict) -> str:
+    """A media container (a picture, a carousel's slide or the carousel); its id. Raises InstagramError."""
     try:
-        made = _send(f"{uid}/media", token, settings, {"image_url": image_url, "caption": caption})
+        made = _send(f"{uid}/media", token, settings, form)
     except InstagramError as e:
         if re.search(r"\(#?(10|200)\)|permission", str(e), re.I):
             raise InstagramError(PUBLISH_FIX.format(slug=slug) + f" ({e})") from None
@@ -213,15 +217,132 @@ def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str,
     box = made.get("id")
     if not box:
         raise InstagramError("Instagram gave no id for the new post.")
-    for _ in range(12):                                   # a picture is usually ready at once; give it a minute
+    return str(box)
+
+
+def _ready(settings, token: str, box: str, what: str, wait, tries: int = 12, every: int = 5,
+           thing: str = "picture") -> None:
+    """Wait until Instagram has fetched a container's picture (a minute at most) or video (tries x every seconds).
+    Raises InstagramError."""
+    for _ in range(tries):                                # a picture is usually ready at once; a video takes minutes
         status = _get(str(box), token, settings, fields="status_code").get("status_code")
         if status == "FINISHED":
-            break
+            return
         if status in ("ERROR", "EXPIRED"):
-            raise InstagramError(f"Instagram could not use the picture ({status}): {image_url}")
-        wait(5)
-    else:
-        raise InstagramError("Instagram was still working on the picture after a minute; it was not posted.")
+            raise InstagramError(f"Instagram could not use the {thing} ({status}): {what}")
+        wait(every)
+    raise InstagramError(f"Instagram was still working on the {thing} after {tries * every // 60 or 1} minute(s); "
+                         "it was not posted.")
+
+
+def publish_photo(settings, conn, home, slug: str, image_url: str, caption: str, wait=time.sleep) -> dict:
+    """Post one picture with its caption on the account. The picture must be a public JPEG address (Instagram fetches
+    it). Returns {"id", "link"}. Raises InstagramError with a text safe to show."""
+    uid, token = _publisher(conn, home, slug, caption)
+    box = _container(settings, token, uid, slug, {"image_url": image_url, "caption": caption})
+    _ready(settings, token, box, image_url, wait)
+    return _go(settings, token, uid, box)
+
+
+CAROUSEL_MAX = 10                 # slides in one carousel (Meta's docs say 20, its own error message still says 10)
+
+
+def publish_carousel(settings, conn, home, slug: str, image_urls: list, caption: str, wait=time.sleep) -> dict:
+    """Post a carousel (1.11.0, his word, 7 Dec 2026: "Carousels. I have no problem with carousels. Go ahead and build
+    that"): one container per slide (is_carousel_item), then the carousel's container with the caption, then publish.
+    Instagram counts it as one post. Returns {"id", "link"}. Raises InstagramError."""
+    urls = [u for u in image_urls if u][:CAROUSEL_MAX]
+    if len(urls) < 2:
+        raise InstagramError("A carousel needs 2 pictures at least.")
+    uid, token = _publisher(conn, home, slug, caption)
+    kids = []
+    for u in urls:
+        box = _container(settings, token, uid, slug, {"image_url": u, "is_carousel_item": "true"})
+        _ready(settings, token, box, u, wait)
+        kids.append(box)
+    box = _container(settings, token, uid, slug, {"media_type": "CAROUSEL", "children": ",".join(kids),
+                                                  "caption": caption})
+    _ready(settings, token, box, "the carousel", wait)
+    return _go(settings, token, uid, box)
+
+
+def publish_reel(settings, conn, home, slug: str, video_url: str, caption: str, wait=time.sleep,
+                 audio: dict | None = None) -> dict:
+    """Post a Reel (1.14.0, only after his ✅ Approve tap: buttons.py): a REELS container from a public MP4 address,
+    shown on the grid too, then publish once Instagram has worked through the video (10 minutes at most). Returns
+    {"id", "link"}. Raises InstagramError.
+
+    `audio` (music on every Reel, his word, 9 Dec 2026: "by default add a music to the reel which is popular in India
+    and trending"): {"audio_id", "audio_volume", "video_volume"} of a track from audio(), put on the Reel by Instagram
+    itself (audio_configuration; such a track plays from its start). When Instagram won't take the Reel because of
+    the song, SongRefused: it is never posted without the song instead; only his 🔇 No song tap does that."""
+    uid, token = _publisher(conn, home, slug, caption)
+    song = _song(audio)
+    form = {"media_type": "REELS", "video_url": video_url, "caption": caption, "share_to_feed": "true"}
+    if song:
+        form["audio_configuration"] = song
+    try:
+        box = _container(settings, token, uid, slug, form)
+    except InstagramError as e:
+        if song and not str(e).startswith(PUBLISH_FIX[:30]) and SONG_WORDS.search(str(e)):
+            raise SongRefused(_reason(e)) from None
+        raise
+    try:
+        _ready(settings, token, box, video_url, wait, tries=60, every=10, thing="video")
+    except InstagramError as e:
+        if not song or "(ERROR)" not in str(e):
+            raise
+        try:                                              # what went wrong, in Instagram's words
+            said = str(_get(str(box), token, settings, fields="status").get("status") or "")
+        except (InstagramError, net.NetError):
+            said = ""
+        raise SongRefused(f"it could not make the video with the song ({cut(said, 160) or 'ERROR'})") from None
+    return _go(settings, token, uid, box)
+
+
+# --- Instagram's music (music on every Reel, 9 Dec 2026) -------------------------------------------------------------
+
+class SongRefused(InstagramError):
+    """Instagram would not take a Reel with its song (audio_configuration). The text is its reason, safe to show."""
+
+
+SONG_WORDS = re.compile(r"audio|music|song|sound|track|licen[cs]|copyright|param", re.I)
+
+
+def _song(audio: dict | None) -> str:
+    """The audio_configuration field for a track: '{"audio_id": …, "audio_volume": 1-100, "video_volume": 1-100}'."""
+    if not isinstance(audio, dict) or not str(audio.get("audio_id") or "").strip():
+        return ""
+    got = {"audio_id": str(audio["audio_id"]).strip()}
+    for k in ("audio_volume", "video_volume"):
+        if audio.get(k) is not None:
+            got[k] = max(1, min(100, int(audio[k])))
+    return json.dumps(got)
+
+
+def _reason(e: Exception) -> str:
+    """Instagram's own words from an error ("Instagram said HTTP 400: Invalid audio" -> "Invalid audio (HTTP 400)")."""
+    m = re.match(r"Instagram said HTTP (\d+): (.*)", str(e), re.S)
+    return f"{m.group(2).strip()} (HTTP {m.group(1)})" if m else str(e)
+
+
+@metered
+def audio(settings, conn, home, slug: str, search: str = "") -> list[dict]:
+    """Instagram's music for the account (his word, 9 Dec 2026: "by default add a music to the reel which is popular in
+    India and trending"). With no search words, about 25 tracks trending in India now; with words, tracks from Meta's
+    Sound Collection, each with a download_url that lasts about a day and a half. Meta says these are "authorized for
+    third party use". Each track: audio_id, title, display_artist, duration_in_ms, is_ads_eligible,
+    on_platform_audio_preview_link (and download_url). A read: nothing changes on the account. Raises
+    InstagramError."""
+    uid, token = _publisher(conn, home, slug, "")
+    params = {"audio_type": "music", "user_id": uid}
+    if str(search or "").strip():
+        params["search_query"] = " ".join(str(search).split())[:100]
+    got = _get("ig_audio", token, settings, **params)
+    return [t for t in (got.get("audio") or []) if isinstance(t, dict) and t.get("audio_id")]
+
+
+def _go(settings, token: str, uid: str, box: str) -> dict:
     media = _send(f"{uid}/media_publish", token, settings, {"creation_id": box}).get("id")
     if not media:
         raise InstagramError("Instagram gave no id for the published post.")

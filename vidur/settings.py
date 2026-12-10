@@ -5,6 +5,8 @@ Sections this step doesn't use yet (clip_scout, watches) are kept as they are.
 """
 from __future__ import annotations
 
+import json
+
 import copy
 import datetime as dt
 import re
@@ -55,6 +57,14 @@ DEFAULTS = {
         "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
         # Vidur's two lines of advice on top of the morning brief: the same brain as his chat.
         "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+        # Meaning fingerprints for the meme template map (1.14.0): NVIDIA's free embedding model.
+        "embedder": {"service": "nvidia", "model": "nvidia/nemotron-3.5-embed-1b"},
+        # Memes (1.16.0, his yes, 9 Dec 2026 night): the best free models measured on his own keys. Gemini 4 Hydrogen
+        # writes (6.3 of 10 in a blind review; the Groq writer 1.9), Gemini 3.5 Flash judges (98% on clear pairs).
+        # "spare" names the role that answers when this one can't (Hydrogen is often overloaded).
+        "meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_spare"},
+        "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": "meme_writer"},
+        "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
         "max_tokens_per_call": 6000,
     },
     # The weekly plan (Saturday 7 PM): his hours are a guide, never a cap on a good idea.
@@ -114,10 +124,23 @@ DEFAULTS = {
         # found: the text card.
         "posts": {"preview_minutes": 60, "searches_per_day": None, "accounts": {},
                   "picture_from": ["tmdb", "steam", "article", "search"]},
+        # Memes Vidur runs himself (vidur/publish/memes.py, 1.12.0): on each account of posts.accounts, per_day memes
+        # at `times` (each next account 30 minutes later, or accounts.<slug>.times), on top of the news posts, posted
+        # by themselves; the preview card comes preview_minutes before. hot: a moment rising right now may bring the
+        # day's next meme forward. pause_on_tragedy: a meme about a subject that is in a death or disaster story today
+        # waits a day. watch: public Instagram pages (business or creator accounts) whose fast-growing posts show
+        # what India is talking about. weekly: a Sunday note of what is new in Indian memes, read by the meme writer.
+        "memes": {"on": False, "preview_minutes": 30, "per_day": 2, "times": ["13:00", "22:00"], "accounts": {},
+                  "hot": True, "pause_on_tragedy": False, "watch": [], "weekly": True},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
         # the deploy key on the server, how many days a picture stays, and (1.9.0) whose name is on its commit
         # ("Name <address>", his own GitHub account; empty: the repo's owner)
-        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7, "author": ""}},
+        "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7, "author": ""},
+        # Music on every Reel (vidur/publish/music.py, his word, 9 Dec 2026: "by default add a music to the reel which
+        # is popular in India and trending and fit the vibe of that reel"): on, each Reel's card comes with a song
+        # trending on Instagram in India that fits it (Instagram attaches it when he taps ✅ Approve); off, Reels come
+        # as before, with only their own sound.
+        "reels": {"music": {"on": True}}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
     # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)
@@ -125,7 +148,11 @@ DEFAULTS = {
                  "card_colours": None, "work_folder": "", "daily_time": "",
                  # a day with no new work: "ask" him for the day's idea at the daily time (his word, 5 Dec 2026), or
                  # "news" (a professional take on a tech story, as before)
-                 "when_no_work": "ask"},
+                 "when_no_work": "ask",
+                 # LinkedIn's tap rule (1.16.0, his word, 9 Dec 2026: "the LinkedIn tab rule can't be changed from the
+                 # chat, I don't like this rule"): true, the daily post goes out only on his Post tap; false, it goes
+                 # out by itself auto_minutes after its card unless he taps Skip (code posts it, never the AI)
+                 "needs_tap": True, "auto_minutes": 60},
     # The scout (step 5): three watches of its own, each sent once a day at its time, plus any watch made by message.
     "scout": {
         # Clip Scout: the most-viewed clippable videos of the last day, per category (one YouTube search = 100 points
@@ -175,6 +202,7 @@ DEFAULTS = {
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
+AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_judge", "meme_spare")
 NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
 LEANS = ("shorts", "long")
@@ -369,10 +397,12 @@ def check(data) -> list[str]:
             p.append(f"collect.{path} must be a whole number, 1 or more.")
 
     ai = section("ai")
-    for role in ("writer", "checker", "backup", "advisor"):
+    for role in AI_ROLES:
         r = ai.get(role)
         if not isinstance(r, dict) or r.get("service") not in AI_SERVICES or not str(r.get("model", "")).strip():
             p.append(f"ai.{role} needs a service ({' or '.join(AI_SERVICES)}) and a model name.")
+        elif r.get("spare") is not None and r.get("spare") not in AI_ROLES:
+            p.append(f"ai.{role}.spare must name another AI role ({', '.join(AI_ROLES)}).")
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")
@@ -417,11 +447,19 @@ def check(data) -> list[str]:
     p += _check_autodm(ig.get("autodm") or {})
     p += _check_autodm_defaults(ig.get("autodm_defaults"))
     p += _check_ig_posts(ig.get("posts"), ig.get("media"))
+    p += _check_ig_memes(ig.get("memes"))
+    p += _check_reel_music(ig.get("reels"))
     daily = section("linkedin").get("daily_time")
     if daily not in (None, "") and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", str(daily)):
         p.append("linkedin.daily_time must be a time like 19:00, or empty for no daily card.")
     if section("linkedin").get("when_no_work") not in (None, "ask", "news"):
         p.append("linkedin.when_no_work must be ask (Vidur asks you for the day's idea) or news (a take on tech news).")
+    if not isinstance(section("linkedin").get("needs_tap", True), bool):
+        p.append("linkedin.needs_tap must be true (the daily post waits for your Post tap) or false (it goes out by "
+                 "itself at its time unless you tap Skip).")
+    wait = section("linkedin").get("auto_minutes", 60)
+    if not isinstance(wait, int) or isinstance(wait, bool) or not 5 <= wait <= 180:
+        p.append("linkedin.auto_minutes must be a whole number of minutes from 5 to 180.")
     p += _check_jobs((section("scout") or {}).get("jobs"))
     p += _check_yt_replies(data.get("youtube_replies"))
     return p
@@ -495,7 +533,7 @@ def _check_ig_posts(posts, med) -> list[str]:
         return p
     if not isinstance(posts, dict):
         return ["instagram.posts must be a block of lines."]
-    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 1000)):
+    for key, low, high in (("preview_minutes", 20, 180), ("searches_per_day", 0, 1000), ("carousels_per_day", 0, 3)):
         v = posts.get(key)
         if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
             p.append(f"instagram.posts.{key} must be a whole number from {low} to {high}.")
@@ -539,6 +577,78 @@ def _check_ig_posts(posts, med) -> list[str]:
             p.append('instagram.media.author must look like "name <address>", e.g. "riya <123+riya@users.noreply.'
                      'github.com>".')
     return p
+
+
+TIME = r"([01]?\d|2[0-3]):[0-5]\d"
+
+
+def _check_ig_memes(m) -> list[str]:
+    """instagram.memes (1.12.0): the memes Vidur posts himself."""
+    if m is None:
+        return []
+    if not isinstance(m, dict):
+        return ["instagram.memes must be a block of lines."]
+    p = []
+    for key in ("on", "hot", "pause_on_tragedy", "weekly"):
+        if m.get(key) is not None and not isinstance(m[key], bool):
+            p.append(f"instagram.memes.{key} must be true or false.")
+    for key, low, high in (("preview_minutes", 10, 120), ("per_day", 0, 6)):
+        v = m.get(key)
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
+            p.append(f"instagram.memes.{key} must be a whole number from {low} to {high}.")
+
+    def times_ok(t) -> bool:
+        return isinstance(t, list) and len(t) <= 6 and all(re.fullmatch(TIME, str(x)) for x in t)
+
+    if m.get("times") is not None and not times_ok(m["times"]):
+        p.append('instagram.memes.times must be a list of up to 6 times like "13:00".')
+    accounts = m.get("accounts")
+    if accounts is not None:
+        if not isinstance(accounts, dict):
+            p.append("instagram.memes.accounts must list accounts by their name (like mychannel:).")
+        else:
+            for slug, a in accounts.items():
+                if not isinstance(a, dict) or (a.get("times") is not None and not times_ok(a["times"])) or \
+                        (a.get("on") is not None and not isinstance(a["on"], bool)) or \
+                        (a.get("niche") is not None and not (isinstance(a["niche"], str) and 3 <= len(a["niche"]) <= 300)) or \
+                        (a.get("name") is not None and not (isinstance(a["name"], str) and 2 <= len(a["name"]) <= 40)):
+                    p.append(f'instagram.memes.accounts.{slug} takes times (like ["13:00", "22:00"]), on '
+                             f'(true or false), niche (the page\'s world, in a few words) and name (the name on '
+                             f'its memes, like ALL THINGS).')
+    rp = m.get("reels_per_day")
+    if rp is not None and (isinstance(rp, bool) or not isinstance(rp, int) or not 0 <= rp <= 3):
+        p.append("instagram.memes.reels_per_day must be 0 to 3 (GIF meme Reels a day per account; 0 turns them off).")
+    rt = m.get("reel_time")
+    if rt is not None and not (isinstance(rt, str) and times_ok([rt])):
+        p.append('instagram.memes.reel_time must be a time like "18:00" (each next account comes 30 minutes later).')
+    fl = m.get("floor")
+    if fl is not None and (isinstance(fl, bool) or not isinstance(fl, (int, float)) or not 1 <= fl <= 10):
+        p.append("instagram.memes.floor must be a number from 1 to 10 (the judge's score a meme needs to go out).")
+    lem = m.get("lemmy")
+    if lem is not None and (not isinstance(lem, list) or not all(
+            isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9_]{1,60}@[A-Za-z0-9.-]{3,80}", x.strip()) for x in lem)):
+        p.append('instagram.memes.lemmy must be a list of communities like "programmer_humor@programming.dev".')
+    watch = m.get("watch")
+    if watch is not None and (not isinstance(watch, list) or not all(
+            isinstance(x, str) and re.fullmatch(r"@?[A-Za-z0-9._]{1,30}", x.strip()) for x in watch)):
+        p.append("instagram.memes.watch must be a list of Instagram usernames in quotes.")
+    return p
+
+
+def _check_reel_music(r) -> list[str]:
+    """instagram.reels.music (music on every Reel, 9 Dec 2026): on is true or false."""
+    if r is None:
+        return []
+    if not isinstance(r, dict):
+        return ["instagram.reels must be a block of lines."]
+    m = r.get("music")
+    if m is None:
+        return []
+    if not isinstance(m, dict):
+        return ["instagram.reels.music must be a block of lines, like: music: {on: true}"]
+    if m.get("on") is not None and not isinstance(m["on"], bool):
+        return ["instagram.reels.music.on must be true or false (a trending song on every Reel, or none)."]
+    return []
 
 
 def _check_autodm_defaults(d) -> list[str]:
@@ -707,7 +817,11 @@ def _plain(value):
     return value
 
 
-def load(path: str | Path) -> Settings:
+CHAT_FILE = "settings-chat.json"   # what he changed in the chat (1.15.0, chatctl.py), read over vidur.yaml
+
+
+def read_file(path: str | Path) -> dict:
+    """vidur.yaml as it is on disk, without his chat's changes."""
     path = Path(path).expanduser()
     if not path.exists():
         raise SettingsError(f"No settings file at {path}. Copy settings/vidur.example.yaml there and fill it in.")
@@ -719,7 +833,40 @@ def load(path: str | Path) -> Settings:
         raise SettingsError(f"The settings file {path} can't be read as YAML:\n{e}") from None
     if not isinstance(data, dict):
         raise SettingsError("\n".join(check(data)))
+    return data
+
+
+def merged(data: dict) -> dict:
+    """The settings data with the defaults filled in."""
+    return _merge(DEFAULTS, data)
+
+
+def with_chat(data: dict, path: Path) -> dict:
+    """The settings with his chat's changes on top (settings-chat.json next to vidur.yaml). A file that can't be
+    read, or changes that no longer pass the checks (vidur.yaml changed under them), are left out: Vidur keeps
+    running on vidur.yaml alone."""
+    try:
+        over = json.loads((path.parent / CHAT_FILE).read_text(encoding="utf-8"))
+        values = over.get("values") if isinstance(over, dict) else None
+    except (OSError, ValueError):
+        return data
+    if not isinstance(values, dict) or not values:
+        return data
+    out = json.loads(json.dumps(data))
+    for dotted, value in values.items():
+        parts, v = str(dotted).split("."), out
+        for part in parts[:-1]:
+            if not isinstance(v.get(part), dict):
+                v[part] = {}
+            v = v[part]
+        v[parts[-1]] = value
+    return out if not check(_merge(DEFAULTS, out)) else data
+
+
+def load(path: str | Path) -> Settings:
+    path = Path(path).expanduser()
+    data = read_file(path)
     problems = check(_merge(DEFAULTS, data))
     if problems:
         raise SettingsError("\n".join(problems))
-    return Settings(data, path)
+    return Settings(with_chat(data, path), path)

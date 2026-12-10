@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import tempfile
+from unittest import mock
 import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -110,6 +111,23 @@ class Social(Base):
         seen = mock.patch("vidur.publish.picture.subjects", lambda *a, **k: self.boxes)
         seen.start()
         self.addCleanup(seen.stop)
+        # the critic's AI that sees pictures (1.9.2) is pretend too: by default it doesn't answer (code's checks only);
+        # a test puts its answers in self.critic_said: {"sheet": {...}, "review": [{...}, ...]}
+        self.critic_said: dict = {}
+        self.critic_asked: list[str] = []
+        looked = mock.patch("vidur.publish.critic._see", self.critic_see)
+        looked.start()
+        self.addCleanup(looked.stop)
+
+    def critic_see(self, settings, pool, home, path, prompt, max_out=400, most=768):
+        self.critic_asked.append(prompt)
+        if "numbered pictures" in prompt:
+            return self.critic_said.get("sheet")
+        if "Two versions, A and B" in prompt:          # 1.10.0: which of two drawings (asked twice, swapped)
+            said = self.critic_said.get("better") or []
+            return said.pop(0) if said else None
+        said = self.critic_said.get("review") or []
+        return said.pop(0) if len(said) > 1 else (said[0] if said else None)
 
     # the pretend services
     def ai(self, system, prompt):
@@ -204,10 +222,11 @@ class Making(Social):
         self.assertEqual(d["card_ref"], "111:501", "where the preview card is, for later")
         from PIL import Image
         with Image.open(d["image"]) as img:
-            self.assertEqual((img.size, img.format), ((1080, 1080), "JPEG"), "square (1.2.0)")
+            self.assertEqual((img.size, img.format), ((1080, 1350), "JPEG"), "4:5 (1.10.0, his yes, 7 Dec 2026)")
         p = self.conn.execute("SELECT * FROM ig_posts WHERE draft_id = 1").fetchone()
         self.assertEqual((p["kind"], p["story"], p["slot_at"]), ("launch", STORY, SLOT))
-        self.assertEqual((p["picture"], p["layout"]), ("news.example", "photo"), "the story page's own picture")
+        self.assertEqual((p["picture"], p["layout"]), ("news.example", "split"), "the story page's own picture, "
+                         "edge to edge (one picture: the corner look without its second photo)")
         self.assertEqual(list((self.home / "out" / "instagram" / "photos").iterdir()), [], "only the post is kept")
         self.assertNotIn("instagram.com", " ".join(self.net.urls()), "no one else's post as a picture")
         self.assertTrue(p["image_url"].startswith("https://raw.githubusercontent.com/"))
@@ -215,7 +234,7 @@ class Making(Social):
         self.assertEqual(methods, ["sendPhoto", "sendMessage"], "the picture, then the text with its buttons")
         text = self.tg[1][1]["text"]
         self.assertIn("post #1 goes out at 10:00 AM unless you tap Skip", text)
-        self.assertIn("The picture: news.example · look: photo", text)
+        self.assertIn("The picture: news.example · look: split", text)
         self.assertEqual([b["callback_data"] for b in self.tg[1][1]["reply_markup"]["inline_keyboard"][0]],
                          ["vd:dp:1", "vd:ds:1"])
         self.assertEqual(self.tg[1][1]["reply_markup"]["inline_keyboard"][0][0]["text"], "📤 Post #1 now")
@@ -224,6 +243,20 @@ class Making(Social):
         self.assertEqual(websearch.used_today(self.s, self.conn, PLAN), 0, "the auto-DM's searches are apart")
         tavily = json.loads(next(c["body"] for c in self.net.calls if "tavily" in c["url"]))
         self.assertEqual((tavily["topic"], tavily["days"], tavily["include_images"]), ("news", 2, True))
+
+    def test_a_post_he_asked_for_waits_and_takes_a_story_about_it_when_the_ai_picks_none(self):
+        found = igpost.stories(self.s, self.conn, "riyacooks", self.s.get("instagram.posts.accounts.riyacooks"), PLAN)
+        self.picks = [{"pick": 0}]
+        with mock.patch.object(igpost, "stories_on", return_value=found):
+            did = igpost.make(self.s, self.conn, self.home, pool(self.conn), "riyacooks", SLOT, PLAN,
+                              topic="Delhi street food festival", wait=True, put=self.put)
+        d = drafts.get(self.conn, did)
+        self.assertNotEqual(d["state"], "scheduled", "it waits for his Post tap")
+        self.assertEqual(self.conn.execute("SELECT story FROM ig_posts WHERE draft_id = ?", (did,)).fetchone()[0],
+                         STORY, "the AI said none, but the story is about what he asked for")
+        with mock.patch.object(igpost, "stories_on", return_value=found), self.assertRaises(igpost.SkipSlot):
+            igpost.make(self.s, self.conn, self.home, pool(self.conn), "riyacooks", SLOT, PLAN + 60,
+                        topic="Cricket world cup final", wait=True, put=self.put)
 
     def test_no_second_source_tries_the_next_story_then_leaves_the_slot(self):
         self.written = {**WRITTEN, "same_story": False}
@@ -540,6 +573,43 @@ class LinkedInDay(Social):
         self.assertEqual(out, ["Vidur · no LinkedIn draft today: no new work in the work log today, and no tech news "
                                "list today."])
 
+    def test_with_his_tap_rule_off_the_post_goes_out_by_itself_unless_he_taps_skip(self):
+        """1.16.0, his word, 9 Dec 2026: "the LinkedIn tab rule can't be changed from the chat, I don't like this rule"."""
+        self.s.data["linkedin"]["needs_tap"] = False
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        self.day(self.at(19, 0))
+        c = self.sent[0]
+        self.assertTrue(c.text.startswith("Your LinkedIn post for today (from today's work). It goes out by itself at "
+                                          "8:00 PM (in 60 minutes) unless you tap Skip. Post now sends it at once."))
+        self.assertEqual(c.keys, [[("📤 Post #1 now", "vd:dp:1"), ("✖ Skip #1", "vd:ds:1")]])
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["state"], d["scheduled_at"]), ("scheduled", self.at(20, 0)))
+        sent = []
+        send = lambda text: sent.append(text) or {"id": "urn:li:share:9", "link": "https://lnkd/9"}   # noqa: E731
+        self.assertEqual(drafts.publish_due(self.s, self.conn, None, now=self.at(19, 59), send=send), [])
+        out = drafts.publish_due(self.s, self.conn, None, now=self.at(20, 1), send=send)
+        self.assertIn("Posted draft #1. https://lnkd/9", out[0])
+        self.assertEqual(len(sent), 1, "posted by Vidur's code at its time, once")
+
+    def test_a_skip_tap_stops_it_and_the_wait_is_his_setting(self):
+        self.s.data["linkedin"].update(needs_tap=False, auto_minutes=30)
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        self.day(self.at(19, 0))
+        self.assertIn("It goes out by itself at 7:30 PM (in 30 minutes) unless you tap Skip.", self.sent[0].text)
+        drafts.skip(self.conn, 1)
+        sent = []
+        self.assertEqual(drafts.publish_due(self.s, self.conn, None, now=self.at(20), send=sent.append), [])
+        self.assertEqual((sent, drafts.get(self.conn, 1)["state"]), ([], "skipped"))
+
+    def test_a_post_with_a_gap_still_waits_for_his_tap(self):
+        self.s.data["linkedin"]["needs_tap"] = False
+        (self.home / "worklog.md").write_text("## 2027-01-10 · ClipKaro\n- v2.17: round logos for every brand\n")
+        with mock.patch.object(linkedin_day.drafts, "gaps", return_value=["what was hard?"]):
+            self.day(self.at(19, 0))
+        self.assertIn("It has a gap for you to answer, so this one waits for your tap even though your LinkedIn tap "
+                      "rule is off.", self.sent[0].text)
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "shown")
+
     def test_a_daily_time_before_7_pm_counts_as_7_pm(self):
         self.s.data["linkedin"]["daily_time"] = "17:30"
         self.assertEqual(linkedin_day.time_of(self.s), (19, 0))
@@ -558,3 +628,10 @@ class Settings(Base):
                      "instagram.posts.accounts.x.channel", "linkedin.when_no_work", "publish.channel_from"):
             self.assertIn(part, text)
         self.assertEqual(S.check(S._merge(S.DEFAULTS, {})), [], "off by default")
+
+    def test_linkedins_tap_rule_is_checked(self):
+        self.assertTrue(S.DEFAULTS["linkedin"]["needs_tap"], "his tap stays the rule until he changes it")
+        bad = " ".join(S.check(S._merge(S.DEFAULTS, {"linkedin": {"needs_tap": "no", "auto_minutes": 500}})))
+        self.assertIn("linkedin.needs_tap", bad)
+        self.assertIn("linkedin.auto_minutes", bad)
+        self.assertEqual(S.check(S._merge(S.DEFAULTS, {"linkedin": {"needs_tap": False, "auto_minutes": 30}})), [])

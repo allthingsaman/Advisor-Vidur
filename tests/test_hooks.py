@@ -127,7 +127,8 @@ class Hooks(Social):
         text = drafts.get(self.conn, 1)["text"]
         self.assertIn("Which stall would you try first?", text)
         self.assertNotIn(igpost.ASK_LINE, text, "it already asks")
-        self.assertIn("the hook: the picture's big line", self.write_system)
+        self.assertIn("THE HOOK, the picture's big line", self.write_system)
+        self.assertIn("never ask people to tag a friend", self.write_system, "1.10.0: Instagram's bait rules")
         self.assertIn("only as a question", self.write_system)
 
     def test_his_style_card_and_the_last_hooks_reach_the_writer(self):
@@ -138,19 +139,42 @@ class Hooks(Social):
         self.assertIn("HIS STYLE CARD", self.write_system)
         self.assertIn("Never put the words on a face.", self.write_system)
         self.assertIn("The last hooks on this account: question, question. Use another kind", self.write_system)
-        self.assertEqual(db.get_meta(self.conn, igpost.HOOKS_META)["riyacooks"], ["question", "question", "surprise"],
-                         "WRITTEN has no hook kind and no question mark: a surprising fact")
+        self.assertEqual(db.get_meta(self.conn, igpost.HOOKS_META)["riyacooks"], ["question", "question", "change"],
+                         "WRITTEN has no hook kind, no question mark and no number: what changes")
 
     def test_a_judgement_on_the_picture_becomes_a_question_and_every_caption_asks(self):
         got = igpost.hooked({"headline": "Maatrubhumi is a disaster", "caption": "It made Rs 20 crore.",
                              "hook_kind": "masala"})
         self.assertEqual(got["headline"], "Maatrubhumi is a disaster?")
         self.assertEqual(got["hook_kind"], "question")
-        self.assertEqual(got["caption"], "It made Rs 20 crore.\n\n" + igpost.ASK_LINE)
-        same = igpost.hooked({"headline": "200 stalls in one weekend", "hook_kind": "Surprise",
-                              "caption": "A big one.\nRate it out of 10."})
+        head, ask = got["caption"].split("\n\n")
+        self.assertEqual(head, "It made Rs 20 crore.")
+        self.assertIn(ask, igpost.ASK_LINES, "an open question, not always the same one (1.10.0)")
+        same = igpost.hooked({"headline": "200 stalls in one weekend", "hook_kind": "number",
+                              "caption": "A big one.\nWhich stall first?"})
         self.assertEqual((same["headline"], same["hook_kind"], same["caption"]),
-                         ("200 stalls in one weekend", "surprise", "A big one.\nRate it out of 10."))
+                         ("200 stalls in one weekend", "number", "A big one.\nWhich stall first?"))
+
+    def test_bait_and_shouting_are_taken_out(self):
+        """1.10.0: Instagram shows posts that ask for tags, a comment word or a rating to fewer people, and lists
+        '!' among clickbait signs."""
+        for bait in ("Tag a friend who needs this!", "Rate it out of 10.", "Comment YES if you agree.",
+                     "Drop an emoji if you're in."):
+            got = igpost.hooked({"headline": "200 stalls in one weekend!!", "hook_kind": "Surprise",
+                                 "caption": "A big one.\n" + bait})
+            self.assertEqual(got["headline"], "200 stalls in one weekend")
+            self.assertEqual(got["hook_kind"], "number", "an old or unknown kind with a number: a number hook")
+            self.assertEqual(got["caption"].splitlines()[0], "A big one.")
+            self.assertIn(got["caption"].splitlines()[-1], igpost.ASK_LINES, bait)
+
+    def test_the_words_to_colour(self):
+        self.assertEqual(igpost.highlight({"headline": "Pushpa 2 crosses Rs 1,000 crore", "highlight": ["Rs 1,000 crore"]}),
+                         ["Rs 1,000 crore"])
+        self.assertEqual(igpost.highlight({"headline": "Pushpa 2 crosses Rs 1,000 crore", "highlight": ["Rs 900 crore"]}),
+                         ["Rs 1,000 crore"], "not in the headline: its number with a unit instead")
+        self.assertEqual(igpost.highlight({"headline": "GTA 6 trailer hits 90 million views"}), ["90 million"])
+        self.assertEqual(igpost.highlight({"headline": "Season 3 is coming"}), ["3"])
+        self.assertEqual(igpost.highlight({"headline": "No number here"}), [])
 
     def test_a_face_where_the_words_go_gives_another_look(self):
         self.boxes = {"faces": [[0.4, 0.6, 0.6, 0.95]], "subject": None}

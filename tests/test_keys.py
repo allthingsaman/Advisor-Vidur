@@ -88,14 +88,25 @@ class NeverPrinted(unittest.TestCase):
 
 
 class TakingTurns(unittest.TestCase):
-    def test_the_key_that_did_least_goes_next(self):
+    def test_the_main_key_takes_every_call(self):
         p = pool()
         order = []
         for _ in range(6):
             k = p.pick("groq")
             p.used(k)
             order.append(k.name)
-        self.assertEqual(order, ["API_KEY_1", "API_KEY_2", "GROQ_API_KEY"] * 2)
+        self.assertEqual(order, ["GROQ_API_KEY"] * 6)      # no number: the main key (his rule, 9 Dec 2026)
+
+    def test_the_next_key_answers_only_while_the_ones_before_it_rest(self):
+        now = [1_800_000_000.0]
+        p = pool(clock=lambda: now[0])
+        main = p.pick("groq")
+        p.block(main, 60, "this key hit its limit")
+        self.assertEqual(p.pick("groq").name, "API_KEY_1")
+        p.block(p.pick("groq"), 60, "this key hit its limit")
+        self.assertEqual(p.pick("groq").name, "API_KEY_2")
+        now[0] += 61                                          # the main key's rest is over: it takes the calls again
+        self.assertEqual(p.pick("groq").name, "GROQ_API_KEY")
 
     def test_no_key_of_that_service(self):
         with self.assertRaises(NoKey) as e:
@@ -135,7 +146,7 @@ class TakingTurns(unittest.TestCase):
         p.used(k, tokens=700)
         p.used(k, calls=1, tokens=300)
         again = pool(conn)
-        self.assertNotEqual(again.pick("groq").name, k.name)
+        self.assertEqual(again.pick("groq").name, k.name)     # the main key again: use is no reason to switch
         groq = next(u for u in again.usage_today() if u["service"] == "groq")
         self.assertEqual((groq["calls"], groq["tokens"], groq["keys"]), (2, 1000, 3))
 

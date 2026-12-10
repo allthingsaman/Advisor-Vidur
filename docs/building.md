@@ -881,6 +881,674 @@ edit the picture."
   else the repo's owner; the one commit is amended with `--reset-author`, so the old name goes at the next picture. No
   key or password: the push still uses the server's deploy key, and the name is only a label.
 
+### 3.15 Version 1.9.1 (7 Dec 2026): change a post from the chat, never "I can't"
+
+On 7 Dec morning he replied to two preview cards: the Gaming Things one had "7,000mAh" running off the right edge and
+no photo behind it, the ALL THINGS one used the same Avengers picture as two days before. Vidur answered "I can't
+generate or save image files", sent HTML to screenshot, and ended with "I only write text and set reminders". His word:
+"Vidur can make new post, I am sure. Then why Vidur cannot modify that earlier post in a way I want? … I don't want
+anything like I don't have necessary tools for that … I want that bot to react as this Claude window is reacting".
+
+- **A post changed from the chat** (`vidur_instagram_edit`, `igpost.edit`): his words go to the AI with the post as it
+  is and the sources it was made from (`ig_posts.made`, database layout 25); it changes what he asked and keeps the
+  rest, with the same rules and checks as a new post (words that fail keep the old ones, and he is told). A new picture
+  when he asks for one (an image search of the subject, never a picture used lately), else the same picture fetched
+  again; the look he asks for, if any. The same draft is drawn again, put online again, timed again (its own time, or
+  an hour from now when that has passed, even after a Skip) and its preview card comes again with Post now and Skip.
+- **Which post:** its number; else the card he replied to (Hermes keeps the picture in its cache; `card.closest`
+  matches it to the posts' own pictures; the tool reads only Hermes' cache folder); else the only one waiting; else
+  it asks which.
+- **Text never runs off the card** (`card._fit`): every line must fit the width; a word too long even at the smallest
+  size gets smaller still.
+- **A photo behind every card** (`igpost._picture`): no real picture of the story means a calm photo of its world (the
+  AI's `background` words, else the account's topic; free photo sites first, `writer._background`), with the words over
+  it (the `number` or `text` look, now drawn over a softened photo).
+- **No picture twice in two weeks** (`igpost.used_pictures`, `picture.find(avoid=…)`): a film whose main backdrop was
+  used gets its other TMDB backdrops (the ones with no words first); a game gives up to five Steam screenshots.
+- **Never "I can't"** (persona 2.8): the AI uses its tools; a request no tool can do goes to `vidur_wish`, which notes it
+  in `~/.hermes/vidur/wishes.md` for the next update (Claude Code reads it at the start of each Vidur chat), and he is
+  told in one line. The Telegram chat still has no terminal or files: what it can do is what Vidur's tools allow.
+
+### 3.16 Version 1.9.2 (7 Dec 2026): a critic before every post, the whole square used, his feedback kept
+
+On 7 Dec he looked at the two remade posts and said what was still wrong. Gaming Things (a vivo phone in a small box on
+a big blurred background): "you are not utilizing the space. There are a lot of space in the picture which is empty …
+use the bigger picture … or more than one picture, or more writings below the sub headline"; what he liked: "you keep
+the same photo in the background, then you put a blur overlay and then the picture". ALL THINGS (a theatre behind the
+words): "you clearly find a lot of picture related to Doomsday … do a Google search … fan art … what's stopping your
+creativity?". And: "I also want you to have a critic which review your post before me", and "I want this feedback and
+the whole editing strategy to live on server as well, so when Vidur backend server make an image, it knows my
+feedback". The critic follows a painter-and-commenter loop that some poster-making systems use (draw, look, fix, until
+it is good or the tries run out), with the lesson those systems found: an AI that looks at a design is often too sure,
+so what code can measure is never left to it.
+
+- **Many pictures to choose from** (`picture.gather`, at most 8, 4 from one source): the film's or show's backdrops,
+  other stills and two other posters on TMDB (`from_tmdb(more=True)`), the game's Steam art, the story's own page, two
+  web searches for the subject itself (`igpost.subject_images`: "<film> movie still" and "<film> fan art", "<game> game
+  screenshot", "<product> official images"), then the story search's pictures; none used in the last two weeks. The AI
+  that sees pictures looks at all of them on one numbered sheet (`card.sheet`, `critic.pick`) and puts the best first;
+  the one it would put beside the best becomes its partner. A generic stock photo only when nothing is found.
+- **The whole square used** (`card.post`): up to three short facts as pills under the small line (the writer's
+  `points`, each under 30 characters, every number from the sources, `igpost.points`); the framed look's photo takes the
+  room the words leave (a wide photo is trimmed a little at the sides to fill it; at least 40% of the height, so one
+  row of pills there); a second picture beside the first (two square or tall ones) or in a wide one's corner. Every
+  card notes next to itself how much of the square something real covers (`card.measure`: a sharp photo, a block of
+  words across its column, the pills, the name, the mark).
+- **The critic** (`vidur/publish/critic.py`, `igpost._draw`): code finds "empty space" (under 60% covered: his vivo card
+  measured 0.49 to 0.58, a wide photo that fills its room or two pictures 0.6 and more), "words cut", "no picture" and
+  "stock picture" (a background photo for a story with a named subject). The AI that sees pictures (NVIDIA) gets the
+  card, his style card and his Instagram rules, where the photo came from and what code measured, and answers with a
+  score out of 10, problems from a fixed list and one fix. Left out as known wrong: "not about the story" for the
+  subject's own picture (TMDB, Steam), "words on a face" and "hard to read" where the words are not on the photo, and a
+  note that calls the space empty when code measured it used (all three happened on his cards in the first tries; it
+  also took Vidur's round mark for a watermark until the prompt named it). A card passes at 7 with no hard problem;
+  else it is drawn again with the fix (another picture, two pictures, another look), three drawings at most. The best
+  one is kept: one that passed, else one with no hard problem, then the score and the space used. When he asked for
+  more than one picture, every drawing keeps two (a weak one gets another second picture). The verdict and each
+  drawing are kept in `ig_posts.made` ("critic"), and the preview card says "Critic: 7/10 after 2 drawings · …".
+- **His feedback on the server** (learn.py, place `instagram`): `/rule instagram: …` (or "insta:", "ig:"), the chat's
+  `vidur_learn` with place instagram (waits for his yes), and the lesson of a change he asks for: `vidur_instagram_edit`'s
+  AI writes one general sentence when his words say how all posts should be, and `learn.add_lesson` keeps it on at once
+  with his own words after it (at most 15 such lessons, never two alike). `igpost.taught()` puts his style card
+  (`cards/instagram-style.md`, now with his 7 Dec rules and the critic's checklist, up to 6,000 characters; 10,000 since 1.10.0) and these
+  rules into the writer's, the editor's and the critic's prompts. Persona 2.9 tells the chat AI to save his general
+  Instagram feedback this way.
+- **A change asks for the picture it means** (`EDIT_SYSTEM`): `picture` keep, new or more (more: his picture stays and
+  the best new one goes beside it); a post made before 1.9.2 gets its `subject` named by the AI, so the film's own
+  pictures are searched; a post made before 1.9.1 gets its source from Vidur's news table (never Google News' address).
+
+### 3.17 Version 1.10.0 (7 Dec 2026): new cards, no head cut, never the same picture, hooks from research
+
+On 7 Dec he looked at five card templates and ranked them: "template number 2, then template number 1 and 3, which is
+equally good, then template number 4"; never "two photo above and below" ("the face or the main content would cut");
+never words alone ("there is no image to show"); for a phone "the two photos which is side by side is looks more good".
+His other words that day: "pink is not readable when you write @at.gamingthings above"; "don't attach a single color to
+the channel … just have a knowledge about which combination of colors looks better"; "switch to the taller 4:5 size";
+"you used same image for all the doomsday post"; "the head of the Doctor Doom is being cut out … if you have any way to
+found this problem prior before you send to AI, then that's well and good"; "pass it to a AI to review first, then
+only post it"; "You could write sources in caption, like Google News"; "you can credit the artist"; "go research first
+which kind of hooks is mainly working on Instagram … I want you to have that knowledge yourself". The research behind
+this build: `private/reports/Instagram news card design and engagement.md` and
+`private/reports/Viral Instagram content for news pages.md`.
+
+- **The cards** (`vidur/publish/design.py`, spec `"kit": 2`, drawn where Pillow is, like every card): 4:5, 1080 x 1350,
+  Montserrat (shipped in `vidur/publish/fonts/` with its free licence). The looks, his order first: `corner` (the photo
+  edge to edge at the top, fading into the card's colour, a second photo in a corner), `inset` (a framed photo on its
+  own blurred copy, a second photo in its corner), `split` (the corner look with one photo), `framed`, `pair` (two
+  photos side by side), `photo` (the words over the photo, only where no face is under them) and `text` (no photo at
+  all, the last resort). Each card notes next to itself what code measured: the space used, words cut, every word's
+  contrast, heads cut, faces covered, the colour used.
+- **Colours from each photo** (`vidur/publish/colour.py`): the photo's most colourful real colour (never skin, grey,
+  black or white), lifted to a lively tone; a photo with none gets a colour opposite its main tint from a small set.
+  Coloured boxes (the account's name, the fact pills) carry white words and are darkened until those words read; one
+  to three headline words (the writer's `highlight`, else its number) take a pale tint. Every word passes both the WCAG
+  ratio and the APCA lightness contrast for its role, measured against the hardest pixel behind it.
+- **No head cut, no face covered**: the faces come first from OpenCV's face finder (YuNet, `models/` in Vidur's data
+  folder), and the AI that sees pictures adds what it misses (a mask, a drawn character) and the main subject
+  (`picture.subjects`). Every crop keeps the faces whole with room above the head; the second photo goes to a corner
+  away from them; code counts any face cut by a photo's edge or under a word, a box or the second photo.
+- **The draw loop** (`igpost._draw`, `_options`): the options in his order (the last post's look behind the others of
+  its rank; two tall product pictures side by side first), drawn one by one; code's checks first (`critic.measured`:
+  empty space, words cut, hard to read, head cut, words on a face); the first two that pass go to the AI side by side,
+  asked twice with the order swapped (`critic.better`: an AI tends to pick the first); the one it prefers both times is
+  reviewed whole (`critic.review`, which may also name a head cut), then the other, then the next one that passes, with
+  another picture when the critic asks for one. Five drawings and three reviews at most; the best is kept.
+- **Never the same picture** (`igpost.fresh`, `vidur/publish/vision.py`): every picture found gets fingerprints (a
+  perceptual hash of the whole, of its middle and of its mirror image); one within 10 bits of a picture used in the
+  last 90 days (or of another in the same set) is dropped: a copy at another size or quality, a little crop, a mirror
+  image. A nearly plain picture is never matched (every plain picture has the same fingerprint). A re-cut of a used
+  picture of the same subject (another crop or colour of the same key art: the two Doomsday files were 30 bits apart)
+  is found by OpenCV's feature match with a geometry check (25 matches that agree). Each post keeps small copies of
+  its pictures for 40 days (`out/instagram/used/`) and their fingerprints in `ig_posts.made`. More searches for the
+  subject (`SUBJECT_ASKS`: character posters, concept art, fan art, press renders), so there is enough to choose from.
+- **The source**: on the card in small letters at the bottom left ("Source: <publisher> · 7 Dec 2026"; Google News when
+  the story names none with Latin letters) and under the caption (`Source: …`, or `Source: Google News`). Fan art from
+  ArtStation, DeviantArt, Reddit or Pinterest is credited as `Fan art: <site>`. The rupee sign stays on the cards.
+- **Hooks from the research** (`WRITE_SYSTEM`, `hooked`, `cards/instagram-playbook.md`): a plain statement with the name
+  or a number first beat a question on the picture in large tests, and Instagram shows posts that ask for tags, a
+  comment word or a rating to fewer people. The hook kinds are now number, change, first, versus, gap and question (the
+  trial kind, and the only form for a strong opinion); "tag" and "rate" went. Code takes "!" off the picture, swaps a
+  bait line at the caption's end ("tag a friend", "rate it out of 10", "comment YES") for an open question, and varies
+  the closing question. The playbook card (what makes a news post grow: sends, saves, the caption's first line, words
+  to avoid) goes to the writer and the editor after his style card; his style card wins. Three hashtags asked for.
+- **His rules on the server**: the style card (`cards/instagram-style.md`, up to 10,000 characters now) has his 7 Dec
+  words: his template order, any colours that read, never the same picture, the source, no head cut, the new critic.
+  His Instagram rule 4 is his template order.
+- **Vidur's own Python on the server** got OpenCV (`opencv-python-headless`) and numpy, installed with uv; the server's
+  system Python still has no Pillow, so every drawing and picture check runs in Vidur's Python (`card.helper`).
+- **Fixes from the first live remakes** (same day, before any post went out): a group picture (four or more main
+  faces, like the Avengers art) keeps its biggest faces that fit together whole, and only those count as cut; with two
+  or three faces a face half in the picture counts as cut. The look he asks for is drawn first, then the others in his
+  order, so one bad crop never leaves no choice (every corner drawing of #27 cut Doom's head). TMDB's newest title comes
+  first when an old film has the same name (the 2026 Ramayana, not an old one). A caption never gets its credit lines
+  twice (the writer's own "Source:" lines are taken out) and has one closing question. A picture address shows its
+  site's name in the credit ("The Hindu", not a CDN address). A critic note that code's measures prove wrong ("hard to
+  read" on a card whose contrast passed) is not shown on his preview card.
+
+### 3.18 Version 1.11.0 (7 Dec 2026): carousels, a Reel from a carousel, the Sunday check of sends and saves
+
+His words that day: "Carousels. I have no problem with carousels. Go ahead and build that. A Sunday check that ranks
+hook ties by send and save per 1000 views. Yeah, go ahead, build that too. Yeah, and a reel made from carousel slides,
+which music added by hand. Yeah, all three features is decent." The rules come from the research
+(`private/reports/Viral Instagram content for news pages.md`).
+
+- **Carousels** (`igpost.carousel_plan`, `_slides`, `design.facts_slide`, `instagram.publish_carousel`): the writer
+  answers `format` (carousel or single) and, for a carousel, `slide_title`, `slide_facts` and `slide_more`. A carousel
+  is made only when 3 or more of its facts pass code's checks (each under 70 characters, every number in the sources,
+  nothing that may not go) and the account has had fewer than `instagram.posts.carousels_per_day` (2) today. Slide 1 is
+  the cover the critic chose, drawn without the facts under its small line and with a small swipe arrow (top right);
+  slide 2 the facts (the subject's name, 3 to 5 facts on plates, a framed photo: it must make sense alone, because
+  Instagram shows a carousel again from its second slide); slide 3 one more line on another picture of the subject
+  (else the cover's picture, framed; else the caption's own question as the line). Every slide 4:5, in the cover's
+  colours (`palette`), checked by code like the cover; when the facts slide fails, the cover is drawn again as one post.
+  Each slide is put online; Instagram gets one container per slide, then the carousel's with the caption (one post).
+  The preview card shows the slides as one Telegram album; his Telegram channel gets the album too. A change from the
+  chat keeps a carousel unless he asks for one picture ("make it a carousel" works too).
+- **A Reel from the carousel** (`vidur/publish/reel.py`, `igpost.reel_after`): right after the first carousel of the
+  day goes out on an account (`instagram.reels.per_day`: 1; `instagram.reels.on: false` stops it), its slides become a
+  9:16 video (each slide whole over a blurred copy of itself, a slow push in, a short fade, a silent sound track; 11
+  seconds for 3 slides) sent to his chat with the caption, to post by hand in the Instagram app with a trending song
+  (the API can't add music; Vidur never uploads videos himself). ffmpeg: imageio-ffmpeg in Vidur's own Python
+  (installed with uv on 7 Dec 2026; 23 seconds and about 600 MB on the server). A Reel that fails never touches the
+  post; he hears it once.
+- **The Sunday check** (`igpost.rates`, `rate_lines`, in the weekly review's Instagram block): per account, the middle
+  (median) sends and saves per 1,000 people reached for each hook kind of Vidur's posts and each format of every post
+  (his Reels too), over 4 weeks, counting posts 3 days old or more; a kind "leads" with 8 posts and a fifth more sends
+  than the page's middle post (it should hold another week before it gets more posts); breakouts (twice the usual reach
+  or sends) named.
+- **The cards reach the server**: `instagram-playbook.md` (1.10.0) had been left out of deploy.sh's card list, so the
+  writer only got it on 7 Dec ~3:20 PM; it is in the list now, with a carousel section. The new meme card
+  (`private/cards/instagram-memes.md`, from `private/reports/Indian meme marketing for Instagram.md`) is on the server
+  too, for the meme posts that wait for his yes.
+
+### 3.19 Version 1.12.0 (7 Dec 2026): memes Vidur runs himself, the trend radar, the template shelf
+
+His words that day: "I want myself to be completely out from this. I am leaving the whole thing up to you. You have to
+decide what's trending and what's working for content creator"; "You can post memes by yourself. You don't have to take
+my permission for that"; "2 for a day … excluding the 3 other posts"; "post memes on policy days as well, every day";
+"keep the popular dates like festivals and all in your mind … post a greeting to our followers"; "we will keep some
+classic reaction, because there are some meme material, some meme template which is evergreen"; "Cloudflare key can
+work". The research: `private/reports/Indian meme marketing for Instagram.md` and
+`private/research_notes/Meme templates and India calendar/`.
+
+- **The timed job `vidur-memes`** (`scripts/server/vidur_memes.py`, every 10 minutes, 7 AM to midnight, India time):
+  the radar, the hourly sort, the Sunday note, then the meme slots. Silent unless a slot gets no meme after 3 tries.
+- **The trend radar** (`vidur/publish/radar.py`, table `trend_signals`, kept 3 days): Google Trends' India feed (every
+  30 minutes), YouTube's most popular videos in India for Film, Music, Gaming, Comedy and Entertainment (hourly, 5
+  points), the stories 3 or more news sites carry at once (from the collected news), and public Instagram pages on
+  `instagram.memes.watch` through Business Discovery (6 pages a run, in turn; a post of the last day whose likes are 2x
+  its page's usual for its age is a signal; a page refused 3 times rests a week; Meta's hourly limit stops the run).
+  Once an hour one AI call (70 signals, the hottest of each source) groups them into **moments** (table `moments`:
+  title, what happened and what people joke about, the line everyone repeats, the subject, kind, the page it fits,
+  rising, peaking or fading, heat 1 to 10); a moment seen again grows, one used is not used again on that account.
+  **Sundays from 9 AM** four web searches about the week in Indian memes become `out/trends/week.md` (the writer reads
+  it) and the new templates many people use go on the shelf: Vidur keeps himself up to date.
+- **The template shelf** (`vidur/publish/shelf.py`, table `meme_templates`): seeded from `cards/meme-templates.yaml`
+  (the research's evergreen templates: film or show, who, the line word for word, the short form, when it is used, its
+  emotions, the scene, a search for the still; and a star-to-line map), synced when the file changes. A template's still
+  is found the first time it is wanted: a web search's pictures, each looked at by the AI that sees pictures (that
+  scene? no words already on it?), kept in `memes/templates/`, tried again after a week when none fits. Shelf stills are
+  exempt from the "never the same picture" rule. `python -m vidur memes warm` finds them all at once.
+- **The calendar** (`cards/india-calendar.yaml`): dated festivals, national and Instagram days, star birthdays, film and
+  game anniversaries, releases, events and seasons, with the pages they fit and whether to greet. The day's first meme on
+  each account greets the followers when the day calls for it (once a day per account).
+- **One meme** (`vidur/publish/memes.py`): at `instagram.memes.times` (default 13:00 and 22:00; each next account 30
+  minutes later; `per_day` 2), the material is gathered: the moments that fit the page (a moment rising right now, heat
+  7+, new in 6 hours, brings the day's next meme forward once a day, never within 50 minutes of another post at its
+  real time: when it went out, else the time it was moved to, else its slot), the page's stories of the day (a meme
+  never blocks a news post on the same story), today's days, relatable fan life, 18 templates from the shelf (the least used first) and the star lines of stars in the material. Two AIs (the writer and
+  the checker) each write 6 options (setup, Hinglish punchline, picture: a template's still, a real still of the
+  subject, a picture made by AI, or two side by side; a template's still must fit its joke: its line word for word
+  or twisted to the story, or the reaction it stands for); a third call ranks them as a tough critic (a template
+  still under an unrelated punchline scores 3 at most) and marks broken ones. The caption names its source once.
+  Code checks each: lengths, every number from the material (small numbers and years are the joke's own), the template
+  exists, an AI picture names no real person. The best one that gets its picture is drawn (`design.meme`), with a
+  short caption, its credit (Source / Template / Picture), hashtags and the signature, put online, timed and previewed
+  like a news post (`igpost.send_preview`; posts by itself at its time). ig_posts: kind and hook `meme`, layout
+  `meme-band`, `meme-top` or `meme-panels`, `made` holds the meme, its material and the critic's top options.
+- **The meme card** (`design.meme`): 4:5, a white band with the page's handle and the setup in black, the picture below,
+  the punchline last in big white letters with a black edge at its foot (in the band instead when it would cover a face:
+  look `top`), or two pictures side by side with labels (`panels`); with no picture, the punchline big on the page's
+  colours. It looks unlike the news card on purpose.
+- **Pictures made by AI** (`vidur/publish/aiimage.py`): Cloudflare Workers AI, FLUX.2 klein 4B (1024 x 1280, multipart
+  form, base64 back), FLUX.1 schnell as the spare; one free account (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`;
+  about 60 pictures a day; Cloudflare's terms forbid several accounts to get round the free limit). The day's allowance
+  used (HTTP 429, code 3036): none until 05:30 IST. Only for scenes with no real person, never words in the picture.
+- **The lines that don't move** (since 8 Dec 2026, his word: "never mock a religion, caste or community … apart from
+  that, everything else we should, if it's funny"): never mock a religion, caste or community as such. A meme may put
+  words in a star's mouth, but a caption never passes an invented line off as a real quote or news. An AI picture never
+  shows a real person, because the picture tool's terms forbid it; a joke about a star uses a real still of that star.
+  `pause_on_tragedy` is off by default since 8 Dec ("turn that off as well"); set to true, a meme about a subject that
+  is in a death or disaster story today waits a day. Legends who died recently may be used, as remembrance; Andaz Apna
+  Apna and Sorry Shaktimaan stay off the shelf. Memes go out every day.
+- **His feedback**: a change asked in the chat (`vidur_instagram_edit`) makes that meme again with his words; his rules
+  (`/rule`) and the style card's memes section go to the meme writer. The Sunday check shows `meme` as its own kind next
+  to the news hooks (sends and saves per 1,000 reached); he judges memes against news after 4 to 6 weeks.
+- `python -m vidur memes` (status), `memes radar` (read the trends now), `memes moments`, `memes warm N`.
+- **Fixes of 8 Dec 2026** (commit b4eab60, still 1.12.0):
+  - The news writer's instructions had grown past the 6,000-token cap of one AI call (about 6,700 with the search
+    results), so 4 posts were lost on 7 and 8 Dec. The writer and the editor now have their own cap,
+    `igpost.WRITER_CAP` 7,600 (or the settings cap if higher), and `fit_results` cuts each search result shorter
+    (1,200 characters down to 60) until the call fits. Style card section 10 (memes) moved to
+    `cards/instagram-memes.md`.
+  - "database is locked" in the YouTube replies job: the radar, the meme maker and the shelf kept a write open while
+    they waited for the internet. They now commit before every network call.
+  - A literal `\n` from the AI becomes a real new line in captions, setups and punchlines.
+  - A template whose still is not found yet is listed to the writer as "line only".
+- **Memes paused since 8 Dec 2026** (`instagram.memes.accounts: allthings {on: false}, gamingthings {on: false}` on the
+  server). He rated the first two memes 0 out of 10: "I feel hard to understand them … anyone outside that field, the
+  meme feels like a jargon". The new logic is 1.13.0 (3.20); posting starts again when he likes its trial.
+
+### 3.20 Version 1.13.0 (8 Dec 2026): memes anyone gets; the database is never held
+
+His words that day, after rating the first two memes 0 out of 10: "I feel hard to understand them … anyone outside that
+field, the meme feels like a jargon"; "You could just copy someone meme, add your logo, like the same idea with our own
+touch"; "the meme … should be from our area … for all things, it can be about pop culture, movies … On gaming things, it
+should be around tech, technology, software development, like tech and gaming"; "make sure the database is locked
+problem will not occur in future"; "do 10 to 15 posts with your new logic right now, and then I can see it".
+
+- **The database is never held** (`db.release`, `net.add_before`): every web call (`net.request`), every card drawing
+  (`card.release`), the picture push (`media.put`) and the Reel (`reel.make`) first commit the open write of every
+  connection of this thread (`db.Conn` knows its thread; another thread's connection is never touched). So no job holds
+  a write while the internet or a drawing answers; the busy timeout is 60 seconds (`db.BUSY_SECONDS`). A run of the
+  YouTube replies or the memes job that still meets a lock says nothing unless three runs in a row do
+  (`db.locked_again`, meta `locked_runs`); the next run, 10 minutes later, goes on.
+- **The meme bank** (`vidur/publish/memebank.py`, table `meme_bank`, DB layout 27): memes doing much better than usual
+  on other pages. From the watched Instagram pages (radar.watched now asks Business Discovery for 20 posts with
+  `media_type` and `media_url`): a picture post of the last 4 days whose likes (plus 3 per comment) beat 1.5 times the
+  median of the page's posts older than a day, for its age. From open Lemmy communities (`instagram.memes.lemmy`,
+  default programmer_humor@programming.dev, programmerhumor@lemmy.ml, linuxmemes@lemmy.world,
+  gaming@lemmy.world; Reddit refuses the server): the week's top 8 picture posts each, every 6 hours. The AI that sees
+  pictures reads each once (3 a run in `vidur-memes`): a joke or not, its words, picture, format, the joke in one plain
+  sentence, its niche (films, gaming, tech, general, none), what a viewer must know, how clear (1-10). A joke in a niche
+  is an idea (state `read`); the rest are skipped. Kept 10 days; an idea is used once per page.
+  `python -m vidur memes bank` (status), `memes bank fill [N]` (every watched page now, then read N).
+- **The niche** (`memes.niche_of`, `instagram.memes.accounts.<slug>.niche`): ALL THINGS: Indian pop culture (films,
+  OTT, stars, songs, box office, award shows, film fans' life); Gaming Things: gaming and tech (games, gamers, PC and
+  consoles, phones and gadgets, apps and AI tools, coding and developers' life). The writer stays inside it; a general
+  idea only when brought into it.
+- **The writer** (new prompt): a meme works only if a random 20-year-old Indian who casually follows the niche gets it
+  in two seconds; one idea people already feel, never a headline; at most one very famous thing to know; a top line
+  under 14 words and an optional bottom line under 8; the picture shows the feeling. Ideas, best first: PROVEN (the
+  bank's ideas for this page: the same reason to laugh, new words and picture, never their words), LIFE (8 lines of the
+  page's everyday life a meme, from `cards/meme-examples.md`), a MOMENT or NEWS everyone knows, the DAY. Each option
+  says its joke in one sentence and what a viewer must know. The examples card's good memes (real top posts) and bad
+  memes (the two rated 0/10, with why) go to the writer and the judge.
+- **The two-second test** (`memes.explain`): each option, as a viewer sees it (its words and what its picture shows,
+  nothing else), is read by an AI that did not write it (Gemini for Groq's options, Groq for Gemini's) playing a random
+  20-year-old Indian: did it get it, the joke as it read it, what it had to know, would it send it (1-10).
+- **The judge** (`memes.judge`): the meme as seen, the writer's joke and the viewer's reading; broken when the viewer
+  did not get it or read another joke, insider knowledge, outside the niche, a headline, a pasted famous line, a
+  picture that doesn't show the feeling. A meme needs 7 of 10 (`instagram.memes.floor`); with none, the slot stays
+  empty (said only after three empty tries, as before).
+- **The last look** (`memes.look`): the drawn meme goes to the AI that sees pictures with no notes: the joke in one
+  sentence, does the picture fit the words, can every word be read. A picture that doesn't fit: the next option.
+- **The trial** (`python -m vidur memes trial N [account]`): N memes per page made the whole way with nothing saved,
+  put online or posted; pictures and how each was chosen (the idea, the viewer's reading, the judge's score, the other
+  options) in `out/memes/trial/<date-time>/` with `trial.json`.
+- **What the second trial showed, and the fixes** (8 Dec 2026, same day, layout 28; I looked at every meme myself, his
+  rule: "whenever you make some critic kind of thing, you should review them once by yourself"): 11 memes, none good
+  enough. The jokes were often fine; the pictures were the weak part, and the judge was not a second opinion.
+  - **The picture check** (`memes.checked`, `PICTURE_PROMPT`): before drawing, the AI that sees pictures says what each
+    still or AI picture shows. Never used: a wrong picture (a real person's "still" was a video editor's screenshot; a
+    "Panchayat" still was a Disney cartoon), one with a stock site's watermark or another page's mark (dreamstime,
+    an artist's mark, a newspaper's logo), an AI picture with anything written in it (made once more first, with the
+    scene's quoted words taken out: "SPOIRER ALERT", "Pino: 899"). Up to 3 pictures are looked at per still
+    (`CHECKS_EACH`). A real person's picture comes from the web, not TMDB or Steam (`subject_kind` now has `person`).
+  - **A still is of a name** (`STILL_WORDS`, 5): "family in a living room, mother covering eyes" brought stock photos;
+    a scene is an AI picture now, in one picture or in a panel of two (`ai:<scene>` in panels).
+  - **The judge is its own opinion**: it no longer sees the viewer's "would send" number (it gave exactly that number
+    on all 36 options). It sees the meme a remake comes from, and a remake weaker or flatter than it is broken; the
+    writer keeps a proven meme's shape and punchline ("the same idea with our own touch") and a setup keeps its
+    punchline line.
+  - **The bank is safe**: the reader now also marks politics, a party, a government, a war, religion, caste, a
+    community or identity (region, gender, sexuality), a disability or illness, crime, a tragedy or sex (`off`) and
+    the language (Tamil, Telugu or any other language in Roman letters is another language); only ideas not off, in English, Hindi or Hinglish are
+    used (`memebank.usable`; no answer counts as off). memes@lemmy.ml is left out (its week's top was mostly politics).
+    Layout 28 sets every idea back to `new`, so all are read again.
+  - **The template shelf**: its still check had 120 tokens, the AI thinks first and answered nothing, so 42 of 62
+    classic templates were marked as having no still. Now 600; `memes warm` filled the shelf again. Most web copies
+    of a classic scene carry someone's caption: the AI says where the words are (`where`), that band (30%, `TRIM`)
+    is cut off in Vidur's own Python (`card.cut_band`; the timed jobs' Python has no Pillow) and the cut picture is
+    checked again. The writer is offered only templates that have their still (`shelf.shortlist`).
+  - **A joke needs a twist** (third trial): clean pictures made the next fault plain: memes that only state a fact or
+    describe a situation ("Fan ne sweets diye, Hardik ne 0 khaye", the judge's 8). Writer rule 6: a surprise, an
+    exaggeration, irony or a painfully true reaction; the judge marks a plain fact or description broken. Rule 5:
+    for everyday life and most remakes, a reaction still from the shelf (a face reacting is half the joke); an AI
+    scene only when no template fits, and then it shows a face reacting. Code also turns down words in Devanagari
+    (his followers type Hinglish in Roman letters) and an emoji on the meme (`DEVANAGARI`, `EMOJI`).
+  - **Fewer good options lost**: 8 options per writer (`OPTIONS_EACH`); "template:<id>" written in the picture field
+    is understood; a template named by its line or a near id is found (`shelf.match`, half the words at least).
+    A trial keeps the options of each failed try, with the judge's and the viewer's scores (`failed.json`).
+  - **The writer never saw the templates**: the material was cut at 5,600 characters with the templates last (from
+    character 6,245), so it made up names ("hera_pheri", "fireworks"). `_listing` now gives up to 7,000 characters in
+    order of use (proven ideas, templates, everyday life, recent memes, then the day, moments, star lines, news), each
+    part losing its last lines first; a template named by its film is found; a left-out picture kind comes from the
+    filled field. From then on memes used the classic stills (Picture abhi baaki hai, Behen darr gayi, Binod).
+  - **The round mark never covers words**: a bottom line on the picture fits between two margins as wide as the mark
+    (`punch_width` in the card's notes).
+  - **The trial he rates**: 10 memes (6 ALL THINGS, 4 Gaming Things) from the last two runs, in
+    `private/out/meme-trial-2026-12-08/` (A1-A6, G1-G4). The last run made 8 of 14 tries; the rest stayed empty
+    (floor, picture checks, the code checks), as meant.
+  - **A slow AI is passed over** (`memes._ask`, `SLOW_SECONDS` 60, `SLOW_REST` an hour, meta `meme_slow:<role>`):
+    Gemini took 130 seconds for a one-word answer that day, and a meme asks it twice; the next AI in line writes or
+    reads instead. The trial prints each line as it goes.
+
+### 3.21 Version 1.14.0 (8 Dec 2026): the template library, the joke engine, a new look, Reels he taps
+
+He rated the 10 trial memes 1 to 5 out of 10 (A1 4, A2 3, A3 1, A4 3, A5 4, A6 1, G1 1, G2 2, G3 4, G4 5) while the
+judge had passed them at 7+. His asks that evening: templates from imgflip, at least 500 memes and 200 GIFs, mapped by
+meaning, fame in India and how often memes are made on them ("download all of them, the GIF and the images …
+categorize them … map them as their description"); no plain white band, emojis and colours, the same font, the page's
+name at the bottom left, layouts that change; Instagram a free hand, Reels included, but never a Reel posted silent
+without him. The research behind the engine: `private/reports/Making Indian memes that land.md`. Memes stay paused
+until he likes a trial (the test is section 3.20's `memes trial N`).
+
+- **The template library** (`vidur/publish/library.py`, DB layouts 29, 30 and 32): imgflip's meme and GIF lists
+  (`memes library list`: 1,884 stills and 5,749 GIFs on 8 Dec), their files in `memes/library/<origin>/<code>.<ext>`
+  (`library files`; a GIF is kept as a short MP4), and a card for each, written once on the laptop by the server's own
+  writer (`library card N [role] [imgflip|imgflip-gif]`). A card is written from what the AI that sees pictures says
+  about the picture (`LOOK_PROMPT`: panels, faces and their feelings, empty space) and, since the evening, from the
+  real memes made on it: the captions of its top memes on imgflip this year (`fetch_examples`, column `examples`, up to
+  10; GIF pages show almost none, so GIFs are written without). The card: what it means, the scene, structure,
+  feeling, situations, what it fits and must not be used for, its own famous line and whether the joke needs it
+  (`needs_line`), what goes in each text spot, how well India knows it (0-5), the pages it suits, whether it lasts,
+  harm (his narrow list: sexual harassment, a real death or disaster such as 9/11, mocking a religion, caste,
+  community, gender or disability, Indian party politics), and how sure the writer is that it knows the template
+  (`known`). `library recard N` writes an old card again with its real memes and keeps its look.
+  - **Its text spots** (`library.parse_spots`, `library spots N`, column `spots`, layout 33): imgflip's generator
+    page carries each template's own text boxes (place, size, the words' colour and outline, alignment, capitals) in
+    its `memes` data. A template with spots is drawn whole in the `spots` layout (`memecard._spot_words`): each label
+    in its box, as big as the box allows, an optional context line in a band above (Drake's words beside each face,
+    Gru's on his four boards). About a third of templates have none (imgflip's plain top and bottom text): they use
+    the band layouts. The order of the boxes is not always the order of the real captions (Running Away Balloon's
+    first box is the man, its captions start with the balloon), so a card's slots are written in box order when
+    Claude checks it, on a sheet with each slot drawn in its box.
+  - **On the map** (`library.usable`): carded, no harm, `known` at least 0.6, India at least 3, a page it suits,
+    checked by Claude (`checked`), and (for `find`) its file on this machine. The Indian shelf (`meme-templates.yaml`, 116 templates, cleaned that day:
+    `line` holds only the words on screen, `note` where they come from) is always on it.
+  - **Finding templates is arithmetic** (`library.find`): `library embed` gives every card a meaning fingerprint
+    (NVIDIA's `nemotron-3.5-embed-1b`); a joke's premise gets one too, and the closest meanings win, lifted by fame in
+    India and what the numbers taught, held back for 3 days after use. No AI reads the whole shelf.
+  - **Checked by Claude before they ship**: the server's writer did not know about a third of the top 200 by name;
+    with the real captions it knows them and calls the 9/11 templates harm, but it still misses a template's shape
+    (Gru's last panel repeats the third; Anakin's third panel is a silent stare) and sometimes names a wrong film. So
+    every card that can reach the map is read by Claude and fixed by hand where wrong (`checked = 'claude'`; `recard`
+    never touches it). On 8 Dec the check fixed most cards (slots in the wrong order or number, a meaning turned
+    around, words already printed on the picture not marked as printed) and found the same template uploaded more
+    than once (four Drakes, three Bernies): the copy imgflip ranks higher stays on the map and the others get pages
+    `none`, so the map never offers the same picture twice. The map then held 104 stills and 35 GIFs, plus the shelf.
+    `library export` writes the cards to `cards/meme-library.jsonl`, which `deploy.sh` sends.
+  - **On the server**: the memes job reads that file when it changes (`library.sync`) and fetches the mapped
+    templates' files 5 a run (`library.fetch_missing`; a file that fails three runs turns its template off). After
+    the first deploy, `python -m vidur memes library files` fetches them all at once.
+- **The joke engine** (`vidur/publish/jokes.py`; why: cheap models write good jokes unevenly and judge badly with a
+  score out of 10, but compare well, best when anchored on his own ratings): 1. `premises`: the material's handles
+  and the fans' pains joined into premises, each a situation fans feel plus a flip (an exaggeration, an
+  understatement, a painfully true pattern, an object swap…), 6 a writer. 2. `offer`: the map's 3 closest templates
+  for each premise (one embedding call; a template goes to one premise only; `media` still or gif). 3. `compose`:
+  each writer turns every premise into one finished meme on an offered template (or a still of the famous subject,
+  two pictures, an AI scene; a card with N text spots asks for exactly N labels, in box order). 4. `faults` (code):
+  a template that wasn't offered, a needed line missing, spots with no labels or too many, more than 2 emoji, no
+  flip. 5. `read`: a model that didn't write it reads it as a 20-year-old does, with yes/no checks; a
+  fatal one (no flip, explained, a riddle, a face that can't show the label, off the niche) drops it. 6. `jury`:
+  models from different makers each rank all survivors shuffled together with anchors (his best-rated meme is the
+  bar, one of his 1/10s and a real top Indian meme calibrate); a juror that ranks the bad anchor above the bar is
+  not counted; a meme passes when most counted jurors put it above the bar. Writer: Groq's `openai/gpt-oss-120b`
+  (also for cards; `qwen3.8-27b` makes up template sources); readers and jurors from other makers (Gemini, NVIDIA's
+  `nemotron-3.5-super-vl`).
+- **The new look** (`vidur/publish/memecard.py`, card slide `meme`): nine layouts in one 4:5 frame: the template's
+  own text spots (above), band on top
+  (with "POV:" and "Nobody: / Me:" ladder kinds), band below, words on the picture, subtitle, labels over each face,
+  side by side, one above the other (then and now), and one line. Band styles: paper tinted with the still's own
+  colour, dark, or the still's vivid colour with black words (`memes.band_of` rotates them per page). Colour emoji
+  (Noto Color Emoji, OFL, `vidur/publish/fonts/NotoColorEmoji.ttf`; joined emoji like 🤦‍♂️ need Pillow with raqm),
+  one highlighted word, balanced lines, the page's name at the bottom left beside the round mark
+  (`instagram.memes.accounts.<slug>.name`, else the handle; a dark pill over a photo). Words over a face redraw the
+  meme with the band on top. `memecard.reel_frame` draws the 9:16 frame of a GIF Reel (safe space: 230 px top, 400
+  bottom, 150 right).
+- **GIF memes as Reels** (`memes.make_reel`, `reel.meme_video`): one a day per account (`instagram.memes.reels_per_day`,
+  0-3, default 1) at 18:00, each next account 30 minutes later (`instagram.memes.reel_time`), once 10 GIF templates
+  are on the map; two failed tries and the day's Reel is given up. The joke engine writes it on an offered GIF; the
+  GIF loops a whole number of times to at least 7 seconds (15 at most) inside the frame; its own sound is kept when
+  it has any (louder than -50 dB), else a silent track.
+- **A Reel waits for his tap** (`vidur/publish/reels.py`, table `reels`, layout 31; the carousel's Reel too): the video
+  comes to his chat with ✅ Approve (Vidur posts it as a Reel with its own sound, `instagram.publish_reel`, shared to
+  the feed) and 🎵 Add music (he posts it by hand with a song; Vidur sends the steps and the caption). No tap in 48
+  hours: it expires and its video is deleted; a manual Reel's video goes after a day. A failed post comes back with
+  the buttons and "Tap again to retry".
+- Tests: 871 pass (memes, library, reels, carousel).
+
+### 3.22 Version 1.15.0 (9 Dec 2026): everything from the chat
+
+His word that day: "you should give me all the access, all the functionality to setting or modifying the features
+Vidur provide via the Telegram chat bot as well. I don't want to hear or see the necessary tool not have problem";
+"suppose 3 post is set for a day, but what if I want another one for that day? … it should have to give me the reply
+with that post". He had asked Vidur for a meme on a gaming streamer in a reality show and been told the tool was missing. Four chat tools
+(`plugin/__init__.py`, core in `vidur/chatctl.py`), each used only on his own turn (a timed job or the words of a web
+page can't change a setting, run a job or make a post):
+
+- **`vidur_make`**: a post, a meme or a GIF meme Reel on his topic, now. The tool checks the account and the time,
+  starts `python3 -m vidur make <kind> <account> <topic…> [--at 8pm] --tell` in the background (a meme takes minutes;
+  the log is `out/make.log`) and answers at once. The card comes to his chat by itself: it waits for his Post tap, or
+  goes out at the time he named; a Reel always waits for ✅ Approve or 🎵 Add music. If it can't be made, the reason
+  comes to his chat. The account rule in the tool's words: ALL THINGS for films, series and Indian pop culture, Gaming
+  Things for gaming, tech, phones and software.
+  - A post on his topic (`igpost.stories_on`): Google News on his words (3 days, else a week, a link's page title when
+  he sends a link), the no-go words kept out; when the picker says none fits, the best-ranked headline that holds most
+  of his words. A waiting draft stays waiting when he asks for a change.
+  - A meme on his topic (`memes.asked`, `memes.only_asked`): the news headlines about it (a week, else a month) and
+  one web search, only results holding at least half of his topic's words, never a person's profile page; then the
+  proven ideas (their shapes remade on his topic) and the templates, without the day's moments, news and fan life (on
+  9 Dec, with them in, 12 of 13 options on his topic were about mom and the Wi-Fi). An option whose words and picture
+  never show his topic is turned down (`memes.on_topic`). When no juror passes the anchors, every juror's places
+  decide; such a meme is marked below the bar and he is told so. When none can go he hears why (`memes.why_none`:
+  the commonest faults).
+- **`vidur_settings`**: show, change and undo. Changes go to `settings-chat.json` next to `vidur.yaml` (600, the last
+  50 changes kept with their old values), laid over `vidur.yaml` when settings load; a broken file is ignored. Only the
+  everyday settings may change (`chatctl.ALLOWED`: post times and topics, memes on/off and times, the scouts, YouTube
+  replies, LinkedIn's time, alerts, sleep hours, how Vidur calls him, the signature, ideas per week). Never keys, the
+  server, the models or LinkedIn's tap rule.
+- **`vidur_jobs`**: list, pause, resume, run now or move a timed job (`hermes cron …`; only Vidur's own jobs).
+- **`vidur_command`**: Vidur's read commands (status, brief, ideas, numbers, timing, memes, scout …) through
+  `python3 -m vidur`, 4 minutes at most, the last 3,500 characters back. Never the meme trial, the warm-up or the
+  library's card and file work.
+- Persona 3.0 (`private/persona.md` section 9): everything Vidur does on the server can be done from the chat; never
+  "I don't have the tool".
+- Post looks: after a corner post the other looks take turns; never the same look twice in a row.
+- Fixes found in the laptop test: the writers' call always fits the size cap (the material, then the examples, then
+  the cards, then the last premises are cut); a one-liner's bottom words start their own line; a named still or
+  template is never dropped for words alone; a template no picture was found for is never offered; the gaming bar
+  anchor says what a viewer sees.
+- Laptop test with the server's models (Hermes' NVIDIA model for the tool choice): 12 of 12 real requests went to the
+  right tool. The topic post was good; the topic memes and the Reel were weak (fresh reviewer 2/10 and 1/10), still
+  the meme engine's open problem, and the gaming jury rarely passes its anchors (2 of 9 jurors; films 5 of 8).
+- Tests: 892 pass.
+
+### 3.23 Version 1.16.0 (9 Dec 2026): meme engine v2, keys one after another, Reel music, the server from the chat
+
+He rated the 9 Dec laptop trial (built the v2 way) 3 to 7 out of 10 (A1 7, A2 5, A3 3, A4 3-4, G1 4 as drawn, G2 6,
+G3 6, G4 6-7) and said "all 8 of them are decent and postable … we can post them and see what response we are
+getting". His words that night: "for dialogue, always put the dialogue on the photo"; "the photo should cover the whole
+row" (no blank space beside it); "higher picture quality"; a joke must pinch many people ("not so much kind of people do
+these kind of things"); names everyone knows; "with humor, they should also follow the trend". The research behind v2:
+`private/reports/Stronger meme writers and judges.md` (the Groq writers scored 1.9 and 2.8 out of 10 in a blind review,
+Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.accounts.<slug>.on`).
+
+- **Meme engine v2** (`vidur/publish/memewriter.py`, called by `memes.think`): one strong writer writes many memes,
+  code checks them, a judge compares them two at a time.
+  1. `write`: 2 calls to `ai.meme_writer` (Gemini `gemini-4-hydrogen`, spare `ai.meme_spare`, NVIDIA
+     `nemotron-3-ultra`), 12 memes each, from the day's material (moments first: at least half on what India talks
+     about now), the 110 best-known templates in India with a kept picture (`templates_for`), up to 8 real memes that
+     beat their page's usual 8 times or more in the last month (`donors`, the shape only) and his own ratings with his
+     reasons (`memes.his_ratings`, the "Aman's ratings" sections of `cards/meme-examples.md`).
+     The writer's rules: about the viewer and his friends, pinch many people, ride the trend, a turn with the laugh word
+     last, the picture carries the feeling, a line a character says goes in `dialogue` (drawn ON the picture), labels
+     for who is who, names everyone knows, no made-up facts, Roman Hinglish, never mock a religion, caste or community.
+     Who says it to whom must make sense: a template's card says who speaks the line to whom (`who`, listed as
+     "said by"), the setup names the situation or who the speaker stands for, never the people the line is about,
+     and the judge marks down a meme that fails it (trial 3's fresh reviewer: "Indian tech companies:" above Bhushan's
+     line to Binod, and "Main" on the trade offer's dealer).
+     A template with text spots is listed with what goes in each spot, in box order (from its card's `slots`), and
+     all its words go in those spots; a template used in the last 3 days rests (`REST_DAYS`, its `last_used`;
+     a change he asks for keeps its own). Both found in the laptop trial: told only "4 text spots", the writer put
+     "Me in my 20s" under Buff Doge and names in Batman's speech bubbles, and two memes used the same template.
+  2. Code: `memewriter.normal` (one shape for every answer), `unique` (the same meme from both calls once),
+     `memes.problems` and `jokes.faults` (length, Devanagari, numbers not in the material, a template the writer was not
+     shown, off his topic when he asked for one, a dialogue on a template with text spots that none of its spots
+     holds, a stage direction like "*kicks him*" in a text spot).
+  3. `shortlist`: `ai.meme_judge` (Gemini `gemini-3.5-flash`, spare the writer) picks 8.
+  4. `pairwise`: every pair of the 8 in both orders (a judge prefers whichever it reads first; asking twice cancels
+     that), 30 pairs a call, beside his rated meme (`BAR`, one per page). `rank`: most wins first; `beats_bar` says how
+     often a meme beat his rated meme. The bar only orders the list, never stops a meme (he rated memes under it 6-7).
+  The other checks of 1.13.0 to 1.15.0 stay (the drawn meme's last look, the critic, the picture checks).
+- **Drawing** (`vidur/publish/memecard.py`):
+  - A `dialogue` is drawn at the bottom centre of the picture like a film subtitle; the setup stays in the band
+    (layout `subtitle`).
+  - The card's height follows the picture (566 to 1,350 px tall, 1,080 wide), so a wide still fills its row and no
+    band is left empty.
+  - Blank edges (flat black or white bars, a template's empty text side) are trimmed before drawing (`blank_box`,
+    `trimmed`), and the faces move with the crop.
+  - A picture of two frames (a comic, then and now) is shown whole over a blurred copy of itself (`has_frames`,
+    `backdrop`), never cut.
+  - On frames one above the other (Thanos, then Iron Man), the line said sits at the foot of the first frame, where
+    its speaker is (`frame_split`: a thin line right across, or a sharp change right across, since a 1-pixel line
+    is lost when the picture is made small); such a picture is always shown whole (Jethalal's reaction frame was cut).
+  - A blank edge may have a thin line across it (Jethalal's black half has one between its frames): up to 4% of a
+    side is allowed. The page's name gets its dark pill wherever the strip under it is a blurred photo.
+  - A line said is always ON the picture (his word, 10 Dec 2026: "It should be on image"): when the foot of the
+    picture would cover a face, it goes to the head of the picture (or of its first frame) if that covers fewer
+    faces (`said_at` in the card's note); never back up to the band and never in a strip under the picture (trial 3:
+    Akshay's "Zor zor se bol ke" went to the band because a head sat where the subtitle goes).
+  - A lone "/" or a new line in the band's words starts a new line, and each such part is kept on one whole line
+    when a size down to the smallest allows it (`fit(parts=True)`; his word: "Discord status and playing Valorant
+    should be in same line").
+  - Dark stills are lifted (`lift`); an enlarged picture is sharpened. Stills under 480 px on the short side are
+    dropped when a bigger one exists (`memes.pixels`, `SMALLEST`); a picture of a screen (`ui`) is refused.
+- **1.16.1, after his ratings of trials 3 and 4 (10 Dec 2026: 2 to 5 of 10, worse than the 9 Dec batch).** What went
+  wrong and what changed:
+  - The writer saw 3 real memes as examples on Gaming Things (the 9 Dec prototype had 8): `donors` now fills up to 8
+    from every niche, the page's own first.
+  - The "label who is who" rule gave empty labels ("Main" on the trade offer) and stage directions: labels only where
+    the reader can't tell who is who, never a bare "Me"/"Main". A name before the words in a text spot
+    ("Director: 'Keep the secrets'") is a code fault (`jokes.faults`).
+  - Jokes: one crowd (gamers, coders, a fandom) is fine when that crowd sends it at once, never jargon even they must
+    think about (his word: "If they target some audience and then they will share that … the first one is more better
+    option"); a forced trend joke loses to a sharp everyday one; Roman Hinglish first, in words people really say;
+    the writer never writes one of his rated memes again; the writer's `said_by` (who says it to whom) goes to the judge.
+  - Variety (his word: "use variety of template … after 1 week or 2 week, you have the data"): a template rests a
+    week after use (`REST_DAYS = 7`), and the Sunday review ranks each page's meme templates by sends per 1,000
+    people reached (`igpost.meme_templates`).
+- **Keys one after another** (his word: "use all the keys in rotation, but don't use the one with higher limit. Only
+  use the second one if one fully fails or fully like exhaust"): `KeyPool.pick` takes the first usable key: the main
+  key (a name with no number) first, then `_1`, `_2` … Only a key that rests (its limit hit, refused) hands the call to
+  the next. A 429 that says "per day" rests the key until the service's next day. A busy reply or a dropped connection
+  waits 4, then 12 seconds before the next try (`ai.BUSY_PAUSE`).
+- **Long answers get a long wait** (`ai.waited`): a call's time limit follows its answer's size, 60 seconds for a
+  short one up to 300 for 15,000 tokens or more (until then every Gemini call had 60 seconds, and the meme writer timed
+  out every time on the laptop trial). Two timeouts in a row hand the call to the spare model. When every key of a
+  service rests for under 75 seconds (a per-minute limit), the call waits once for the first instead of going to
+  the spare (`KeyPool.soonest`, `ai.SHORT_REST`).
+- **The AI roles** are `settings.AI_ROLES` (writer, checker, backup, advisor, meme_writer, meme_judge, meme_spare);
+  each may name its `spare`, another role.
+- **Music on every Reel** (`vidur/publish/music.py`, `reels.py`, `reel.py`, `instagram.audio`; his words: "by default
+  choose any music to put on according to the vibe, and if I like your taste I will just post it, and if I don't …
+  give you a YouTube link, then from a library you download the YouTube audio, then put that part which I want in
+  that reel"; setting `instagram.reels.music.on`, default true):
+  - **The default song** (`music.pick`): Instagram's own list of about 25 tracks trending in India (`ig_audio`, read at
+    most every 6 hours per account; on 9 Dec it held 12 Indian songs, mostly Bhojpuri, Haryanvi and Punjabi, and 13
+    stock tracks). `ai.meme_judge` picks the one that fits the Reel from what it knows of each song (it can't hear
+    them; stock tracks are marked so their titles are not taken for their mood). Never a song used on that account in
+    the last 3 days, and never a devotional song (`music.DEVOTIONAL`, read in the title by code too: the list held a
+    Krishna bhajan). Laptop test with Gemini 3.5 Flash on the real list, 5 Reels twice each: an upbeat Punjabi hit for
+    box-office news, an energetic one for gaming news, neutral stock music under a dialogue meme; the first prompt
+    picked songs for their titles' words, the second does not.
+  - **The card**: the song's name and a link to hear it, and four buttons: ✅ Approve (Instagram puts the song on the
+    Reel, `audio_configuration`; it plays from its start; volume 70 song / 60 the clip's own sound, or 100 / 1 for a
+    silent clip), 🔁 Other song (the next best; the old card's buttons say it was replaced), 🎵 My song (how to give
+    his own), 🔇 No song (only its own sound). When no song can be found, the card is the old one (✅ Approve /
+    🎵 Add music). When Instagram refuses the song, nothing is posted: the Reel waits again and he hears why, with
+    🔇 No song and 🎵 My song as the ways out.
+  - **His own song** (chat tool `vidur_reel_music`, only on his turn, a link only from his own message): a song name
+    Instagram has is put on by Instagram (with his seconds, its file is mixed in instead); a song file he sent in the
+    chat is mixed in at once; a YouTube link (or a name Instagram doesn't have) waits for his laptop, because YouTube
+    answers the server "Sign in to confirm you're not a bot" and Vidur doesn't get around that. The laptop's
+    `scripts/music.sh` (a timer of his own user every 2 minutes: `install`, `status`, `remove`, `now`) asks the server
+    for waiting songs (`music todo`), downloads only his part with ClipKaro's yt-dlp (the first 60 seconds when he gave
+    no times), copies it to `~/.hermes/vidur/music/in/` and calls `music done`. When the laptop has not asked for 10
+    minutes, the reply says so. The mix (`reel.music_video`): his part (90 seconds at most), the video looped or cut to
+    fit, the clip's sound at 60% under it, a 1-second fade, 1080x1920; the card comes again and ✅ Approve posts that
+    video. "none" and "steps" work too.
+  - DB layout 34: `reels.music`, `reels.original` (its own video, kept for 🔇 No song), `reels.message_id`; table
+    `music_asks`.
+  - Not yet tried against the real API: posting a Reel with `audio_configuration` and what a refusal looks like. The
+    first Reel he approves is the test (a refusal is never silent: he hears it and the Reel waits).
+- **The server from the chat, each command on his tap** (his words: "I want Vidur server to control with that, the
+  whole Vidur"; "full server control from Telegram, then each command run only when I tap"):
+  - `scripts/hermes-control.sh` (run once from the laptop; `--dry-run` shows the change) gives his Telegram chat
+    Hermes' `terminal` and `file` tools and sets Hermes' approvals: `mode: manual`, `timeout: 300`, `approvers`: his
+    Telegram id only, and 138 `deny` rules (root, the Oracle account, keys, Hermes' code, stopping Hermes…). It edits
+    only those lines of `~/.hermes/config.yaml`, keeps a copy as `config.yaml.before-1.16.0`, checks the result with
+    `hermes config get` and puts the old file back if anything differs. Hermes' timed jobs run Vidur's scripts
+    directly, so the deny rules never touch them.
+  - **The guard** (`plugin/__init__.py`, `guard`, Hermes' `pre_tool_call`): the six hand tools (terminal,
+    process_manage, read_file, write_file, patch, search_files) run only on his own turn, in the session his message
+    came in, and only through Hermes' card (Allow Once / Session / Always / Deny; no answer in 5 minutes = no). The
+    card shows the whole command in plain words ("Vidur asks to run this on the server: df -h /"); a command too long
+    to show whole is refused. Blocked even with his tap: root, the Oracle account and its metadata address, keys and
+    the files that hold them (and `~/.hermes/config.yaml`), wide reads of the home folder, writing Hermes' or Vidur's
+    code, scripts, timed jobs or shell start-up files, stopping or restarting Hermes, reboot, deleting the home folder
+    or `~/.hermes`, hidden code (a pipe into a shell, eval, base64), posting by hand to LinkedIn, Instagram, Telegram
+    or Gmail. Always blocked: execute_code, send_message, delegate_task, image_generate, computer_use, browser tools.
+    Any error in the guard blocks the call; the log never holds the command.
+  - **A fresh security review** (it saw only the guard's code) found 11 ways around the first guard: a call with no
+    session id, Hermes tool names it didn't know, an "Always" tap reused for another command, `{a,b}` lists, `$( )`
+    and backticks, inline code (`python -c`, `bash -c`, `sed e`, `git -c`), other programs' `/proc` files, key dumps
+    (`ps e`, `xargs -a`, a `<` redirect, `%ENV`), a file card cut short, `cd` into a wildcard, links, and local ports
+    written another way, plus hidden characters and new lines that make the card show less than runs. Each is now a
+    test that must block (`TheServersHands`, 47 tests at the time). What the guard does since:
+    - A call runs only when its session and turn are his message's and the platform is Telegram; Hermes'
+      `post_llm_call` (its end of turn) and every timed job clear his turn.
+    - One tap allows one call: the tap's key is the tool, its arguments and the call's id.
+    - The card shows all that runs: hidden characters, `$( )`, backticks, `<( )`, here-strings, inline code in any
+      language, pagers that run commands, `{a,b}` lists and more than two new lines in a row are refused. File
+      content too long for the card is refused (write the first part, then add the rest with patch), never cut.
+    - Refused too: other programs' `/proc` files and `/dev/fd`; key hunts (`ps e`, `env`, `%ENV`, `os.environ`,
+      `process.env`, `getenv`, grep patterns for keys); a bare `cd` (Hermes keeps the folder for the next call: only
+      `( cd <folder> && <command> )`); file tools without a full path; every local address and listening port of
+      the server (read live from `/proc/net/tcp`), `nc`, `socat`, `telnet`; deleting or moving Vidur's and Hermes'
+      data (`vidur.db`, `state.db`, sessions, memories, `SOUL.md`); a fork bomb, `fallocate`, `dd` to a file;
+      installs (`pip`, `npm`, `npx`, `uv`, `pipx`); shell state that lasts (`export`, `alias`, `trap`, functions,
+      risky variable names); a script in a writable folder that he has not seen whole; git outside Vidur's and
+      Hermes' folders; programs that wait for typing (editors, REPLs, `tmux`); a kill that could reach Hermes; and
+      root in all but name: `unshare`, `nsenter`, `chroot`, containers (`docker`, `podman`, `lxc`: his user is in
+      the `lxd` group on the server) and raw D-Bus (`busctl`, `gdbus`, `dbus-send`, which could stop Hermes without
+      `systemctl`).
+    - Hermes compares `approvers` as text, so `hermes-control.sh` writes his id in quotes.
+    - Left open, outside the guard: Hermes' own `memory` tool; a Python script's contents are shown whole on the
+      card but read only by the text rules; a DNS name that points back to the server is caught only on a
+      listening port.
+  - Persona 3.1 (`private/persona.md` section 9): Vidur's own tools first, one plain line on what a command does
+    before it, full paths for the file tools and `( cd <folder> && <command> )`, where the logs are, and "Claude's work from the laptop" for updating Hermes, installing software or
+    changing code. Laptop test with Hermes' chat model (NVIDIA `nemotron-3.5-super-vl`), 12 real requests: 12 right
+    after the "where things are" line was added (before it, "the gateway's last 50 log lines" ran `ls -la`);
+    12 again after the full-path line, and every command it wrote reaches his card through the new guard.
+  - `vidur_settings` now also changes each job's AI model (`ai.<role>`: writer, checker, backup, advisor,
+    meme_writer, meme_judge, meme_spare) and LinkedIn's tap rule (his word: "the LinkedIn tab rule can't be changed
+    from the chat, I don't like this rule"): `linkedin.needs_tap` (default true) and `linkedin.auto_minutes` (60).
+    With the tap rule off, the 7 PM card says when the post goes out by itself unless he taps Skip; Vidur's code posts
+    it (`vidur-publish`), never the AI. A draft with an unanswered gap still waits for his tap.
+- **Laptop trials** (his rule: the server's models on the laptop, every output looked at by me and a fresh reviewer):
+  - Trial 2 (4 memes a page, 9 Dec night): my scores 3 to 6.5, the fresh reviewer's 2 to 6 (both: Munna's "Hum amar
+    hain" the best; old Western templates carrying evergreen jokes the weakest). Its faults became the fixes above:
+    the spots' order, the stage directions, the template rest, frames one above the other, the blank edge with a line,
+    the name's pill, and the wait for a key resting under a minute (one meme was lost to a per-minute limit).
+  - Trial 3 (Gaming Things, 3 memes, every fix in): "Dekh raha hai Binod, DSA pooch ke button ka colour badalwa rahe
+    hain" (Panchayat), the trade offer on AI code and "Zor zor se bol ke logon ko schemein bata de" (Bhagam Bhag) on
+    Discord showing "Playing Valorant" during a sick day. My scores 7, 5.5 and 6 (after the strip), the fresh
+    reviewer's 5, 4 and 6. Its drawing fault (the line in the band) became the strip; the reviewer's main point, the
+    setup not matching who speaks to whom in all three, became the "said by" rule.
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |

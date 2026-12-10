@@ -4,6 +4,8 @@ The bot's token is read from the key file, kept out of every message and error, 
 """
 from __future__ import annotations
 
+import json
+
 import os
 
 from .. import keys, net
@@ -129,3 +131,61 @@ def send_photo(tok: str, chat: str, path: str, caption: str = "") -> dict:
     result = data.get("result")
     return result if isinstance(result, dict) else {}
 
+
+def _upload(tok: str, method: str, fields: list, files: list) -> object:
+    """A multipart call with files: fields [(name, text)], files [(field name, path)]. Returns Telegram's result.
+    Raises SendError."""
+    import uuid
+    from pathlib import Path as _Path
+    boundary = uuid.uuid4().hex
+    kinds = {".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4"}
+    body = b"".join(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n".encode() + v.encode()
+                    + b"\r\n" for k, v in fields)
+    for name, path in files:
+        p = _Path(path)
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{p.name}\"\r\n"
+                 f"Content-Type: {kinds.get(p.suffix.lower(), 'image/jpeg')}\r\n\r\n").encode() + p.read_bytes() + b"\r\n"
+    body += f"--{boundary}--\r\n".encode()
+    try:
+        r = net.request("POST", API.format(token=tok, method=method),
+                        {"Content-Type": f"multipart/form-data; boundary={boundary}"}, body, timeout=120)
+    except net.NetError as e:
+        raise SendError(keys.scrub(f"Telegram could not be reached: {e}")) from None
+    try:
+        data = r.json()
+    except net.NetError:
+        data = {}
+    if r.status != 200 or not data.get("ok"):
+        raise SendError(keys.scrub(f"Telegram refused the file: {data.get('description') or r.status}"))
+    return data.get("result")
+
+
+ALBUM_MAX = 10                   # pictures in one Telegram album
+
+
+def send_album(tok: str, chat: str, paths: list, caption: str = "") -> list:
+    """Send up to 10 pictures as one album (a carousel's slides, 1.11.0), the caption under the first when it fits
+    Telegram's 1,024 characters (a longer one follows as a message). Returns the album's messages. Raises SendError."""
+    paths = [x for x in paths if x][:ALBUM_MAX]
+    if len(paths) == 1:
+        return [send_photo(tok, chat, paths[0], caption)]
+    fits = len(caption) <= CAPTION_MAX
+    media = [{"type": "photo", "media": f"attach://p{k}", **({"caption": caption} if k == 0 and caption and fits else {})}
+             for k in range(len(paths))]
+    got = _upload(tok, "sendMediaGroup", [("chat_id", str(chat)), ("media", json.dumps(media, ensure_ascii=False))],
+                  [(f"p{k}", x) for k, x in enumerate(paths)])
+    if caption and not fits:
+        send(tok, chat, caption)
+    return [m for m in got or [] if isinstance(m, dict)] if isinstance(got, list) else []
+
+
+def send_video(tok: str, chat: str, path: str, caption: str = "", markup: dict | None = None) -> dict:
+    """Send a video (a Reel waiting for his tap, 1.11.0 and 1.14.0) with its caption, when it fits (a longer text
+    follows as a message) and its buttons (markup). Returns the video's message. Raises SendError."""
+    fits = len(caption) <= CAPTION_MAX
+    got = _upload(tok, "sendVideo", [("chat_id", str(chat)), ("supports_streaming", "true")]
+                  + ([("caption", caption)] if caption and fits else [])
+                  + ([("reply_markup", json.dumps(markup))] if markup else []), [("video", path)])
+    if caption and not fits:
+        send(tok, chat, caption)
+    return got if isinstance(got, dict) else {}

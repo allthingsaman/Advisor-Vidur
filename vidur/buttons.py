@@ -56,6 +56,7 @@ class Card:
     image: str | None = None
     tail: str = ""
     bold: tuple = ()                    # whole lines shown in bold when Vidur sends the card himself (the jobs list)
+    album: tuple = ()                   # more pictures after `image`, sent with it as one album (a carousel's slides)
 
     def plain(self) -> str:
         return self.text + self.tail
@@ -250,7 +251,12 @@ def _photo(tok: str, chat: str, path: str) -> None:
 def send(tok: str, chat: str, card: Card) -> list:
     """Send a card to a chat: its picture, its text (in parts if long), the buttons under the last part. Returns the
     message ids. Raises telegram.SendError when nothing went, Unsent when only some of it did."""
-    if card.image:
+    if card.image and card.album:
+        try:
+            telegram.send_album(tok, chat, [card.image, *card.album])
+        except telegram.SendError:
+            _photo(tok, chat, card.image)          # the cover alone, rather than nothing
+    elif card.image:
         _photo(tok, chat, card.image)
     parts = chunks(card.text)
     sent = []
@@ -304,13 +310,15 @@ def deliver(settings, card: Card, environ: dict | None = None) -> str:
 @dataclass
 class Reply:
     """What a tap does to the chat. `row` replaces the tapped button's row ([] takes it away); `button` replaces only
-    the tapped button; `send` are new messages; `job` is slow work done after the tap is answered."""
+    the tapped button; `keys` replaces all the buttons (a Reel's card has two rows: music on every Reel, 9 Dec 2026);
+    `send` are new messages; `job` is slow work done after the tap is answered."""
     toast: str = ""
     alert: bool = False
     row: list | None = None
     button: tuple | None = None
     send: list = field(default_factory=list)
     job: tuple | None = None
+    keys: list | None = None
 
 
 DATA = re.compile(r"vd:([a-z]{2,4})(?::([A-Za-z0-9_\-]{1,40}))?(?::(\d{1,4}))?")
@@ -383,6 +391,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             return Reply(f"Draft #{n} skipped.", row=[(f"✖ #{n} skipped", OK)])
         return Reply(f"Posting #{n}…", row=[(f"⏳ #{n} posting…", f"{WAIT}:d{n}")], job=("post", n))
 
+    if what in ("rp", "rm", "ro", "rs", "rn"):          # a Reel waiting for his tap (1.14.0): post it with its song,
+        from .publish import reels                       # another song, his own song, no song (9 Dec 2026), the steps
+        return reels.tap(settings, conn, what, value, now)
+
     if what in ("as", "ad", "ao", "ae", "al", "ai"):    # an Instagram auto-DM: its texts, stop, more time, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)
@@ -445,6 +457,9 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
 def finish(settings, conn, home, job: tuple) -> Reply:
     """The slow part of a tap: making a pack, posting a draft, or sending an e-mail."""
     what, value = job
+    if what in ("reel", "reelbare", "reelsong"):        # a Reel (1.14.0): posted with its song or with none, or
+        from .publish import reels                       # another song found (9 Dec 2026)
+        return reels.finish(settings, conn, home, what, value)
     if what == "mail":
         from . import mail
         try:
@@ -545,17 +560,17 @@ def handle(open_vidur, owner: bool, chat: str, message_id, query_id: str, data: 
             except (drafts.DraftError, ValueError) as e:
                 r = Reply(str(e)[:200], alert=True)
             _answer(tok, query_id, r.toast, r.alert)
-            after = relabel(swap(rows, data, r.row), data, r.button)
+            after = r.keys if r.keys is not None else relabel(swap(rows, data, r.row), data, r.button)
             _edit(tok, chat, message_id, rows, after)
             _send_all(tok, chat, r.send)
             if r.job:
-                target = r.row[0][1] if r.row else data
+                target = r.row[0][1] if r.row else (r.keys[0][0][1] if r.keys and r.keys[0] else data)
                 try:
                     r2 = finish(settings, conn, home, r.job)
                 except Exception as e:
                     log.warning("vidur: tap work failed: %s", e)
                     r2 = Reply(row=[], send=[Card(keys.scrub(f"That didn't work: {type(e).__name__}: {e}")[:300])])
-                done = swap(after, target, r2.row)
+                done = r2.keys if r2.keys is not None else swap(after, target, r2.row)
                 _edit(tok, chat, message_id, after, done)
                 _send_all(tok, chat, r2.send)
         finally:

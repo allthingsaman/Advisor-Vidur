@@ -318,8 +318,62 @@ last 24 hours:
   crop moves toward the faces. A wide picture is picked first; one tall picture fills the square, never with empty sides (your
   word, 6 Dec 2026: "use a landscape image, and if you are using vertical for any reason, use more than one image"). The
   preview card says where the photo came from and which look it is.
+- **Change a post by saying what's wrong (1.9.1,** your word: "why Vidur cannot modify that earlier post in a way I
+  want?"**):** reply to its card ("the text is cut off", "no background image", "same picture again", "make the hook
+  catchier"): Vidur redraws it and sends its new card with Post now and Skip, even for a post you skipped (it then goes
+  out an hour later unless you tap Skip). Text never runs off the card, every card has a photo behind its words (a
+  calm photo of the story's world when there is no real picture), and no picture is used twice in two weeks.
+- **A critic before you see it (1.9.2,** your word: "I also want you to have a critic which review your post before
+  me"**):** every post is looked at before its preview card comes: code measures the empty space and the words, the AI
+  that sees pictures judges the picture and the card against your style card and your rules, and a weak card is drawn
+  again (another picture, two pictures, another look), three drawings at most. The card says what the critic thought
+  ("Critic: 7/10 after 2 drawings").
+- **The whole square used, the story's own pictures (1.9.2,** your words: "you are not utilizing the space"; "do a
+  Google search, use TMDB … fan art"**):** Vidur gathers up to 8 pictures (the film's stills and posters on TMDB, the
+  game's art, web searches for the subject itself) and the AI picks the best; short facts sit under the small line; the
+  photo takes the room the words leave, or two pictures go side by side.
+- **Your feedback stays (1.9.2):** what you say about how all your posts should look is kept as your Instagram rules
+  (`/rule instagram: …`, or said in the chat; a change you ask for keeps its lesson by itself), and every post reads
+  them with your style card.
+- **New cards in your order (1.10.0,** your word: "template number 2, then template number 1 and 3 … then template
+  number 4"**):** 4:5 cards, 1080 x 1350. The photo edge to edge with a second photo in its corner first, then a framed
+  photo (with or without a second one), then two photos side by side (first for a phone); never one photo above
+  another, never words without a picture. Colours come from each post's own photo, so the posts don't all look alike,
+  and every word is checked against what is behind it ("pink is not readable").
+- **No head cut, never the same picture (1.10.0,** your words: "the head of the Doctor Doom is being cut out"; "you
+  used same image for all the doomsday post"**):** faces are found first (OpenCV, then the AI for masks and drawn
+  characters) and kept whole and uncovered; code checks every drawing, the AI picks the better of the two best and
+  reviews it. Every picture is checked against those used in the last 90 days, even another size, crop or colour of it.
+- **The source, always (1.10.0,** your word: "like Google News"**):** in small letters at the bottom left of the card and
+  as "Source: …" under the caption (Google News when the story names no site); fan art is credited.
+- **Hooks that grow a page (1.10.0,** your word: "I want you to have that knowledge yourself"**):** the research found
+  that a plain statement with a name or a number beats a question on the picture, and that Instagram shows posts
+  asking for tags or ratings to fewer people. So the hooks are a number or record, what changes for fans, a first, a
+  this-or-that with both numbers, a fact whose why the caption tells; a question like "Is Salman Khan's stardom over?"
+  is the trial kind, about one post in six. The caption ends with a fresh open question. What Vidur learnt is on his
+  server as a playbook card the writer reads.
+- **Carousels when the story fits (1.11.0,** your word: "Carousels. I have no problem with carousels. Go ahead and
+  build that"**):** a story with 3 or more checked facts (box office by day, specs, prices), a versus or a why becomes 3
+  slides: the cover with the hook and a small swipe arrow, the facts (it makes sense alone, since Instagram shows a
+  carousel again from its second slide), and one more line on another picture. Two a day per account at most. The
+  preview card shows all the slides.
+- **A Reel from the carousel (1.11.0,** your word: "a reel made from carousel slides, which music added by hand"**):**
+  when the day's first carousel goes out, its slides come to your chat as an 11-second 9:16 video with the caption.
+  Post it in the Instagram app as a Reel and add a trending song there (the API can't add music).
+- **Memes, run by Vidur himself (1.12.0,** your word: "I want myself to be completely out from this. I am leaving the
+  whole thing up to you"**):** two memes a day on each account on top of the news posts, every day, posted by
+  themselves (a preview card comes half an hour before, just to see it). Vidur watches what India is talking about
+  (Google Trends India, YouTube's India charts, the news, big Indian Instagram pages), keeps a shelf of evergreen
+  reaction templates with their famous lines, greets your followers on festivals and fan days, and writes many options
+  with two AIs before a tough critic picks the best. A moment rising right now brings the next meme forward. Every
+  Sunday he reads what is new in Indian memes, so his knowledge stays fresh. Pictures: real stills, and pictures made
+  by AI (Cloudflare) for scenes with no real person. Change one in the chat like any post.
 - **An hour before each post, a preview card** comes on Telegram: the picture, the caption, the time, **📤 Post now** and
   **✖ Skip**. With no tap it goes out at its time, exactly as shown, and the card then says "posted · open" with the link.
+- **The Sunday check of sends and saves (1.11.0,** your word: "A Sunday check that ranks hook ties by send and save per
+  1000 views"**):** each hook kind's middle post in sends and saves per 1,000 people reached (4 weeks, posts 3 days old
+  or more), the format that did best (your own Reels count too), the kind that leads once it has 8 posts, and the
+  breakout posts.
 - **What reached people:** once Instagram's numbers come in (the insights permission), each post's reach is saved; the
   Sunday review shows the best kind of story and the best time (and, since 1.9.0, the hook that got the most comments),
   and Vidur leans toward the kinds that reached most people.
@@ -517,7 +571,7 @@ code with any of them, and runs without them.*
   kept in his database, all of it shown by `/learned` and in the Sunday review:
   - **Your rules.** Drafts are never edited (a change is a new draft), so your corrections become rules: `/rule
     linkedin: 'journey' word kabhi mat likho`, `/rule clips: political videos mat bhejo`. Each is for one place
-    (linkedin, script, news, clips) or for every place he writes for you (no place named). From then on every AI
+    (linkedin, script, news, clips, instagram) or for every place he writes for you (no place named). From then on every AI
     prompt of that place carries it, and the packs list your script rules for Claude Code. Said in the chat ("ye AI
     jaisa laga, …"), the rule waits for your yes. `/rule` lists them, `/rule drop 2` removes one.
   - **Your picks.** The ideas you take ("G12 liya") and the clips you pick (`/clip 3`). Clip Scout puts videos from

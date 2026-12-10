@@ -66,9 +66,23 @@ def set_meter(fn):
     return old
 
 
+_before: list = []     # fns run before every call (db.release: never hold a database write while the internet answers)
+
+
+def add_before(fn) -> None:
+    """Run fn() before every call (once per fn); a failing fn never stops the call."""
+    if fn not in _before:
+        _before.append(fn)
+
+
 def request(method: str, url: str, headers: dict | None = None, body: bytes | None = None,
             timeout: float = 25) -> Response:
     """Make one call. An HTTP error status comes back as a Response; only a failed connection raises."""
+    for fn in _before:
+        try:
+            fn()
+        except Exception:
+            pass
     h = {"User-Agent": USER_AGENT}
     h.update(headers or {})
     try:

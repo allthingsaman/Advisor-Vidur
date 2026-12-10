@@ -6,7 +6,20 @@ He's named after Vidura, the counsellor in the Mahabharata who told the king the
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Version 1.9.0 (6 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.9.0 puts
+*Version 1.12.0 (7 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.12.0
+adds memes the owner leaves wholly to Vidur: a trend radar of what India is talking about (Google Trends, YouTube's
+India charts, the news, watched Instagram pages), a shelf of evergreen reaction templates, a calendar of festivals and
+fan days, and two memes a day per account written, ranked and posted by themselves. 1.11.0
+adds carousels when a story has three or more checked facts, a 9:16 Reel made from the day's first carousel for the
+owner to post with a song, and a Sunday check of what people sent and saved per 1,000 reached for each hook. 1.10.0
+gives the Instagram posts new 4:5 cards in the owner's own order of looks, colours taken from each photo that always
+read, faces found first so no head is cut or covered, a check that never uses the same picture twice (even at another
+size or cut), the source on the card and under the caption, an AI that picks the better of two drawings, and hooks from
+research on what grows a news page. 1.9.2 puts a
+critic in front of every Instagram post (it looks, finds what is weak and draws the post again), uses the whole square, chooses
+from many pictures of the story's own subject, and keeps the owner's feedback as rules for every post after. 1.9.1 lets
+him change an Instagram post from the chat, keeps text inside the card with a photo behind it, and never repeats a
+picture. 1.9.0 puts
 a hook on every Instagram picture (a question, a this-or-that, a surprising fact) and keeps the words off faces. 1.8.5 writes
 replies from a video's captions without Gemini and never makes a reply wait. 1.8.4 uses
 several web search keys in turn with no daily search limit for posts, picks wide pictures (or two tall ones side by

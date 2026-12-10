@@ -7,11 +7,16 @@ All times are stored as seconds since 1970, in UTC.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import sqlite3
+import weakref
 from pathlib import Path
 
+from . import net
+
 DAY = 86400
+BUSY_SECONDS = 60          # a write waits this long for another job's write before "database is locked"
 
 MIGRATIONS = [
     # 1: channels and videos with views over time, collected items, free limits used, the collect log
@@ -258,15 +263,218 @@ MIGRATIONS = [
     """
     ALTER TABLE ig_posts ADD COLUMN hook TEXT;
     """,
+    # 25 (1.9.1): what each Instagram post was made from (its words, sources and picture's address), so it can be
+    # changed from the chat (his word, 7 Dec 2026: "why Vidur cannot modify that earlier post in a way I want?") and
+    # no picture is used twice in two weeks ("you are using same image for all doomsday related post").
+    """
+    ALTER TABLE ig_posts ADD COLUMN made TEXT;
+    """,
+    # 26 (1.12.0): memes Vidur runs himself (his word, 7 Dec 2026: "I want myself to be completely out from this. I am
+    # leaving the whole thing up to you"). trend_signals: what the trend radar read (Google Trends India, YouTube's
+    # India charts, the news, the watched Instagram pages), kept 3 days; moments: what the AI made of them (one moment
+    # India is talking about, the pages it fits, rising or fading); meme_templates: the shelf of evergreen reaction
+    # stills and their famous lines ("some meme template which is evergreen … you could use them in near future").
+    """
+    CREATE TABLE trend_signals (
+        id INTEGER PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, heat REAL, extra TEXT,
+        seen_at INTEGER NOT NULL);
+    CREATE INDEX trend_signals_by_time ON trend_signals (seen_at);
+    CREATE TABLE moments (
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, about TEXT, line TEXT, subject TEXT,
+        kind TEXT, pages TEXT, state TEXT, heat REAL, sources TEXT, seen INTEGER NOT NULL DEFAULT 1,
+        first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, used TEXT);
+    CREATE INDEX moments_by_seen ON moments (last_seen);
+    CREATE TABLE meme_templates (
+        id TEXT PRIMARY KEY, source TEXT, who TEXT, line TEXT NOT NULL, short TEXT, meaning TEXT, emotions TEXT,
+        scene TEXT, search TEXT, tmdb TEXT, pages TEXT, lasting TEXT, image TEXT, image_from TEXT, tried_at INTEGER,
+        uses INTEGER NOT NULL DEFAULT 0, last_used INTEGER, added_at INTEGER, added_by TEXT, state TEXT);
+    """,
+    # 27: the meme bank: memes doing much better than usual on other pages, read by the AI that sees pictures (8 Dec 2026)
+    """
+    CREATE TABLE meme_bank (
+        key TEXT PRIMARY KEY, source TEXT NOT NULL, page TEXT, posted_at INTEGER, seen_at INTEGER NOT NULL,
+        likes INTEGER, ratio REAL, image_url TEXT, caption TEXT, state TEXT NOT NULL DEFAULT 'new', reading TEXT,
+        read_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, used TEXT);
+    CREATE INDEX meme_bank_by_state ON meme_bank (state, seen_at);
+    """,
+    # 28: the bank's ideas read again, now also for politics, religion, crime and their language (8 Dec 2026: a
+    # political community brought memes about wars and parties, and memes in Tamil came from a watched page)
+    """
+    UPDATE meme_bank SET state = 'new', tries = 0 WHERE state = 'read';
+    """,
+    # 29 (1.14.0): the template library and its map (his words, 8 Dec 2026: "download all of them, the GIF and the
+    # images … categorize them … map them as their description … how famous this template in India, how frequently
+    # the memes on that template will be made"): imgflip's meme and GIF templates beside the Indian shelf, each with a
+    # card (structure, feeling, situations, what it fits and must not be used for, its slots, how well India knows it,
+    # harm) and a meaning fingerprint (vector), so finding the best few for a joke is arithmetic, not an AI reading all.
+    """
+    ALTER TABLE meme_templates ADD COLUMN origin TEXT;
+    ALTER TABLE meme_templates ADD COLUMN kind TEXT;
+    ALTER TABLE meme_templates ADD COLUMN code TEXT;
+    ALTER TABLE meme_templates ADD COLUMN slug TEXT;
+    ALTER TABLE meme_templates ADD COLUMN rank INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN uses_global INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN aliases TEXT;
+    ALTER TABLE meme_templates ADD COLUMN width INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN height INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN structure TEXT;
+    ALTER TABLE meme_templates ADD COLUMN situations TEXT;
+    ALTER TABLE meme_templates ADD COLUMN feeling TEXT;
+    ALTER TABLE meme_templates ADD COLUMN fits TEXT;
+    ALTER TABLE meme_templates ADD COLUMN not_fits TEXT;
+    ALTER TABLE meme_templates ADD COLUMN slots TEXT;
+    ALTER TABLE meme_templates ADD COLUMN looks TEXT;
+    ALTER TABLE meme_templates ADD COLUMN india INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN india_seen INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN known REAL;
+    ALTER TABLE meme_templates ADD COLUMN harm INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN example TEXT;
+    ALTER TABLE meme_templates ADD COLUMN vector TEXT;
+    ALTER TABLE meme_templates ADD COLUMN card_by TEXT;
+    ALTER TABLE meme_templates ADD COLUMN card_at INTEGER;
+    ALTER TABLE meme_templates ADD COLUMN checked TEXT;
+    ALTER TABLE meme_templates ADD COLUMN score REAL NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN seen_at INTEGER;
+    CREATE INDEX meme_templates_by_origin ON meme_templates (origin, rank);
+    """,
+    # 30 (1.14.0): a template that only works with its own famous line on it ("Dekh raha hai Binod" without the line
+    # meant nothing, 8 Dec 2026), and whose face to use (the speaker's, never the listener's)
+    """
+    ALTER TABLE meme_templates ADD COLUMN needs_line INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE meme_templates ADD COLUMN frame TEXT;
+    """,
+    # 31 (1.14.0): Reels waiting for his tap (his word, 8 Dec 2026: "before posting you will notify me, and without my
+    # approval you will not post that … give me a button like approve or add music"). state: waiting, posting,
+    # posted, manual (he posts it by hand with a song), expired (no tap in time), failed.
+    """
+    CREATE TABLE reels (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        path TEXT,
+        caption TEXT NOT NULL DEFAULT '',
+        sound INTEGER NOT NULL DEFAULT 0,
+        state TEXT NOT NULL DEFAULT 'waiting',
+        draft_id INTEGER,
+        made TEXT,
+        made_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        posted_at INTEGER,
+        media_id TEXT,
+        link TEXT,
+        error TEXT
+    );
+    CREATE INDEX reels_by_state ON reels (state, made_at);
+    """,
+    # 32 (1.14.0): what people really wrote on a template (the captions of its top memes on imgflip this year), so the
+    # card writer learns how it is used from real memes instead of guessing ('[]' = looked, none found).
+    """
+    ALTER TABLE meme_templates ADD COLUMN examples TEXT;
+    """,
+    # 33 (1.14.0): where the words go on a template (its makers' own text boxes on imgflip's generator: place, size,
+    # colours), so Drake's words sit beside each face and Gru's on his four boards ('[]' = looked, none found).
+    """
+    ALTER TABLE meme_templates ADD COLUMN spots TEXT;
+    """,
+    # 34 (music on every Reel, his words, 9 Dec 2026: "by default add a music to the reel which is popular in India and
+    # trending and fit the vibe of that reel"; "give you a YouTube link … then put that part which I want in that
+    # reel"): the Reel's song (music, JSON), its own video before a song was mixed in (original), its card's message
+    # (message_id, so a card sent again retires the old one's buttons), and the songs he asked for (music_asks).
+    # music_asks.kind: link (a YouTube link) and name (a YouTube search), both downloaded by his laptop; file (a song
+    # he sent in the chat); meta (an Instagram track's own file). state: pending, done, failed, replaced, dropped.
+    """
+    ALTER TABLE reels ADD COLUMN music TEXT;
+    ALTER TABLE reels ADD COLUMN original TEXT;
+    ALTER TABLE reels ADD COLUMN message_id INTEGER;
+    CREATE TABLE music_asks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reel_id INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        query TEXT NOT NULL DEFAULT '',
+        title TEXT,
+        start_s REAL,
+        end_s REAL,
+        state TEXT NOT NULL DEFAULT 'pending',
+        made_at INTEGER NOT NULL,
+        done_at INTEGER,
+        error TEXT
+    );
+    CREATE INDEX music_asks_by_state ON music_asks (state, made_at);
+    """,
 ]
+
+
+class Conn(sqlite3.Connection):
+    """A connection that knows the thread it was opened in, so release() can let go of its write."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.thread = threading.get_ident()
+
+
+_OPEN: "weakref.WeakSet[Conn]" = weakref.WeakSet()
+
+
+def release() -> int:
+    """Commit the open write of every connection of this thread. Called before every web call (net.request) and
+    every long helper program (card drawings, the Reel), so no other job waits on a write held while the internet or
+    a drawing answers: on 8 Dec 2026 the YouTube replies job failed with "database is locked" because the trend radar
+    held a write during its Instagram calls. Returns how many writes were committed."""
+    me, n = threading.get_ident(), 0
+    for c in list(_OPEN):
+        if getattr(c, "thread", None) != me:
+            continue
+        try:
+            if c.in_transaction:
+                c.commit()
+                n += 1
+        except sqlite3.Error:          # closed, or busy: left as it is
+            pass
+    return n
+
+
+net.add_before(release)
+
+
+def is_locked(e: BaseException) -> bool:
+    """True for SQLite's "database is locked" (another job's write outlasted BUSY_SECONDS)."""
+    return isinstance(e, sqlite3.OperationalError) and "locked" in str(e).lower()
+
+
+def locked_again(conn, job: str, now: int | None = None, most: int = 3) -> bool:
+    """Count a run of `job` that failed on a lock; True when `most` runs in a row did (then he hears of it). A lock
+    that the next run (10 minutes later) gets past is not worth a message. Any good run resets it (lock_cleared)."""
+    now = int(now or time.time())
+    try:
+        conn.rollback()
+        seen = get_meta(conn, "locked_runs") or {}
+        n = int((seen.get(job) or {}).get("n", 0)) + 1
+        seen[job] = {"n": n, "at": now}
+        set_meta(conn, "locked_runs", seen)
+        conn.commit()
+    except sqlite3.Error:
+        return False
+    return n >= most
+
+
+def lock_cleared(conn, job: str) -> None:
+    try:
+        seen = get_meta(conn, "locked_runs") or {}
+        if job in seen:
+            seen.pop(job)
+            set_meta(conn, "locked_runs", seen)
+            conn.commit()
+    except sqlite3.Error:
+        pass
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open the database (making it if needed) and bring it up to the newest layout."""
     if str(path) != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=30)
+    conn = sqlite3.connect(str(path), timeout=BUSY_SECONDS, factory=Conn)
     conn.row_factory = sqlite3.Row
+    _OPEN.add(conn)
     if str(path) != ":memory:":
         conn.execute("PRAGMA journal_mode=WAL")   # the chat and a timed job can use the file at the same time
     migrate(conn)

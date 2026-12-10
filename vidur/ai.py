@@ -54,9 +54,13 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
     size = est_tokens(system) + est_tokens(prompt) + max_out
     if size > cap:
         raise TooBig(f"This call is about {size} tokens and the cap is {cap}. Split it into smaller calls.")
-    chain = [settings.get(f"ai.{role}")]
-    spare = settings.get("ai.backup") if backup else None
-    if spare and (spare["service"], spare["model"]) != (chain[0]["service"], chain[0]["model"]):
+    first = settings.get(f"ai.{role}")
+    if not isinstance(first, dict) or not first.get("service"):
+        raise AIError(f"No AI model has the role '{role}' (ai.{role} in vidur.yaml).")
+    chain = [first]
+    spare = settings.get(f"ai.{first.get('spare') or 'backup'}") if backup else None
+    if isinstance(spare, dict) and spare.get("service") and \
+            (spare["service"], spare["model"]) != (first["service"], first["model"]):
         chain.append(spare)
     if temperature is None:
         temperature = 0.2 if role == "checker" else 0.7
@@ -64,12 +68,22 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
     said = []
     for choice in chain:
         service, model = choice["service"], choice["model"]
-        for _ in range(TRIES_PER_MODEL):
+        slow, rested = 0, False
+        for attempt in range(TRIES_PER_MODEL):
             try:
                 key = pool.pick(service)
             except NoKey as e:
-                said.append(f"{service} {model}: {e}")
-                break
+                wait = pool.soonest(service)
+                if rested or wait is None or wait > SHORT_REST:
+                    said.append(f"{service} {model}: {e}")
+                    break
+                rested = True       # every key rests for under a minute (a per-minute limit): one wait, then on
+                pause(wait + 1)     # (9 Dec 2026: the laptop trial's writer fell to its spare at once)
+                try:
+                    key = pool.pick(service)
+                except NoKey as e2:
+                    said.append(f"{service} {model}: {e2}")
+                    break
             started = time.time()
             try:
                 r = _call(service, model, key, system, prompt, want_json, max_out, temperature,
@@ -77,6 +91,11 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             except net.NetError as e:
                 pool.used(key)
                 said.append(f"{service} {model}: {e}")
+                if SLOW.search(str(e)):
+                    slow += 1
+                    if slow >= 2:       # it timed out twice: a third long wait won't help, the spare may
+                        break
+                _rest(attempt)
                 continue
             text, tokens = _read(service, r)
             pool.used(key, tokens=tokens)
@@ -85,12 +104,37 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             problem = _problem(r) if r.status != 200 else "an empty reply"
             said.append(f"{service} {model}: HTTP {r.status}, {problem}")
             if r.status == 429:
-                pool.block(key, _retry_after(r), "this key hit its limit")
+                if re.search(r"per ?day|daily", problem, re.I):     # the day's limit, not the minute's
+                    pool.block_for_today(key, "this key used today's limit")
+                else:
+                    pool.block(key, _retry_after(r), "this key hit its limit")
+            elif r.status >= 500:
+                _rest(attempt)    # the model is busy (Gemini's 503 "overloaded"): another key won't help, a pause may
             elif r.status in (401, 403):
                 pool.block_for_today(key, "the service refused this key")
             elif r.status in (400, 404, 413, 422):
                 break        # the request or the model is the problem: another key won't help
     raise AIError("No AI model answered. " + scrub(" | ".join(said)))
+
+
+BUSY_PAUSE = (4, 12)        # seconds to wait after a busy or failed reply, before the next try
+SHORT_REST = 75             # when every key rests at most this long, wait once for the first instead of the spare
+SLOW = re.compile(r"time[d ]?out", re.I)
+
+
+def waited(max_out: int, least: float = 60) -> float:
+    """How long to wait for a reply: longer for a long answer. Until 1.16.0 every Gemini call had 60 seconds, and the
+    meme writer (12 memes, up to 16,000 tokens out) timed out every time on the laptop trial (9 Dec 2026): a
+    16,000-token answer gets 300 seconds, a 6,000-token one 120, a short one the old 60."""
+    return max(least, min(300.0, max_out / 50))
+
+
+def _rest(attempt: int) -> None:
+    if attempt < len(BUSY_PAUSE):
+        pause(BUSY_PAUSE[attempt])
+
+
+pause = time.sleep           # the tests put a stand-in here
 
 
 def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "advisor", max_out: int = 600) -> Reply:
@@ -123,6 +167,50 @@ def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "advi
     raise AIError(f"nvidia: HTTP {r.status}, {_problem(r) if r.status != 200 else 'an empty reply'}")
 
 
+EMBED_URL = "https://integrate.api.nvidia.com/v1/embeddings"
+
+
+def embed(texts: list[str], *, settings, pool: KeyPool, kind: str = "passage") -> list[list[float]]:
+    """Meaning fingerprints (embeddings) of short texts, from the model that has the embedder role (NVIDIA's free
+    embedding model). kind: "passage" for what is stored (a template's card), "query" for what is looked up (a joke
+    idea). Raises AIError."""
+    choice = settings.get("ai.embedder") or {}
+    if choice.get("service") != "nvidia":
+        raise AIError("no embedding model is set up (ai.embedder must be an NVIDIA embedding model)")
+    texts = [str(t or " ")[:2000] for t in texts]
+    said = []
+    for _ in range(TRIES_PER_MODEL):
+        try:
+            key = pool.pick("nvidia")
+        except NoKey as e:
+            raise AIError(f"nvidia: {e}") from None
+        body = {"model": choice["model"], "input": texts, "input_type": kind, "encoding_format": "float",
+                "truncate": "END"}
+        try:
+            r = net.post_json(EMBED_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=60)
+        except net.NetError as e:
+            pool.used(key)
+            said.append(str(e))
+            continue
+        pool.used(key)
+        if r.status == 200:
+            try:
+                data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
+                vecs = [[float(x) for x in d["embedding"]] for d in data]
+            except (net.NetError, KeyError, TypeError, ValueError):
+                vecs = []
+            if len(vecs) == len(texts):
+                return vecs
+            said.append("an answer without one fingerprint per text")
+            continue
+        said.append(f"HTTP {r.status}, {_problem(r)}")
+        if r.status == 429:
+            pool.block(key, _retry_after(r), "this key hit its limit")
+        elif r.status in (400, 404, 413, 422):
+            break
+    raise AIError("nvidia embeddings: " + scrub(" | ".join(said)))
+
+
 def ask_json(prompt: str, **kw):
     """Like ask(), for a JSON answer. Returns (the parsed answer, the Reply)."""
     reply = ask(prompt, want_json=True, **kw)
@@ -137,7 +225,8 @@ def _call(service, model, key, system, prompt, want_json, max_out, temperature, 
     if service == "nvidia":
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         body = {"model": model, "messages": messages, "max_tokens": max_out, "temperature": temperature}
-        return net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=120)
+        return net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"},
+                             timeout=waited(max_out, 120))
     if service == "groq":
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         body = {"model": model, "messages": messages, "max_completion_tokens": max_out, "temperature": temperature}
@@ -145,7 +234,8 @@ def _call(service, model, key, system, prompt, want_json, max_out, temperature, 
             body["reasoning_effort"] = choice["reasoning"]
         if want_json:
             body["response_format"] = {"type": "json_object"}
-        return net.post_json(GROQ_URL, body, {"Authorization": f"Bearer {key.reveal()}"})
+        return net.post_json(GROQ_URL, body, {"Authorization": f"Bearer {key.reveal()}"},
+                             timeout=waited(max_out))
     if service == "gemini":
         config = {"temperature": temperature, "maxOutputTokens": max_out}
         if want_json:
@@ -153,7 +243,8 @@ def _call(service, model, key, system, prompt, want_json, max_out, temperature, 
         body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config}
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
-        return net.post_json(GEMINI_URL.format(model=model), body, {"x-goog-api-key": key.reveal()})
+        return net.post_json(GEMINI_URL.format(model=model), body, {"x-goog-api-key": key.reveal()},
+                             timeout=waited(max_out))
     raise AIError(f"'{service}' is not an AI service Vidur's code can call.")
 
 

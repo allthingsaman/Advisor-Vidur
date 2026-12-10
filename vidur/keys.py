@@ -1,4 +1,5 @@
-"""The key pool: finds the owner's keys, takes turns between them, counts what each used today,
+"""The key pool: finds the owner's keys, uses the main one and falls to the next only when it can't answer,
+counts what each used today,
 and makes sure no key is ever printed.
 
 Keys come from the environment (on the server, Hermes' own .env) and from one key file.
@@ -105,6 +106,13 @@ def find_keys(env: dict[str, str]) -> list[Key]:
     return unique
 
 
+def rank(name: str) -> int:
+    """A key's place in the failover order: the number at the end of its name (GEMINI_API_KEY_3 is 3); a name with
+    no number (GOOGLE_API_KEY, GROQ_API_KEY) is the main key and comes first."""
+    m = re.search(r"_(\d+)$", name)
+    return int(m.group(1)) if m else 0
+
+
 def _natural(name: str):
     return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name)]
 
@@ -123,7 +131,7 @@ def seconds_to_reset(service: str, now: float) -> int:
 
 
 class KeyPool:
-    """Hands out keys in turn. With a database it remembers the day's use across runs."""
+    """Hands out the main key, and the next one only while the keys before it rest. With a database it remembers the day's use across runs."""
 
     def __init__(self, keys: list[Key], conn=None, limits: dict | None = None, clock=time.time):
         self.keys, self.conn, self.limits, self.clock = list(keys), conn, limits or {}, clock
@@ -200,8 +208,13 @@ class KeyPool:
     # --- what callers use --------------------------------------------------------------------------
 
     def pick(self, service: str) -> Key:
-        """The usable key of this service that did the least today. Raises NoKey when none can be used."""
-        mine = [k for k in self.keys if k.service == service]
+        """The first usable key of this service, main key first. Raises NoKey when none can be used.
+
+        His rule (9 Dec 2026 night): the keys from his other accounts are a backup, never a way to raise a limit: "use
+        all the keys in rotation, but don't use the one with higher limit. Only use the second one if one fully fails
+        or fully exhaust." So the main key (a name with no number, or number 1) takes every call; the next key takes a
+        call only while every key before it is resting (it hit its limit, or the service refused it)."""
+        mine = sorted((k for k in self.keys if k.service == service), key=lambda k: (rank(k.name), self.keys.index(k)))
         if not mine:
             raise NoKey(f"no {service} key is set")
         ok, why = [], []
@@ -214,7 +227,21 @@ class KeyPool:
                 ok.append((row["calls"], row["units"], mine.index(k), k))
         if not ok:
             raise NoKey(f"no {service} key can be used right now ({'; '.join(why)})")
-        return min(ok, key=lambda t: t[:3])[3]
+        return ok[0][3]
+
+    def soonest(self, service: str) -> float | None:
+        """Seconds until the first resting key of this service may be used again, when every key only rests for a while
+        (a per-minute limit), else None (no key, or a day's cap is used)."""
+        waits = []
+        for k in (k for k in self.keys if k.service == service):
+            row = self._row(k)
+            left = row["blocked_until"] - self.clock()
+            if left <= 0:
+                if self._full(k, row):
+                    continue            # a day's cap: no wait helps
+                return 0.0
+            waits.append(left)
+        return min(waits) if waits else None
 
     def used(self, key: Key, calls: int = 1, tokens: int = 0, units: int = 0) -> None:
         self._add(key, calls=calls, tokens=tokens, units=units)

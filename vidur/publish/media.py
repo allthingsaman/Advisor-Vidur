@@ -98,6 +98,8 @@ def put(settings, home, path: str, now: int | None = None, run=subprocess.run, f
     problem = setup_problem(settings)
     if problem:
         raise MediaError(problem)
+    from .. import db
+    db.release()                          # the push takes seconds: no database write is held meanwhile
     now = int(now or time.time())
     src = Path(path)
     if not src.is_file():

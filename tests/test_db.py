@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vidur import db
+from vidur import db, net
 
 from .helpers import DAY, NOW, OWN
 
@@ -126,3 +126,60 @@ class Items(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NeverHoldsTheDatabase(unittest.TestCase):
+    """8 Dec 2026: "YouTube replies: this run failed (database is locked)". A job that kept a write open while it
+    waited for the internet made every other job wait past the busy timeout. Since then every web call (net.request)
+    and every long helper program first commits this thread's open writes (db.release)."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "vidur.db"
+        self.a = db.connect(self.path)
+        self.b = db.connect(self.path)
+        self.b.execute("PRAGMA busy_timeout = 300")      # the other job gives up fast in this test
+
+    def tearDown(self):
+        self.a.close()
+        self.b.close()
+        self.dir.cleanup()
+
+    def test_another_job_can_write_while_one_waits_for_the_internet(self):
+        wrote = []
+
+        def transport(method, url, headers, body, timeout):   # the "internet": the other job writes meanwhile
+            self.b.execute("INSERT INTO meta (key, value) VALUES ('other', '1')")
+            self.b.commit()
+            wrote.append(True)
+            return net.Response(200, b"{}")
+        old = net.set_transport(transport)
+        try:
+            db.set_meta(self.a, "mine", 1)                  # a write left open, as the radar did
+            self.assertTrue(self.a.in_transaction)
+            net.get("https://example.com")
+        finally:
+            net.set_transport(old)
+        self.assertEqual(wrote, [True], "the other job's write did not wait")
+        self.assertFalse(self.a.in_transaction)
+        self.assertEqual(db.get_meta(self.b, "mine"), 1, "the first job's write was kept, not lost")
+
+    def test_release_touches_only_this_threads_connections(self):
+        import threading
+        db.set_meta(self.a, "mine", 1)
+        got = []
+        t = threading.Thread(target=lambda: got.append(db.release()))
+        t.start()
+        t.join()
+        self.assertEqual(got, [0])
+        self.assertTrue(self.a.in_transaction, "another thread never commits this one's write")
+        self.assertEqual(db.release(), 1)
+
+    def test_a_lock_is_told_only_when_three_runs_in_a_row_hit_it(self):
+        self.assertFalse(db.locked_again(self.a, "ytreplies", 100))
+        self.assertFalse(db.locked_again(self.a, "ytreplies", 200))
+        self.assertTrue(db.locked_again(self.a, "ytreplies", 300))
+        db.lock_cleared(self.a, "ytreplies")
+        self.assertFalse(db.locked_again(self.a, "ytreplies", 400), "a good run starts the count again")
+        self.assertTrue(db.is_locked(sqlite3.OperationalError("database is locked")))
+        self.assertFalse(db.is_locked(sqlite3.OperationalError("no such table: x")))

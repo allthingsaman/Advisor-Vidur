@@ -77,7 +77,7 @@ class FakeNet:
         return self
 
     def __call__(self, method, url, headers, body, timeout):
-        call = {"method": method, "url": url, "headers": headers, "body": body,
+        call = {"method": method, "url": url, "headers": headers, "body": body, "timeout": timeout,
                 "query": dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))}
         self.calls.append(call)
         for part, answer in self.routes:
