@@ -38,7 +38,6 @@ EMOJI_FONT = design.FONT_DIR / "NotoColorEmoji.ttf"      # the bitmap (CBDT) bui
 EMOJI_SIZE = 109
 EMOJI_SCALE = 1.18                                        # an emoji is this much of the words' size
 TAG_LOGO, TAG_TEXT, TAG_LEFT, TAG_BOTTOM = 44, 29, 48, 40
-STRIP = (12, 12, 14)                                       # the dark strip under a picture for its subtitle
 SUBTITLE_YELLOW = (255, 226, 110)
 PUNCH = (255, 255, 255)
 HIGHLIGHT_ON_PICTURE = (255, 214, 10)
@@ -212,8 +211,17 @@ def wrap(d, words, f, width) -> list:
     return _wrap(d, words, f, hi)
 
 
-def fit(d, words, width, max_lines, big, small, weight="ExtraBold", step=2):
-    """(font, lines, cut): the biggest size whose lines fit; cut when even the smallest needed an ending '…'."""
+def fit(d, words, width, max_lines, big, small, weight="ExtraBold", step=2, parts=True):
+    """(font, lines, cut): the biggest size whose lines fit; cut when even the smallest needed an ending '…'. With
+    `parts`, words broken into parts (a "/" or a new line) first try a size at which every part is one whole line
+    (10 Dec 2026, his word: "Discord status and playing Valorant should be in same line")."""
+    n = len(_wrap(d, words, design.font(small, weight), 10 ** 6)) if parts and BREAK in words else 0
+    if 1 < n <= max_lines:
+        for size in range(big, small - 1, -step):
+            f = design.font(size, weight)
+            lines = _wrap(d, words, f, width)
+            if len(lines) == n and all(line_width(d, ln, f) <= width for ln in lines):
+                return f, lines, False
     for size in range(big, small - 1, -step):
         f = design.font(size, weight)
         lines = wrap(d, words, f, width)
@@ -731,32 +739,32 @@ def draw(spec: dict) -> str:
         if top_w and punch_w:
             bh = min(max(150, 44 + band_height(W - 2 * MARGIN) + 32), round(H * 0.4))
         f, ls, c1 = fit(probe, line_w, W - 2 * MARGIN, 2, 62, 44, "Bold")
-        # spec "strip": a face sits where the line would go, so it goes in a dark strip right under the picture, as a
-        # letterboxed film shows it, and never back up to the band (10 Dec 2026: Akshay's line went to the band)
-        strip = (30 + block_height(ls, f, 1.18) + 22 + TAG_LOGO + 2 * 10 + TAG_BOTTOM) if spec.get("strip") else 0
-        hh = card_height(bh, pic, strip)
-        seen, cut = _place(img, pic, full, faces, (0, bh, W, hh - strip), spec.get("subject"), aim=0.38, whole=whole)
+        hh = card_height(bh, pic)
+        seen, cut = _place(img, pic, full, faces, (0, bh, W, hh), spec.get("subject"), aim=0.38, whole=whole)
         if bh:
             band_text(44, W - 2 * MARGIN)
         d = ImageDraw.Draw(img)
-        last, floor = hh - (TAG_LOGO + 2 * 10 + TAG_BOTTOM + 34), hh
-        split = frame_split(pic) if pic is not None and not strip else None
+        head, last, floor = bh, hh - (TAG_LOGO + 2 * 10 + TAG_BOTTOM + 34), hh
+        split = frame_split(pic) if pic is not None else None
         if split:          # frames one above the other: the line is said in the first, so it sits at that frame's foot
             y0_, ph_ = bh, hh - bh                        # (9 Dec 2026: "I am inevitable" went up to the band)
             if abs((pic.width / pic.height) / (W / ph_) - 1) > 0.06:
                 ph_ = round(pic.height * min(W / pic.width, (hh - bh) / pic.height))
                 y0_ = bh + (hh - bh - ph_) // 2
-            floor = round(y0_ + split * ph_)
+            head, floor = y0_, round(y0_ + split * ph_)
             last = floor - 26
-        if strip:
-            img.paste(STRIP, (0, hh - strip, W, hh))
-            y = hh - strip + 30 + round(f.size * 0.12)
-            box = (MARGIN, y, W - MARGIN, y + block_height(ls, f, 1.18))
-            tag_on_photo = False
-            bc = {**bc, "soft": (150, 150, 156)}
+        tall = block_height(ls, f, 1.18)
+        y = last - tall + round(f.size * 0.25)
+        box = (MARGIN, y, W - MARGIN, last + round(f.size * 0.3))
+        # His rule (10 Dec 2026): a line said is ON the picture, never in a band or a strip under it. When the foot
+        # would cover a face, the line goes to the head of the picture (of its frame) when that covers fewer faces.
+        y_top = head + 30
+        box_top = (MARGIN, y_top - round(f.size * 0.1), W - MARGIN, y_top + tall + round(f.size * 0.2))
+        at_top = _covered(box, seen) > 0 and _covered(box_top, seen) < _covered(box, seen)
+        if at_top:
+            y, box = y_top, box_top
+            _shade(img, head, min(floor, box[3] + 150), True, max(0.35, _shade_for(img, box) - 0.12))
         else:
-            y = last - block_height(ls, f, 1.18) + round(f.size * 0.25)
-            box = (MARGIN, y, W - MARGIN, last + round(f.size * 0.3))
             _shade(img, max(bh, y - 150), floor, False, max(0.35, _shade_for(img, box) - 0.12))
         fill = SUBTITLE_YELLOW if spec.get("yellow") else colour.WHITE
         for ln in ls:
@@ -764,7 +772,7 @@ def draw(spec: dict) -> str:
             count(draw_line(img, x, y, ln, f, fill, HIGHLIGHT_ON_PICTURE, stroke=max(3, f.size // 22),
                             stroke_fill=(0, 0, 0)))
             y += round(f.size * 1.18)
-        note.update(band=bh, faces_cut=cut, faces_covered=0 if strip else _covered(box, seen), strip=strip)
+        note.update(band=bh, faces_cut=cut, faces_covered=_covered(box, seen), said_at="top" if at_top else "bottom")
         note["cut"] |= c1
     else:                                                  # one-liner: the words alone
         a = colour.with_lightness(pal["accent"], 0.93, 0.05)
@@ -779,7 +787,7 @@ def draw(spec: dict) -> str:
                 if stickers else ws
         top_w, bottom_w = bare(setup_w), bare(punch_w)
         plain = top_w + ([BREAK] if top_w and bottom_w else []) + bottom_w     # the bottom words on their own line
-        f, ls, cut = fit(probe, plain, W - 2 * MARGIN - 40, 5, 96, 60, "ExtraBold")
+        f, ls, cut = fit(probe, plain, W - 2 * MARGIN - 40, 5, 96, 60, "ExtraBold", parts=False)
         lead = round(f.size * 1.16)
         sticker_h = 220 if stickers else 0
         y = (H - lead * len(ls) - sticker_h - (40 if stickers else 0)) // 2

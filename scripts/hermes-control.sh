@@ -81,7 +81,9 @@ DENY = [
     "rm ~", "rm ~/", "rm * ~", "rm * ~/", "rm * ~/*", "rm * ~ *", "rm * ~/.hermes", "rm * ~/.hermes/",
     "rm * ~/.hermes *", "rm * ~/.hermes/*", "mv ~/.hermes *", "mv ~ *",
 ]
-for home in ("$HOME", "${HOME}", HOME):
+# Not "${HOME}": Hermes reads ${VAR} in its settings as that variable (it would come back as the home folder, which is
+# listed already, and the read-back check stops; 10 Dec 2026)
+for home in ("$HOME", HOME):
     DENY += [f"rm * {home}", f"rm * {home}/", f"rm * {home}/*", f"rm * {home} *", f"rm * {home}/.hermes",
              f"rm * {home}/.hermes/", f"rm * {home}/.hermes *", f"rm * {home}/.hermes/*", f"mv {home}/.hermes *"]
 DENY = list(dict.fromkeys(DENY))

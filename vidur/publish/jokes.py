@@ -360,6 +360,9 @@ def faults(conn, o: dict) -> list[str]:
             # 9 Dec 2026: "Friend: *spoils climax*" / "Group: *kicks him*" in Batman's speech bubbles: a stage
             # direction, not words anyone says
             out.append("a stage direction (*like this*) in a text spot: write what is said")
+        if n and any(re.match(r"[^:'\"‘“]{2,30}:\s*['\"‘“]", x) for x in labels if x):
+            # 10 Dec 2026: "Director: 'Keep the secrets'" in Batman's bubble: a bubble holds only what is said
+            out.append("a name before the words in a text spot (Name: 'line'): a spot holds only what is said")
         said = str(o.get("dialogue") or "").strip()
         if n and any(labels) and said and not any(_has_line(x, said) for x in labels):
             # the spots carry the words, so a dialogue beside them is never drawn (9 Dec 2026: "Keep the secrets" was

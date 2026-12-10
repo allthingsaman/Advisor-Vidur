@@ -1022,6 +1022,29 @@ class Memes(Social):
         self.assertIn("captain in week 7", memes._facts(mat), "its facts count for the checks")
         self.assertEqual(memes._item(mat, {"material": "A1"}), ("asked", {"title": "Zero Lag in Bigg Boss", "url": "u"}))
 
+    def test_memes_he_rated_go_out_at_their_times(self):
+        # 10 Dec 2026, his word: "the meme we already have made it, and I rated them good. So let's just post them too"
+        pic = self.home / "rated.jpg"
+        pic.write_bytes(jpeg(1080, 1080, "#334455"))
+        at = dt.datetime.fromtimestamp(RUN + 5 * 3600, self.s.tz).strftime("%Y-%m-%d %H:%M")
+        sent = []
+        item = {"account": "riyacooks", "image": str(pic), "at": at, "setup": "Me promising 1 plate only",
+                "dialogue": "Control Uday, control", "template": "majnu-control", "caption": "Be honest.",
+                "rated": 7}
+        got = memes.ready(self.s, self.conn, self.home, [item, {**item, "at": "8pm"}, {**item}], RUN, put=self.put,
+                          send=lambda s, c, h, did: sent.append(did) or "")
+        self.assertTrue(got[0].startswith("✓ #"), got)
+        self.assertIn("not a time", got[1])
+        self.assertIn("already has a post", got[2], "one post per slot")
+        did = sent[0]
+        row = self.conn.execute("SELECT d.state, d.scheduled_at, p.slot_at, p.kind, d.text FROM drafts d JOIN ig_posts p "
+                                "ON p.draft_id = d.id WHERE d.id = ?", (did,)).fetchone()
+        self.assertEqual(tuple(row)[:4], ("scheduled", row[2], row[2], "meme"))
+        self.assertIn("Be honest.", row[4])
+        self.assertEqual(self.made(did)["meme"]["rated"], 7)
+        self.assertNotIn("majnu-control", memewriter.templates_for(self.conn, now=RUN + 3600)[1],
+                         "its template rests like any used one")
+
     def test_a_meme_he_asked_for_is_on_his_topic_and_waits_for_his_tap(self):
         found = {"topic": "Delhi food fest plate", "facts": ["Delhi food fest: 200 stalls"], "url": "u"}
         with mock.patch.object(memes, "asked", return_value=found):

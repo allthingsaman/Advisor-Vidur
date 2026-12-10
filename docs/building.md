@@ -1416,11 +1416,29 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
     is lost when the picture is made small); such a picture is always shown whole (Jethalal's reaction frame was cut).
   - A blank edge may have a thin line across it (Jethalal's black half has one between its frames): up to 4% of a
     side is allowed. The page's name gets its dark pill wherever the strip under it is a blurred photo.
-  - When the subtitle would cover a face, the line goes in a dark strip right under the picture, as a letterboxed
-    film shows it (spec `strip`), never back up to the band (trial 3: Akshay's "Zor zor se bol ke" went to the band
-    because a head sat where the subtitle goes). A lone "/" or a new line in the band's words starts a new line.
+  - A line said is always ON the picture (his word, 10 Dec 2026: "It should be on image"): when the foot of the
+    picture would cover a face, it goes to the head of the picture (or of its first frame) if that covers fewer
+    faces (`said_at` in the card's note); never back up to the band and never in a strip under the picture (trial 3:
+    Akshay's "Zor zor se bol ke" went to the band because a head sat where the subtitle goes).
+  - A lone "/" or a new line in the band's words starts a new line, and each such part is kept on one whole line
+    when a size down to the smallest allows it (`fit(parts=True)`; his word: "Discord status and playing Valorant
+    should be in same line").
   - Dark stills are lifted (`lift`); an enlarged picture is sharpened. Stills under 480 px on the short side are
     dropped when a bigger one exists (`memes.pixels`, `SMALLEST`); a picture of a screen (`ui`) is refused.
+- **1.16.1, after his ratings of trials 3 and 4 (10 Dec 2026: 2 to 5 of 10, worse than the 9 Dec batch).** What went
+  wrong and what changed:
+  - The writer saw 3 real memes as examples on Gaming Things (the 9 Dec prototype had 8): `donors` now fills up to 8
+    from every niche, the page's own first.
+  - The "label who is who" rule gave empty labels ("Main" on the trade offer) and stage directions: labels only where
+    the reader can't tell who is who, never a bare "Me"/"Main". A name before the words in a text spot
+    ("Director: 'Keep the secrets'") is a code fault (`jokes.faults`).
+  - Jokes: one crowd (gamers, coders, a fandom) is fine when that crowd sends it at once, never jargon even they must
+    think about (his word: "If they target some audience and then they will share that … the first one is more better
+    option"); a forced trend joke loses to a sharp everyday one; Roman Hinglish first, in words people really say;
+    the writer never writes one of his rated memes again; the writer's `said_by` (who says it to whom) goes to the judge.
+  - Variety (his word: "use variety of template … after 1 week or 2 week, you have the data"): a template rests a
+    week after use (`REST_DAYS = 7`), and the Sunday review ranks each page's meme templates by sends per 1,000
+    people reached (`igpost.meme_templates`).
 - **Keys one after another** (his word: "use all the keys in rotation, but don't use the one with higher limit. Only
   use the second one if one fully fails or fully like exhaust"): `KeyPool.pick` takes the first usable key: the main
   key (a name with no number) first, then `_1`, `_2` … Only a key that rests (its limit hit, refused) hands the call to

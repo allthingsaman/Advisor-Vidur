@@ -310,3 +310,18 @@ class SundayCheck(Base):
 
     def test_no_numbers_no_lines(self):
         self.assertEqual(igpost.rate_lines(self.s, self.conn, "nobody", self.now), [])
+
+    def test_meme_templates_are_ranked_by_sends(self):
+        # 10 Dec 2026, his word: "use variety of template … after 1 week or 2 week, you have the data"
+        import json
+        at = self.now - 5 * 86400
+        for n, tpl, shares in ((200, "binod", 30), (201, "binod", 10), (202, "batman", 5), (203, "", 50)):
+            self.conn.execute("INSERT INTO ig_media (id, account, kind, posted_at, reach, shares, saved) VALUES "
+                              "(?, 'acct', 'image', ?, 1000, ?, 0)", (f"m{n}", at, shares))
+            self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, kind, media_id, posted_at, made) "
+                              "VALUES (?, 'acct', ?, 'meme', ?, ?, ?)",
+                              (n, at, f"m{n}", at, json.dumps({"meme": {"template": tpl}})))
+        self.conn.commit()
+        self.assertEqual(igpost.meme_templates(self.conn, "acct", self.now),
+                         [("a real still", 50.0, 1), ("binod", 20.0, 2), ("batman", 5.0, 1)])
+        self.assertIn("Meme templates by sends", igpost.rate_lines(self.s, self.conn, "acct", self.now)[-1])

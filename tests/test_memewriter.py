@@ -83,7 +83,7 @@ class Writer(unittest.TestCase):
             said = memewriter.templates_for(conn)[0]
             conn.execute("UPDATE meme_templates SET last_used = 1000000")
             rested = memewriter.templates_for(conn, now=1000000 + 2 * 86400)[1]
-            back = memewriter.templates_for(conn, now=1000000 + 4 * 86400)[1]
+            back = memewriter.templates_for(conn, now=1000000 + 8 * 86400)[1]
             skipped = memewriter.templates_for(conn, skip={"doge"})[1]
             from vidur.publish import jokes
             o = {"picture": "template", "template": "doge", "flip": "x", "dialogue": "Keep the secrets",
@@ -91,13 +91,18 @@ class Writer(unittest.TestCase):
             lost = jokes.faults(conn, o)
             kept = jokes.faults(conn, {**o, "labels": ["Fan typing spoilers", "Keep the secrets!"]})
             acted = jokes.faults(conn, {**o, "dialogue": "", "labels": ["Friend: *spoils climax*", "Group: *kicks him*"]})
+            named = jokes.faults(conn, {**o, "dialogue": "", "labels": ["Russo Brothers: 'Keep the secrets'",
+                                                                       "Family group: 'Spoil kar do'"]})
+            plain = jokes.faults(conn, {**o, "dialogue": "", "labels": ["Keep the secrets!", "Spoil kar do"]})
             conn.close()
         self.assertEqual(ids, {"doge"})
         self.assertEqual((rested, back, skipped), (set(), {"doge"}, set()),
-                         "a template used in the last 3 days rests (9 Dec 2026: two trial memes on one template)")
+                         "a template used in the last week rests (9 and 10 Dec 2026: variety of templates)")
         self.assertIn("2 text spots, in order: the strong one (left) | the weak one (right)", text)
         self.assertNotIn("said by", text)
         self.assertIn("said by: Bhushan, to his companion Binod", said, "10 Dec 2026: who says the line to whom")
+        self.assertTrue(any("a name before the words" in f for f in named), "10 Dec 2026: Batman's bubble")
+        self.assertFalse(any("a name before the words" in f for f in plain))
         self.assertIn("a dialogue on a template with text spots: what is said goes in its spots", lost,
                       "9 Dec 2026: the spots carried names and the line was never drawn")
         self.assertEqual(kept, [])
@@ -230,22 +235,22 @@ class Card(unittest.TestCase):
         with Image.open(out) as img:
             self.assertLess(img.height, 1350, "the card as tall as the picture")
 
-    def test_a_line_that_would_cover_a_face_goes_in_a_strip_under_the_picture(self):
-        # 10 Dec 2026: Akshay's "Zor zor se bol ke" fell back to the band when a head sat where the subtitle goes
+    def test_a_line_that_would_cover_a_face_moves_to_the_top_of_the_picture(self):
+        # 10 Dec 2026: Akshay's "Zor zor se bol ke" fell back to the band when a head sat where the subtitle goes; his
+        # rule: "It should be on image", so it goes to the head of the picture, never a band or a strip
         from PIL import Image
         photo = self.picture("akshay.jpg", 1280, 720)
         plain = memecard.draw(self.spec(layout="subtitle", setup="Me:", punch="Zor zor se bol ke", photo=photo,
                                         out=str(self.dir / "a.jpg")))
         out = memecard.draw(self.spec(layout="subtitle", setup="Me:", punch="Zor zor se bol ke", photo=photo,
-                                      strip=True, out=str(self.dir / "b.jpg")))
+                                      faces=[[0.3, 0.45, 0.7, 0.99]], out=str(self.dir / "b.jpg")))
         note = json.loads(Path(out).with_suffix(".json").read_text())
-        self.assertGreater(note["strip"], 0)
+        self.assertEqual(json.loads(Path(plain).with_suffix(".json").read_text())["said_at"], "bottom")
+        self.assertEqual(note["said_at"], "top")
         self.assertEqual(note["faces_covered"], 0)
+        self.assertNotIn("strip", note)
         with Image.open(plain) as a, Image.open(out) as b:
-            self.assertEqual(b.height - a.height, note["strip"], "the picture keeps its size; the strip is added")
-            foot = b.crop((0, b.height - note["strip"] + 4, b.width, b.height - 4)).convert("L")
-            self.assertLess(sum(foot.histogram()[:40]) / (foot.width * foot.height), 1.0)
-            self.assertGreater(sum(foot.histogram()[:40]) / (foot.width * foot.height), 0.6, "mostly the dark strip")
+            self.assertEqual(a.height, b.height, "no strip added under the picture")
 
     def test_a_lone_slash_or_new_line_in_the_band_starts_a_new_line(self):
         words = memecard.words_of("Me: 'Sir, Wi-Fi down' / Discord status: online", [], True)
@@ -253,6 +258,13 @@ class Card(unittest.TestCase):
         self.assertNotIn("/", [s for rs, _ in words for _, s in rs])
         self.assertIn(memecard.BREAK, memecard.words_of("Boss:\\nDiscord:", [], True))
         self.assertNotIn(memecard.BREAK, memecard.words_of("Me: a / b", []), "only the band's words")
+        from PIL import Image, ImageDraw
+        d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+        words = memecard.words_of("Me: 'Sir, Wi-Fi down' / Discord status: 'Playing Valorant':", [], True)
+        f, lines, cut = memecard.fit(d, words, 980, 3, 62, 44, "Bold")
+        self.assertEqual([" ".join(s for rs, _ in ln for _, s in rs) for ln in lines],
+                         ["Me: 'Sir, Wi-Fi down'", "Discord status: 'Playing Valorant':"],
+                         "each part on one whole line (10 Dec 2026)")
         self.assertEqual(memecard.words_of("10/10 / done", [], True)[0][0][0][1], "10/10")
 
     def test_a_dark_still_is_lifted(self):

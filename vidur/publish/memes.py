@@ -61,8 +61,9 @@ LIFE_EACH = 8                      # everyday-life lines shown to the writer per
 # overrides these.
 NICHE = {"films": "Indian pop culture: Bollywood and South films, OTT series, film stars, songs, box office, award shows "
                   "and the life of film fans",
-         "gaming": "gaming and tech: games and gamers' life, PC and consoles, phones and gadgets, apps and AI tools, "
-                   "coding and software developers' life"}
+         "gaming": "gaming and tech that every gamer and phone user gets: games and gamers' life, PC and consoles, "
+                   "phones and gadgets, apps, Wi-Fi and AI tools as people use them, and coders' life in words every "
+                   "coder gets at once"}
 SHORT = {"films": "films and pop culture", "gaming": "gaming and tech"}
 SIDES = {"films": "Indian film and OTT fans", "gaming": "Indian gamers, tech fans and coders"}
 
@@ -927,9 +928,8 @@ def draw(settings, conn, home, pool, slug: str, o: dict, pics: list[dict], stem:
         spec.update(photo2=pics[1]["path"], faces2=(second or {}).get("faces") or [])
     image = card.helper(settings, spec)
     measure = _measure(image)
-    if image and layout in ("on-picture", "subtitle") and measure.get("faces_covered"):
-        again = card.helper(settings, {**spec, "strip": True} if layout == "subtitle" else    # a line said stays on
-                            {**spec, "layout": "band-top"})       # the picture, in a strip under it (10 Dec 2026)
+    if image and layout == "on-picture" and measure.get("faces_covered"):  # a line said (subtitle) stays on the
+        again = card.helper(settings, {**spec, "layout": "band-top"})       # picture: memecard moves it (10 Dec 2026)
         if again:
             image, measure = again, _measure(again)
     return image, measure
@@ -1076,6 +1076,61 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     conn.commit()
     drafts.show(conn, did, now)
     return did
+
+
+def ready(settings, conn, home, items: list, now: int, put=media.put, send=None) -> list[str]:
+    """Memes already made and rated by him, put out like any meme at their times (10 Dec 2026, his word: "the meme we
+    already have made it, and I rated them good. So let's just post them too"). Each item: account, image (a path on
+    this computer), at ("YYYY-MM-DD HH:MM", local time), caption, and the meme's setup, punch, dialogue, template and
+    his rating. Its card goes to his chat now with Post now and Skip; with no tap it goes out at its time. Its template
+    rests as if the engine had used it. Returns a line per item."""
+    send = send or igpost.send_preview
+    accs, out = igpost.accounts_set(settings), []
+    for x in items:
+        slug, image = str(x.get("account") or ""), str(x.get("image") or "")
+        try:
+            at = int(dt.datetime.strptime(str(x.get("at") or ""), "%Y-%m-%d %H:%M").replace(
+                tzinfo=settings.tz).timestamp())
+        except ValueError:
+            out.append(f"✗ {image}: '{x.get('at')}' is not a time like 2026-12-10 17:30")
+            continue
+        if slug not in accs or not Path(image).is_file():
+            out.append(f"✗ {image}: no such account or picture")
+            continue
+        if at < now + 15 * 60 or conn.execute("SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?",
+                                              (slug, at)).fetchone():
+            out.append(f"✗ {image}: {x['at']} is too soon or already has a post")
+            continue
+        tid = shelf._id(x.get("template") or "") if x.get("template") else ""
+        t = shelf.get(conn, tid) if tid else None
+        credit = f"Template: {t['source']}" if t and t.get("source") and (t.get("origin") or "shelf") == "shelf" else ""
+        o = {k: x.get(k) for k in ("setup", "punch", "dialogue", "template", "caption", "hashtags")}
+        o["picture"] = "template" if tid else "still"
+        text = _caption(o, credit, accs[slug], settings_mod.signature(settings))
+        try:
+            url = put(settings, home, image, now)
+        except media.MediaError as e:
+            out.append(f"✗ {image}: could not be put online: {e}")
+            continue
+        story = str(x.get("setup") or x.get("dialogue") or "a meme he rated")[:160]
+        did = drafts.add(conn, text, made_by="vidur", target="instagram", now=now, image=image,
+                         source=f"Meme: {story}")
+        conn.execute("UPDATE drafts SET account = ? WHERE id = ?", (slug, did))
+        made = {"meme": {**o, "rated": x.get("rated")}, "material": {"kind": "rated", "title": story}}
+        conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, kind, story, image_url, picture, layout, hook, "
+                     "made) VALUES (?, ?, ?, 'meme', ?, ?, ?, ?, 'meme', ?)",
+                     (did, slug, at, f"Meme · {story}"[:300], url, credit[9:120] or None,
+                      str(x.get("layout") or "meme-band-top"), json.dumps(made, ensure_ascii=False)))
+        if tid:
+            shelf.used(conn, tid, now)
+        drafts.mark_shown(conn, did, now)
+        conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (at, did))
+        conn.commit()
+        drafts.show(conn, did, now)
+        left = send(settings, conn, home, did)
+        out.append(f"✓ #{did} {igpost.account_name(settings, conn, slug)} at {igpost._clock(settings, at)}: {story}"
+                   + (" (its card could not go with buttons)" if left else ""))
+    return out
 
 
 # --- GIF memes as Reels (1.14.0) -----------------------------------------------------------------------------------
@@ -1280,6 +1335,9 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                                  parts[2].isdigit() else 40)
             return f"Read {read} memes ({got} fast posts seen).\n" + memebank.status(conn, now)
         return memebank.status(conn, now)
+    if what == "ready":                                 # memes ready FILE.json: memes he rated, each at its time
+        return "\n".join(ready(settings, conn, home, json.loads(Path(parts[1]).read_text(encoding="utf-8")), now)
+                         if len(parts) > 1 and Path(parts[1]).is_file() else ["No such file: memes ready FILE.json"])
     if what == "trial":                                 # memes trial N [account]: N memes per page, nothing posted
         n = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 5
         only = parts[2] if len(parts) > 2 else None

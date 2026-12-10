@@ -498,7 +498,28 @@ def rate_lines(settings, conn, slug: str, now: int) -> list[str]:
         times = x["reach"] / got["middle"]["reach"] if got["middle"]["reach"] else 0
         out.append(f"  Breakout: #{x['id']} \"{x['story'][:70]}\" ({x['hook']}): " +
                    (f"{times:.1f}x the usual reach, " if times >= 2 else "") + f"{x['sends']:.1f} sends per 1,000")
+    tpl = meme_templates(conn, slug, now)
+    if tpl:
+        out.append("  Meme templates by sends per 1,000 people reached (4 weeks; middle meme of each): " +
+                   " · ".join(f"{k} {s:g} sends ({n})" for k, s, n in tpl[:6]))
     return out
+
+
+def meme_templates(conn, slug: str, now: int, days: int = 28) -> list:
+    """Each meme template's middle sends per 1,000 people reached, best first: [(template, sends, memes)]. A meme on a
+    real still counts as "a real still". 10 Dec 2026, his word: "use variety of template … after 1 week or 2 week,
+    you have the data about how the template and the meme is actually doing"."""
+    groups: dict = {}
+    for r in conn.execute(
+            "SELECT p.made, m.reach, m.shares FROM ig_posts p JOIN ig_media m ON m.id = p.media_id WHERE p.account = ? "
+            "AND p.kind = 'meme' AND p.posted_at BETWEEN ? AND ? AND m.reach > 0 AND m.shares IS NOT NULL",
+            (slug, now - days * 86400, now - MATURE)):
+        try:
+            t = (json.loads(r["made"] or "{}").get("meme") or {}).get("template") or ""
+        except (ValueError, AttributeError):
+            t = ""
+        groups.setdefault(t or "a real still", []).append(1000 * (r["shares"] or 0) / r["reach"])
+    return sorted(((k, round(_middle(v), 1), len(v)) for k, v in groups.items()), key=lambda x: (-x[1], -x[2]))
 
 
 def hint(conn, slug: str, now: int) -> str:
