@@ -253,7 +253,11 @@ def song_line(m: dict, sound: bool) -> str:
     part = span(m.get("start"), m.get("end"))
     if source == "instagram" and not m.get("mixed"):
         where = "trending on Instagram" if m.get("from") == "trending" else "from Instagram's music"
-        return f"🎵 Song: {who} ({where}; it plays from its start)." + (f" Hear it: {m['link']}" if m.get("link") else "")
+        link = m.get("link") or (f"https://www.instagram.com/reels/audio/{m['audio_id']}/" if m.get("audio_id") else "")
+        # 10 Dec 2026, his word: "when I play I cannot hear any kind of sound": the song is Instagram's own, put on
+        # only when it posts, so the video in the chat is silent; the card says so and links the song
+        return (f"🎵 Song: {who} ({where}; it plays from its start). The video here is silent: Instagram puts the "
+                "song on when it posts." + (f" Hear it: {link}" if link else ""))
     if source == "instagram":
         return f"🎵 Song: {who} (from Instagram's music), {part}, mixed into the video."
     if source == "youtube" and m.get("link"):

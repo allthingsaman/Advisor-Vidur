@@ -147,7 +147,8 @@ class DefaultSong(Music):
         self.assertIn("Caption: Caption here #food", self.ai_asked[0])
         self.assertEqual(self.cards[0]["text"],
                          '🎬 Reel #1 for @riya.cooks: "A setup" / "A turn"\n'
-                         "🎵 Song: Kesariya by Arijit Singh (trending on Instagram; it plays from its start). Hear it: "
+                         "🎵 Song: Kesariya by Arijit Singh (trending on Instagram; it plays from its start). The video here "
+                         "is silent: Instagram puts the song on when it posts. Hear it: "
                          "https://www.instagram.com/reels/audio/a1/\n"
                          "The clip's own sound stays under the song.\n"
                          "✅ Approve: I post it with this song. 🔁 Other song: I pick another. 🎵 My song: use yours. "
@@ -353,7 +354,8 @@ class HisSong(Music):
         m = self.song()
         self.assertEqual((m["source"], m["from"], m["audio_id"], m["tried"]), ("instagram", "search", "s9", ["a1"]))
         self.assertIn("🎵 Song: Kesariya (From Brahmastra) by Arijit Singh, Pritam (from Instagram's music; it plays "
-                      "from its start). Hear it: https://www.instagram.com/reels/audio/s9/", self.cards[1]["text"])
+                      "from its start). The video here is silent: Instagram puts the song on when it posts. Hear it: "
+                      "https://www.instagram.com/reels/audio/s9/", self.cards[1]["text"])
         self.assertIn("vd:ok", json.dumps([b for m, b in self.tg if m == "editMessageReplyMarkup"]),
                       "the old card's buttons are retired")
 
