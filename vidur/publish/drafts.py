@@ -286,6 +286,11 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
         from . import igpost
         chan = igpost.to_channel(settings, conn, home, {**d, "text": text})   # the same post on his channel (1.3.0)
         igpost.after_post(settings, conn, d, str(result.get("link") or ""), channel=chan)
+        try:                                           # an experiment: his alert, to rate the style (12 Dec 2026)
+            from . import experiments
+            experiments.alert(settings, conn, home, d, str(result.get("link") or ""), now=now)
+        except Exception:                              # noqa: BLE001 - the post is out; the alert never undoes it
+            pass
         if chan:
             ref = f"{ref} (and on your Telegram channel: {chan})"
         reel = igpost.reel_after(settings, conn, home, {**d, "text": text})  # a carousel's Reel, to post by hand

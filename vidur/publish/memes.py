@@ -37,9 +37,9 @@ import time
 import zlib
 from pathlib import Path
 
-from .. import db, instagram, net, settings as settings_mod
-from . import (aiimage, card, critic, drafts, igpost, jokes, library, media, memebank, memecard, memewriter, picture,
-               radar, reel, reels, shelf)
+from .. import ai, db, instagram, net, settings as settings_mod
+from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard,
+               memewriter, picture, radar, reel, reels, shelf)
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
 MEME_CARD = "instagram-memes.md"   # in cards/: what the research says about memes in India
@@ -367,6 +367,15 @@ def asked(settings, conn, topic: str, now: int) -> dict:
     return {"topic": topic, "facts": facts[:6], "url": url}
 
 
+def with_facts(settings, conn, pool, topic: str, now: int) -> dict:
+    """asked(), plus the fact sheet the writer and the truth check read (10 Dec 2026: "have the idea and context about
+    the meme")."""
+    found = asked(settings, conn, topic, now)
+    conn.commit()
+    found["sheet"] = memewriter.fact_sheet(settings, pool, found["topic"], found["facts"])
+    return found
+
+
 LISTING = 7000                     # characters of material the writer gets, the most useful parts first
 
 
@@ -376,8 +385,12 @@ def _listing(mat: dict, conn, most: int = LISTING, templates: bool = True) -> st
     the old order and a plain cut at 5,600 characters left the templates out entirely, so the writer made up template
     names)."""
     parts: dict[str, tuple[str, list[str]]] = {}
-    if mat.get("asked"):
-        parts["asked"] = (f"ASKED (he asked for a meme on this: {mat['asked']['topic']}; what the web says now):",
+    if mat.get("asked"):              # the fact sheet first: the only truth about the people (10 Dec 2026)
+        sheet = memewriter.sheet_lines(mat["asked"].get("sheet") or {})
+        parts["asked"] = (f"ASKED (he asked for a meme on this: {mat['asked']['topic']})." +
+                          (" FACTS (the only truth about these people; never say or imply more):" if sheet else
+                           " What the web says now:"),
+                          sheet + (["What the web says now:"] if sheet else []) +
                           [f"A{n}. {x}" for n, x in enumerate(mat["asked"]["facts"], 1)])
     if mat.get("ideas"):
         parts["proven"] = ("PROVEN (memes doing much better than usual on other pages right now; remake the idea for "
@@ -427,8 +440,22 @@ def _listing(mat: dict, conn, most: int = LISTING, templates: bool = True) -> st
     return "\n\n".join(out)
 
 
+def real_facts(mat: dict) -> str:
+    """What is true about the real people in the material, for the truth check: the fact sheet and the sources of a
+    meme he asked for, the moments and the news of the day."""
+    a = mat.get("asked") or {}
+    rows = memewriter.sheet_lines(a.get("sheet") or {}) + [f"- {x}" for x in a.get("facts") or []]
+    if a:
+        rows.insert(0, f"His request: {a.get('topic')}")
+    rows += [f"- {m['title']}: {m.get('about') or ''}{' Line everyone repeats: ' + m['line'] if m.get('line') else ''}"
+             for m in mat.get("moments") or []]
+    rows += [f"- {s['title']}" for s in mat.get("news") or []]
+    return "\n".join(rows)
+
+
 def _facts(mat: dict) -> str:
     return " ".join(list((mat.get("asked") or {}).get("facts") or []) + [(mat.get("asked") or {}).get("topic") or ""] +
+                    memewriter.sheet_lines((mat.get("asked") or {}).get("sheet") or {}) +
                     [f"{i.get('words') or ''} {i.get('joke') or ''}" for i in mat.get("ideas") or []] +
                     list(mat.get("life") or []) +
                     [f"{m['title']} {m.get('about') or ''} {m.get('line') or ''}" for m in mat["moments"]] +
@@ -510,7 +537,7 @@ def _seen_as(conn, o: dict) -> str:
 
 
 def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: str = "",
-          media: str = "still") -> tuple[list, list]:
+          media: str = "still", experiment: dict | None = None) -> tuple[list, list]:
     """Meme engine v2 (1.16.0, memewriter.py; his yes, 9 Dec 2026 night): the strong writer writes many memes on the
     material, code checks each, the judge shortlists and then compares every pair in both orders, with his own rated
     memes and reasons in its prompt. Returns (the memes that passed, best first; every meme written, with its faults)."""
@@ -525,10 +552,20 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         extra += f"\n\nHIS WORDS AND RULES (follow them first):\n{rules}"
     if change:
         extra += f"\n\nHIS CHANGE FOR THIS MEME (do what he says): {change}"
+    if experiment:                   # today's experiment (12 Dec 2026): every meme in the one new style
+        extra += experiments.extra_for(experiment)
+    else:
+        styles = experiments.kept_text(conn, slug)
+        if styles:                   # styles he kept from experiments: the writer may use one when it fits
+            extra += ("\n\nSTYLES HE KEPT FROM EARLIER EXPERIMENTS (use one when it fits the material best; never "
+                      f"force it):\n{styles}")
     if mat.get("asked"):
         extra += (f"\n\nHE ASKED FOR A MEME ON THIS: {mat['asked']['topic']}. Every meme is about it (material "
-                  "ASKED), built on the facts listed under ASKED and on what fans of the page feel about it. Never a "
-                  "meme on anything else.")
+                  "ASKED), built on the FACTS listed under ASKED and on what fans of the page feel about it, from "
+                  "the page's own angle: on a page about something else, its fans' side of the news (his word, 10 Dec "
+                  "2026: Scout OP in Bigg Boss, the gaming angle for the gaming page, the Bigg Boss angle for the "
+                  "pop-culture page). Never a meme on anything else, and never a cause, motive or relationship the "
+                  "FACTS do not state.")
     if media == "gif":
         extra += ("\n\nTHESE MEMES ARE REELS: every one uses one of the TEMPLATES above (they are short moving "
                   "GIFs); no still, no two pictures.")
@@ -538,7 +575,7 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
     his = his_ratings(home)
     try:
         options = memewriter.write(settings, pool, name, niche, listing, templates,
-                                   memewriter.donors(conn, kind, now), his, extra)
+                                   memewriter.donors(conn, kind, now), his, extra, today=today_words(settings, now))
     except memewriter.NoMemes:
         raise igpost.SkipSlot("no AI could write memes") from None
     conn.commit()
@@ -551,22 +588,49 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
                 shelf._id(o.get("template") or "") not in shown:
             o["faults"].append("a template the writer was not shown (no kept picture)")
         if mat.get("asked") and not on_topic(o, mat["asked"]["topic"]):
-            o["faults"].append(f"not about what he asked for ({mat['asked']['topic'][:60]})")
+            o["off_topic"] = True    # by its words alone; the truth check's AI decides (10 Dec 2026: "Rockstar's
+            #                          release cycle: Hum amar hain" was thrown out on GTA 6 Online's delay)
         if media == "gif" and (o["picture"] != "template" or
                                ((shelf.get(conn, o.get("template") or "") or {}).get("kind") or "still") != "gif"):
             o["faults"].append("a Reel needs one of the GIF templates")
-    fine = [o for o in options if not o["faults"]]
+    topic = (mat.get("asked") or {}).get("topic") or ""
+    pending, short = [o for o in options if not o["faults"]], []
+    for _ in range(TRUTH_ROUNDS):    # the judge's shortlist first, then the truth check on it alone (12 Dec 2026:
+        if not pending or len(short) >= SHORT_ENOUGH:          # Gemini's free keys take 20 calls a day each)
+            break
+        batch = memewriter.shortlist(settings, pool, his, pending, keep=memewriter.SHORTLIST)
+        pending = [o for o in pending if all(o is not b for b in batch)]
+        real = [o for o in batch if mat.get("asked") or o["material"][:1] in ("M", "N")]
+        if real:                     # memes on real people: true to the facts (10 Dec 2026, his ratings of #55, #56)
+            memewriter.true_to_facts(settings, pool, real_facts(mat), real, topic=topic)
+        for o in batch:              # about his request: the checker's word, else the words' (with no answer)
+            if topic and (o.get("about") is False or (o.get("about") is None and o.get("off_topic"))):
+                o["faults"].append(f"not about what he asked for ({topic[:60]})")
+        short += [o for o in batch if not o["faults"]]
+    for o in options:                # the rest, unchecked: off his topic by their words (for why_none's line)
+        if o.pop("off_topic", False) and topic and o.get("about") is None and \
+                not any(f.startswith("not about what he asked") for f in o["faults"]):
+            o["faults"].append(f"not about what he asked for ({topic[:60]})")
     conn.commit()
-    if not fine:
+    if not short:
         return [], options
-    short = memewriter.shortlist(settings, pool, his, fine)
     ranked = memewriter.rank(settings, pool, his, short, kind)
     for o in ranked:
         o["score"] = (o.get("beats_bar") or []).count(True)
     return ranked, options
 
 
-def his_ratings(home, most: int = 3600) -> str:
+TRUTH_ROUNDS = 2                  # shortlists checked for truth at most, the second only when the first left too few
+SHORT_ENOUGH = 3                  # memes left after the truth check that are enough to compare
+
+
+def today_words(settings, now: int) -> str:
+    """The day as words for a prompt: "Saturday 12 December 2026" (his time zone)."""
+    d = dt.datetime.fromtimestamp(now, settings.tz)
+    return f"{d:%A} {d.day} {d:%B %Y}"
+
+
+def his_ratings(home, most: int = 9000) -> str:
     """His ratings of earlier memes with his reasons (the examples card's "Aman's ratings" sections, newest first):
     the writer learns his taste from them and the judge judges as he would."""
     return _sections(_card(home, EXAMPLES_CARD, 24000), ("aman's ratings",))[:most]
@@ -588,6 +652,97 @@ def look(settings, pool, home, image: str, kind: str) -> dict | None:
     such AI answers (the meme then goes as the jury chose)."""
     got = critic._see(settings, pool, home, image, LOOK_PROMPT.format(short=SHORT[kind]), max_out=250)
     return got if isinstance(got, dict) else None
+
+
+# The last look (10 Dec 2026, his ratings of the third Gemini trial: 4 of 7 he would not post). The strong model sees
+# the finished picture as a follower scrolling past sees it, with no notes, and scores it as he would. "Hum amar hain"
+# under "GTA 5 Online (launched 2 weeks after game)" (the joke "doesn't land"), Sara's "I wish you peace and distance"
+# ("I didn't get it … is that Sara said that to someone or posted that"), "Scout OP driving" on the car ("you don't
+# have to explicitly say driving") and Scout's words on Bhushan ("this template only suits … dekh raha hai Binod") are
+# the kinds it must stop. NVIDIA's look (above) only says whether the picture fits the words.
+LAST_LOOK_SYSTEM = (
+    "You are the last look before a meme goes out on {page}, an Indian Instagram page about {niche}, for Indians aged "
+    "16 to 30 who read Hinglish. You see only the finished picture, as a follower scrolling past sees it, with no notes. "
+    "You know Indian meme templates, films, shows, games and their famous lines.\n"
+    "Today is {today}.{news} Your own knowledge may be older than today: never judge whether the news is true or has "
+    "happened yet (a game you think is unreleased may be out now); judge only whether the meme is clear and funny.\n"
+    "Answer as that follower, honestly:\n"
+    "- joke: the joke in one plain sentence, as you got it.\n"
+    "- who: when a line is said on the picture, who says it to whom in the meme's story; '' when none.\n"
+    "- about: the news, show, game or everyday thing it is about.\n"
+    "- unclear: what a follower would not get or would trip on, or ''. For example: news or a quote the meme does not "
+    "explain (whose words, said to whom); a top line that does not lead to the turn; a template's own famous line "
+    "changed into words its speaker would never say, or someone else's words put in his mouth; a label that says what "
+    "the picture already shows (\"driving\" on a car that is swerving) or repeats another label; a motive or a word "
+    "about real people a follower knows is wrong; wording nobody really says; a wrong date or number.\n"
+    "- clear: true only when a follower gets the joke within two seconds from the picture alone, knowing only what most "
+    "fans of the page know.\n"
+    "- score: 1 to 10, as the owner would rate it, judged from his ratings and reasons below; 7 or more only for a "
+    "meme people would send to a friend at once.\n\n"
+    "THE OWNER'S RATINGS, WITH HIS REASONS:\n{his}\n\n"
+    'Answer only with JSON: {{"joke": "...", "who": "...", "about": "...", "unclear": "...", "clear": true, '
+    '"score": 5}}')
+LAST_LOOK_PASS = 6               # the score the last look must give (with "clear") for the meme to go. 5 until 12 Dec
+#                                  2026: in the fourth trial it gave 5 to the two memes he called weak (#1 Baburao, 2-3
+#                                  for #10 Evil Kermit: "I need to read it twice, thrice") and 6-7 to those he rated 6-8
+
+
+def last_look(settings, pool, home, image: str, page: str, niche: str, his: str, today: str = "",
+              news: str = "") -> dict | None:
+    """The last look: Gemini sees the drawn meme cold and says what a follower gets and how he would rate it. Returns
+    its answer with "by" and "ok" (clear and scored LAST_LOOK_PASS or more), or None when no Gemini model answered (the
+    meme then goes on NVIDIA's look alone, as before)."""
+    if pool is None:
+        return None
+    small = card.small_copy(settings, image, str(Path(home) / "out" / "instagram" / "photos" /
+                                                 f"{Path(image).stem}-last.jpg"), most=1080)
+    if not small:
+        return None
+    try:
+        data = Path(small).read_bytes()
+    finally:
+        Path(small).unlink(missing_ok=True)
+    try:
+        reply = ai.ask("Look at this meme and answer.", settings=settings, pool=pool, role="meme_judge",
+                       system=LAST_LOOK_SYSTEM.format(
+                           page=page, niche=niche, his=his or "(none yet)", today=today or "not known",
+                           news=(f" What this week's fans of the page already know (take it as true): {news}"
+                                 if news else "")),
+                       want_json=True, max_out=3000, temperature=0.1, cap=memewriter.CAP, image=data)
+    except ai.AIError:
+        return None
+    got = memewriter._json(reply.text)
+    if not isinstance(got, dict):
+        return None
+    try:
+        score = max(1, min(10, int(round(float(got.get("score"))))))
+    except (TypeError, ValueError):
+        score = 0
+    clear = got.get("clear") is True or str(got.get("clear")).lower() == "true"
+    return {**{k: " ".join(str(got.get(k) or "").split())[:300] for k in ("joke", "who", "about", "unclear")},
+            "clear": clear, "score": score, "ok": clear and score >= LAST_LOOK_PASS,
+            "by": f"{reply.service} {reply.model}"}
+
+
+def seen_cold(settings, conn, home, pool, slug: str, mat: dict, o: dict, image: str) -> str:
+    """The last look and whether the joke landed, on a drawn meme (sets o["last_look"] and o["landed"]). Returns why
+    it may not go, or "" when it may (also when no Gemini model answered: then NVIDIA's look alone, as before)."""
+    top = str(o.get("setup") or o.get("dialogue") or "")[:40]
+    _, item = _item(mat, o)
+    news = str((item or {}).get("title") or "") if item and _item(mat, o)[0] in ("moment", "news", "asked") else ""
+    o["last_look"] = last_look(settings, pool, home, image, igpost.account_name(settings, conn, slug),
+                               mat.get("niche") or NICHE[mat["kind"]], his_ratings(home),
+                               today=today_words(settings, int(time.time())), news=news[:300])
+    seen = o["last_look"]
+    if not seen:
+        return ""
+    if not seen["ok"]:
+        return (f"the last look gave it {seen['score']}/10" + ("" if seen["clear"] else ", not clear") +
+                (f": {seen['unclear'][:90]}" if seen.get("unclear") else "") + f" ('{top}')")
+    o["landed"] = memewriter.landed(settings, pool, o, seen, (mat.get("asked") or {}).get("topic") or "")
+    if o["landed"] and not o["landed"]["landed"]:
+        return f"the joke did not land: the follower missed {o['landed']['missed'][:90] or 'its turn'} ('{top}')"
+    return ""
 
 
 def _real_names(conn, mat: dict) -> set[str]:
@@ -620,6 +775,9 @@ def problems(o: dict, facts: str, names: set[str], shelf_ids: set[str]) -> list[
     for n in igpost.NUMBER.findall(f"{setup} {punch} {said}".replace(",", "")):
         if n not in have and not (float(n) <= SMALL_NUMBERS or year - 60 <= float(n) <= year + 2):
             out.append(f"the number {n} is not in the material")
+    for y in sorted(set(re.findall(r"\b(20\d\d)\b", f"{setup} {punch} {said} {o.get('caption') or ''}"))):
+        if year - 3 <= int(y) < year and y not in have:                       # 12 Dec 2026: "Coding in 2025:"
+            out.append(f"the year {y} is past: it is {year} now")
     kind = str(o.get("picture") or "").lower()
     if kind == "template" and shelf._id(o.get("template") or "") not in shelf_ids:
         out.append("no such template")
@@ -945,7 +1103,8 @@ def _measure(image) -> dict:
 
 
 def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=media.put, hot_key: str | None = None,
-         change: str = "", did: int | None = None, trial: dict | None = None, topic: str = "", wait: bool = False):
+         change: str = "", did: int | None = None, trial: dict | None = None, topic: str = "", wait: bool = False,
+         experiment: dict | None = None):
     """Make the slot's meme: a draft timed for the slot, its picture online. Returns the draft's id. Raises
     igpost.SkipSlot. With `did` (a change he asked for in the chat) that draft is made again. With `trial` ({"avoid":
     set, "seen": list}, the trial for his rating, 8 Dec 2026) nothing is saved, put online or posted: the meme and
@@ -957,9 +1116,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     mat = material(settings, conn, home, slug, cfg, now, hot_key, avoid=avoid, seen=seen)
     mat["used_templates"] = set((trial or {}).get("templates") or ())    # live: each template's last_used
     if topic:
-        mat = only_asked(mat, asked(settings, conn, topic, now))
+        mat = only_asked(mat, with_facts(settings, conn, pool, topic, now))
     conn.commit()        # before each long AI or picture step: other jobs must not wait on this one (8 Dec: locked)
-    ranked, options = think(settings, conn, home, pool, slug, mat, now, change)
+    ranked, options = think(settings, conn, home, pool, slug, mat, now, change, experiment=experiment)
     if trial is not None:           # what was turned down and why, for the review of a trial
         trial["last"] = [{"top": x.get("setup"), "bottom": x.get("punch"), "dialogue": x.get("dialogue"),
                           "labels": x.get("labels"), "beats_bar": x.get("beats_bar"), "wins": x.get("wins"),
@@ -996,9 +1155,21 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
         conn.commit()
         if not image:
             raise igpost.SkipSlot("the meme card could not be drawn (no Python with Pillow here)")
+        if measure.get("faces_covered"):        # words on a face (10 Dec 2026, #55): the next meme instead
+            why.append(f"its words would cover a face ('{str(o.get('setup'))[:40]}')")
+            continue
         o["look"] = look(settings, pool, home, image, mat["kind"])
         if o["look"] and o["look"].get("fits") is False:
             why.append(f"its picture does not fit '{str(o.get('setup'))[:40]}'")
+            continue
+        no = seen_cold(settings, conn, home, pool, slug, mat, o, image)
+        if no:
+            why.append(no)
+            if trial is not None:      # a drawn meme turned down, kept for the trial's review
+                keep = str(Path(image).with_name(f"{Path(image).stem}-no{len(trial.get('turned') or [])}.jpg"))
+                Path(image).replace(keep)
+                trial.setdefault("turned", []).append({"image": keep, "top": o.get("setup"), "why": no,
+                                                       "last_look": o.get("last_look"), "landed": o.get("landed")})
             continue
         break
     else:
@@ -1014,16 +1185,21 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
                 "beats_bar": o.get("beats_bar"), "wins": o.get("wins"), "layout": measure.get("look"),
                 "idea": {k: (item or {}).get(k) for k in ("joke", "words", "picture", "likes", "ratio", "key")}
                 if what == "proven" else (item or {}).get("title"),
-                "meme": {**{k: o.get(k) for k in ("setup", "punch", "dialogue", "labels", "flip", "joke", "needs", "picture",
+                "meme": {**{k: o.get(k) for k in ("setup", "punch", "dialogue", "said_by", "fits", "template_fits",
+                                                  "labels", "flip", "joke", "needs", "picture",
                                                   "template", "subject", "subject_kind", "ai_picture", "panels",
-                                                  "caption", "jury", "seen", "look", "offered", "by", "below_bar")},
+                                                  "caption", "jury", "seen", "look", "offered", "by", "below_bar",
+                                                  "last_look", "landed")},
                          "premise": (o.get("premise") or {}).get("situation")},
-                "checks": [p.get("check") for p in pics],
+                "checks": [p.get("check") for p in pics], "facts": (mat.get("asked") or {}).get("sheet"),
+                "truth": o.get("truth"), "measure": measure,
                 "others": [{"top": x.get("setup"), "bottom": x.get("punch"), "flip": x.get("flip"),
                             "faults": x.get("faults"), "seen": x.get("seen"), "jury": x.get("jury"),
                             "material": x.get("material"), "by": x.get("by"), "dialogue": x.get("dialogue"),
                             "template": x.get("template"), "labels": x.get("labels"), "wins": x.get("wins"),
-                            "beats_bar": x.get("beats_bar")} for x in options if x is not o]}
+                            "beats_bar": x.get("beats_bar"), "fits": x.get("fits"), "truth": x.get("truth"),
+                            "about": x.get("about")}
+                           for x in options if x is not o]}
     signature = settings_mod.signature(settings)
     text = _caption(o, _credit(o, pics, item if what == "news" else None), cfg, signature)
     try:
@@ -1184,7 +1360,7 @@ def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None, topic
     library.sync(conn, home, now)
     mat = material(settings, conn, home, slug, cfg, now)
     if topic:
-        mat = only_asked(mat, asked(settings, conn, topic, now))
+        mat = only_asked(mat, with_facts(settings, conn, pool, topic, now))
     conn.commit()
     ranked, options = think(settings, conn, home, pool, slug, mat, now, media="gif")
     if not ranked:
@@ -1220,7 +1396,10 @@ def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None, topic
                     f"\"{o.get('setup')}\"" + (f" / \"{o.get('punch')}\"" if o.get("punch") else ""),
                     made={"meme": {k: o.get(k) for k in ("setup", "punch", "flip", "template", "caption", "jury", "by",
                                                          "below_bar")},
-                          "seconds": got["seconds"], "mood": o.get("flip") or ""}, now=now)
+                          "seconds": got["seconds"],
+                          "mood": "; ".join(x for x in (o.get("flip"), f"template: {t.get('name') or t['id']}"
+                                                        + (f" ({t['meaning']})" if t.get("meaning") else ""))
+                                            if x)}, now=now)
         if rid is None:
             Path(got["path"]).unlink(missing_ok=True)
             raise igpost.SkipSlot("there is no chat to send the Reel to")
@@ -1244,7 +1423,13 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
     library.fetch_missing(conn, home)                    # and the files of mapped templates, a few a run
     todo = due(settings, conn, now)
     gif_reels = reels_due(settings, conn, now)
-    if not todo and not gif_reels:
+    try:                               # the experiments never stop the usual memes (12 Dec 2026)
+        experiments.alert_missed(settings, conn, home, now)
+        tests = experiments.due(settings, conn, now)
+    except Exception as e:             # noqa: BLE001
+        print(f"vidur: the experiments' step failed: {type(e).__name__}: {e}"[:300])
+        tests = []
+    if not todo and not gif_reels and not tests:
         return []
     day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
     problem = "" if db.get_meta(conn, "igpost_media_ok") == day else media.can_push(settings)
@@ -1265,6 +1450,17 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
             if tried[key] >= 3:
                 out.append(f"Vidur · no meme on {igpost.account_name(settings, conn, slug)} at "
                            f"{igpost._clock(settings, at)}: {e}."[:400])
+            continue
+        line = send(settings, conn, home, did)
+        if line:
+            out.append(line)
+    for slug, at in tests:             # the day's experiment (12 Dec 2026): a new style, beside the usual memes
+        try:
+            did = experiments.make(settings, conn, home, pool, slug, at, now, put=put)
+        except Exception as e:         # noqa: BLE001 - a SkipSlot, or anything else: the reels still run
+            why = str(e) if isinstance(e, igpost.SkipSlot) else f"{type(e).__name__}: {e}"
+            if experiments.tried(conn, slug, at, now) >= experiments.TRIES:
+                out.append(f"Vidur · no experiment on {igpost.account_name(settings, conn, slug)} today: {why}."[:400])
             continue
         line = send(settings, conn, home, did)
         if line:
@@ -1335,12 +1531,43 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                                  parts[2].isdigit() else 40)
             return f"Read {read} memes ({got} fast posts seen).\n" + memebank.status(conn, now)
         return memebank.status(conn, now)
+    if what == "experiments":                           # memes experiments: each experiment, his rating, numbers
+        return experiments.listing(settings, conn)
+    if what == "experiment":                            # memes experiment [account]: one per page, nothing posted
+        only = parts[1] if len(parts) > 1 else None
+        folder = Path(home) / "out" / "memes" / "trial" / dt.datetime.fromtimestamp(now, settings.tz).strftime(
+            "experiment-%Y-%m-%d-%H%M")
+        folder.mkdir(parents=True, exist_ok=True)
+        made, lines = [], []
+        for slug in igpost.accounts_set(settings):
+            if only and slug != only:
+                continue
+            state = {"avoid": set(), "seen": []}
+            try:
+                r = experiments.make(settings, conn, home, pool, slug, now + 3600, now, trial=state)
+            except igpost.SkipSlot as e:
+                lines.append(f"✗ {slug}: {e}")
+                made.append({"account": slug, "why": str(e), "experiment": state.get("experiment"),
+                             "options": state.pop("last", []), "turned": state.pop("turned", [])})
+            else:
+                dest = folder / f"{slug}-experiment.jpg"
+                Path(r["image"]).replace(dest)
+                r["image"] = str(dest)
+                r["turned"] = state.pop("turned", [])
+                made.append(r)
+                lines.append(f"✓ {slug}: \"{r['experiment']['style']}\": {r['meme']['setup']} / "
+                             f"{r['meme']['punch'] or '-'}" + (f" | said: {r['meme']['dialogue']}"
+                                                               if r["meme"].get("dialogue") else ""))
+            print(lines[-1], flush=True)
+            (folder / "experiment.json").write_text(json.dumps(made, ensure_ascii=False, indent=1, default=list))
+        return f"Experiment trial in {folder}:\n" + "\n".join(lines)
     if what == "ready":                                 # memes ready FILE.json: memes he rated, each at its time
         return "\n".join(ready(settings, conn, home, json.loads(Path(parts[1]).read_text(encoding="utf-8")), now)
                          if len(parts) > 1 and Path(parts[1]).is_file() else ["No such file: memes ready FILE.json"])
     if what == "trial":                                 # memes trial N [account]: N memes per page, nothing posted
         n = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 5
         only = parts[2] if len(parts) > 2 else None
+        topic = " ".join(parts[3:])          # memes trial N account topic…: memes on his topic, nothing posted
         folder = Path(home) / "out" / "memes" / "trial" / dt.datetime.fromtimestamp(now, settings.tz).strftime(
             "%Y-%m-%d-%H%M")
         folder.mkdir(parents=True, exist_ok=True)
@@ -1350,21 +1577,33 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
                 continue
             state = {"avoid": set(), "seen": []}
             for k in range(n):
+                def turned_down():         # the drawn memes the last look turned down, moved into the folder
+                    out = state.pop("turned", [])
+                    for j, x in enumerate(out):
+                        dest_no = folder / f"{slug}-{k + 1:02d}-no{j + 1}.jpg"
+                        if Path(x["image"]).is_file():
+                            Path(x["image"]).replace(dest_no)
+                            x["image"] = str(dest_no)
+                    return out
                 try:
-                    r = make(settings, conn, home, pool, slug, now + 3600, now + k, trial=state)
+                    r = make(settings, conn, home, pool, slug, now + 3600, now + k, trial=state, topic=topic)
                 except igpost.SkipSlot as e:
                     lines.append(f"✗ {slug} {k + 1}: {e}")
                     print(lines[-1], flush=True)               # as it goes, for whoever watches the log
-                    failed.append({"account": slug, "try": k + 1, "why": str(e), "options": state.pop("last", [])})
+                    failed.append({"account": slug, "try": k + 1, "why": str(e), "options": state.pop("last", []),
+                                   "turned": turned_down()})
                     (folder / "failed.json").write_text(json.dumps(failed, ensure_ascii=False, indent=1, default=list))
                     continue
                 dest = folder / f"{slug}-{k + 1:02d}.jpg"
                 Path(r["image"]).replace(dest)
                 r["image"] = str(dest)
+                r["turned"] = turned_down()
                 made.append(r)
                 said = f" | said: {r['meme']['dialogue']}" if r["meme"].get("dialogue") else ""
+                cold = r["meme"].get("last_look") or {}
                 lines.append(f"✓ {slug} {k + 1}: {r['meme']['setup']} / {r['meme']['punch'] or '-'}{said} "
-                             f"(above his rated meme {r.get('beats_bar')}, wins {r.get('wins')}, from {r['material']})")
+                             f"(above his rated meme {r.get('beats_bar')}, wins {r.get('wins')}, last look "
+                             f"{cold.get('score', '-')}/10, {len(r['turned'])} turned down, from {r['material']})")
                 print(lines[-1], flush=True)
                 (folder / "trial.json").write_text(json.dumps(made, ensure_ascii=False, indent=1, default=list))
         return f"Trial in {folder}:\n" + "\n".join(lines)

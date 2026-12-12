@@ -20,6 +20,16 @@ TMDB_V3 = "0123456789abcdef0123456789abcdef"
 TMDB_V4 = "eyJhbGciOiJIUzI1NiJ9.FAKE.FAKE"
 
 
+NOW_YEAR = __import__("datetime").date.today().year     # TMDB's "recent" is read against today
+
+
+def jpeg_bytes(w: int, h: int) -> bytes:
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), (120, 90, 60)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
 def png_bytes(w: int, h: int) -> bytes:
     """A real (tiny-file) PNG of any size, built without Pillow."""
     def chunk(kind, data):
@@ -202,6 +212,33 @@ class Sources(Base):
         self.assertEqual(len(self.net.urls("shot.png")), 1, "each picture is downloaded once")
         self.assertIsNone(picture.find(settings(), home, {"project": "Riya"}, {}, [], [], "li-2", environ={},
                                        order=("repo",)), "no GitHub user set: no repo picture")
+
+    def test_a_film_never_gets_art_from_drawing_sites(self):
+        self.assertTrue(picture.art_host("https://mir-s3-cdn-cf.behance.net/project_modules/hd/x.png"))
+        self.assertTrue(picture.art_host("https://cdna.artstation.com/p/assets/images/x.jpg"))
+        self.assertTrue(picture.art_host("https://i.pinimg.com/736x/x.jpg"))
+        self.assertFalse(picture.art_host("https://image.tmdb.org/t/p/original/x.jpg"))
+        self.assertFalse(picture.art_host("https://img.news.example/behance.net.jpg"), "the site, not the file name")
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(home)]))
+        for host in ("cdn-cf.behance.net", "img.news.example"):
+            self.net.on(host, body=jpeg_bytes(1200, 800))
+        urls = ["https://mir-s3-cdn-cf.behance.net/a.jpg", "https://img.news.example/b.jpg"]
+        film = picture.gather(settings(), home, {"subject": "Ramayana", "subject_kind": "movie"}, {}, [], urls,
+                              "p-1", environ={}, order=("search",))
+        self.assertEqual([p["url"] for p in film], ["https://img.news.example/b.jpg"],
+                         "his word, 12 Dec 2026: 'This is not from Ramayan movie'")
+        other = picture.gather(settings(), home, {"subject": "Delhi food fest", "subject_kind": "other"}, {}, [], urls,
+                               "p-2", environ={}, order=("search",))
+        self.assertEqual(len(other), 2, "fan art stays welcome for the rest")
+
+    def test_a_films_year_comes_from_tmdb(self):
+        self.net.on("api.themoviedb.org/3/search/movie", body={"results": [
+            {"title": "Ramayana: The Legend of Prince Rama", "release_date": "1997-11-03"},
+            {"title": "Ramayana: Rise of a Legend", "release_date": f"{NOW_YEAR}-11-05"}]})
+        self.assertEqual(picture.film_year(settings(), "Ramayana", "movie", {"TMDB_API_KEY": TMDB_V3}), str(NOW_YEAR))
+        self.assertEqual(picture.film_year(settings(), "Ramayana", "game", {"TMDB_API_KEY": TMDB_V3}), "")
+        self.assertEqual(picture.film_year(settings(), "Ramayana", "movie", {}), "", "no key: no year")
 
     def test_the_web_search_returns_its_pictures_in_the_same_one_search(self):
         self.net.on("api.tavily.com", body={"results": [{"title": "A", "url": "https://a.example", "content": "x"},

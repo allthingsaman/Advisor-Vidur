@@ -38,6 +38,7 @@ EMOJI_FONT = design.FONT_DIR / "NotoColorEmoji.ttf"      # the bitmap (CBDT) bui
 EMOJI_SIZE = 109
 EMOJI_SCALE = 1.18                                        # an emoji is this much of the words' size
 TAG_LOGO, TAG_TEXT, TAG_LEFT, TAG_BOTTOM = 44, 29, 48, 40
+SUB_FOOT = 40                  # a line said sits this far above the picture's foot
 SUBTITLE_YELLOW = (255, 226, 110)
 PUNCH = (255, 255, 255)
 HIGHLIGHT_ON_PICTURE = (255, 214, 10)
@@ -274,9 +275,47 @@ def block_height(lines, f, lead=1.2) -> int:
 
 # --- the frame: the tag, colours, pictures --------------------------------------------------------------------------
 
-def tag(img, mark: str | None, name: str, on_photo: bool, text_rgb=None, bottom: int = TAG_BOTTOM) -> list:
-    """The page's name at the bottom left: its round mark and the name, on a dark pill over a photo; over a plain
-    band no pill, the name a softer shade of the band's words. Returns its box."""
+TAG_PAD_X, TAG_PAD_Y = 16, 10
+CORNERS = ("bottom-left", "bottom-right", "top-right", "top-left")
+
+
+def tag_size(mark: str | None, name: str) -> tuple[int, int]:
+    """The page's name pill: (width, height), (0, 0) when there is nothing to show."""
+    from PIL import Image, ImageDraw
+    name = design.safe(name or "")
+    tw = ImageDraw.Draw(Image.new("RGB", (8, 8))).textlength(name, font=design.font(TAG_TEXT, "SemiBold")) if name else 0
+    has_mark = bool(mark and Path(mark).is_file())
+    inner = (TAG_LOGO + (10 if name else 0) if has_mark else 0) + tw
+    return (round(inner + 2 * TAG_PAD_X), TAG_LOGO + 2 * TAG_PAD_Y) if inner else (0, 0)
+
+
+def tag_spot(area, size, busy, faces) -> tuple[str, tuple]:
+    """Where the page's name goes on the picture `area` (x0, y0, x1, y1): the bottom left, else the first corner that
+    holds no words and no face (10 Dec 2026, his word on #55: "because of my at.all things name you have to put the
+    caption on the face … You could just put the at.all things anywhere on the corner, like top right"). With no free
+    corner: the first without words and with the fewest faces. Returns (corner, the pill's box)."""
+    x0, y0, x1, y1 = area
+    w, h = size
+    top = y0 + 28 if y0 else TAG_BOTTOM
+    boxes = {"bottom-left": (x0 + TAG_LEFT, y1 - TAG_BOTTOM - h), "bottom-right": (x1 - TAG_LEFT - w, y1 - TAG_BOTTOM - h),
+             "top-right": (x1 - TAG_LEFT - w, top), "top-left": (x0 + TAG_LEFT, top)}
+    boxes = {k: (x, y, x + w, y + h) for k, (x, y) in boxes.items()}
+
+    heads = [[f[0] - 0.35 * (f[2] - f[0]), f[1] - 0.5 * (f[3] - f[1]), f[2] + 0.35 * (f[2] - f[0]), f[3]]
+             for f in faces]                # a face box stops at the brows and the ears: the hair above it and the back
+                                            # of a head seen from the side count too (10 Dec 2026 trial)
+
+    def score(k):
+        b = boxes[k]
+        return (sum(1 for x in busy if design._overlap(b, x, 8)), _covered(b, heads), CORNERS.index(k))
+    best = min(CORNERS, key=score)
+    return best, boxes[best]
+
+
+def tag(img, mark: str | None, name: str, on_photo: bool, text_rgb=None, bottom: int = TAG_BOTTOM,
+        at: tuple | None = None) -> list:
+    """The page's name at the bottom left (or its box `at`, from tag_spot): its round mark and the name, on a dark pill
+    over a photo; over a plain band no pill, the name a softer shade of the band's words. Returns its box."""
     from PIL import Image, ImageDraw
     w, h = img.size
     name = design.safe(name or "")
@@ -287,10 +326,13 @@ def tag(img, mark: str | None, name: str, on_photo: bool, text_rgb=None, bottom:
     inner = (TAG_LOGO + (10 if name else 0) if has_mark else 0) + tw
     if not inner:
         return [0, 0, 0, 0]
-    pad_x, pad_y = 16, 10
+    pad_x, pad_y = TAG_PAD_X, TAG_PAD_Y
     y1 = h - bottom
     y0 = y1 - TAG_LOGO - 2 * pad_y
     x0 = TAG_LEFT
+    if at:
+        x0, y0 = round(at[0]), round(at[1])
+        y1 = y0 + TAG_LOGO + 2 * pad_y
     x1 = x0 + inner + 2 * pad_x
     if on_photo:
         layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
@@ -584,7 +626,7 @@ def draw(spec: dict) -> str:
     bc = band_colours(style, pal)
     img = Image.new("RGB", (W, H), bc["bg"])
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    setup_w = words_of(spec.get("setup") or "", spec.get("hi"), True)
+    setup_w = words_of(label_line(spec.get("setup") or ""), spec.get("hi"), True)
     punch_w = words_of(spec.get("punch") or "", spec.get("hi"), True)
     note = {"look": f"meme-{layout}", "band": 0, "faces_covered": 0, "faces_cut": 0, "cut": False, "emoji": 0,
             "emoji_missing": 0, "filled": 1.0, "points": 0, "contrast": {}, "unreadable": [], "style": style,
@@ -651,6 +693,7 @@ def draw(spec: dict) -> str:
 
     tag_on_photo = True
     hh = H                                                 # the card's height: the picture's own shape (1.16.0)
+    tag_area, on_pic, seen = None, [], []                  # the picture's box, the words drawn on it, its faces
     if layout in ("band-top", "labels"):
         bh = max(200, 44 + band_height(W - 2 * MARGIN) + 36)
         bh = min(bh, round(H * 0.46))
@@ -658,6 +701,7 @@ def draw(spec: dict) -> str:
         seen, cut = _place(img, pic, full, faces, (0, bh, W, hh), spec.get("subject"), aim=0.34, whole=whole)
         band_text(44, W - 2 * MARGIN)
         note.update(band=bh, faces_cut=cut)
+        tag_area = (0, bh, W, hh)
         if layout == "labels":
             note["faces_covered"] += _labels(img, spec.get("labels") or [], seen, (0, bh, W, hh), pal)
     elif layout == "band-bottom":
@@ -686,6 +730,7 @@ def draw(spec: dict) -> str:
             note["faces_cut"] += c
         band_text(44, W - 2 * MARGIN)
         note["band"] = bh
+        tag_area = (0, bh, W, H)
         note["faces_covered"] += _panel_labels(img, spec.get("labels") or [], boxes, layout, seen)
     elif layout == "spots":
         bh = min(max(150, 44 + band_height(W - 2 * MARGIN) + 30), round(H * 0.3)) if (setup_w or punch_w) else 0
@@ -719,6 +764,7 @@ def draw(spec: dict) -> str:
                 y += round(f.size * 1.14)
             note["faces_covered"] += _covered(box, seen)
             note["cut"] |= c1
+            on_pic.append(box)
         if punch_w:
             f, ls, c2 = fit(probe, punch_w, W - 2 * MARGIN, 2, 88, 52, "ExtraBold")
             bottom = H - 128
@@ -731,6 +777,8 @@ def draw(spec: dict) -> str:
                 y += round(f.size * 1.14)
             note["faces_covered"] += _covered(box, seen)
             note["cut"] |= c2
+            on_pic.append(box)
+        tag_area = (0, 0, W, H)
     elif layout == "subtitle":
         # His rule (9 Dec 2026): "for dialogue, always put the dialogue on the photo … bottom center"; what nobody
         # says (the setup, who is speaking) stays in the band above. punch is the line said; setup the band's words.
@@ -744,7 +792,8 @@ def draw(spec: dict) -> str:
         if bh:
             band_text(44, W - 2 * MARGIN)
         d = ImageDraw.Draw(img)
-        head, last, floor = bh, hh - (TAG_LOGO + 2 * 10 + TAG_BOTTOM + 34), hh
+        head, last, floor = bh, hh - SUB_FOOT, hh           # the picture's very foot: the page's name moves to a
+                                                           # free corner instead (10 Dec 2026, his word on #55)
         split = frame_split(pic) if pic is not None else None
         if split:          # frames one above the other: the line is said in the first, so it sits at that frame's foot
             y0_, ph_ = bh, hh - bh                        # (9 Dec 2026: "I am inevitable" went up to the band)
@@ -756,8 +805,11 @@ def draw(spec: dict) -> str:
         tall = block_height(ls, f, 1.18)
         y = last - tall + round(f.size * 0.25)
         box = (MARGIN, y, W - MARGIN, last + round(f.size * 0.3))
-        # His rule (10 Dec 2026): a line said is ON the picture, never in a band or a strip under it. When the foot
-        # would cover a face, the line goes to the head of the picture (of its frame) when that covers fewer faces.
+        # His rule (10 Dec 2026): a line said is ON the picture, never in a band or a strip under it, and never on a
+        # face ("you have to put the caption on the face of the characters … that's also a very bad thing"). The foot
+        # first, then the head of the picture (of its frame). When both cover a face, the card says so (faces_covered)
+        # and Vidur draws the next meme instead. (A crop with the faces higher was tried: _place already puts big
+        # faces as high as their headroom allows, so it gained about 40 pixels and never freed a place.)
         y_top = head + 30
         box_top = (MARGIN, y_top - round(f.size * 0.1), W - MARGIN, y_top + tall + round(f.size * 0.2))
         at_top = _covered(box, seen) > 0 and _covered(box_top, seen) < _covered(box, seen)
@@ -774,6 +826,8 @@ def draw(spec: dict) -> str:
             y += round(f.size * 1.18)
         note.update(band=bh, faces_cut=cut, faces_covered=_covered(box, seen), said_at="top" if at_top else "bottom")
         note["cut"] |= c1
+        wide = max(line_width(d, ln, f) for ln in ls) if ls else W - 2 * MARGIN
+        tag_area, on_pic = (0, bh, W, hh), [((W - wide) / 2 - 12, box[1], (W + wide) / 2 + 12, box[3])]
     else:                                                  # one-liner: the words alone
         a = colour.with_lightness(pal["accent"], 0.93, 0.05)
         b = colour.with_lightness(colour.turn(pal["accent"], 40), 0.86, 0.09)
@@ -811,8 +865,11 @@ def draw(spec: dict) -> str:
     if hh < H:
         img = img.crop((0, 0, W, hh))
     note["height"] = img.height
-    tag(img, spec.get("mark"), spec.get("name") or spec.get("label") or "", tag_on_photo,
-        None if tag_on_photo else bc["soft"])
+    name, mark = spec.get("name") or spec.get("label") or "", spec.get("mark")
+    spot = None
+    if tag_area:                    # on the picture: a corner free of words and faces (10 Dec 2026)
+        note["tag_at"], spot = tag_spot(tag_area, tag_size(mark, name), on_pic, seen)
+    tag(img, mark, name, tag_on_photo, None if tag_on_photo else bc["soft"], at=spot)
     out = spec["out"]
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     img.save(out, "JPEG", quality=93, subsampling=0, optimize=True)
@@ -904,6 +961,26 @@ def _palette(spec, pic, pic2) -> dict:
     return {**given, "main": given["base"]}
 
 
+# "GTA 6 Online maybe Summer 2027? Gamers:": the sentence is done, so who reacts starts a new line (12 Dec 2026, his
+# word: "one line when complete, you could write the new word from the next line. Like gamers, you could write on the
+# next line"). The label is at most four words ending in ":", after the last full stop, question or exclamation mark, comma,
+# semicolon or dash.
+LABEL_END = re.compile(r"^(.*\S(?:[.?!,;…]|\s[-–—]))\s+((?:[^\s.?!,;:/]+\s+){0,3}[^\s.?!,;:/]+\s*:)\s*$", re.S)
+
+
+def label_line(setup: str) -> str:
+    """The setup with its ending speaker label on a line of its own ("…2027?\nGamers:"); unchanged when it has none
+    or is already broken into lines."""
+    s = " ".join(str(setup or "").replace("\\n", "\n").split(" ")).strip()
+    if "\n" in s or " / " in s or re.match(r"\s*nobody\s*:", s, re.I):
+        return s
+    m = LABEL_END.match(s)
+    if not m or len(m.group(1).split()) < 3:
+        return s
+    head = m.group(1).rstrip(" -–—").strip() if m.group(1).rstrip().endswith(("-", "–", "—")) else m.group(1)
+    return f"{head}\n{m.group(2).strip()}"
+
+
 def _ladder(setup: str) -> list[str]:
     """A "Nobody: / Me: …" setup as its lines; [] when it isn't one."""
     import re
@@ -990,7 +1067,7 @@ def reel_frame(spec: dict) -> str:
     probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     cw, ch = (int(v) for v in (spec.get("clip_size") or (480, 270)))
     width = REEL_W - 2 * MARGIN
-    setup_w = words_of(spec.get("setup") or "", spec.get("hi"), True)
+    setup_w = words_of(label_line(spec.get("setup") or ""), spec.get("hi"), True)
     punch_w = words_of(spec.get("punch") or "", spec.get("hi"), True)
     sf, sl, scut = fit(probe, setup_w, width, 3, 66, 46, "Bold") if setup_w else (None, [], False)
     pf, pl, pcut = fit(probe, punch_w, REEL_W - MARGIN - REEL_RIGHT, 2, 70, 48, "ExtraBold") if punch_w else \

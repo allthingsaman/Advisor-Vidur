@@ -82,7 +82,12 @@ PICK_SYSTEM = (
     "music fits best (upbeat, chill, dramatic), from what you know of it, or the most neutral upbeat one.\n"
     "- Don't put a sad or romantic song on a funny Reel, or a party song on serious news, unless that contrast is "
     "itself the joke and most viewers would get it.\n"
-    'Answer only with JSON: {"pick": <the song\'s number>, "why": "<one short line in simple English>"}')
+    "{guide}"
+    'Answer only with JSON: {{"vibe": "<the Reel\'s vibe in a few words>", "pick": <the song\'s number>, '
+    '"why": "<one short line in simple English>"}}')
+SOUNDS_CARD = "reel-sounds.md"   # in cards/ (12 Dec 2026, his word: "see the same vibe, the same kind of meme, and from
+#                                  there you could take inspiration of what sound to put"): the kinds of sound Indian meme
+#                                  Reels put under each vibe, from research
 PICK_PROMPT = ("THE REEL\nWhat it is: {what}\nIts mood: {mood}\nIts own sound: {sound}\nCaption: {caption}\n\n"
                "SONGS TRENDING ON INSTAGRAM IN INDIA\n{listing}\n\nWhich one song fits this Reel best?")
 
@@ -162,7 +167,20 @@ def used_lately(conn, slug: str, now: int) -> set[str]:
     return ids
 
 
-def _choose(settings, pool, tracks: list, info: dict, sound: bool, ask=None) -> tuple[dict, str] | None:
+def guide(home) -> str:
+    """The sound card's guide for the picker's system prompt ('' with no card)."""
+    p = Path(home) / "cards" / SOUNDS_CARD if home else None
+    try:
+        text = p.read_text(encoding="utf-8").strip() if p and p.is_file() else ""
+    except OSError:
+        text = ""
+    text = re.sub(r"(?s)^# .*?\n(?=## )", "", text)[:5000]          # the card's title and his words stay out
+    return (f"\nHOW INDIAN MEME REELS CHOOSE THEIR SOUND (a guide from research, not rules: first name the Reel's "
+            f"vibe, then pick the song on the list whose kind of sound fits that vibe best):\n{text}\n\n"
+            if text else "")
+
+
+def _choose(settings, pool, tracks: list, info: dict, sound: bool, ask=None, home=None) -> tuple[dict, str] | None:
     """The AI's pick of the one track that fits the Reel: (track, why), or None when its answer can't be used."""
     listing = "\n".join(f"{n}. {t['title']} by {t['artist'] or 'unknown'}"
                         + (" (stock music)" if t.get("download_url") else "") + f", {clock(t.get('seconds'))}"
@@ -170,7 +188,8 @@ def _choose(settings, pool, tracks: list, info: dict, sound: bool, ask=None) -> 
     prompt = PICK_PROMPT.format(what=cut(info.get("what") or "a Reel", 300), mood=cut(info.get("mood") or "-", 80),
                                 sound="yes (the song plays over it, a little louder)" if sound else "none",
                                 caption=cut(info.get("caption") or "-", 600), listing=listing)
-    got, _ = (ask or ai.ask_json)(prompt, settings=settings, pool=pool, role="meme_judge", system=PICK_SYSTEM,
+    got, _ = (ask or ai.ask_json)(prompt, settings=settings, pool=pool, role="meme_judge",
+                                  system=PICK_SYSTEM.format(guide=guide(home)),
                                   max_out=1500, temperature=0.3)
     n = got.get("pick") if isinstance(got, dict) else None
     if isinstance(n, str) and n.strip().isdigit():
@@ -194,7 +213,7 @@ def pick(settings, conn, home, slug: str, info: dict, sound: bool, now: int | No
         if not tracks:
             return None
         pool = pool or keys.KeyPool.from_env(settings, conn)
-        got = _choose(settings, pool, tracks, info, sound, ask)
+        got = _choose(settings, pool, tracks, info, sound, ask, home=home)
         if not got:
             return None
         t, why = got

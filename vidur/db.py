@@ -401,6 +401,30 @@ MIGRATIONS = [
     );
     CREATE INDEX music_asks_by_state ON music_asks (state, made_at);
     """,
+    # 35 (experiments, his words, 12 Dec 2026: "parallelly when we post our memes, we do experiment with our
+    # improvisation and post them too … specifically alert me … so I could review those experiments"): one meme a day
+    # per page in a new style, learned from memes working out there. state: made, posted. rating: keep, okay, drop.
+    # learned: JSON {form, example, differs, learned: [the memes out there it came from]}.
+    """
+    CREATE TABLE experiments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account TEXT NOT NULL,
+        slot_at INTEGER NOT NULL,
+        draft_id INTEGER,
+        style TEXT NOT NULL,
+        recipe TEXT NOT NULL,
+        why TEXT,
+        learned TEXT,
+        state TEXT NOT NULL DEFAULT 'made',
+        made_at INTEGER NOT NULL,
+        posted_at INTEGER,
+        rating TEXT,
+        rated_at INTEGER,
+        message_id INTEGER
+    );
+    CREATE INDEX experiments_by_account ON experiments (account, slot_at);
+    CREATE INDEX experiments_by_draft ON experiments (draft_id);
+    """,
 ]
 
 

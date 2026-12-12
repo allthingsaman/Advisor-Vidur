@@ -70,13 +70,37 @@ WRITE_SYSTEM = (
     "- Labels only where the reader cannot tell who is who (two or more people or frames): 1 to 3 words each, left to "
     "right (or top to bottom). A spot stays empty unless its words add to the joke: never a bare \"Me\" or \"Main\" "
     "that adds nothing, and never stage directions like \"*scrolling Reels*\".\n"
+    "- A label on a person or thing in the picture names who or what it stands for (\"Scout OP\" on the swerving "
+    "car), never what it does (\"driving\"): the picture shows the action. Never say in one spot what the picture or "
+    "another spot already says (with the car named \"Scout OP\", the exit says \"Arishfa nikal do\", not \"Scout's "
+    "exit: Arishfa nikal do\").\n"
+    "- A template with its own famous line (\"Dekh raha hai Binod…\", \"Hum amar hain\") is said only in that "
+    "voice, by its own speaker: the line said keeps its own line and fills in the rest. Someone else's words never go "
+    "in his mouth; for those, take another template. A line said never starts with a name (\"Scout OP: ...\"): "
+    "whoever is in the picture says it.\n"
+    "- When that famous line names its own character as the one the joke is about (\"Ye Baburao ka style hai\": "
+    "whose style) and the meme is about someone else, put the real person's name in its place: \"Ye Scout OP ka "
+    "style hai\". A name in the line that is another person in the scene stays (\"Dekh raha hai Binod\": Binod is "
+    "the one being told).\n"
+    "- The top line holds the situation that makes the turn funny (\"GTA 6 Online pushed to 2027. GTA 5 Online:\" "
+    "before \"Hum amar hain\"), never a side fact (when GTA 5 Online came out). A meme on a real quote or news says "
+    "whose words they are and to whom, so a follower who missed the news still gets it.\n"
+    "- What the crowd has said about a show, a star or a game for years (Bigg Boss is biased; every update breaks "
+    "something) makes a strong turn on today's news: today's news proves the old feeling.\n"
     "- A template with text spots is different: its spots are listed in order with what goes in each (a speech bubble "
     "holds what that character SAYS, never his name). Put every word for the picture in \"labels\", one per spot in "
     "that order, and leave \"dialogue\" empty; \"top\" may still hold a short setup.\n"
     "- Every link between the two lines must make sense; never paste a gaming or cricket word next to a topic with no "
     "logic linking them. Names everyone in India knows; a name only a few fans know loses the rest.\n"
     "- Facts: only what the MATERIAL says or what every fan knows. Never invent a number, a quote, a ground, a record or "
-    "a fight. Exaggeration nobody could take as news is fine.\n"
+    "a fight. Exaggeration nobody could take as news is fine. About real people, every cause, motive and relationship "
+    "the meme says or implies must be in the FACTS: two things that happened are never one done for the other unless "
+    "the FACTS say so.\n"
+    "- A template brings its own situation (a stab in the back is a betrayal by a friend; \"Aurat ka chakkar\" is a "
+    "romance behind the mess; a famous question is a mystery people really argue about). Use it only when that "
+    "situation is true of the people it stands for (its \"only when\"), and write in \"fits\" the fact that makes it "
+    "true. Turning the news into a feeling everyone has had (\"When you think 2 AM gossip stays private\") beats "
+    "restating the news as a headline.\n"
     "- Roman Hinglish as friends text in India (simple English only where it lands better), in words people really "
     "say; never Devanagari. Never mock a religion, caste or community. Everything else is allowed if it is funny.\n\n"
     "Ways to find the turn (vary them): two-worlds (the topic in the words of another world the audience lives in), "
@@ -95,7 +119,7 @@ WRITE_SYSTEM = (
     'sentence, or \'\'", "picture": "template or still or two", "template": "a template id from the list, '
     'or \'\'", "subject": "for still: the exact name of the famous person, film, show or game", "subject_kind": '
     '"person, movie, tv, game or other", "panels": [{{"label": "1 to 3 words", "picture": "template:<id> or '
-    'still:<exact name>"}}], "labels": ["for a template with text spots: the words for each spot, in the order its '
+    'still:<exact name>"}}], "fits": "for a template: the fact that makes its situation true here, or \'\'", "labels": ["for a template with text spots: the words for each spot, in the order its '
     'spots are listed; for two or more people or frames: who is who"], "sent_to": "who sends it to whom, 6 words", "caption": "one short line"}}]}}')
 
 JUDGE_SYSTEM = (
@@ -104,7 +128,12 @@ JUDGE_SYSTEM = (
     "strong \"this is so us\", got in two seconds. A plain statement, a label, a question with no turn, a joke that "
     "needs explaining, two lines with no logic between them, a habit only a few people have, jargon even its own crowd must stop to think about, clumsy wording nobody would really say, "
     "or a picture that does not fit the words lose, and so does a line that makes no sense from the one saying it to the one hearing it (a setup that names the people the line talks about as if they said it), or a label that adds nothing "
-    "(a bare \"Me\"). When two are as funny, the one on what India is talking about right now wins. Do not reward "
+    "(a bare \"Me\"), and so does a meme that says or implies something about real people the facts do not (a cause, "
+    "a romance, a friendship, a betrayal) or uses a template whose situation is not true of them. A label that says "
+    "what the picture already shows (\"driving\" on a swerving car) or repeats another label loses; so does a "
+    "template's own famous line turned into words its speaker would never say (someone else's words in his mouth), a "
+    "top line that does not set up the turn (a side fact), and a meme on news or a quote that a follower who missed "
+    "the news cannot follow. When two are as funny, the one on what India is talking about right now wins. Do not reward "
     "length or cleverness.\n\nTHE OWNER'S OWN RATINGS, WITH HIS REASONS (judge as he would):\n{his}")
 
 
@@ -141,6 +170,9 @@ def templates_for(conn, media: str = "still", most: int = TEMPLATES_SHOWN, now: 
             bit += f"; said by: {c['who'][:90]}"
         if c.get("feeling"):
             bit += f"; face: {c['feeling'][:40]}"
+        when = only_when(c.get("fits"))
+        if when:                  # what must be true for it (10 Dec 2026: Kattappa's stab on two who were never friends)
+            bit += f"; only when: {when}"
         n = len(jokes.spots_of(c))
         if n:
             try:
@@ -153,6 +185,12 @@ def templates_for(conn, media: str = "still", most: int = TEMPLATES_SHOWN, now: 
             bit += f"; {n} text spots, in order: " + " | ".join(slots) if len(slots) == n else f"; {n} text spots"
         out.append(bit)
     return "\n".join(out), {c["id"] for c in rows}
+
+
+def only_when(fits) -> str:
+    """What must be true for a template, from its card's "fits" (without its example)."""
+    text = re.split(r"(?i)[;.]?\s*(?:for )?example:|[;.]\s*e\.g\.", " ".join(str(fits or "").split()))[0]
+    return text.strip(" ;.")[:110]
 
 
 def donors(conn, kind: str, now: int, most: int = DONORS) -> str:
@@ -188,6 +226,10 @@ def show(o: dict) -> str:
     said = f" | SAID ON THE PICTURE: {o.get('dialogue')}" if o.get("dialogue") else ""
     if o.get("dialogue") and o.get("said_by"):              # who says it to whom, as the writer reads it (10 Dec 2026)
         said += f" | WHO SAYS IT TO WHOM: {o.get('said_by')}"
+    if o.get("template_fits"):                              # what the template's picture means (10 Dec 2026)
+        said += f" | THE TEMPLATE MEANS: {o.get('template_fits')}"
+    if o.get("fits"):
+        said += f" | WHY IT FITS: {o.get('fits')}"
     return (f"TOP: {o.get('top') or o.get('setup')} | BOTTOM: {o.get('bottom') or o.get('punch') or '-'}{said}{lab} | "
             f"PICTURE: {o.get('picture')}: {pic}")
 
@@ -202,10 +244,10 @@ def _json(text: str):
         return None
 
 
-def _ask(settings, pool, role: str, system: str, prompt: str, temperature: float, max_out: int):
+def _ask(settings, pool, role: str, system: str, prompt: str, temperature: float, max_out: int, backup: bool = True):
     try:
         reply = ai.ask(prompt, settings=settings, pool=pool, role=role, system=system, want_json=True,
-                       max_out=max_out, temperature=temperature, cap=CAP)
+                       max_out=max_out, temperature=temperature, cap=CAP, backup=backup)
     except ai.AIError:
         return None, None
     return _json(reply.text), reply
@@ -214,14 +256,18 @@ def _ask(settings, pool, role: str, system: str, prompt: str, temperature: float
 # --- writing ----------------------------------------------------------------------------------------------------
 
 def write(settings, pool, page: str, niche: str, listing: str, templates: str, donors_text: str, his: str,
-          extra: str = "", k: int = PER_CALL, calls: int = WRITE_CALLS) -> list[dict]:
-    """Many memes from the writer (each with "by": the model that wrote it). Raises NoMemes when none came."""
+          extra: str = "", k: int = PER_CALL, calls: int = WRITE_CALLS, today: str = "") -> list[dict]:
+    """Many memes from the writer (each with "by": the model that wrote it). Raises NoMemes when none came. `today`
+    ("Saturday 12 December 2026"): the writer is told the date, so a meme never says last year as now (12 Dec 2026:
+    "Coding in 2025:" went out on Gaming Things, his word: "it's 2026")."""
+    when = (f"TODAY: {today}. Any year you write is this year unless the MATERIAL names another.\n\n"
+            if today else "")
     system = WRITE_SYSTEM.format(page=page, niche=niche, donors=donors_text, his=his or "(none yet)",
                                  templates=templates or "(none: use stills)", extra=extra, k=k)
     out = []
     for c in range(calls):
         got, reply = _ask(settings, pool, "meme_writer", system,
-                          f"MATERIAL:\n{listing}\n\n(Batch {c + 1}: start from different items than an earlier "
+                          f"{when}MATERIAL:\n{listing}\n\n(Batch {c + 1}: start from different items than an earlier "
                           f"batch would.)", 1.0, WRITE_OUT)
         for o in (got or {}).get("memes") or []:
             if isinstance(o, dict) and str(o.get("top") or o.get("dialogue") or "").strip():
@@ -238,8 +284,9 @@ def normal(conn, o: dict) -> dict:
         return " ".join(str(x or "").replace("\\n", " ").split())
     o["setup"], o["punch"], o["dialogue"] = clean(o.get("top")), clean(o.get("bottom")), clean(o.get("dialogue"))
     o["said_by"] = clean(o.get("said_by"))
-    if o["dialogue"] and o["punch"] == o["dialogue"]:
-        o["punch"] = ""
+    o["fits"] = clean(o.get("fits"))
+    if o["dialogue"] and (o["punch"] == o["dialogue"] or same_line(o["punch"], o["dialogue"])):
+        o["punch"] = ""            # the line said, once: on the picture (10 Dec 2026: a near copy sat in the band too)
     if not o["setup"] and o["dialogue"] and not o["punch"]:
         pass                               # a famous line alone on its picture: the subtitle is the meme
     o["flip"] = clean(o.get("punchline") or o["punch"] or o["dialogue"])
@@ -247,8 +294,18 @@ def normal(conn, o: dict) -> dict:
     o["picture"] = str(o.get("picture") or "").strip().lower().partition(":")[0]
     if o["picture"] == "template":
         o["template"] = shelf.match(conn, o.get("template") or "") or o.get("template")
+        card = shelf.get(conn, o["template"] or "") or {}
+        o["template_fits"] = only_when(card.get("fits")) or clean(card.get("meaning"))[:110]
     o["labels"] = [clean(x) for x in o.get("labels") or [] if clean(x)]
     return o
+
+
+def same_line(a: str, b: str) -> bool:
+    """Whether two lines are the same line said (one a shorter copy of the other): most of the shorter one's words are
+    in the longer one."""
+    wa, wb = (set(re.findall(r"[a-z0-9]+", str(x or "").lower())) for x in (a, b))
+    short, long_ = (wa, wb) if len(wa) <= len(wb) else (wb, wa)
+    return len(short) >= 2 and len(short & long_) >= 0.75 * len(short)
 
 
 def unique(options: list[dict]) -> list[dict]:
@@ -260,6 +317,158 @@ def unique(options: list[dict]) -> list[dict]:
             seen.add(key)
             out.append(o)
     return out
+
+
+# --- the facts (10 Dec 2026) -------------------------------------------------------------------------------------
+# His ratings of the Scout OP memes: #55 said Scout favoured Aamrapali "to knock Arishfa out" (two separate events made
+# one; he knocked her out to help Yung DSA, and she is the housemate he likes least) on "Aurat ka chakkar" (no romance
+# there); #56 put the two on Kattappa's stab in the back ("There is no equation between Scout and Arishfa that they are
+# friends … So this is not betrayal. That was obvious"). "Have the idea and context about the meme."
+
+FACTS_SYSTEM = (
+    "You turn news about real people into a fact sheet for a meme writer, who must never get a fact wrong. From HIS "
+    "REQUEST and the SOURCES write:\n"
+    "- events: what happened, one event per line: who did what to whom, and why ONLY when a source or his request says "
+    "why. Two things that happened are two lines: never make one the cause or the purpose of the other unless a source "
+    "or his request says so.\n"
+    "- people: how the people named get on (friends, rivals, a couple, allies, the one someone likes least, no known "
+    "link), only as a source or his request says; \"no known link\" when nothing says.\n"
+    "- unknown: what a meme writer might assume but nothing says (a motive, a romance, a friendship, a betrayal).\n"
+    "What his request states as a fact is true: he watches it. Short plain English, names as the sources spell them. "
+    'Answer only with JSON: {"events": ["..."], "people": ["..."], "unknown": ["..."]}')
+
+TRUTH_SYSTEM = (
+    "You check memes about real people against the FACTS before they are posted. A meme is wrong when its words, or the "
+    "situation its template's picture shows (THE TEMPLATE MEANS), say or imply about the real people something the "
+    "FACTS do not say: a cause or a motive (\"X did this to help Y\"), a romance, a friendship, a betrayal (it needs "
+    "trust or a friendship first), a rivalry, a mystery (a question people argue about, when the answer is plain), or "
+    "an event. Read every word: one word can make a fact stronger or add a motive the FACTS do not have (the one he "
+    "likes least is not a \"vendetta\" or \"hate\"; help given on purpose is not \"random\"), or change who did "
+    "it (the housemates named someone, not \"the audience\"). Every number and date must be the one in the FACTS "
+    "(a launch on 19 Nov is not \"Nov 26\"). Plain exaggeration nobody would take as news is fine, and so is what "
+    "every fan already knows. A meme about the viewers' own life (fans watching, the group chat) only needs its link "
+    "to the facts to be true.\n{about}"
+    'Answer only with JSON: {{"checks": [{{"n": 1, "ok": true, "why": "what it says that the facts do not, in a few '
+    'words, or \'\'"{about_field}}}]}}')
+TRUTH_ABOUT = ("Also say whether each meme is about HIS REQUEST: \"about\" is true when a follower sees his "
+               "request's news, show, game or person in it, even in other words; false when it is about something "
+               "else.\n")
+
+TRUTH_EACH = 6                  # memes per truth call (12 ran out of room twice on 10 Dec: half a run unchecked)
+TRUTH_OUT = 5000
+CHECKERS = ("meme_judge", "meme_spare")   # Gemini Flash (its spare Hydrogen), then NVIDIA's big model: when Gemini's
+                                          # free day is used up the facts are still checked (10 Dec 2026 laptop trial)
+
+
+def _ask_checker(settings, pool, system: str, prompt: str, max_out: int):
+    """Only the strong models check facts: Gemini Flash (then Hydrogen), then NVIDIA's big model, never its small
+    backup (10 Dec 2026 trial: Groq's qwen 27B passed a meme that made no sense; his rule: a job that needs thinking
+    gets the best model)."""
+    for role in CHECKERS:
+        got, reply = _ask(settings, pool, role, system, prompt, 0.1, max_out, backup=role == "meme_judge")
+        if isinstance(got, dict):
+            return got, reply
+    return None, None
+
+
+def fact_sheet(settings, pool, topic: str, sources: list[str]) -> dict:
+    """The fact sheet for a meme on real people: {"events", "people", "unknown"}, each a list of short lines; {} when
+    no AI answered (the sources alone are then the facts)."""
+    text = "\n".join(f"- {x}" for x in sources)
+    got, reply = _ask_checker(settings, pool, FACTS_SYSTEM, f"HIS REQUEST: {topic}\n\nSOURCES:\n{text}", 2500)
+    if not isinstance(got, dict):
+        return {}
+    out = {k: [" ".join(str(x).split())[:220] for x in got.get(k) or [] if str(x).strip()][:8]
+           for k in ("events", "people", "unknown")}
+    return {**out, "by": f"{reply.service} {reply.model}"} if out["events"] else {}
+
+
+def sheet_lines(sheet: dict) -> list[str]:
+    """The fact sheet as the writer and the checker read it."""
+    return ([f"- {x}" for x in sheet.get("events") or []] + [f"- {x}" for x in sheet.get("people") or []] +
+            [f"- NOT KNOWN (never assume it): {x}" for x in sheet.get("unknown") or []])
+
+
+def true_to_facts(settings, pool, facts: str, options: list[dict], topic: str = "") -> None:
+    """The truth check: each meme's words and its template's situation against the facts. A meme that says or implies
+    what the facts do not gets a fault; so does one the checker gave no answer on, after a second try (a meme on real
+    people is never posted unchecked). With `topic` (his request) each meme also gets "about": whether the checker
+    sees his request in it (True or False; None with no answer)."""
+    system = TRUTH_SYSTEM.format(about=TRUTH_ABOUT if topic else "",
+                                 about_field=', "about": true' if topic else "")
+    ask = f"HIS REQUEST: {topic}\n\n" if topic else ""
+    for at in range(0, len(options), TRUTH_EACH):
+        part = options[at:at + TRUTH_EACH]
+        answers = {}
+        for _ in range(2):                         # the ones with no answer are asked once more
+            left = [n for n in range(1, len(part) + 1) if n not in answers]
+            if not left:
+                break
+            text = "\n".join(f"{k}. {show(part[n - 1])}" for k, n in enumerate(left, 1))
+            got, reply = _ask_checker(settings, pool, system, f"{ask}FACTS:\n{facts}\n\nMEMES:\n{text}", TRUTH_OUT)
+            for c in (got or {}).get("checks") or []:
+                try:
+                    k = int(c.get("n"))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                if 1 <= k <= len(left) and isinstance(c, dict):
+                    answers[left[k - 1]] = {**c, "n": left[k - 1], "by": f"{reply.service} {reply.model}"}
+        for n, o in enumerate(part, 1):
+            c = answers.get(n)
+            if topic:
+                a = (c or {}).get("about")
+                o["about"] = None if a is None else (a is True or str(a).lower() == "true")
+            if c is None:
+                o.setdefault("faults", []).append("the facts could not be checked")
+            elif c.get("ok") is False or str(c.get("ok")).lower() == "false":
+                why = " ".join(str(c.get("why") or "").split())[:120] or "says what the facts do not"
+                o.setdefault("faults", []).append(f"not true to the facts: {why}")
+            o["truth"] = c
+
+
+# --- did it land (10 Dec 2026) -----------------------------------------------------------------------------------
+# The last look (memes.last_look) read "Hum amar hain" under "GTA 5 Online (launched 2 weeks after game)" as GTA 5
+# Online living forever, and scored it 6: the joke meant (GTA 6 Online pushed to 2027 while GTA 5 Online still runs)
+# never reached the picture. He: "that joke is doesn't landing … something wrong with the top line".
+
+LANDS_SYSTEM = (
+    "A meme's writer meant one joke. A follower who saw only the finished picture got a reading of it. Say whether the "
+    "follower got the joke that is ON THE MEME: the same turn (what makes it funny) and the same thing it is about; "
+    "for a meme on news or on a request, the news itself, not only a side fact of it. A reading that misses the part "
+    "that makes it funny, or is about something else, did not land. Small differences in wording do not matter.\n"
+    "Judge only by what the meme shows (its words and its template): the writer's note may name a film, a line or a "
+    "reason that never made it onto the meme, and a follower cannot miss what is not there. When the reading fits the "
+    "words on the meme, it landed.\n"
+    'Answer only with JSON: {"landed": true, "missed": "what the follower missed, in a few words, or \'\'"}')
+
+
+def landed(settings, pool, o: dict, reading: dict, topic: str = "") -> dict | None:
+    """Whether the follower's reading (the last look's) is the joke the writer meant: {"landed", "missed", "by"}, or
+    None when no strong model answered (the meme then goes on the last look's score alone)."""
+    shown = [f"top: {o.get('setup') or ''}"] + ([f"bottom: {o['punch']}"] if o.get("punch") else []) + \
+        ([f"said on the picture: {o['dialogue']}"] if o.get("dialogue") else []) + \
+        ([f"labels: {' | '.join(str(x) for x in o['labels'])}"] if o.get("labels") else []) + \
+        ([f"template: {o['template']}"] if o.get("template") else [])
+    meant = ["ON THE MEME: " + "; ".join(shown),                 # 12 Dec 2026: "South dubbed films on TV every
+             f"THE WRITER'S NOTE OF THE JOKE: {o.get('flip') or o.get('punch') or o.get('dialogue') or ''}"]
+    #                                                             weekend: Hum amar hain" was failed over a Mirzapur line
+    #                                                             that was only in the writer's note
+    if o.get("fits"):
+        meant.append(f"WHY THE PICTURE FITS: {o.get('fits')}")
+    if o.get("dialogue") and o.get("said_by"):
+        meant.append(f"WHO SAYS IT TO WHOM: {o.get('said_by')}")
+    if topic:
+        meant.append(f"IT WAS MADE ON THIS NEWS OR REQUEST: {topic}")
+    got_by = [f"JOKE: {reading.get('joke') or ''}", f"ABOUT: {reading.get('about') or ''}"]
+    if reading.get("who"):
+        got_by.append(f"WHO SAYS IT TO WHOM: {reading.get('who')}")
+    got, reply = _ask_checker(settings, pool, LANDS_SYSTEM, "\n".join(meant) + "\n\nTHE FOLLOWER'S READING:\n" +
+                              "\n".join(got_by), 1500)
+    if not isinstance(got, dict) or "landed" not in got:
+        return None
+    yes = got.get("landed") is True or str(got.get("landed")).lower() == "true"
+    return {"landed": yes, "missed": " ".join(str(got.get("missed") or "").split())[:200],
+            "by": f"{reply.service} {reply.model}"}
 
 
 # --- judging ----------------------------------------------------------------------------------------------------

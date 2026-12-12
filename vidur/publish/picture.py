@@ -42,6 +42,11 @@ CDN_NAMES = {"media-amazon.com": "IMDb", "ssl-images-amazon.com": "IMDb", "ytimg
              "toiimg.com": "The Times of India", "etimg.com": "The Economic Times", "yimg.com": "Yahoo",
              "futurecdn.net": "Future plc"}
 ART_SITES = ("ArtStation", "DeviantArt", "Reddit", "Pinterest")   # fan art: credited as "Fan art: <site>" (1.10.0)
+# Where art of a story lives, not pictures of a film: for a film or series (movie, tv) a picture from these is never
+# used (12 Dec 2026, his word on #77: "you uses animation version of Krishna photo. This is not from Ramayan movie. You
+# should use a Ramayan movie picture there"; it came from behance.net).
+ART_HOSTS = re.compile(r"(^|\.)(artstation\.com|deviantart\.(com|net)|wixmp\.com|behance\.net|pinimg\.com|"
+                       r"pinterest\.[a-z.]+|pixiv\.net|pximg\.net|newgrounds\.com|tumblr\.com|cara\.app)$", re.I)
 TMDB = "https://api.themoviedb.org/3"
 TMDB_IMG = "https://image.tmdb.org/t/p/"
 TMDB_KEY = "TMDB_API_KEY"
@@ -214,6 +219,35 @@ def from_tmdb(key: str, subject: str, kind: str, avoid=(), more: bool = False) -
         if out:
             return out
     return []
+
+
+def art_host(url: str) -> bool:
+    """True when the picture is on a site of drawings and fan art (ART_HOSTS)."""
+    import urllib.parse
+    return bool(ART_HOSTS.search(urllib.parse.urlsplit(str(url or "")).hostname or ""))
+
+
+def film_year(settings, subject: str, kind: str, environ: dict | None = None) -> str:
+    """The year of the film or series the story is about, as TMDB knows it ("2026" for "Ramayana": Ramayana: Rise
+    of a Legend, not the 1997 cartoon), or '' when there is no TMDB key or match. For the picture searches."""
+    if kind not in ("movie", "tv") or not str(subject or "").strip():
+        return ""
+    key = tmdb_key(settings, environ)
+    if not key:
+        return ""
+    ask = {"query": subject, "include_adult": "false", "language": "en-US"}
+    headers = {"Accept": "application/json"}
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    else:
+        ask["api_key"] = key
+    try:
+        r = _get(f"{TMDB}/search/{kind}?{urllib.parse.urlencode(ask)}", headers, 15, TRIES)
+        found = _recent_first((r.json().get("results") or [])[:8], subject) if r.status == 200 else []
+    except (net.NetError, ValueError, AttributeError):
+        return ""
+    when = str((found[0].get("release_date") or found[0].get("first_air_date") or "") if found else "")[:4]
+    return when if when.isdigit() else ""
 
 
 def _recent_first(items: list, subject: str, this_year: int | None = None) -> list:
@@ -489,7 +523,7 @@ def gather(settings, home, answer: dict, story: dict, results: list[dict], image
         for url, credit, by in found:
             if len(out) >= most or tries >= POOL_TRIES or taken >= PER_SOURCE:
                 break
-            if url in seen or url in avoid:
+            if url in seen or url in avoid or (kind in ("movie", "tv") and art_host(url)):
                 continue
             seen.add(url)
             tries += 1

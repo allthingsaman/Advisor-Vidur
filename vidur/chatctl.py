@@ -54,6 +54,11 @@ ALLOWED = (
     ("instagram.memes.reels_per_day", "GIF meme Reels a day per account (0 turns them off)"),
     ("instagram.memes.reel_time", "the time of the day's GIF meme Reel"),
     ("instagram.memes.preview_minutes", "how many minutes before a meme its preview card comes"),
+    ("instagram.memes.experiments.on", "the daily experiment memes (a new style, learned from memes working out "
+                                       "there; he rates each), on or off"),
+    ("instagram.memes.experiments.per_day", "experiment memes a day per page (0 to 2; 0 turns them off)"),
+    ("instagram.memes.experiments.time", "the time of the first page's experiment meme (the next page 30 minutes "
+                                         "later)"),
     ("instagram.memes.watch", "the Instagram meme pages Vidur watches for proven ideas"),
     ("instagram.autodm_defaults.*", "an auto-DM's default texts and limits"),
     ("scout.*.on", "a daily watch (clips, news, jobs), on or off"),
@@ -448,7 +453,7 @@ def _clock(text: str) -> str:
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
 audit comments hitrate learned rule scout memes ytreplies watch week pack""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
-    ("memes", ("trial", "warm", "library files", "library card", "library recard", "library embed", "library export",
+    ("memes", ("trial", "experiment", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),
 )
 COMMAND_SECONDS = 240

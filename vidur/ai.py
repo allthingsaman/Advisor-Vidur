@@ -46,10 +46,13 @@ def est_tokens(text: str) -> int:
 
 def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: str = "",
         want_json: bool = False, max_out: int = 1500, temperature: float | None = None,
-        reasoning: str | None = None, cap: int | None = None, backup: bool = True) -> Reply:
+        reasoning: str | None = None, cap: int | None = None, backup: bool = True,
+        image: bytes | None = None) -> Reply:
     """Ask the model that has this role (writer or checker); fall to the backup model if it can't answer.
     `cap`: a bigger size cap for one call that needs it (a video's transcript, read by Gemini, whose free limits are
-    large); `backup=False` keeps such a call off the backup model, whose free limit per minute is small."""
+    large); `backup=False` keeps such a call off the backup model, whose free limit per minute is small.
+    `image`: a JPEG the model looks at with the prompt; only Gemini's models are asked then (10 Dec 2026: the meme's
+    last look), a model of another service in the chain is passed over."""
     cap = cap or settings.get("ai.max_tokens_per_call")
     size = est_tokens(system) + est_tokens(prompt) + max_out
     if size > cap:
@@ -68,6 +71,9 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
     said = []
     for choice in chain:
         service, model = choice["service"], choice["model"]
+        if image is not None and service != "gemini":
+            said.append(f"{service} {model}: not asked to look at a picture")
+            continue
         slow, rested = 0, False
         for attempt in range(TRIES_PER_MODEL):
             try:
@@ -87,7 +93,8 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             started = time.time()
             try:
                 r = _call(service, model, key, system, prompt, want_json, max_out, temperature,
-                          {**choice, "reasoning": reasoning} if reasoning and choice.get("reasoning") else choice)
+                          {**choice, "reasoning": reasoning} if reasoning and choice.get("reasoning") else choice,
+                          image)
             except net.NetError as e:
                 pool.used(key)
                 said.append(f"{service} {model}: {e}")
@@ -104,7 +111,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             problem = _problem(r) if r.status != 200 else "an empty reply"
             said.append(f"{service} {model}: HTTP {r.status}, {problem}")
             if r.status == 429:
-                if re.search(r"per ?day|daily", problem, re.I):     # the day's limit, not the minute's
+                if daily_limit(r, problem):                         # the day's limit, not the minute's
                     pool.block_for_today(key, "this key used today's limit")
                 else:
                     pool.block(key, _retry_after(r), "this key hit its limit")
@@ -221,7 +228,8 @@ def ask_json(prompt: str, **kw):
         raise AIError(f"{reply.service} {reply.model} was asked for JSON and answered with something else.") from None
 
 
-def _call(service, model, key, system, prompt, want_json, max_out, temperature, choice) -> net.Response:
+def _call(service, model, key, system, prompt, want_json, max_out, temperature, choice,
+          image: bytes | None = None) -> net.Response:
     if service == "nvidia":
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         body = {"model": model, "messages": messages, "max_tokens": max_out, "temperature": temperature}
@@ -240,7 +248,11 @@ def _call(service, model, key, system, prompt, want_json, max_out, temperature, 
         config = {"temperature": temperature, "maxOutputTokens": max_out}
         if want_json:
             config["responseMimeType"] = "application/json"
-        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config}
+        parts = [{"text": prompt}]
+        if image is not None:
+            import base64
+            parts.insert(0, {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(image).decode()}})
+        body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": config}
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         return net.post_json(GEMINI_URL.format(model=model), body, {"x-goog-api-key": key.reveal()},
@@ -261,6 +273,22 @@ def _read(service: str, r: net.Response) -> tuple[str, int]:
                 int((data.get("usageMetadata") or {}).get("totalTokenCount") or 0))
     except (net.NetError, KeyError, IndexError, TypeError, AttributeError, ValueError):
         return "", 0
+
+
+DAILY = re.compile(r"per ?day|daily|PerDay", re.I)
+
+
+def daily_limit(r: net.Response, problem: str = "") -> bool:
+    """Whether a 429 is the day's limit. Gemini's free keys take 20 calls a day per model (11 Dec 2026); its answer
+    says so only in a quota id deep in the body ("GenerateRequestsPerDayPerProjectPerModel-FreeTier"), past the
+    message's first words, so until 12 Dec 2026 a spent key was read as a one-minute rest and tried again and again
+    (key 1: 44 refusals in a day) while the keys after it were never reached."""
+    if DAILY.search(problem or ""):
+        return True
+    try:
+        return bool(DAILY.search(r.text or ""))
+    except (net.NetError, AttributeError, TypeError, ValueError):
+        return False
 
 
 def _problem(r: net.Response) -> str:

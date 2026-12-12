@@ -371,6 +371,16 @@ def faults(conn, o: dict) -> list[str]:
         if t.get("needs_line") and t.get("line") and not (_has_line(words, t["line"]) or
                                                           (t.get("short") and _has_line(words, t["short"]))):
             out.append(f"the template needs its own line (\"{t['line'][:50]}\")")
+        elif t.get("needs_line") and t.get("line") and said and not n and \
+                not (_has_line(said, t["line"]) or (t.get("short") and _has_line(said, t["short"]))):
+            # 10 Dec 2026: "Scout OP: Main bias hoon…" said by Bhushan, the line only in a label ("this template only
+            # suits to that kind of meme in which he says dekh raha hai Binod"): the line said is its own line
+            out.append(f"the line said is not the template's own line (\"{t['line'][:50]}\"): someone else's words "
+                       "in its speaker's mouth")
+    said = str(o.get("dialogue") or "").strip()
+    if re.match(r"[^:'\"‘“]{2,30}:\s+\S", said) and not re.match(r"(?i)pov\b", said):
+        # 10 Dec 2026: "Scout OP: Main bias hoon…" as Bhushan's subtitle: whoever is in the picture says it
+        out.append("a name before the line said (Name: line): whoever is in the picture says it")
     if len(EMOJI.findall(words)) > EMOJI_MOST:
         out.append("more than two emoji")
     if not str(o.get("flip") or "").strip():

@@ -380,6 +380,26 @@ def _mark(img, path: str | None) -> list | None:
     return [w - MARK_GAP - MARK - 8, h - MARK_GAP - MARK - 8, w - MARK_GAP, h - MARK_GAP]
 
 
+def busy(img, box) -> float:
+    """How much goes on in a box of a picture: its edges and the spread of its light (about 0 for a flat sky or a
+    dark blur, 1 and more for a face or a crowd)."""
+    from PIL import ImageFilter, ImageStat
+    x0, y0 = max(0, round(box[0])), max(0, round(box[1]))
+    x1, y1 = min(img.width, round(box[2])), min(img.height, round(box[3]))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return 0.0
+    part = img.crop((x0, y0, x1, y1)).convert("L").resize((96, 96))
+    edges = ImageStat.Stat(part.filter(ImageFilter.FIND_EDGES)).mean[0] / 255
+    return edges * 4 + ImageStat.Stat(part).stddev[0] / 128
+
+
+def calmest(img, spots: list, iw: int, ih: int):
+    """Of the spots (x, y) for a small photo iw x ih, the one over the calmest part of img; the first on a near tie.
+    Why (12 Dec 2026, his word: "it have completely make Thor face hide … use this photo from right side to left
+    side"): Doom's small photo sat on Thor's face, which the face finder had missed in a dark still."""
+    return min(spots, key=lambda sp: busy(img, [sp[0], sp[1], sp[0] + iw, sp[1] + ih]) + 0.06 * spots.index(sp))
+
+
 def _overlap(a, b, pad: float = 0) -> bool:
     return a[0] - pad < b[2] and b[0] - pad < a[2] and a[1] - pad < b[3] and b[1] - pad < a[3]
 
@@ -427,14 +447,16 @@ def post(spec: dict) -> str:
         iw = round(w * INSET_SHARE)
         ih = round(iw * 1.2)
         spot = None
-        if look == "corner":                       # the faces away from the second photo's corner
+        if look == "corner":                       # the faces (or the subject's head) away from the second photo
             for xaim, sp in ((0.5, (w - M - iw, pic_top + 10)), (0.34, (w - M - iw, pic_top + 10)),
                              (0.66, (M, pic_top + 70))):
                 big, info = fit(photo, full, w, ph, faces1, subject1, HEADROOM[look], xaim=xaim)
                 spot = sp
-                if not info["faces"] or not any(_overlap(b, [sp[0], sp[1], sp[0] + iw, sp[1] + ih], 24)
-                                                for b in info["keep"]):
+                if not any(_overlap(b, [sp[0], sp[1], sp[0] + iw, sp[1] + ih], 24) for b in info["keep"]):
                     break
+            if not info["keep"]:                   # nothing found to steer by: the calmer corner (12 Dec 2026)
+                big, info = fit(photo, full, w, ph, faces1, subject1, HEADROOM[look])
+                spot = calmest(big, [(w - M - iw, pic_top + 10), (M, pic_top + 70)], iw, ih)
         else:
             big, info = fit(photo, full, w, ph, faces1, subject1, HEADROOM[look])
         img.paste(grade(big), (0, 0))
@@ -475,8 +497,9 @@ def post(spec: dict) -> str:
                 m2 = 28
                 spots = [(M + bw - iw - m2, pic_top + bh - ih - m2), (M + m2, pic_top + bh - ih - m2),
                          (M + bw - iw - m2, pic_top + m2), (M + m2, pic_top + m2)]
-                spot = next((s for s in spots if not any(_overlap(b, [s[0], s[1], s[0] + iw, s[1] + ih], 24)
-                                                         for b in placed)), spots[0])
+                clear = [s for s in spots if not any(_overlap(b, [s[0], s[1], s[0] + iw, s[1] + ih], 24)
+                                                     for b in placed)]
+                spot = calmest(img, clear or spots, iw, ih)      # of the spots clear of faces, the calmest
                 small, info2 = fit(second, full2, iw, ih, faces2, subject2, HEADROOM["small"])
                 box = place(img, grade(small), spot[0], spot[1], r=24, edge=8, shadow=(0, 12, 20, 0.55))
                 cut += info2["cut"]

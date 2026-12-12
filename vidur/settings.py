@@ -130,8 +130,12 @@ DEFAULTS = {
         # day's next meme forward. pause_on_tragedy: a meme about a subject that is in a death or disaster story today
         # waits a day. watch: public Instagram pages (business or creator accounts) whose fast-growing posts show
         # what India is talking about. weekly: a Sunday note of what is new in Indian memes, read by the meme writer.
+        # experiments (12 Dec 2026, vidur/publish/experiments.py): per_day memes a day per page in a new style learned
+        # from memes working out there, at `time` (the next page 30 minutes later), beside the usual memes; he gets
+        # an alert to rate each style when it is posted.
         "memes": {"on": False, "preview_minutes": 30, "per_day": 2, "times": ["13:00", "22:00"], "accounts": {},
-                  "hot": True, "pause_on_tragedy": False, "watch": [], "weekly": True},
+                  "hot": True, "pause_on_tragedy": False, "watch": [], "weekly": True,
+                  "experiments": {"on": True, "per_day": 1, "time": "19:00"}},
         # Where the posts' pictures are put online (vidur/publish/media.py): his empty public repo, its raw address,
         # the deploy key on the server, how many days a picture stays, and (1.9.0) whose name is on its commit
         # ("Name <address>", his own GitHub account; empty: the repo's owner)
@@ -621,6 +625,15 @@ def _check_ig_memes(m) -> list[str]:
     rt = m.get("reel_time")
     if rt is not None and not (isinstance(rt, str) and times_ok([rt])):
         p.append('instagram.memes.reel_time must be a time like "18:00" (each next account comes 30 minutes later).')
+    ex = m.get("experiments")             # one meme a day per page in a new style (12 Dec 2026)
+    if ex is not None and (not isinstance(ex, dict) or
+                           (ex.get("on") is not None and not isinstance(ex["on"], bool)) or
+                           (ex.get("per_day") is not None and (isinstance(ex["per_day"], bool) or
+                                                               not isinstance(ex["per_day"], int) or
+                                                               not 0 <= ex["per_day"] <= 2)) or
+                           (ex.get("time") is not None and not (isinstance(ex["time"], str) and times_ok([ex["time"]])))):
+        p.append('instagram.memes.experiments takes on (true or false), per_day (0 to 2 a day per page) and time '
+                 '(like "19:00"; each next page 30 minutes later).')
     fl = m.get("floor")
     if fl is not None and (isinstance(fl, bool) or not isinstance(fl, (int, float)) or not 1 <= fl <= 10):
         p.append("instagram.memes.floor must be a number from 1 to 10 (the judge's score a meme needs to go out).")

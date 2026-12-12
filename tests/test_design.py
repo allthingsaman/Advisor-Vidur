@@ -256,18 +256,30 @@ class Options(unittest.TestCase):
         self.assertEqual(igpost._options([a, b], kind="other")[0][2], "pair", "his word: 'in case of the phone'")
         self.assertEqual(igpost._options([a, b], kind="movie")[0][2], "corner")
 
-    def test_after_a_corner_post_the_other_looks_take_turns(self):
+    def test_after_a_nested_post_the_other_looks_take_turns_for_two_posts(self):
         a, b = self.p(1600, 900), self.p(1200, 800)
-        after = [o[2] for o in igpost._options([a, b], last=["inset", "corner"])]
-        self.assertNotEqual(after[0], "corner", "his word: 'have some variety'")
-        self.assertEqual(after[0], "split", "the look least used lately comes first")
+        after = [o[2] for o in igpost._options([a, b], last=["split", "corner"])]
+        self.assertNotIn(after[0], ("corner", "inset"), "his word, 12 Dec: 'way too much the nested layout'")
+        self.assertEqual(after[0], "framed", "the look least used lately comes first")
         self.assertIn("corner", after, "corner stays, after the others, for when they cut a head")
-        self.assertEqual(igpost._options([a, b], last=["corner", "split"])[0][2], "corner", "then corner again")
-        self.assertEqual(igpost._options([a, b], last=["corner", "framed", "corner"])[0][2], "inset")
+        self.assertNotIn(igpost._options([a, b], last=["corner", "split"])[0][2], ("corner", "inset"),
+                         "still resting one post later")
+        self.assertEqual(igpost._options([a, b], last=["corner", "split", "framed"])[0][2], "corner",
+                         "then a nested look again: about one post in three")
+        self.assertNotIn(igpost._options([a, b], last=["framed", "inset"])[0][2], ("corner", "inset"),
+                         "the inset look (a small photo on a framed one) is nested too")
+
+    def test_a_week_of_posts_is_about_one_nested_in_three(self):
+        a, b = self.p(1600, 900), self.p(1200, 800)
+        looks: list = []
+        for _ in range(12):
+            looks.append(igpost._options([a, b], last=looks[-5:])[0][2])
+        self.assertEqual(sum(x in ("corner", "inset") for x in looks), 4, looks)
+        self.assertGreaterEqual(len(set(looks)), 4, "the other looks take turns")
 
     def test_the_last_look_goes_behind_its_rank(self):
         a, b = self.p(1600, 900), self.p(1200, 800)
-        self.assertEqual([o[2] for o in igpost._options([a, b], last="inset")][:4], ["corner", "split", "framed", "inset"])
+        self.assertEqual([o[2] for o in igpost._options([a, b], last="split")][:4], ["corner", "inset", "framed", "split"])
 
     def test_his_asked_look_and_only_two_pictures(self):
         a, b = self.p(1600, 900), self.p(1200, 800)

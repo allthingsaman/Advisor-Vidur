@@ -53,12 +53,13 @@ rsync -a --exclude __pycache__ scripts/server/ "$HOST:.hermes/scripts/"
 # and so does the playbook (1.10.0: what makes a news post grow, from the research; it was left out of this list until
 # 1.11.0, so it reached the server only on 7 Dec 2026 ~3:20 PM) and the meme card (1.11.0: Indian memes and trends).
 # The meme writer's data (1.12.0): the template shelf's seed and the dated calendar of festivals and fan days; since
-# 1.14.0 also the template library's checked cards (meme-library.jsonl, written by `memes library export`).
+# 1.14.0 also the template library's checked cards (meme-library.jsonl, written by `memes library export`); since
+# 12 Dec 2026 the Reel sounds card (reel-sounds.md: the kind of sound Indian meme Reels put under each vibe).
 # The work log goes too when there is one (scripts/worklog.sh sends it daily). Nothing else of the data folder is touched.
 ssh "$HOST" 'mkdir -p .hermes/vidur/cards && chmod 700 .hermes/vidur/cards .hermes/vidur/out 2>/dev/null; true'
 for card in voice-on-camera.md linkedin-voice.md profile.md job-profile.md instagram-style.md \
             instagram-playbook.md instagram-memes.md meme-examples.md meme-templates.yaml india-calendar.yaml \
-            meme-library.jsonl resume.pdf; do
+            meme-library.jsonl reel-sounds.md resume.pdf; do
   if [ -f "private/cards/$card" ]; then
     rsync -aL --chmod=F600 "private/cards/$card" "$HOST:.hermes/vidur/cards/$card"
   fi

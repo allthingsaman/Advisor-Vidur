@@ -26,6 +26,36 @@ class Writer(unittest.TestCase):
         o = memewriter.normal(None, {"top": "x", "bottom": "Hum amar hain", "dialogue": "Hum amar hain"})
         self.assertEqual(o["punch"], "", "a line said on the picture is not written twice")
 
+    def test_the_truth_check_asks_six_at_a_time_and_asks_again_for_the_missing(self):
+        # 10 Dec 2026: twelve memes to a call ran out of room twice, and half a run was thrown out unchecked
+        options = [{"setup": f"Meme {k}", "picture": "still", "subject": "x"} for k in range(1, 9)]
+        asked = []
+
+        def checker(prompt, **kw):
+            asked.append(prompt)
+            n = prompt.count(". TOP: ")
+            if len(asked) == 1:               # the first answer leaves out its last two memes
+                checks = [{"n": k, "ok": k != 2, "why": "says a vendetta" if k == 2 else "", "about": k != 3}
+                          for k in range(1, n - 1)]
+            else:
+                checks = [{"n": k, "ok": True, "why": "", "about": True} for k in range(1, n + 1)]
+            return mock.Mock(text=json.dumps({"checks": checks}), service="gemini", model="m")
+        with mock.patch("vidur.ai.ask", side_effect=checker):
+            memewriter.true_to_facts(S.Settings(), None, "- facts", options, topic="Scout OP in Bigg Boss")
+        self.assertEqual([p.count(". TOP: ") for p in asked], [6, 2, 2],
+                         "six to a call; the two left out asked again; then the last two")
+        self.assertIn("HIS REQUEST: Scout OP in Bigg Boss", asked[0])
+        self.assertEqual(options[1]["faults"], ["not true to the facts: says a vendetta"])
+        self.assertEqual([o.get("about") for o in options[:4]], [True, True, False, True])
+        self.assertFalse(any(o.get("faults") for k, o in enumerate(options) if k != 1), "none left unchecked")
+        self.assertEqual(options[5]["truth"]["n"], 6, "the answer is kept under the meme's own number")
+
+    def test_the_small_words_numbers_and_dates_are_checked(self):
+        system = memewriter.TRUTH_SYSTEM.format(about="", about_field="")
+        for word in ('"vendetta"', '"random"', '"the audience"', '"Nov 26"'):
+            self.assertIn(word, system)
+        self.assertNotIn("about", system.split("Answer only")[1], "no topic: no about field")
+
     def test_the_same_meme_twice_is_kept_once(self):
         a = {"setup": "Me: 1 plate only", "punch": "Control Uday", "dialogue": ""}
         b = {"setup": "me: 1 plate only!", "punch": "Control  Uday", "dialogue": ""}
@@ -251,6 +281,57 @@ class Card(unittest.TestCase):
         self.assertNotIn("strip", note)
         with Image.open(plain) as a, Image.open(out) as b:
             self.assertEqual(a.height, b.height, "no strip added under the picture")
+
+    def test_the_page_name_gives_way_and_the_line_sits_at_the_pictures_foot(self):
+        # 10 Dec 2026, his word on #55: "because of my at.all things name you have to put the caption on the face …
+        # You could just put the at.all things anywhere on the corner, like top right"
+        photo = self.picture("raju.jpg", 1280, 720)
+        line = "Aurat ka chakkar, Babu Bhaiya… aurat ka chakkar, sab aurat ka chakkar hai"
+        out = memecard.draw(self.spec(layout="subtitle", setup="Every group project:", punch=line, photo=photo,
+                                      faces=[[0.35, 0.1, 0.65, 0.6]], out=str(self.dir / "c.jpg")))
+        note = json.loads(Path(out).with_suffix(".json").read_text())
+        self.assertEqual((note["said_at"], note["faces_covered"]), ("bottom", 0), "the foot is free of faces")
+        self.assertNotEqual(note["tag_at"], "bottom-left", "the line fills the foot: the name moves to a corner")
+        self.assertTrue(note["tag_at"].startswith("top"), note["tag_at"])
+        short = memecard.draw(self.spec(layout="band-top", setup="When the plan works", photo=photo,
+                                        faces=[[0.35, 0.1, 0.65, 0.6]], out=str(self.dir / "d.jpg")))
+        self.assertEqual(json.loads(Path(short).with_suffix(".json").read_text())["tag_at"], "bottom-left",
+                         "nothing in the way: the name stays at the bottom left")
+
+    def test_faces_filling_the_picture_leave_no_place_for_the_line(self):
+        # #55: both faces filled the still, so the line covered them; the card says so and Vidur tries another meme
+        out = memecard.draw(self.spec(layout="subtitle", setup="Me:", punch="Aurat ka chakkar, Babu Bhaiya",
+                                      photo=self.picture("both.jpg", 1280, 720),
+                                      faces=[[0.15, 0.05, 0.48, 0.99], [0.52, 0.02, 0.88, 0.99]],
+                                      out=str(self.dir / "e.jpg")))
+        self.assertGreater(json.loads(Path(out).with_suffix(".json").read_text())["faces_covered"], 0)
+
+    def test_the_name_takes_the_first_free_corner(self):
+        area, size = (0, 300, 1080, 1000), (240, 64)
+        self.assertEqual(memecard.tag_spot(area, size, [], [])[0], "bottom-left")
+        self.assertEqual(memecard.tag_spot(area, size, [(60, 900, 600, 990)], [])[0], "bottom-right")
+        self.assertEqual(memecard.tag_spot(area, size, [(60, 880, 1020, 990)], [])[0], "top-right")
+        corner, box = memecard.tag_spot(area, size, [(60, 880, 1020, 990)], [[800, 310, 1080, 600]])
+        self.assertEqual(corner, "top-left", "a face in the top right corner")
+        self.assertGreaterEqual(box[1], 300, "on the picture, under the band")
+        self.assertEqual(memecard.tag_spot(area, size, [(60, 880, 1020, 990)], [[800, 420, 1000, 620]])[0],
+                         "top-left", "the hair above a face box counts as the head (10 Dec 2026 trial)")
+
+    def test_a_near_copy_of_the_line_said_stays_out_of_the_band(self):
+        o = memewriter.normal(None, {"top": "Scout admits bias on national TV:",
+                                     "bottom": "Zor zor se bol ke schemein bata de.",
+                                     "dialogue": "Zor zor se bol ke logon ko schemein bata de.", "picture": "still"})
+        self.assertEqual(o["punch"], "")
+        self.assertFalse(memewriter.same_line("Seh lenge thoda", "Group se nikal saale"))
+
+    def test_a_template_says_what_must_be_true_for_it(self):
+        self.assertEqual(memewriter.only_when("Betrayal by a friend who turned; example: the friend who said no"),
+                         "Betrayal by a friend who turned")
+        shown = memewriter.show({"setup": "Scout ne Arishfa ko kyun knock kiya?", "picture": "template",
+                                 "template": "kattappa", "template_fits": "Betrayal by a friend who turned",
+                                 "fits": "they were friends"})
+        self.assertIn("THE TEMPLATE MEANS: Betrayal by a friend who turned", shown)
+        self.assertIn("WHY IT FITS: they were friends", shown)
 
     def test_a_lone_slash_or_new_line_in_the_band_starts_a_new_line(self):
         words = memecard.words_of("Me: 'Sir, Wi-Fi down' / Discord status: online", [], True)

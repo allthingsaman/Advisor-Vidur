@@ -395,6 +395,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         from .publish import reels                       # another song, his own song, no song (9 Dec 2026), the steps
         return reels.tap(settings, conn, what, value, now)
 
+    if what == "xr":                                    # his rating of an experiment's style (12 Dec 2026)
+        from .publish import experiments
+        return experiments.rate(conn, value, extra, now)
+
     if what in ("as", "ad", "ao", "ae", "al", "ai"):    # an Instagram auto-DM: its texts, stop, more time, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)

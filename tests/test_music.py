@@ -177,6 +177,28 @@ class DefaultSong(Music):
         self.assertFalse(music.devotional({"title": "Kesariya", "artist": "Shankar Mahadevan"}),
                          "a singer's name says nothing")
 
+    def test_the_sound_card_guides_the_pick_by_the_reels_vibe(self):
+        # 12 Dec 2026, his word: "see the same vibe, the same kind of meme, and from there you could take inspiration
+        # of what sound to put, like whatever trending in India"
+        systems = []
+
+        def ask(prompt, **kw):
+            systems.append(kw["system"])
+            return {"vibe": "smug win", "pick": 2, "why": "A swagger beat for a smug win."}, None
+        card = self.home / "cards" / music.SOUNDS_CARD
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("# Reel sounds\nHis words here.\n\n## Vibe to sound\n- smug win: a swagger beat\n")
+        got = music.pick(self.s, self.conn, self.home, "riyacooks", {"what": "x", "mood": "smug"}, True, now=SLOT,
+                         ask=ask)
+        self.assertEqual(got["audio_id"], "a2")
+        self.assertIn("HOW INDIAN MEME REELS CHOOSE THEIR SOUND", systems[0])
+        self.assertIn("- smug win: a swagger beat", systems[0])
+        self.assertNotIn("His words here", systems[0], "the card's title part stays out")
+        self.assertIn('"vibe"', systems[0])
+        card.unlink()
+        self.assertEqual(music.guide(self.home), "", "no card, no guide: the pick works as before")
+        self.assertEqual(music.guide(None), "")
+
     def test_a_silent_reel_gets_the_song_alone(self):
         self.offer(sound=False)
         self.assertEqual((self.song()["audio_volume"], self.song()["video_volume"]), (100, 1))

@@ -112,6 +112,15 @@ class Memes(Social):
         self.jury_prompts: list[str] = []
         self.judge_systems: list[str] = []
         self.reader_prompts: list[str] = []
+        self.sheet = {"events": [], "people": [], "unknown": []}   # the fact sheet (10 Dec 2026); none unless a test says
+        self.untrue: dict[str, str] = {}     # top lines the truth check finds untrue, and why
+        self.off_topic: set[str] = set()     # top lines the truth check says are not about his request
+        self.no_about = False                # the truth check leaves out "about" (then the words decide)
+        self.cold: dict = {"clear": True, "score": 7}     # the last look's answer on every drawn meme
+        self.missed = ""                     # what the follower missed (the joke did not land), "" when it landed
+        self.cold_images: list[int] = []     # the size of each picture the last look was shown
+        self.fact_prompts: list[str] = []
+        self.truth_prompts: list[str] = []
         self.s.data["instagram"]["memes"]["writers"] = ["writer"]      # one writer, unless a test wants two
         self.net.on("generativelanguage.googleapis.com", self.gemini)   # the checker
         self.gemini_options = {"options": []}
@@ -132,6 +141,10 @@ class Memes(Social):
         body = json.loads(call["body"])
         system = "".join(p.get("text", "") for p in (body.get("systemInstruction") or {}).get("parts") or [])
         prompt = "".join(p.get("text", "") for c in body.get("contents") or [] for p in c.get("parts") or [])
+        for c in body.get("contents") or []:
+            for p in c.get("parts") or []:
+                if p.get("inline_data"):
+                    self.cold_images.append(len(p["inline_data"].get("data") or ""))
         text = json.dumps(self.ai(system, prompt))
         return net.Response(200, json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode())
 
@@ -197,6 +210,23 @@ class Memes(Social):
             self.premise_systems.append(system)
             self.premise_prompts.append(prompt)
             return self.premises
+        if "You turn news about real people" in system:
+            self.fact_prompts.append(prompt)
+            return self.sheet
+        if "You check memes about real people" in system:
+            self.truth_prompts.append(prompt)
+            lines = [ln for ln in prompt.split("\n") if re.match(r"\d+\. TOP: ", ln)]
+            checks = []
+            for n, ln in enumerate(lines, 1):
+                why = next((w for t, w in self.untrue.items() if f"TOP: {t} |" in ln), "")
+                checks.append({"n": n, "ok": not why, "why": why} if self.no_about else
+                              {"n": n, "ok": not why, "why": why,
+                               "about": not any(f"TOP: {t} |" in ln for t in self.off_topic)})
+            return {"checks": checks}
+        if "You are the last look before a meme" in system:
+            return {"joke": "the joke", "who": "", "about": "it", "unclear": "", **self.cold}
+        if "A meme's writer meant one joke" in system:
+            return {"landed": not self.missed, "missed": self.missed}
         if "You write finished memes for" in system:
             self.meme_systems.append(system)
             self.meme_prompts.append(prompt)
@@ -786,6 +816,23 @@ class Memes(Social):
         self.assertIn("L1. ", self.meme_prompts[0])
         self.assertIn("the whole family at Ramayana. Why: few people do it.", self.meme_systems[0], "his taste")
 
+    def test_the_writer_knows_todays_date_and_a_past_year_is_turned_down(self):
+        self.run_memes()
+        self.assertRegex(self.meme_prompts[0], r"^TODAY: \w+day \d+ \w+ 20\d\d\. Any year you write is this year")
+        year = __import__("time").gmtime().tm_year
+        o = {"setup": f"Coding in {year - 1}:", "punch": "", "dialogue": "", "picture": "template",
+             "template": "drake"}
+        self.assertIn(f"the year {year - 1} is past: it is {year} now",
+                      memes.problems(o, "", set(), {"drake"}), "12 Dec 2026, #63: 'it's 2026'")
+        self.assertEqual([p for p in memes.problems(o, f"Released in {year - 1}", set(), {"drake"}) if "year" in p],
+                         [], "a year the material names is fine")
+        self.assertEqual([p for p in memes.problems({**o, "setup": "Bachpan ka 1999 PC:"}, "", set(), {"drake"})
+                          if "year" in p], [], "nostalgia is fine")
+
+    def test_the_name_in_a_templates_line_becomes_the_real_person(self):
+        self.assertIn("Ye Scout OP ka style hai", memewriter.WRITE_SYSTEM, "his word, 12 Dec 2026")
+        self.assertIn("Binod is the one being told", memewriter.WRITE_SYSTEM)
+
     def test_the_judge_compares_every_pair_both_ways_beside_his_rated_meme(self):
         (self.home / "cards" / memes.EXAMPLES_CARD).write_text(
             "# x\n\n## Aman's ratings of the 9 Dec trial\n\n- 7/10: the spoiler friend slapped. Why: everyone has him."
@@ -838,6 +885,50 @@ class Memes(Social):
         self.assertEqual(self.made(1)["meme"]["punch"], "Control Uday, control")
         self.assertTrue(any("This is a meme made for" in p for p in self.critic_asked))
 
+    def test_the_last_look_sees_the_drawn_meme_cold_and_scores_it_as_he_would(self):
+        # 10 Dec 2026, his ratings of the third Gemini trial (4 of 7 he would not post): Gemini sees the finished
+        # picture with no notes; a meme a follower would not get, or one scored under 5, is never made
+        self.cold = {"clear": False, "score": 6, "unclear": "whose words these are"}
+        state = {"avoid": set(), "seen": []}
+        with self.assertRaises(igpost.SkipSlot) as no:
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN, put=self.put,
+                       trial=state)
+        self.assertIn("the last look gave it 6/10, not clear: whose words these are", str(no.exception))
+        self.assertTrue(self.cold_images, "Gemini was shown the drawn picture")
+        self.assertEqual(len(state["turned"]), 2, "both drawn memes turned down, kept for the trial's review")
+        self.assertTrue(all(Path(x["image"]).is_file() for x in state["turned"]))
+        self.cold = {"clear": True, "score": 4}
+        with self.assertRaises(igpost.SkipSlot) as no:
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 60, put=self.put,
+                       trial={"avoid": set(), "seen": []})
+        self.assertIn("the last look gave it 4/10", str(no.exception))
+        self.cold = {"clear": True, "score": 6}
+        got = memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 120,
+                         put=self.put, trial={"avoid": set(), "seen": []})
+        self.assertEqual((got["meme"]["last_look"]["score"], got["meme"]["landed"]["landed"]), (6, True))
+        self.assertEqual(got["turned"] if "turned" in got else [], [])
+
+    def test_a_joke_the_follower_read_another_way_did_not_land(self):
+        # "Hum amar hain" under "GTA 5 Online (launched 2 weeks after game)": the last look read GTA 5 Online living
+        # forever and scored it 6; the joke meant (GTA 6 Online pushed to 2027) never reached the picture
+        self.missed = "the comparison to GTA 6 Online's delay"
+        with self.assertRaises(igpost.SkipSlot) as no:
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN, put=self.put,
+                       trial={"avoid": set(), "seen": []})
+        self.assertIn("the joke did not land: the follower missed the comparison to GTA 6 Online's delay",
+                      str(no.exception))
+
+    def test_with_no_gemini_answer_the_meme_goes_on_nvidias_look_alone(self):
+        from PIL import Image
+        pic = self.home / "drawn.jpg"
+        Image.new("RGB", (400, 500), (200, 120, 40)).save(pic)
+        self.net.on("generativelanguage.googleapis.com", lambda call: net.Response(400, b'{"error": {}}'))
+        self.assertIsNone(memes.last_look(self.s, make_pool(self.conn), self.home, str(pic), "@p", "films", ""))
+        self.net.on("generativelanguage.googleapis.com", self.gemini)
+        self.assertTrue(memes.last_look(self.s, make_pool(self.conn), self.home, str(pic), "@p", "films", "")["ok"])
+        self.assertEqual(memewriter.landed(self.s, make_pool(self.conn), {"flip": "x"}, {"joke": "x"})["landed"],
+                         True)
+
     def test_a_one_line_meme_is_fine(self):
         o = {"setup": "When the trailer was better than the whole film", "punch": "", "picture": "template",
              "template": "baburao-utha-le"}
@@ -883,6 +974,16 @@ class Memes(Social):
         self.assertEqual(jokes.faults(self.conn, {**got[1], "punch": "Control Uday, kontrol"}), [],
                          "a one-word change of the line is fine")
         self.assertIn("no flip", jokes.faults(self.conn, {**got[1], "flip": ""}))
+        # 10 Dec 2026: "Scout OP: Main bias hoon…" as Bhushan's subtitle, "Dekh raha hai Binod…" only in a label
+        # ("this template only suits to that kind of meme in which he says dekh raha hai Binod")
+        theirs = {**got[1], "punch": "", "labels": ["Control Uday, control"], "dialogue": "Main toh sirf ek plate"}
+        self.assertIn('the line said is not the template\'s own line ("Control Uday, control"): someone else\'s words '
+                      "in its speaker's mouth", jokes.faults(self.conn, theirs))
+        self.assertEqual(jokes.faults(self.conn, {**theirs, "dialogue": "Control Uday, ek plate pe control"}), [])
+        self.assertIn("a name before the line said (Name: line): whoever is in the picture says it",
+                      jokes.faults(self.conn, {**theirs, "dialogue": "Scout OP: Control Uday, control"}))
+        self.assertNotIn("a name before the line said (Name: line): whoever is in the picture says it",
+                         jokes.faults(self.conn, {**theirs, "dialogue": "POV: Control Uday, control"}))
         two = json.dumps([{"x": 0.5, "y": 0, "w": 0.5, "h": 0.5}, {"x": 0.5, "y": 0.5, "w": 0.5, "h": 0.5}])
         self.conn.execute("UPDATE meme_templates SET spots = ?, needs_line = 0 WHERE id = 'majnu-control'", (two,))
         self.assertIn("the template has 2 text spots and labels fills none of them", jokes.faults(self.conn, got[1]))
@@ -1057,16 +1158,85 @@ class Memes(Social):
         self.assertEqual(self.conn.execute("SELECT state FROM drafts WHERE id = ?", (did,)).fetchone()[0] != "scheduled",
                          True, "it waits for his tap")
         off = {"topic": "Zero Lag in Bigg Boss", "facts": ["Zero Lag became captain in week 7"], "url": "u"}
+        self.off_topic = {o["setup"] for o in self.options["options"]}    # the checker sees nothing of his topic
         trial = {"avoid": set(), "seen": []}
         with mock.patch.object(memes, "asked", return_value=off), self.assertRaises(igpost.SkipSlot) as no:
             memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 120,
                        put=self.put, topic="Zero Lag in Bigg Boss", trial=trial)
         self.assertIn("not about what he asked for (2 of 2)", str(no.exception), "he hears the real reason")
         self.assertTrue(all(any("not about what he asked for" in f for f in x["faults"]) for x in trial["last"]),
-                        "a meme with nothing of his topic in its words or picture never goes to him")
+                        "a meme the checker finds nothing of his topic in never goes to him")
+        # 10 Dec 2026: "Rockstar's release cycle: Hum amar hain" was thrown out on GTA 6 Online's delay for its words
+        # alone: the checker's word wins, so a meme on his topic in other words goes
+        self.off_topic = set()
+        with mock.patch.object(memes, "asked", return_value=off):
+            got = memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 180,
+                             put=self.put, topic="Zero Lag in Bigg Boss", trial={"avoid": set(), "seen": []})
+        self.assertIn(got["meme"]["setup"], [o["setup"] for o in self.options["options"]],
+                      "a meme with none of his topic's words goes when the checker sees his topic in it")
+        self.no_about = True             # the checker says nothing on it: the words decide, as before
+        with mock.patch.object(memes, "asked", return_value=off), self.assertRaises(igpost.SkipSlot) as no:
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 240,
+                       put=self.put, topic="Zero Lag in Bigg Boss", trial={"avoid": set(), "seen": []})
+        self.assertIn("not about what he asked for (2 of 2)", str(no.exception))
         self.assertTrue(memes.on_topic({"setup": "Bas ek aur task", "subject": "ZeroLagOP"}, "Zero Lag in Bigg Boss"),
                         "his picture counts, and ZeroLagOP is Zero Lag")
         self.assertTrue(memes.on_topic({"setup": "80 centuries, each a samosa"}, "Virat Kohli century"))
+
+    def test_a_meme_on_real_people_says_only_what_the_facts_say(self):
+        # 10 Dec 2026, his ratings of #55 and #56: two separate events made one ("favoured Aamrapali to knock Arishfa
+        # out"), and a romance and a betrayal that were never there. "Have the idea and context about the meme."
+        found = {"topic": "Delhi food fest plate", "facts": ["Delhi food fest: 200 stalls", "Riya's stall sold out"],
+                 "url": "u"}
+        self.sheet = {"events": ["The Delhi food fest has 200 stalls."], "people": ["Riya and Sameer: no known link."],
+                      "unknown": ["why Riya's stall sold out"]}
+        first = self.options["options"][0]["setup"]
+        self.untrue = {first: "says Riya sold out to help Sameer"}
+        trial = {"avoid": set(), "seen": []}
+        with mock.patch.object(memes, "asked", return_value=found):
+            got = memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN,
+                             put=self.put, topic="Delhi food fest plate", trial=trial)
+        self.assertNotEqual(got["meme"]["setup"], first, "the untrue meme is never made")
+        self.assertIn("not true to the facts: says Riya sold out to help Sameer",
+                      next(x for x in got["others"] if x["top"] == first)["faults"])
+        self.assertIn("HIS REQUEST: Delhi food fest plate", self.fact_prompts[-1])
+        self.assertIn("FACTS (the only truth about these people", self.meme_prompts[-1], "the writer reads the sheet")
+        self.assertIn("NOT KNOWN (never assume it): why Riya's stall sold out", self.meme_prompts[-1])
+        self.assertIn("Riya and Sameer: no known link.", self.truth_prompts[-1], "the checker reads the facts")
+        self.assertEqual(got["facts"]["people"], ["Riya and Sameer: no known link."])
+        self.untrue = {}
+        with mock.patch.object(memes, "asked", return_value=found), \
+                mock.patch.object(memewriter, "TRUTH_SYSTEM", "Nobody answers this."), \
+                self.assertRaises(igpost.SkipSlot):
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN + 120,
+                       put=self.put, topic="Delhi food fest plate", trial={"avoid": set(), "seen": []})
+
+    def test_the_truth_check_reads_only_the_shortlist(self):
+        found = {"topic": "Delhi food fest plate", "facts": ["Delhi food fest: 200 stalls"], "url": "u"}
+        seen = []
+        real_check = memewriter.true_to_facts
+
+        def check(settings, pool, facts, options, topic=""):
+            seen.append(len(options))
+            return real_check(settings, pool, facts, options, topic=topic)
+        with mock.patch.object(memes, "asked", return_value=found), \
+                mock.patch.object(memewriter, "SHORTLIST", 1), mock.patch.object(memewriter, "true_to_facts", check):
+            memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN, put=self.put,
+                       topic="Delhi food fest plate", trial={"avoid": set(), "seen": []})
+        self.assertTrue(seen and all(n <= 1 for n in seen), f"one shortlist at a time, not every meme: {seen}")
+
+    def test_a_card_with_words_on_a_face_is_never_used(self):
+        # #55: the line said sat across both faces, and Vidur sent it; now the next meme is drawn instead
+        real, drawn = memes.draw, []
+
+        def draw(*a, **k):
+            image, measure = real(*a, **k)
+            drawn.append(a[5].get("setup"))
+            return image, ({**measure, "faces_covered": 2} if len(drawn) == 1 else measure)
+        with mock.patch.object(memes, "draw", draw):
+            did = memes.make(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", SLOT, RUN, put=self.put)
+        self.assertEqual(len(drawn), 2, drawn)
+        self.assertEqual(self.made(did)["meme"]["setup"], drawn[1])
 
     def test_the_writers_call_always_fits_the_size_cap(self):
         card = dict(self.conn.execute("SELECT * FROM meme_templates WHERE id = 'majnu-control'").fetchone())

@@ -557,6 +557,11 @@ def review_lines(settings, conn, now: int) -> list[str]:
             line += ". Reach per post shows once the insights permission works"
         out.append(line)
         out += rate_lines(settings, conn, slug, now)
+        try:                                   # the week's experiments, his rating and their numbers (12 Dec 2026)
+            from . import experiments
+            out += experiments.week_lines(settings, conn, slug, now)
+        except Exception:                      # noqa: BLE001 - the review goes out without them
+            pass
     return out
 
 
@@ -885,8 +890,8 @@ def _made(answer: dict, facts: str, sources: list, second: str, photo: dict | No
                        "background": bool(background), "critic": verdict or None}, ensure_ascii=False)
 
 
-SUBJECT_ASKS = {"movie": ("movie still", "fan art", "character poster", "concept art"),
-                "tv": ("series still", "fan art", "character poster"),
+SUBJECT_ASKS = {"movie": ("movie still", "film scene", "official poster", "cast photo"),     # never fan art for a
+                "tv": ("series still", "show scene", "official poster"),                     # film (12 Dec 2026)
                 "game": ("game screenshot", "key art wallpaper", "fan art"),
                 "person": ("photo", "latest photo"), "other": ("official images", "press render", "photo")}
 
@@ -902,10 +907,12 @@ def subject_images(settings, conn, answer: dict, now: int) -> list[str]:
     kind = str(answer.get("subject_kind") or "other").lower()
     cap = settings.get("instagram.posts.searches_per_day")
     cap = int(cap) if cap not in (None, "") else None
+    year = picture.film_year(settings, subject, kind) if not re.search(r"\b(19|20)\d\d\b", subject) else ""
     out: list[str] = []
     for word in SUBJECT_ASKS.get(kind, SUBJECT_ASKS["other"]):
         try:
-            _, found, why = websearch.search_full(settings, conn, f"{subject} {word}", cap, now,
+            _, found, why = websearch.search_full(settings, conn, " ".join(x for x in (subject, year, word) if x),
+                                                  cap, now,
                                                   counter="websearch_day:igpost", images=True)
         except Exception:
             continue
@@ -990,7 +997,8 @@ def _picture(settings, conn, home, cfg: dict, answer: dict, story: dict, results
         pass
     if photos:
         try:
-            photos = critic.pick(settings, pool, home, photos, _about(answer), str(answer.get("subject") or ""))
+            photos = critic.pick(settings, pool, home, photos, _about(answer), str(answer.get("subject") or ""),
+                                 kind=str(answer.get("subject_kind") or ""))
         except Exception:
             pass
         return photos, False
@@ -1023,6 +1031,8 @@ def _partner(photos: list, photo: dict, tried=()) -> dict | None:
 DRAWINGS = 5                      # drawings of one post, at most (1.10.0)
 REVIEWS = 3                       # of them, reviewed by the AI that sees pictures, at most
 RANK = {"corner": 0, "inset": 1, "split": 1, "framed": 1, "pair": 2, "photo": 2, "text": 9}
+NESTED = ("corner", "inset")      # a small photo over a big one (12 Dec 2026: about one post in three)
+NESTED_REST = 2                   # posts after a nested one that use the other looks
 LOOK_WORDS = {"number": "split", "pip": "corner", "picture in picture": "corner", "side by side": "pair",
               "two": "pair", "full": "photo", "full photo": "photo", "plain": "text", "big": "split"}
 
@@ -1035,13 +1045,15 @@ def _options(photos: list, look: str = "", two: bool = False, kind: str = "", la
     two tall pictures, side by side comes first (his word: "the two photos which is side by side is looks more good in
     case of the phone"). The look of the account's last post goes behind the others of its rank. Variety (9 Dec 2026,
     his word: "that one I like the most, but other one are also good. So have some variety"): the corner look leads
-    but never twice in a row on one account; after a corner post the other looks lead, the one least used in the
-    account's last posts first. `last`: the account's recent looks, oldest first (or only the last one). `look`: the
-    look he asked for, only that. `two`: only the looks with two pictures."""
+    but never twice in a row on one account. Since 12 Dec 2026 (his word: "you are using way too much the nested
+    layout … you should not use them in all") the nested looks (corner and inset: a small photo over a big one) rest
+    for NESTED_REST posts after one, so they make about one post in three; meanwhile the other looks lead, the one
+    least used in the account's last posts first. `last`: the account's recent looks, oldest first (or only the last
+    one). `look`: the look he asked for, only that. `two`: only the looks with two pictures."""
     recent = [last] if isinstance(last, str) else list(last or [])
     recent = [x for x in recent if x]
     last = recent[-1] if recent else ""
-    after_corner = last == "corner"
+    resting = any(x in NESTED for x in recent[-NESTED_REST:])
     out: list = []
     for p in photos[:3]:
         q = _partner(photos, p)
@@ -1054,8 +1066,8 @@ def _options(photos: list, look: str = "", two: bool = False, kind: str = "", la
             first_pair = kind == "other" and tall_p and tall_q
         if not two:
             mine += [(p, None, x) for x in ("split", "framed", "photo")]
-        if after_corner:              # the corner look rests one post: the others take turns, least used first
-            mine.sort(key=lambda o: (-1 if first_pair and o[2] == "pair" else (5 if o[2] == "corner" else 0),
+        if resting:                   # the nested looks rest: the others take turns, least used first
+            mine.sort(key=lambda o: (-1 if first_pair and o[2] == "pair" else (5 if o[2] in NESTED else 0),
                                      recent.count(o[2]), RANK[o[2]]))
         else:
             mine.sort(key=lambda o: (-1 if first_pair and o[2] == "pair" else RANK[o[2]], o[2] == last))
@@ -1134,13 +1146,14 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
     faces: dict = {}
     passing, failing = [], []             # (image, measure, problems, (photo, second, look), faces known)
 
-    def more(want: int, skip=None) -> list:
-        """Draw the next options (not with the picture `skip`) until `want` pass code's checks; those that pass."""
+    def more(want: int, skip=None, flat: bool = False) -> list:
+        """Draw the next options (not with the picture `skip`; with `flat`, no nested look) until `want` pass code's
+        checks; those that pass."""
         got = []
         for photo, second, look_now in options:
             if len(passing) + len(failing) >= DRAWINGS:
                 break
-            if skip is not None and (photo is skip or second is skip):
+            if (skip is not None and (photo is skip or second is skip)) or (flat and look_now in NESTED):
                 continue
             n = len(passing) + len(failing)
             b1, b2 = _faces_of(settings, pool, home, faces, photo), _faces_of(settings, pool, home, faces, second)
@@ -1181,17 +1194,28 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
     tried: list = []                      # (verdict, image, look, photo, second)
     while queue and len(tried) < REVIEWS:
         image, measure, found, (photo, second, look_now), known = queue.pop(0)
-        try:
-            verdict = critic.review(settings, pool, home, image, measure, about=_about(answer), subject=subject,
-                                    rules=rules, photo=photo, background=background, faces_known=known)
-        except Exception:
-            verdict = {"score": 5 if found else 7, "problems": found, "fix": "good", "note": "", "by": "code",
-                       "ok": not found, "filled": measure.get("filled")}
+        verdict = None
+        for _ in range(2 if look_now in NESTED else 1):  # a nested card is seen by the AI or not taken (12 Dec 2026)
+            try:
+                verdict = critic.review(settings, pool, home, image, measure, about=_about(answer), subject=subject,
+                                        rules=rules, photo=photo, background=background, faces_known=known)
+            except Exception:
+                verdict = {"score": 5 if found else 7, "problems": found, "fix": "good", "note": "", "by": "code",
+                           "ok": not found, "filled": measure.get("filled")}
+            if verdict.get("by") != "code":
+                break
+        if look_now in NESTED and verdict.get("by") == "code" and verdict["ok"]:
+            verdict = {**verdict, "ok": False, "fix": "other look",       # code can't see a small photo on a face
+                       "note": "the AI that sees pictures didn't look at the small photo: another look is tried"}
         tried.append((verdict, image, look_now, photo, second))
         if verdict["ok"] or len(tried) >= REVIEWS:
             break
+        flat = (look_now in NESTED and not two and not verdict["ok"] and       # then a look with one photo
+                ("small photo on a face" in verdict["problems"] or verdict.get("by") == "code"))
         if verdict.get("fix") == "other picture" and photo is not None:      # the next drawing has another picture
             queue = [e for e in queue if e[3][0] is not photo and e[3][1] is not photo] or more(1, skip=photo)
+        elif flat:
+            queue = [e for e in queue if e[3][2] not in NESTED] or more(1, flat=True)
         elif not queue:
             queue = more(1)
     keep = {x[1] for x in tried}
@@ -1544,6 +1568,11 @@ def preview_card(settings, conn, home, did: int):
     if album:
         head = head.replace(" Exactly as it will go out:", f" A carousel of {len(album) + 1} slides, exactly as it "
                                                            "will go out:")
+    try:
+        from . import experiments
+        head = experiments.card_line(conn, did) + head    # an experiment says so first (12 Dec 2026)
+    except Exception:                                    # noqa: BLE001 - a missing line never stops the card
+        pass
     row = buttons.draft_row(d)
     return buttons.Card(f"{head}\n\n{d['text']}{tail}", [row] if row else [], image,
                         drafts.media_line(home, d) + "".join(drafts.media_path_line(home, x) for x in album),

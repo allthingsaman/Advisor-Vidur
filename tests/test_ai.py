@@ -87,6 +87,23 @@ class Asking(Base):
         row = self.conn.execute("SELECT blocked_until FROM usage WHERE key_name = 'GROQ_API_KEY'").fetchone()
         self.assertGreater(row["blocked_until"], self.pool.clock() + 60)
 
+    def test_geminis_daily_limit_is_read_from_its_quota_id(self):
+        # 11 Dec 2026: Gemini's free keys take 20 calls a day per model; the message's first words don't say "day",
+        # only the quota id deep in the body does. Key 1 was tried 44 times and keys 5 and 6 never reached.
+        body = {"error": {"code": 429, "message": "You exceeded your current quota, please check your plan and billing "
+                          "details. For more information on this error, head to: https://ai.google.dev/gemini-api/"
+                          "docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. "
+                          "* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier"
+                          "_requests, limit: 20, model: gemini-3.5-flash",
+                          "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [
+                              {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+                               "quotaValue": "20"}]}]}}
+        r = net.Response(429, json.dumps(body).encode(), {"retry-after": "30"})
+        self.assertTrue(ai.daily_limit(r, ai._problem(r)))
+        minute = net.Response(429, json.dumps({"error": {"message": "Resource exhausted", "details": [
+            {"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]}]}}).encode())
+        self.assertFalse(ai.daily_limit(minute, ai._problem(minute)), "a minute's limit is a short rest")
+
     def test_a_meme_role_falls_to_its_own_spare(self):
         from vidur.settings import Settings
         s = Settings({"ai": {"meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "checker"},

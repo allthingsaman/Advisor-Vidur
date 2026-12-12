@@ -1439,6 +1439,58 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
   - Variety (his word: "use variety of template … after 1 week or 2 week, you have the data"): a template rests a
     week after use (`REST_DAYS = 7`), and the Sunday review ranks each page's meme templates by sends per 1,000
     people reached (`igpost.meme_templates`).
+- **1.16.2, after his ratings of the Scout OP memes (10 Dec 2026: #55 1/10, #56 wrong, #57 6 to 7 and posted).** #55
+  said Scout favoured Aamrapali "to knock Arishfa out" (two separate news events made one; he knocked her out to help
+  Yung DSA, and she is the housemate he likes least) on "Aurat ka chakkar" (no romance there), with the line across
+  both faces; #56 put the two on Kattappa's stab in the back ("There is no equation between Scout and Arishfa that they
+  are friends … So this is not betrayal"). His word: "have the idea and context about the meme". What changed:
+  - **Facts before jokes.** A meme he asks for gets a fact sheet first (`memewriter.fact_sheet`, `ai.meme_judge`):
+    one event per line with its why only when a source or his request says it, how the people get on, and what nobody
+    says (never to be assumed). What his request states is true. The writer reads it first under ASKED.
+  - **The truth check** (`memewriter.true_to_facts`, `memes.real_facts`): every meme on real people (one he asked for,
+    or on a moment or news item) is checked against the facts, its template's situation included; one that says or
+    implies a cause, romance, friendship, betrayal or mystery the facts don't is dropped, and so is one the checker
+    gave no answer on. Only strong models check facts (`memewriter.CHECKERS`): Gemini Flash (its spare Hydrogen), then
+    NVIDIA's big model without its small backup (on the laptop trial Groq's qwen 27B passed a meme that made no sense).
+  - **A template says what must be true for it**: the writer's list shows each card's "only when" (its `fits`
+    without the example), the writer writes `fits` (the fact that makes it true), and the judge and the checker see
+    both. The Kattappa and "Aurat ka chakkar" cards say when they never fit.
+  - **No words on a face, and the page's name gives way**: a line said sits at the picture's very foot (`SUB_FOOT`),
+    else at its head; the page's name takes the first corner free of words and faces (`memecard.tag_spot`: bottom
+    left, bottom right, top right, top left), counting the hair above a face box and the back of a head seen from the
+    side, and the line's real width. A card whose words still cover a face is never used: the next meme is
+    drawn (`memes.make`). A near copy of the line said is dropped from the band (`memewriter.same_line`). A crop with the faces higher was tried and dropped: the faces already sit as high as their
+    headroom allows.
+  - His ratings of these memes and of trials 3-4 are in `cards/meme-examples.md` (the writer, the judge and the last
+    look read up to 9,000 characters of them). `memes trial N account topic…` makes memes on a topic without posting.
+  - **After his ratings of the third Gemini trial** (10 Dec 2026 afternoon, 4 of 7 he would not post: "We need to
+    modify our critique, our selection logic of the memes"):
+    - **The last look** (`memes.last_look`, `memes.seen_cold`): Gemini 3.5 Flash (`ai.meme_judge`, its spare
+      Hydrogen) sees the drawn meme with no notes, as a follower scrolling past, and says the joke, who says what to
+      whom, what it is about, what a follower would trip on, whether it is clear, and a score as he would rate it
+      (his ratings card in its prompt). A meme not clear, or under 5 (`LAST_LOOK_PASS`), is not used: the next one is
+      drawn. `ai.ask(image=…)` sends a JPEG to Gemini's models only. With no Gemini answer NVIDIA's look decides alone,
+      as before. Tested on 15 memes he had rated (his ratings of the test memes kept out of its prompt): it gave his
+      6s 6, 6 and 7, and turned down 5 of his 6 memes rated 3 or less.
+    - **Did it land** (`memewriter.landed`): a strong model compares the last look's reading with the joke meant (the
+      flip, why the picture fits, who says it, his request). A reading that misses the turn or the news is not used
+      (it caught "Hum amar hain" read as GTA 5 Online living forever, with nothing of GTA 6 Online's delay, and Sara's
+      "peace and distance" read with no Orry). A trial keeps every drawing turned down (`-noN.jpg`, "turned").
+    - **The truth check reads every word**: a word that makes a fact stronger or adds a motive ("vendetta" for the one
+      he likes least, "random" for help on purpose), a change of who did it ("the audience" for the housemates), and
+      every number and date ("Nov 26" for 19 Nov). Six memes to a call (`TRUTH_EACH`, twelve ran out of room twice and
+      half a run was thrown out unchecked), and the ones with no answer asked once more.
+    - **His topic, judged by the checker**: the truth check also says whether each meme is about his request
+      ("about"); the word match (`memes.on_topic`) decides only when it says nothing (it threw out "Rockstar's release
+      cycle: Hum amar hain" on GTA 6 Online's delay).
+    - **Code checks**: on a template with its own line, the line said must be that line (`jokes.faults`: "Scout OP:
+      Main bias hoon…" in Bhushan's mouth, the line only in a label); a line said never starts with a name ("Scout
+      OP: …"). The writer and the judge learned his other reasons: a label names who a thing stands for, never what
+      it does ("Scout OP driving") and never repeats another; the top line holds the situation that makes the turn,
+      never a side fact; a meme on a quote says whose words they are and to whom; what the crowd has said for years
+      (Bigg Boss is biased) is a strong turn. The off-ramp card's car spot says "only who swerves, a name".
+    - The bar is still only an order, never a gate: his best gaming meme of the trial (Gru, 6 to 7) lost to his rated
+      meme in both orders, and a meme he rated 2 beat it.
 - **Keys one after another** (his word: "use all the keys in rotation, but don't use the one with higher limit. Only
   use the second one if one fully fails or fully like exhaust"): `KeyPool.pick` takes the first usable key: the main
   key (a name with no number) first, then `_1`, `_2` … Only a key that rests (its limit hit, refused) hands the call to
@@ -1548,6 +1600,83 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
     Discord showing "Playing Valorant" during a sick day. My scores 7, 5.5 and 6 (after the strip), the fresh
     reviewer's 5, 4 and 6. Its drawing fault (the line in the band) became the strip; the reviewer's main point, the
     setup not matching who speaks to whom in all three, became the "said by" rule.
+
+### 3.24 Version 1.17.0 (12 Dec 2026): his review of 12 Dec, the trial's ratings, and experiments
+
+1.17.0 also carries 1.16.2 (3.23, built 10-11 Dec and never deployed on its own: the last look, did-it-land, the
+truth check on every word).
+
+- **His review (12 Dec 2026 morning)** and his ratings of the fourth trial (9 of 10 postable: "This set is also good.
+  So feel free to post it"; Evil Kermit 2-3, "I need to read it twice, thrice"). His rule for it: "take it as a
+  feedback … you don't have to change the logic, you just have to improvise." His lasting points are Instagram rules
+  7 to 10 on the server (`learn.add_rule`, place `instagram`): nested looks about one post in three and never on a
+  face; a film uses its own pictures; the year is 2026; the one reacting is the one the news affects. His ratings and
+  reasons are in `cards/meme-examples.md` ("Aman's ratings of the fourth trial"). 8 of the 10 were queued with
+  `memes ready` (#81 to #88, 12 to 18 Dec).
+- **Reels** (deployed alone on 12 Dec, commit `8a5a5e0`): every ✅ Approve failed with "the picture was pushed but its
+  address does not answer". `media.put` checked that the address served a JPEG, so an MP4 never passed. It now
+  compares the first bytes served with the file's own first bytes, and the error names a video as a video.
+- **News post looks** (his word: "you are using way too much the nested layout … It have completely make Thor face
+  hide"): the two nested looks (corner, inset; `igpost.NESTED`) rest after either was used in the last two posts
+  (`NESTED_REST`), so about one post in three is nested. The small photo goes to the calmest corner the faces and the
+  subject's head leave free (`design.busy`, `design.calmest`: edges and contrast measured on each spot), not the top
+  right by habit (#70: Doom moved to the left and Thor's face shows). A nested card the AI critic never saw is not
+  taken: the review is asked twice, then another look is drawn. The critic has a new problem, "small photo on a
+  face" (a hard one), whose fix is a look with one photo.
+- **A film's own pictures** (#77 "Ramayana passes Pushpa 2" had a fan-art Krishna): for a film or series
+  (`subject_kind` movie or tv) the picture search asks for stills, scenes, posters and cast photos with the film's
+  year (`picture.film_year`, from TMDB), drawing sites are never searched (`picture.ART_HOSTS`: art portfolios and pin boards), and the critic's pick gives fan art, drawings and other
+  versions 2 or less (`critic.ART_FILM`). Laptop check, the same story with the server's models: the film's own
+  poster with its cast, the nested corner turned down for words on a face.
+- **The date** (#63 said 2025): the meme writer is told today's date ("TODAY: Saturday 12 December 2026"), a year of
+  the last three that the facts don't name is a code fault ("the year 2025 is past: it is 2026 now"), and the last
+  look is told the date and the news it is on, and that its own knowledge may be older than today: it judges whether
+  the meme is clear and funny, never whether the news is true.
+- **Memes, from his ratings** (the logic stays; these are improvements): a famous line that names its own character
+  takes the real person's name when the meme is about someone else (his word on Baburao: "Ye Scout OP ka style
+  hai"); a setup that ends on a speaker's label ("Gamers:") puts the label on its own line (`memecard.label_line`, his
+  word on #6 and #9); the last look's pass is 6 (was 5); did-it-land judges only what is on the meme, the writer's
+  note being only what was meant (it once turned down a meme for a name the note had and the meme didn't need).
+- **Gemini's free limits** (20 calls a day per key and model): a key told it hit its DAILY limit rests until Gemini's
+  day turns (13:30 IST), read from the error's quota id (`ai.daily_limit`); the truth check reads only the judge's
+  shortlist, a second shortlist only when the first leaves fewer than 3 (`TRUTH_ROUNDS`, `SHORT_ENOUGH`). Found on
+  12 Dec: the 11 Dec laptop trial used Gemini keys 1 to 5, and keys 2 to 5 are the server's too, so the server's keys
+  2, 3 and 4 were spent next morning after a few calls. Laptop trials now blank every Gemini key but key 1.
+- **Reel songs** (his word: "see the same vibe, the same kind of meme, and from there you could take inspiration of
+  what sound to put, like whatever trending in India"): the song picker first names the Reel's vibe, then reads
+  `cards/reel-sounds.md` (the kinds of sound Indian meme Reels put under each vibe, from research; a guide, not rules)
+  and picks the trending song whose kind of sound fits. The card is in deploy.sh's list.
+- **"Remember this"** (persona 3.2): on 10 Dec he told Vidur in the chat that a meme had the wrong year and to keep it
+  in mind; Vidur said "I can't create or edit images myself" and saved nothing. Now feedback for later ("remember
+  this", "next time", "from now on", "yaad rakhna", "aage se") or a mistake he points out goes to `vidur_learn`
+  (place `instagram` for posts, memes and Reels), then his yes; never "I can't remember". `vidur_learn`'s own text
+  says the same.
+- **Experiments** (`vidur/publish/experiments.py`; his words: "parallelly when we post our memes, we do experiment
+  with our improvisation and post them too. For improvisation memes, I want you to specifically alert me … so I could
+  review those experiments … develop a logic in which you see what's trending, what's working out there and do your
+  experiment. That's way we could found more style of making meme or post"):
+  - One meme a day per page in a new style, at 19:00 (Gaming Things 19:30), beside the usual five
+    (`instagram.memes.experiments`: on, per_day 0 to 2, time; all three from the chat with `vidur_settings`).
+  - **The designer** (`experiments.design`, `ai.meme_writer`, the strong model): reads the memes working out there
+    this week (the meme bank, best ratio first, the page's world and everyday ones; `out_there`), the page's own last
+    15 memes, and every earlier experiment with his rating and its numbers. It names one STYLE (how the joke is built
+    and worded, never a topic: "X core", a tweet's voice, a real fact then one dry line, "Nobody: / Me:", a question
+    answered with a twist, a pun on a name…), the W numbers of the memes it learned from, why, and how it differs from
+    the page's usual memes. It must be drawable (a band over one picture, labels, two pictures, a line said). Code
+    turns down a style he dropped (also under another name), one tried in the last 10 days unless he kept it, and an
+    answer that names no real meme; the designer is asked once more, then the day's experiment is given up.
+  - **The meme**: written, checked, judged and drawn like any meme, every meme of the writer's call in the style
+    (`memes.think(experiment=…)`, the style, its recipe, an example and the memes it came from in the writer's
+    prompt). The same floor, truth check and last look: no style is worth a bad meme.
+  - **His alert**: the preview card starts "🧪 EXPERIMENT #N: a new style, …". When it is posted he gets a message
+    with the style, what was tried, why, what it learned from, how it differs and the link, with 🔥 Keep this style,
+    😐 Okay, 👎 Drop it (`vd:xr:<id>:<1|2|3>`; he may change his mind). A kept style goes into every usual meme's
+    writer prompt ("STYLES HE KEPT FROM EARLIER EXPERIMENTS", the newest 6); a dropped one never comes back. The Sunday
+    review shows each experiment of the week with his rating, its reach, sends and saves against the page's usual
+    meme; `memes experiments` (also from the chat with `vidur_command`) lists them all. `memes experiment [account]`
+    makes one per page on the laptop without posting.
+  - Table `experiments` (DB layout 35). Two tries a slot (each is a whole Gemini run), then one line to him.
+  - Posts may get experiments later; memes first.
 
 ## 4. Three ways Vidur's code gets called
 

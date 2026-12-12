@@ -43,8 +43,9 @@ PASS = 7                 # the AI's score out of 10 a card needs
 ROUNDS = 3               # drawings of one post, at most
 GOOD_PICTURE = 5         # a picture the AI scored this or more may go beside the best one
 PROBLEMS = ("empty space", "words cut", "words on a face", "head cut", "picture not about the story", "poor picture",
-            "words or watermark on the picture", "hard to read", "stock picture", "no picture")
-HARD = ("empty space", "words cut", "words on a face", "head cut", "hard to read", "picture not about the story")
+            "words or watermark on the picture", "hard to read", "stock picture", "no picture", "small photo on a face")
+HARD = ("empty space", "words cut", "words on a face", "head cut", "hard to read", "picture not about the story",
+        "small photo on a face")         # 12 Dec 2026: Doom's small photo hid Thor's face (his word: "make Thor face hide")
 MEASURED = ("empty space", "words cut", "no picture", "stock picture")      # code says these, never the AI
 FIXES = ("good", "other picture", "two pictures", "other look")
 
@@ -52,8 +53,8 @@ PICK_PROMPT = (
     "These numbered pictures were found for one Instagram post about: {about}\n"
     "Judge each one as the post's main picture. Does it clearly show {subject} itself (a still or poster of the film "
     "or show, the game's art or a screenshot, the product, the person)? Is it sharp and good-looking? Is it free of "
-    "other sites' words, logos, watermarks and price tags, and not a collage, a web page or a social media post? Good "
-    "fan art is welcome. A generic stock photo that doesn't show {subject} scores 3 or less.\n"
+    "other sites' words, logos, watermarks and price tags, and not a collage, a web page or a social media post? "
+    "{art} A generic stock photo that doesn't show {subject} scores 3 or less.\n"
     'Answer only with JSON: {{"scores": {{"1": 0 to 10, "2": 0 to 10, ...}}, "best": the number of the best picture, '
     '"second": the number of another good picture of {subject} that would look good beside it, or 0}}')
 
@@ -68,6 +69,8 @@ REVIEW_PROMPT = (
     "Look at the card and judge:\n"
     "- Is any head or face cut off by the edge of a photo or of the card (the top of a head, a chin, half a face)? "
     "Check the big photo and the small second photo, if there is one. That is the problem 'head cut'.\n"
+    "- If a small second photo sits on top of the big photo: does it hide a face, a head or the main person or thing "
+    "of the big photo, even partly? Both pictures must be seen whole. That is the problem 'small photo on a face'.\n"
     "- Is the photo about the story: {subject} itself (its still, poster, key art, screenshot, the product itself), "
     "not a generic stock photo of something near it?\n"
     "- Is it a good photo: sharp, not stretched, with no other site's words, logo or watermark on it?\n"
@@ -105,7 +108,13 @@ def _see(settings, pool, home, path: str, prompt: str, max_out: int = 400, most:
     return _json(reply.text)
 
 
-def pick(settings, pool, home, photos: list[dict], about: str, subject: str) -> list[dict]:
+ART_OK = "Good fan art is welcome."
+ART_FILM = ("Only a picture from this very film or series counts: its stills, posters, or its cast in it. Fan art, "
+            "a drawing, a cartoon or a picture from another film or version of the same story scores 2 or less (his "
+            "word, 12 Dec 2026, on an animated god used for the Ramayana film).")
+
+
+def pick(settings, pool, home, photos: list[dict], about: str, subject: str, kind: str = "") -> list[dict]:
     """The pictures found, best first, as the AI that sees pictures judged them on one numbered sheet. Each gets its
     "score"; the one the AI would put beside the best becomes the best one's "partner". A picture scored under 3 is
     left out while a better one is left. Without an AI's answer the order found stays."""
@@ -116,8 +125,9 @@ def pick(settings, pool, home, photos: list[dict], about: str, subject: str) -> 
     if not made:
         return photos
     try:
-        got = _see(settings, pool, home, made, PICK_PROMPT.format(about=about, subject=subject or "the story's subject"),
-                   max_out=300)
+        got = _see(settings, pool, home, made, PICK_PROMPT.format(
+            about=about, subject=subject or "the story's subject",
+            art=ART_FILM if str(kind).lower() in ("movie", "tv") else ART_OK), max_out=300)
     finally:
         Path(made).unlink(missing_ok=True)
     if not got:
@@ -252,7 +262,7 @@ def review(settings, pool, home, image: str, measure: dict, *, about: str, subje
         if kit2 and "hard to read" not in problems and re.search(
                 r"hard to read|difficult to read|not readable|unreadable|low contrast", note, re.I):
             note = ""                                   # code measured every word against what is behind it
-        if kit2 and faces_known and "words on a face" not in problems and "head cut" not in problems and \
+        if kit2 and faces_known and not {"words on a face", "head cut", "small photo on a face"} & set(problems) and \
                 re.search(r"\b(over|on|covers?|covering|across)\b[^.]*\bface", note, re.I):
             note = ""                                   # code found the faces and measured them clear
     if score is None:
@@ -264,6 +274,8 @@ def review(settings, pool, home, image: str, measure: dict, *, about: str, subje
                "other picture" if set(problems) & {"picture not about the story", "poor picture",
                                                    "words or watermark on the picture", "stock picture"} else
                "other look" if problems else "good")
+    if "small photo on a face" in problems and fix in ("good", "two pictures"):
+        fix = "other look"
     return {"score": score, "problems": problems, "fix": fix, "note": note, "by": by,
             "ok": score >= PASS and not any(p in HARD for p in problems), "filled": filled}
 

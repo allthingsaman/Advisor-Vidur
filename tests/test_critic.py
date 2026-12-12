@@ -207,19 +207,46 @@ class Critic(Social):
         card_text = igpost.preview_card(self.s, self.conn, self.home, 1).text
         self.assertIn("Critic: 8/10 after 3 drawings · Clear and full.", card_text, "he sees what the critic thought")
 
+    PASSES = [{"score": 8, "problems": [], "fix": "good", "note": "Clear."}]
+
     def test_a_second_picture_goes_in_the_corner_first(self):
         self.photo = jpeg(860, 860)                    # the story's own picture: square, like his phone card
         db.set_meta(self.conn, igpost.LOOKS_META, {"riyacooks": ["split"]})
+        self.critic_said = {"review": list(self.PASSES)}
         self.plan()
         made = self.made()
         p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
         self.assertEqual(p["layout"], "corner", "his first choice (7 Dec 2026): template 2")
         self.assertEqual(made["photo2_url"], "https://img.example/stalls.jpg", "the second picture in its corner")
-        self.assertEqual((made["critic"]["rounds"], made["critic"]["by"]), (2, "code"), "two drawings passed code")
+        self.assertEqual((made["critic"]["rounds"], made["critic"]["by"]), (2, "ai"), "two drawings passed code")
         self.assertGreaterEqual(made["critic"]["filled"], critic.FILL_MIN)
 
+    def test_a_nested_card_the_ai_never_saw_is_not_taken(self):
+        self.photo = jpeg(860, 860)
+        db.set_meta(self.conn, igpost.LOOKS_META, {"riyacooks": ["split"]})
+        self.plan()                                    # the AI that sees pictures doesn't answer
+        made = self.made()
+        p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
+        self.assertNotIn(p["layout"], ("corner", "inset"),
+                         "code can't see a small photo on a face (12 Dec 2026: Doom's photo hid Thor's face)")
+        reviews = [x for x in self.critic_asked if "strict art director" in x]
+        self.assertGreaterEqual(len(reviews), 3, "the nested card was asked about twice, then a one-photo look")
+        self.assertIn("small photo on a face", reviews[0], "the critic is told to look for it")
+
+    def test_a_small_photo_on_a_face_means_a_look_with_one_photo(self):
+        self.photo = jpeg(860, 860)
+        db.set_meta(self.conn, igpost.LOOKS_META, {"riyacooks": ["split"]})
+        self.critic_said = {"review": [{"score": 6, "problems": ["small photo on a face"], "fix": "good"},
+                                       {"score": 8, "problems": [], "fix": "good", "note": "Clear."}]}
+        self.plan()
+        made = self.made()
+        p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
+        self.assertNotIn(p["layout"], ("corner", "inset"))
+        self.assertEqual(made["critic"]["drawings"][0]["look"], "corner")
+
     def test_the_ai_chooses_between_the_two_that_pass(self):
-        self.critic_said = {"better": [{"better": "B"}, {"better": "A"}]}      # B both times, swapped: the inset
+        self.critic_said = {"better": [{"better": "B"}, {"better": "A"}],      # B both times, swapped: the inset
+                            "review": list(self.PASSES)}
         self.plan()
         p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
         self.assertEqual(p["layout"], "inset")
@@ -228,7 +255,8 @@ class Critic(Social):
         self.assertFalse(list((self.home / "out" / "instagram" / "photos").glob("*")), "no sheet left behind")
 
     def test_two_answers_that_disagree_keep_his_order(self):
-        self.critic_said = {"better": [{"better": "A"}, {"better": "A"}]}      # always the first: no real choice
+        self.critic_said = {"better": [{"better": "A"}, {"better": "A"}],      # always the first: no real choice
+                            "review": list(self.PASSES)}
         self.plan()
         p = self.conn.execute("SELECT layout FROM ig_posts WHERE draft_id = 1").fetchone()
         self.assertEqual(p["layout"], "corner")

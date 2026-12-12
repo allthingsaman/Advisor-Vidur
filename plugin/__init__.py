@@ -2868,9 +2868,11 @@ TOOLS = [
       "time": {"type": "string", "description": "For add or time: like 9am, 9:30pm or 21:00"}}),
     ("vidur_learn", tool_learn, "What Vidur has learned about the owner, and his rules. When he corrects Vidur's work ('this "
      "sounds like AI', 'don't write like this', 'don't send clips like these', 'ye AI jaisa laga', 'aisa mat likho'), "
-     "save it as a rule with "
+     "points out a mistake in it (a wrong year, name or picture) or gives feedback for later ('remember this', 'next "
+     "time', 'from now on', 'yaad rakhna', 'aage se'), save it as a rule with "
      "action 'add': rule = the lesson in his words, place = linkedin, script, news, clips, instagram (his taste for "
-     "Vidur's Instagram posts: their words, pictures, looks) or all. It waits for his "
+     "Vidur's Instagram posts, memes and reels: their words, jokes, pictures, looks, songs, facts) or all. This is how "
+     "Vidur remembers: never say he can't. It waits for his "
      "yes; after his yes call action 'confirm'. Action 'learned' shows what Vidur learned (ideas he takes, clips he "
      "picks, LinkedIn results); 'rules' lists his rules; 'drop' removes one.",
      {"action": {"type": "string", "enum": ["learned", "rules", "add", "confirm", "drop"]},
@@ -2957,7 +2959,8 @@ TOOLS = [
      "saying you can't. Commands: status (what is set up, limits used today), ideas [channel], numbers, daily, score "
      "[channel], monetise, goals, review, timing [channel] (when to post), audit [channel], comments [channel], "
      "hitrate, alerts (what is hot now), title \"<title>\" (check a title), learned, rule, scout [clips|news|jobs], "
-     "watch list, memes status | memes moments (trending moments) | memes bank | memes library find films|gaming <a "
+     "watch list, memes status | memes moments (trending moments) | memes bank | memes experiments (the daily "
+     "experiment memes: each style tried, his rating, its numbers) | memes library find films|gaming <a "
      "joke idea> (which meme templates fit), ytreplies [status], brief, week, pack G12, goal \"<goal>\". "
      "command = the command and its words, like 'timing gaming' or 'memes moments'.",
      {"command": {"type": "string", "description": "The command with its words, like 'memes moments'"}}),
