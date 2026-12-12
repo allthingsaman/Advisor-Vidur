@@ -131,12 +131,18 @@ def put(settings, home, path: str, now: int | None = None, run=subprocess.run, f
                 "-m", f"Pictures for Instagram posts (the last {keep} days)"], env, run)
     _git(work, ["push", "-q", "-f", "origin", "main"], env, run, timeout=120)
     url = str(settings.get("instagram.media.url")).strip().rstrip("/") + f"/{today.isoformat()}/{src.name}"
+    # The address answers when it gives back this file: its first bytes, whatever the file is. Until 12 Dec 2026 it
+    # had to start like a JPEG, so a Reel's MP4 never passed, though it was online (every ✅ Approve on a Reel
+    # failed with "its address does not answer yet").
+    with src.open("rb") as f:
+        head = f.read(64)
     for _ in range(12):                                   # a new file answers within seconds; give it a minute
         try:
-            r = fetch(url, timeout=20)
-            if r.status == 200 and r.body[:3] == b"\xff\xd8\xff":
+            r = fetch(url, timeout=60)
+            if r.status == 200 and r.body[:len(head)] == head:
                 return url
         except net.NetError:
             pass
         wait(5)
-    raise MediaError(f"The picture was pushed but its address does not answer yet: {url}")
+    thing = "video" if src.suffix.lower() in (".mp4", ".mov") else "picture"
+    raise MediaError(f"The {thing} was pushed but its address does not answer yet: {url}")

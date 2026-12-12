@@ -494,6 +494,21 @@ class Repo(Social):
         self.assertIn("--reset-author", again, "with the name of now, not the first commit's")
         self.assertEqual(again[:4], ["-c", "user.name=riya", "-c", "user.email=123+riya@users.noreply.github.com"])
 
+    def test_a_reel_video_passes_the_address_check(self):
+        calls, run = self.git()
+        video = self.home / "out" / "reel-allthings-1.mp4"
+        video.parent.mkdir(parents=True, exist_ok=True)
+        mp4 = b"\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41" + b"\x00" * 200
+        video.write_bytes(mp4)
+        url = media.put(self.s, self.home, str(video), NOW, run=run,
+                        fetch=lambda url, timeout: net.Response(200, mp4), wait=lambda s: None)
+        self.assertTrue(url.endswith("/2027-01-10/reel-allthings-1.mp4"),
+                        "an MP4 is online once its address gives it back (until 12 Dec 2026 only a JPEG passed)")
+        with self.assertRaises(media.MediaError) as e:
+            media.put(self.s, self.home, str(video), NOW, run=run,
+                      fetch=lambda url, timeout: net.Response(200, b"404: Not Found"), wait=lambda s: None)
+        self.assertIn("The video was pushed", str(e.exception), "a page that is not the file still fails")
+
     def test_the_repo_is_checked_without_changing_it(self):
         seen = []
 
