@@ -399,6 +399,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         from .publish import experiments
         return experiments.rate(conn, value, extra, now)
 
+    if what == "nf":                                    # forget the lessons of one night (1.18.0)
+        from .publish import night
+        return night.tap(conn, value)
+
     if what in ("as", "ad", "ao", "ae", "al", "ai"):    # an Instagram auto-DM: its texts, stop, more time, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)

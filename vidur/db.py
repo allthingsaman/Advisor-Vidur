@@ -425,6 +425,25 @@ MIGRATIONS = [
     CREATE INDEX experiments_by_account ON experiments (account, slot_at);
     CREATE INDEX experiments_by_draft ON experiments (draft_id);
     """,
+    # 36 (his picks, his words, 12 Dec 2026: "if I send you a meme, then analyzing that, seeing the template context
+    # for the experiment, then choosing if we keep that template or the style or what we learn from that meme … at
+    # night time"): memes he sends on Telegram as great, kept at once and read at night. state: new, read, failed.
+    # reading: JSON, the AI's reading (memebank's, plus template, source, context, style). verdict: JSON, what was done.
+    """
+    CREATE TABLE his_picks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        page TEXT,
+        note TEXT,
+        state TEXT NOT NULL DEFAULT 'new',
+        made_at INTEGER NOT NULL,
+        read_at INTEGER,
+        reading TEXT,
+        verdict TEXT,
+        tries INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX his_picks_by_state ON his_picks (state, id);
+    """,
 ]
 
 

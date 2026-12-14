@@ -354,7 +354,8 @@ JOB_NAMES = {               # what he may call a job -> its Hermes name
     "memes": "vidur-memes", "scout": "vidur-scout", "watches": "vidur-scout", "social": "vidur-social",
     "instagram posts": "vidur-social", "autodm": "vidur-autodm", "auto dm": "vidur-autodm",
     "ytreplies": "vidur-ytreplies", "youtube replies": "vidur-ytreplies", "comment replies": "vidur-ytreplies",
-    "collect": "vidur-collect",
+    "collect": "vidur-collect", "night": "vidur-night", "night report": "vidur-night", "night learning": "vidur-night",
+    "learning": "vidur-night",
 }
 
 
@@ -402,8 +403,8 @@ def _at_time(expr: str, hhmm: str) -> str:
     """A daily job's cron schedule moved to another time ("0 7 * * *" at 08:30 -> "30 8 * * *")."""
     parts = expr.split()
     if len(parts) != 5 or not parts[0].isdigit() or not parts[1].isdigit():
-        raise ChatError("That job runs every few minutes, not at one time a day: it can be paused, resumed or run "
-                        "now, not moved.")
+        raise ChatError("That job runs more than once a day, not at one time: it can be paused, resumed or run now, "
+                        "not moved.")
     h, m = hhmm.split(":")
     return " ".join([str(int(m)), str(int(h))] + parts[2:])
 
@@ -453,7 +454,7 @@ def _clock(text: str) -> str:
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
 audit comments hitrate learned rule scout memes ytreplies watch week pack""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
-    ("memes", ("trial", "experiment", "warm", "library files", "library card", "library recard", "library embed", "library export",
+    ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),
 )
 COMMAND_SECONDS = 240

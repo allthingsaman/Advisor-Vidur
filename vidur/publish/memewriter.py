@@ -148,10 +148,11 @@ REST_DAYS = 7                   # a template used on a meme rests a week, so the
 
 
 def templates_for(conn, media: str = "still", most: int = TEMPLATES_SHOWN, now: int | None = None,
-                  skip=()) -> tuple[str, set]:
+                  skip=(), liked=()) -> tuple[str, set]:
     """The templates the writer may use: checked cards (or ready ones) with a kept picture, the most famous in India
     first, without the ones used in the last REST_DAYS (9 Dec 2026: the trial put two memes on Batman slapping Robin)
-    and `skip` (the trial's own). Returns (the list as the writer reads it, their ids)."""
+    and `skip` (the trial's own); `liked` (his picks' templates) first. Returns (the list as the writer reads it, their
+    ids)."""
     from pathlib import Path
     from . import jokes
     kind = "gif" if media == "gif" else "still"
@@ -160,7 +161,11 @@ def templates_for(conn, media: str = "still", most: int = TEMPLATES_SHOWN, now: 
                         "coalesce(uses_global, 0) DESC LIMIT 400", (kind,)).fetchall()
     rested = (now or 0) - REST_DAYS * 86400
     rows = [dict(r) for r in rows if Path(r["image"]).is_file() and r["id"] not in skip and
-            not (now and r["last_used"] and int(r["last_used"]) >= rested)][:most]
+            not (now and r["last_used"] and int(r["last_used"]) >= rested)]
+    if liked:                     # the templates of memes he sent as great come first (picks.py, 12 Dec 2026)
+        order = {t: n for n, t in enumerate(liked)}
+        rows.sort(key=lambda r: order.get(r["id"], len(order)))
+    rows = rows[:most]
     out = []
     for c in rows:
         bit = f'{c["id"]}: {(c.get("short") or c["id"])[:50]} = {(c.get("meaning") or "")[:110]}'

@@ -50,7 +50,8 @@ DESIGN_SYSTEM = (
     "a style he keeps joins the page's usual memes.\n\n"
     "Pick today's style:\n"
     "- It comes from the MEMES WORKING OUT THERE: a way of building the joke that several of them share, or one that "
-    "beat its page's usual by far. Name which ones (their W numbers).\n"
+    "beat its page's usual by far. Name which ones (their W numbers). A meme marked HIS PICK is one the owner sent "
+    "as a great meme: when one fits this page and its style is new here, learn today's style from it first.\n"
     "- It is a STYLE: how the joke is built and worded, never a topic. Kinds of style (find your own in the memes "
     "out there): a top line in the voice of a tweet or a group-chat message; \"X core\"; a real fact, then one dry "
     "line; \"POV:\"; \"Nobody: / Me:\"; a question answered with a twist (\"Where do you see yourself in 5 years? Me: "
@@ -155,7 +156,8 @@ def out_there(conn, slug: str, side: str, now: int, most: int = OUT_THERE) -> li
             x = json.loads(r["reading"] or "{}")
         except (TypeError, ValueError):
             continue
-        if not memebank.usable(x) or x.get("niche") not in (*mine, "general"):
+        if not memebank.usable(x) or x.get("niche") not in (*mine, "general") or \
+                (x.get("for") and slug not in x["for"]):
             continue
         fit = 1.5 if x.get("niche") in mine else 1
         out.append({**r, **x, "rank": fit * min(float(r["ratio"] or 0), 50) * x.get("clear", 1)})
@@ -163,11 +165,16 @@ def out_there(conn, slug: str, side: str, now: int, most: int = OUT_THERE) -> li
     return out[:most]
 
 
+def _where(i: dict) -> str:
+    if i.get("source") == "his":                          # a meme he sent as great (picks.py)
+        return "HIS PICK: the owner sent it as a great meme" + (f"; its style: {i['style']}" if i.get("style") else "")
+    return f"{i.get('page') or i.get('source')}, {float(i.get('ratio') or 0):g}x its usual likes"
+
+
 def out_there_text(items: list[dict]) -> str:
-    return "\n".join(f"W{n}. [{i.get('page') or i.get('source')}, {float(i.get('ratio') or 0):g}x its usual likes, "
-                     f"format {i.get('format')}, {i.get('niche')}] Words: \"{cut(i.get('words') or '', 220)}\" "
-                     f"Picture: {cut(i.get('picture') or '', 140)} Joke: {cut(i.get('joke') or '', 160)}"
-                     for n, i in enumerate(items, 1))
+    return "\n".join(f"W{n}. [{_where(i)}, format {i.get('format')}, {i.get('niche')}] Words: "
+                     f"\"{cut(i.get('words') or '', 220)}\" Picture: {cut(i.get('picture') or '', 140)} "
+                     f"Joke: {cut(i.get('joke') or '', 160)}" for n, i in enumerate(items, 1))
 
 
 def own_memes(conn, slug: str, now: int, most: int = OWN) -> list[str]:
@@ -300,12 +307,16 @@ def _learned(answer: dict, items: list[dict]) -> list[dict]:
     return out
 
 
-def design(settings, conn, home, pool, slug: str, now: int, ask=None) -> dict:
-    """Today's style for this page: {style, recipe, form, example, why, differs, learned}. Raises NoExperiment."""
+def design(settings, conn, home, pool, slug: str, now: int, ask=None, first: list[dict] | None = None) -> dict:
+    """Today's style for this page: {style, recipe, form, example, why, differs, learned}. `first`: memes he sent as
+    great tonight whose style the night chose for this page (picks.py): shown first, and the style comes from one of
+    them unless he dropped it. Raises NoExperiment."""
     from . import memes, memewriter
     kind = memes.side(igpost.accounts_set(settings).get(slug) or {})
-    items = out_there(conn, slug, kind, now)
-    if len(items) < 3:
+    first = list(first or [])
+    keys = {i["key"] for i in first}
+    items = first + [i for i in out_there(conn, slug, kind, now) if i["key"] not in keys][:OUT_THERE - len(first)]
+    if len(items) < 3 and not first:
         raise NoExperiment("the meme bank has too few memes working out there this week to learn a style from")
     page = igpost.account_name(settings, conn, slug)
     niche = memes.niche_of(settings, slug, kind)
@@ -314,7 +325,9 @@ def design(settings, conn, home, pool, slug: str, now: int, ask=None) -> dict:
     prompt = (f"MEMES WORKING OUT THERE (this week, on Indian pages):\n{out_there_text(items)}\n\n"
               f"THE PAGE'S OWN MEMES (its last {OWN}):\n" + ("\n".join(own_memes(conn, slug, now)) or "(none yet)") +
               f"\n\nEXPERIMENTS SO FAR (with his rating):\n{his or '(none yet: this is the first)'}\n\n"
-              f"TODAY: {memes.today_words(settings, now)}. Which one style should today's experiment try?")
+              f"TODAY: {memes.today_words(settings, now)}. Which one style should today's experiment try?" +
+              (f"\n\nHE SENT {', '.join(f'W{n}' for n in range(1, len(first) + 1))} AS A GREAT MEME: learn today's "
+               "style from it (name it in learned_from), unless it is a style he dropped." if first else ""))
     system = DESIGN_SYSTEM.format(page=page, niche=niche)
     say = ask or (lambda p: memewriter._ask(settings, pool, "meme_writer", system, p, 0.9, 2500)[0])
     why: list[str] = []
@@ -341,12 +354,42 @@ def extra_for(exp: dict) -> str:
 
 # --- making one --------------------------------------------------------------------------------------------------
 
+PLAN_META = "experiment_plan"     # {page: {"day": "YYYY-MM-DD", "exp": the style}}: designed at night (night.py)
+
+
+def plan(conn, slug: str, day: str, exp: dict) -> None:
+    """Keep the style the night designed for this page's experiment on `day` (India's date)."""
+    got = db.get_meta(conn, PLAN_META) or {}
+    got[slug] = {"day": day, "exp": exp}
+    db.set_meta(conn, PLAN_META, got)
+
+
+def planned(conn, slug: str, day: str, tz=dt.timezone.utc) -> dict | None:
+    """The style the night designed for this page's experiment on `day`, if it still may be tried: not dropped since,
+    and not made already that day (a second experiment that day gets a style of its own)."""
+    got = (db.get_meta(conn, PLAN_META) or {}).get(slug) or {}
+    exp = got.get("exp") if got.get("day") == day else None
+    if not isinstance(exp, dict) or not exp.get("style") or not exp.get("recipe"):
+        return None
+    for e in history_for(conn, slug):
+        if not _same(exp["style"], e["style"]):
+            continue
+        if e["rating"] == "drop":
+            return None                                  # he dropped it since the night
+        if e["account"] == slug and dt.datetime.fromtimestamp(e["slot_at"], tz).date().isoformat() == day:
+            return None                                  # made already today
+    return exp
+
+
 def make(settings, conn, home, pool, slug: str, at: int, now: int, put=None, design_ask=None, trial: dict | None = None):
-    """Make the page's experiment for the slot `at`: a style, then the meme in it. Returns the draft's id (or, with
-    `trial`, the trial's dict with the experiment in it). Raises igpost.SkipSlot."""
+    """Make the page's experiment for the slot `at`: a style (the one the night designed, else designed now), then the
+    meme in it. Returns the draft's id (or, with `trial`, the trial's dict with the experiment in it). Raises
+    igpost.SkipSlot."""
     from . import media, memes
+    day = dt.datetime.fromtimestamp(at, settings.tz).date().isoformat()
+    exp = planned(conn, slug, day, settings.tz) if trial is None else None
     try:
-        exp = design(settings, conn, home, pool, slug, now, ask=design_ask)
+        exp = exp or design(settings, conn, home, pool, slug, now, ask=design_ask)
     except NoExperiment as e:
         raise igpost.SkipSlot(str(e)) from None
     if trial is not None:

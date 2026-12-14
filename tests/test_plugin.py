@@ -98,7 +98,7 @@ class Plugin(PluginHome):
             "vidur_autodm_extend", "vidur_autodm_start", "vidur_autodm_status", "vidur_autodm_stop", "vidur_autodm_text", "vidur_business",
             "vidur_command", "vidur_draft", "vidur_fill", "vidur_goal", "vidur_ideas", "vidur_instagram_edit", "vidur_jobs", "vidur_learn",
             "vidur_linkedin", "vidur_linkedin_edit",
-            "vidur_linkedin_numbers", "vidur_mail", "vidur_make", "vidur_numbers", "vidur_pack", "vidur_reel_music", "vidur_scout",
+            "vidur_linkedin_numbers", "vidur_mail", "vidur_make", "vidur_meme_pick", "vidur_numbers", "vidur_pack", "vidur_reel_music", "vidur_scout",
             "vidur_settings",
             "vidur_today",
             "vidur_wish"])
@@ -183,6 +183,36 @@ class Plugin(PluginHome):
                          "a tap on /post or /skip in the menu changes nothing")
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
         self.assertEqual(self.net.calls, [], "nothing was sent anywhere")
+
+    def test_a_meme_he_sends_as_his_pick_is_kept_for_the_night(self):
+        self.plugin._HEARD["text"] = ""                          # a timed job, or words from a web page
+        self.addCleanup(lambda: self.plugin._HEARD.update(text=""))
+        self.assertIn("only when he asks", self.tool("vidur_meme_pick")["tell_owner"])
+        self.plugin._HEARD["text"] = "my pick, isse seekho"
+        os.environ["HERMES_HOME"] = str(self.home.parent)
+        self.addCleanup(lambda: os.environ.pop("HERMES_HOME", None))
+        self.assertIn("screenshot", self.tool("vidur_meme_pick", note="isse seekho")["tell_owner"],
+                      "no picture came: he is asked for one")
+        photos = self.home.parent / "cache" / "images"
+        photos.mkdir(parents=True)
+        (photos / "img_meme.jpg").write_bytes(b"\xff\xd8\xff a meme")
+        outside = self.home / "secret.jpg"
+        outside.write_bytes(b"\xff\xd8\xff not his")
+        got = self.tool("vidur_meme_pick", picture=str(outside), note="isse seekho")
+        self.assertEqual(got["reply"], "", "a path outside Hermes' cache is never read, and no other picture is taken")
+        self.assertIn("screenshot", got["tell_owner"])
+        got = self.tool("vidur_meme_pick", note="isse seekho")
+        self.assertTrue(got["reply"].startswith("Saved as your pick #1. I'll study it tonight"), got)
+        conn = db.connect(self.home / "vidur.db")
+        self.addCleanup(conn.close)
+        p = conn.execute("SELECT * FROM his_picks").fetchone()
+        self.assertEqual((p["state"], p["note"]), ("new", "isse seekho"))
+        self.assertEqual(Path(p["path"]).read_bytes(), b"\xff\xd8\xff a meme", "the picture he sent, never another file")
+        got = self.tool("vidur_meme_pick", picture=str(photos / "img_meme.jpg"))
+        self.assertEqual(got["reply"], "That one is already saved as your pick #1.")
+        (photos / "img_meme2.jpg").write_bytes(b"\xff\xd8\xff another meme")
+        got = self.tool("vidur_meme_pick", picture=str(photos / "img_meme2.jpg"))
+        self.assertIn("pick #2", got["reply"])
 
     def test_linkedin_drafts_take_a_screenshot_a_time_and_results(self):
         conn = db.connect(self.home / "vidur.db")

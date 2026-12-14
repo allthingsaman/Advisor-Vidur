@@ -236,7 +236,7 @@ def ideas(conn, slug: str, side: str, now: int, most: int = 8, avoid=()) -> list
         if slug in used or r["key"] in avoid or (r["page"] or r["source"]) in other:
             continue
         x = json.loads(r["reading"] or "{}")
-        if x.get("niche") not in (*mine, "general") or not usable(x):
+        if x.get("niche") not in (*mine, "general") or not usable(x) or (x.get("for") and slug not in x["for"]):
             continue
         fit = 2 if x.get("niche") in mine else 1
         out.append({**r, **x, "fit": fit, "rank": fit * 10 + min(float(r["ratio"] or 0), 10) * x.get("clear", 1) / 10})
@@ -265,6 +265,9 @@ def line_of(n: int, i: dict) -> str:
     """One proven idea as the writer sees it."""
     likes = f"{int(i.get('likes') or 0):,}"
     words = f' Words on it: "{i["words"]}".' if i.get("words") else ""
+    if i.get("source") == "his":                          # a meme he sent as great (picks.py, 12 Dec 2026)
+        return (f"P{n}. [{i.get('niche')}, HIS PICK: the owner sent it as a great meme, format {i.get('format')}] "
+                f"Joke: {i.get('joke')}{words} Picture: {i.get('picture')}. Needs: {i.get('needs') or 'nothing'}.")
     return (f"P{n}. [{i.get('niche')}, {likes} likes, {float(i.get('ratio') or 0):g}x its page's usual, "
             f"format {i.get('format')}] Joke: {i.get('joke')}{words} Picture: {i.get('picture')}. "
             f"Needs: {i.get('needs') or 'nothing'}.")

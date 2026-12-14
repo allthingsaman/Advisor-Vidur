@@ -39,7 +39,7 @@ from pathlib import Path
 
 from .. import ai, db, instagram, net, settings as settings_mod
 from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard,
-               memewriter, picture, radar, reel, reels, shelf)
+               memewriter, night, picks, picture, radar, reel, reels, shelf)
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
 MEME_CARD = "instagram-memes.md"   # in cards/: what the research says about memes in India
@@ -559,6 +559,11 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         if styles:                   # styles he kept from experiments: the writer may use one when it fits
             extra += ("\n\nSTYLES HE KEPT FROM EARLIER EXPERIMENTS (use one when it fits the material best; never "
                       f"force it):\n{styles}")
+    learned = night.lessons_text(conn, slug)
+    if learned:                      # the night's lessons (1.18.0): from his picks, his ratings and the numbers
+        extra += ("\n\nWHAT VIDUR LEARNED LATELY (his own notes from the last nights, from the memes the owner sent "
+                  f"as great and his ratings; follow them when they fit, his words and rules above come first):\n"
+                  f"{learned}")
     if mat.get("asked"):
         extra += (f"\n\nHE ASKED FOR A MEME ON THIS: {mat['asked']['topic']}. Every meme is about it (material "
                   "ASKED), built on the FACTS listed under ASKED and on what fans of the page feel about it, from "
@@ -571,7 +576,7 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
                   "GIFs); no still, no two pictures.")
     listing = _listing(mat, conn, templates=False)
     templates, shown = memewriter.templates_for(conn, media, now=None if change else now,   # a change keeps its own
-                                                skip=mat.get("used_templates") or ())
+                                                skip=mat.get("used_templates") or (), liked=picks.liked(conn, slug))
     his = his_ratings(home)
     try:
         options = memewriter.write(settings, pool, name, niche, listing, templates,
@@ -1533,6 +1538,14 @@ def command(settings, conn, home, pool, words: str = "", now: int | None = None)
         return memebank.status(conn, now)
     if what == "experiments":                           # memes experiments: each experiment, his rating, numbers
         return experiments.listing(settings, conn)
+    if what == "picks":                                 # memes picks: the memes he sent as great, what was kept (1.18.0)
+        return picks.listing(settings, conn)
+    if what == "lessons":                               # memes lessons: what the night taught the writer
+        return night.lessons_listing(settings, conn)
+    if what == "night":                                 # memes night: the last night's report; night learn: run it now
+        if len(parts) > 1 and parts[1] == "learn":      # (heavy: Claude Code on the laptop, never from the chat)
+            return night.learn(settings, conn, home, pool, now)
+        return night.last_report(conn)
     if what == "experiment":                            # memes experiment [account]: one per page, nothing posted
         only = parts[1] if len(parts) > 1 else None
         folder = Path(home) / "out" / "memes" / "trial" / dt.datetime.fromtimestamp(now, settings.tz).strftime(

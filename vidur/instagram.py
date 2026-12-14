@@ -560,7 +560,8 @@ def read_account(settings, conn, slug: str, info: dict, token: str, now: int) ->
 
 
 @metered
-def collect(settings, conn, home, now: int) -> dict:
+def collect(settings, conn, home, now: int, force: bool = False) -> dict:
+    """Read each account's posts and numbers, at most once in EVERY_HOURS (`force`: now, for the night's report)."""
     got = accounts(conn)
     if not got:
         return {"note": "no Instagram account connected"}
@@ -568,7 +569,7 @@ def collect(settings, conn, home, now: int) -> dict:
     problems = []
     store = connections.store(home)
     for slug, info in got.items():
-        if info.get("read_at") and now - info["read_at"] < EVERY_HOURS * 3600:
+        if not force and info.get("read_at") and now - info["read_at"] < EVERY_HOURS * 3600:
             continue
         try:
             token = store.get(_key(slug))

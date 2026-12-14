@@ -1678,6 +1678,55 @@ truth check on every word).
   - Table `experiments` (DB layout 35). Two tries a slot (each is a whole Gemini run), then one line to him.
   - Posts may get experiments later; memes first.
 
+### 3.25 Version 1.18.0 (12 Dec 2026): his picks, and the night
+
+His words, 12 Dec 2026: "if I found any meme which I think is great, I will send you that meme … Then you have to
+analyze it, like what the context of that"; his choice the same day: "Telegram way, build that one"; and "the learning
+thing, and see how our things did today, making the report. Or if I send you a meme, then analyzing that, seeing the
+template context for the experiment, then choosing if we keep that template or the style or what we learn from that
+meme. I want these kind of learning kind of thing you should do at night time, like around 12 to 4 AM, because at that
+time the server will be idle". (Instagram's API gives a post shared into a DM to apps only as "unsupported", so his
+picks come by Telegram.)
+
+- **His picks** (`vidur/publish/picks.py`, tool `vidur_meme_pick`, persona 3.3): he sends a meme picture to Vidur on
+  Telegram ("my pick", "isse seekho", "great meme", or a meme with no other ask). The tool takes the picture from
+  Hermes' own cache only (the path in his message, else the newest photo of the last hour), keeps a copy in
+  `out/memes/picks/` (Hermes clears its cache), notes the page he names, and answers in one line: saved, studied
+  tonight, told at 8 AM. Only on his own turn. An Instagram link can't be read: Vidur asks for a screenshot. Table
+  `his_picks` (DB layout 36). `memes picks` (also from the chat) lists them with what was kept from each.
+- **The night** (`vidur/publish/night.py`, timed job `vidur-night`, `scripts/server/vidur_night.py`, "0 1,8 * * *"
+  India time). At 1 AM (`night.learn`), nothing is sent:
+  1. Instagram's numbers are read again for every page (`instagram.collect(force=True)`), so the report is fresh.
+  2. Each new pick is read by the AI that sees pictures (NVIDIA; the meme bank's reading plus its template's name,
+     the film or show it comes from, its context and its style; a larger copy, so small words read). A pick that
+     can't be read waits for the next night; after three nights it is marked failed.
+  3. Each page's report of the day that ended: how many went out, the reach so far (lowest, highest, middle, and the
+     usual of the 14 days before), the best and the weakest, the day's experiment against the usual with his rating.
+     While a page's usual reach is under 50 a post, the report says plainly that numbers this small can't tell a good
+     meme from a weak one, and no lesson is drawn from them.
+  4. One thinking call per page (`ai.meme_writer`, the strong model; THINK_SYSTEM), only when there is something new
+     (a pick for the page, a rating in the last day, or numbers big enough): for each pick, what the page keeps
+     (`idea`: the meme bank, above every proven meme, for the pages that keep it; `template`: first in the writer's
+     template list when it is in the library, else a line in `wishes.md` for Claude to add it on the laptop; `style`:
+     the page's next experiment, one pick a night), and at most 3 lessons, each one plain instruction. Code drops a
+     lesson with a number that was not in what the call was shown, and one that repeats an earlier lesson. With no
+     answer, each pick gets the usual choice (its idea when usable, its template when it has one, the first pick's
+     style).
+  5. Today's experiment per page is designed at night (`experiments.design(first=…)`: a pick whose style was kept is
+     W1 and the style comes from it unless he dropped it) and kept as the day's plan (`experiments.plan`); the
+     evening's slot only makes the meme. A style he drops before then is not used.
+- **At 8 AM** the report ("🌙 What I learned last night") goes to his chat once, as a card: each page's day, his
+  picks (what is funny, the template, what was kept), the night's lessons, today's experiments (and "from your pick
+  #N"), and any problem. With new lessons it has 🗑 Forget last night's lessons (`vd:nf:<day>`). If the card can't be
+  sent, the job prints the text and Hermes delivers it. A night that did not run is told at 8 AM.
+- **The writer** reads the page's newest 6 lessons ("WHAT VIDUR LEARNED LATELY", after his own rules) and sees the
+  templates of his picks first in its template list (`memewriter.templates_for(liked=…)`). The experiment designer and
+  the meme writer see a pick as "HIS PICK: the owner sent it as a great meme". A pick meant for one page stays with it
+  (the reading's `for`).
+- **From the chat**: `memes picks`, `memes lessons`, `memes night` (last night's report) with `vidur_command`; the job
+  as "night" with `vidur_jobs` (pause, resume, run now; it can't be moved, it runs twice a day). `memes night learn`
+  runs the night now, on the laptop only (heavy).
+
 ## 4. Three ways Vidur's code gets called
 
 | Way | Who triggers it | Example | AI involved? |
