@@ -434,13 +434,21 @@ to send me a message on Telegram" (5 Dec 2026).*
   own wait or 15, 30, 60, then 120 minutes as it comes back within 6 hours. A run spreads the hour's writes over the
   hour's 12 runs. Order in a run: hides, DMs, AI replies, thank-yous. The free AI: one call of 20 comments a run, at
   most `ai_calls_per_day` (50) per auto-DM a day; the rest wait for the next day.
-- **How long:** 2 days unless set (`instagram.autodm_defaults.days`), never more than 30 days after it started. 3 hours
-  before the end he gets a card: **[+12 hours] [+1 day] [+2 days] [Let it end]**; at the end, one line.
+- **How long (1.16.2, his rule of 14 Dec 2026: "when a reel didn't get any message for like 1 day, then we stop the
+  AutoDM automatically. Otherwise the AutoDM should run"):** no set number of days and no 30-day cap. It runs while
+  people comment, and stops by itself after 24 hours (`instagram.autodm_defaults.quiet_hours`, 1 to 168) with no new
+  comment from anyone else, counted from the newest comment or from switch-on, whichever is later (meta
+  `autodm_seen`: the newest comment and the last good read). It stops only after a read has seen the quiet hours, so a
+  reel that can't be read is never stopped blind. An `until` he wrote in `vidur.yaml` is still a hard end; `days` is
+  no longer used. When it stops he gets one line with **[▶ Turn on again] [Details]**; the "keep it going?" card before
+  the end is gone. (On 10 Dec 2026 the Oracle one ended after its days; his +12 hours tap answered "send the reel's
+  link again", and 14 comments waited 4 days.)
 - **Stop and list:** `/autodm` lists them all, each with a Stop button. `/autodm off <link>`, `/autodm oracle off`,
-  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). More time from the chat, "keep the oracle auto DM one more day" (`vidur_autodm_extend`, 1.9.0, his word, 6 Dec
-  2026, after a tap on Let it end by mistake): the hours he asks (24 a day), like the buttons; one that ended or was
-  stopped is switched on again for that long. Let it end keeps the more-time buttons, so a wrong tap can be undone. A run checks the switch before every write,
-  so off works at once.
+  "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). On again: ▶ Turn on again (`vd:ar`), the
+  old more-time buttons (`vd:ae`), `/autodm oracle on`, or "turn the oracle auto DM on again" in the chat
+  (`vidur_autodm_extend`); one that is on stays on. Switched on again, it answers the comments it missed that are up to
+  7 days old (Instagram's window for a private reply). A run checks the switch before every write, so off works at
+  once.
 - **Asking how it is going:** `vidur_autodm_status` (read-only) gives what `/autodm oracle` shows: on or off, until
   when, DMs sent, replies, thank-yous, hidden, the AI's last replies, a pause, the writes in the last hour.
 - **Auto-DMs in `vidur.yaml`** (`instagram.autodm.<name>`: `account`, `post`, `message`, `public_reply`, `days`,
@@ -452,7 +460,7 @@ to send me a message on Telegram" (5 Dec 2026).*
   Message controls → Connected tools → Allow access to messages). A pause is told only when it is an hour or longer.
 - **Needs** `instagram_manage_comments` and `instagram_manage_messages` in the login configuration.
 - Code: `vidur/autodm.py`, `vidur/autodm_sort.py`, the tools and `/autodm` in `plugin/__init__.py`, the buttons in
-  `vidur/buttons.py` (`vd:as`, `vd:ad`, `vd:ao`, `vd:ae`, `vd:al`, `vd:ai`), the job `scripts/server/vidur_autodm.py`
+  `vidur/buttons.py` (`vd:as`, `vd:ad`, `vd:ao`, `vd:ar`, `vd:ae`, `vd:al`, `vd:ai`), the job `scripts/server/vidur_autodm.py`
   (every 5 minutes, no AI agent). Each comment is a row in `autodm_sent` with its label, actions, reply text and writes
   (database layout 14). Tested without internet: `tests/test_autodm.py`.
 
@@ -559,6 +567,14 @@ circle with a thin white ring in the bottom-right corner of every card Vidur dra
   the job `scripts/server/vidur_social.py` (every 5 minutes, 8 AM to 10 PM, no AI agent). Database layout 15 (`ig_posts`,
   and a draft's `account` and `card_ref`; 16 adds the photo's source and the look; 17 adds `channel_ref`). Tested without internet against a pretend
   Instagram, Telegram, GitHub, Tavily, TMDB and Steam: `tests/test_social.py`, `tests/test_pictures.py`.
+
+- **A failure on Instagram's side is tried again (1.16.2, his yes of 14 Dec 2026):** posts #113-#115 were lost to
+  Instagram's "HTTP 500: An unknown error occurred" between 10:00 and 10:30 that morning, on both accounts, while the
+  12:30 posts went fine. Now a scheduled post that fails with an HTTP 5xx, a timeout or a dropped connection is tried
+  again 10 minutes later, then 15 minutes after that (`drafts.RETRY_MINUTES`, meta `publish_retries`); he hears only
+  when the last try fails too ("tried 3 times in 25 minutes"). A refusal on our side (a permission, a caption too
+  long, a bad picture) is told at once. Before a retry, `igpost.already_up` reads the account's 5 newest posts, so a try
+  that went up after all is marked posted, never posted twice.
 
 ### 3.7 Jobs he applies to (6 Dec 2026, Vidur 1.5.0)
 
@@ -1485,6 +1501,11 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
     first Reel he approves is the test (a refusal is never silent: he hears it and the Reel waits).
 - **The server from the chat, each command on his tap** (his words: "I want Vidur server to control with that, the
   whole Vidur"; "full server control from Telegram, then each command run only when I tap"):
+  - `scripts/hermes-tools.sh` (1.16.2, 14 Dec 2026; deploy.sh runs it every time) keeps Hermes' Tool Search off
+    (`tools.tool_search.enabled: "off"`, appended to config.yaml, old file kept as `config.yaml.before-1.16.2`). A
+    Hermes update had put plugin tools behind a search step (13 tools shown, 31 hidden), and from 7 to 12 Dec Nemotron
+    told him "I can't … I don't have that tool" instead of searching for Vidur's tools. His chat was also started fresh
+    that day: the old one ran from 2 Dec, 212 messages and ~88,000 tokens a turn, full of those answers.
   - `scripts/hermes-control.sh` (run once from the laptop; `--dry-run` shows the change) gives his Telegram chat
     Hermes' `terminal` and `file` tools and sets Hermes' approvals: `mode: manual`, `timeout: 300`, `approvers`: his
     Telegram id only, and 138 `deny` rules (root, the Oracle account, keys, Hermes' code, stopping Hermes…). It edits

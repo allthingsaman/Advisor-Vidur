@@ -114,7 +114,7 @@ DEFAULTS = {
         "message": "Thank you for your comment! 🙌 You can DM me here for more information.",
         "public_reply": "Thanks for your comment! I've sent you a DM 📩",
         "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-        "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200},
+        "days": 2, "quiet_hours": 24, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200},
         # Posts Vidur makes himself (vidur/publish/igpost.py): per account (its slug, as connected) its times (HH:MM),
         # its topic, the channels whose collected news count (news_from), its own Google News searches, hashtags and
         # card colours; channel: true also puts each of its posts on publish.telegram_channel, the same picture and
@@ -670,6 +670,10 @@ def _check_autodm_defaults(d) -> list[str]:
     days = d.get("days")
     if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 30:
         p.append(f"{where}.days must be a number above 0 and at most 30.")
+    quiet = d.get("quiet_hours", 24)
+    if not isinstance(quiet, (int, float)) or isinstance(quiet, bool) or not 1 <= quiet <= 168:
+        p.append(f"{where}.quiet_hours must be a number from 1 to 168 (an auto-DM stops after that many hours with no "
+                 "new comment).")
     hourly = d.get("max_per_hour")
     if not isinstance(hourly, int) or isinstance(hourly, bool) or not 3 <= hourly <= 750:
         p.append(f"{where}.max_per_hour must be a whole number from 3 to 750 (DMs, replies and hides an hour, for all "
@@ -714,8 +718,8 @@ def _check_autodm(a) -> list[str]:
                 p.append(f"{where}.until '{until}' must be a time like \"2026-12-11 09:00\".")
         days = job.get("days", 2)
         if not isinstance(days, (int, float)) or isinstance(days, bool) or not 0 < days <= 30:
-            p.append(f"{where}.days must be a number above 0 and at most 30 (it stops that many days after you switch "
-                     "it on).")
+            p.append(f"{where}.days must be a number above 0 and at most 30 (no longer used since 1.16.2: an auto-DM "
+                     "stops after a day with no new comment).")
         pace = job.get("pace_seconds", 20)
         if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0 <= pace <= 120:
             p.append(f"{where}.pace_seconds must be a number from 0 to 120.")

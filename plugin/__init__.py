@@ -13,7 +13,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       clip to ClipKaro), vidur_learn (his rules from corrections, waiting for his yes; what was learned),
                       vidur_autodm_status (how the Instagram auto-DMs are going; read-only),
                       vidur_autodm_stop ("Oracle auto DM off": switches a named Instagram auto-DM off),
-                      vidur_autodm_extend ("keep oracle one more day": more time, or on again after it ended),
+                      vidur_autodm_extend ("turn oracle on again": on again after it ended; no set end since 1.16.2),
                       vidur_instagram_edit ("no background image, redo this post": the post redrawn, its card again),
                       vidur_wish (a request no tool can do yet: noted for the next update),
                       vidur_autodm_start ("auto DM this reel <link>": starts one; only with the link in his own
@@ -2967,12 +2967,13 @@ TOOLS = [
      "missing = what Vidur would need.",
      {"what": {"type": "string", "description": "What he asked for, in his words"},
       "missing": {"type": "string", "description": "Optional: what Vidur would need to do it"}}),
-    ("vidur_autodm_extend", tool_autodm_extend, "Give one of the owner's named Instagram auto-DMs more time when he "
-     "asks, like 'keep the oracle auto DM one more day', 'run oracle 2 more days' or 'oracle auto DM ek din aur "
-     "chalao' (the same as the +12 hours / +1 day / +2 days buttons). hours = how much longer: 24 for a day (the "
-     "default), 48 for two days, up to 720. One that already ended or was stopped is switched on again for that long. "
-     "name = the auto-DM's name (like oracle) or its reel's link; empty if he named none (it asks which). It only "
-     "changes the end time: it sends nothing.",
+    ("vidur_autodm_extend", tool_autodm_extend, "Switch one of the owner's named Instagram auto-DMs on again when he "
+     "asks, like 'turn the oracle auto DM on again', 'keep the oracle auto DM running', 'oracle auto DM phir se chalao' "
+     "or 'keep oracle one more day' (the same as the ▶ Turn on again button). An auto-DM has no set end: it runs while "
+     "people comment and stops by itself after a day with no new comment, so one that is on stays on; one that ended "
+     "or was stopped is switched on again and answers the comments it missed (up to 7 days old). hours is not used. "
+     "name = the auto-DM's name (like oracle) or its reel's link; empty if he named none (it asks which). It sends "
+     "nothing itself.",
      {"name": {"type": "string", "description": "The auto-DM's name, like oracle, or its reel's link"},
       "hours": {"type": "integer", "description": "How many more hours: 24 = one day (default), 48 = two days"}}),
     ("vidur_autodm_start", tool_autodm_start, "Start an Instagram auto-DM on one of the owner's reels when he sends the "

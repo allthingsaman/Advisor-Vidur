@@ -101,6 +101,8 @@ class Social(Base):
         self.net.on("api.telegram.org", self.telegram)
         self.graph: list[tuple[str, str, dict]] = []
         self.refuse_post = None
+        self.publish_500 = 0                 # media_publish answers HTTP 500 this many times (1.16.2)
+        self.newest_posts: list[dict] = []   # what GET 77/media lists (the retry's "did it go up after all?")
         self.net.on("graph.facebook.com", self.instagram)
         self.put_calls = []
         self.check = media.setup_problem         # git ls-remote is not run in a test
@@ -164,7 +166,12 @@ class Social(Base):
         if path == "C1":
             return net.Response(200, b'{"status_code": "FINISHED"}')
         if path == "77/media_publish":
+            if self.publish_500:
+                self.publish_500 -= 1
+                return net.Response(500, b'{"error": {"message": "An unknown error occurred", "code": 1}}')
             return net.Response(200, b'{"id": "M1"}')
+        if call["method"] == "GET" and path == "77/media":
+            return net.Response(200, json.dumps({"data": self.newest_posts}).encode())
         if path == "M1":
             return net.Response(200, b'{"permalink": "https://www.instagram.com/p/abc/"}')
         return net.Response(404, b'{"error": {"message": "unknown"}}')
@@ -324,6 +331,56 @@ class Posting(Social):
         done = buttons.finish(self.s, self.conn, self.home, r.job)
         self.assertIn("Posted draft #1. https://www.instagram.com/p/abc/", done.send[0].text)
         self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [], "never twice")
+
+    def test_a_500_from_instagram_is_tried_again_10_and_25_minutes_later(self):
+        """1.16.2, his yes of 14 Dec 2026: #113-#115 were lost to Instagram's HTTP 500 between 10:00 and 10:30."""
+        self.made()
+        self.publish_500 = 2
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [], "first 500: no message")
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["state"], d["scheduled_at"]), ("scheduled", SLOT + 60 + 600), "10 minutes later")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 300), [], "not before")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 660), [], "second 500: quiet")
+        self.assertEqual(drafts.get(self.conn, 1)["scheduled_at"], SLOT + 660 + 900, "then 15 minutes more")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 1560), [])
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["state"], d["post_ref"]), ("posted", "https://www.instagram.com/p/abc/"))
+        self.assertEqual(drafts.retries(self.conn), {}, "forgotten once posted")
+        self.assertEqual([g[1] for g in self.graph if g[0] == "GET" and g[1] == "77/media"], ["77/media", "77/media"],
+                         "each retry first looks whether the earlier try went up after all")
+
+    def test_after_three_500s_he_hears_once(self):
+        self.made()
+        self.publish_500 = 3
+        drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60)
+        drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 660)
+        out = drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 1560)
+        self.assertEqual(len(out), 1)
+        self.assertIn("HTTP 500", out[0])
+        self.assertIn("(tried 3 times in 25 minutes)", out[0])
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "failed")
+        self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 3000), [], "not again")
+
+    def test_a_retry_never_posts_twice_when_the_first_try_went_up(self):
+        d = self.made()
+        self.publish_500 = 1
+        drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60)
+        self.newest_posts = [{"id": "M9", "caption": drafts.get(self.conn, 1)["text"],
+                              "permalink": "https://www.instagram.com/p/went-up/"}]
+        drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 660)
+        d = drafts.get(self.conn, 1)
+        self.assertEqual((d["state"], d["post_ref"]), ("posted", "https://www.instagram.com/p/went-up/"))
+        self.assertEqual(len([g for g in self.graph if g[1] == "77/media_publish"]), 1, "published once only")
+
+    def test_a_refusal_on_our_side_is_not_tried_again(self):
+        self.made()
+        self.refuse_post = True
+        out = drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60)
+        self.assertEqual(len(out), 1, "a permission problem: told at once")
+        self.assertEqual(drafts.get(self.conn, 1)["state"], "failed")
+        self.assertFalse(drafts.passing("Instagram said HTTP 403: no permission"))
+        self.assertTrue(drafts.passing("Instagram said HTTP 500: An unknown error occurred"))
+        self.assertTrue(drafts.passing("TimeoutError: The read operation timed out"))
 
     def on_the_channel(self):
         self.s.data["publish"] = {"telegram_channel": "@riyafood", "telegram_channel_name": "Riya Food"}

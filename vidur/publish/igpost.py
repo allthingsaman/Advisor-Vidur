@@ -1640,6 +1640,14 @@ def publish(settings, conn, home, d: dict) -> dict:
         except media.MediaError as e:
             raise drafts.DraftError(f"The picture could not be put online: {e}") from None
     try:
+        if str(d["id"]) in drafts.retries(conn):           # a retry (1.16.2): did the earlier try go up after all?
+            got = already_up(settings, conn, home, slug, d["text"])
+            if got:
+                if p:
+                    conn.execute("UPDATE ig_posts SET media_id = ?, permalink = ?, posted_at = ? WHERE draft_id = ?",
+                                 (got["id"], got["link"], int(time.time()), d["id"]))
+                    conn.commit()
+                return got
         if len(deck) >= 2:                                 # a carousel (1.11.0): its slides, already online
             got = instagram.publish_carousel(settings, conn, home, slug, deck, d["text"])
         else:
@@ -1651,6 +1659,27 @@ def publish(settings, conn, home, d: dict) -> dict:
                      (got["id"], got["link"], int(time.time()), d["id"]))
         conn.commit()
     return got
+
+
+def _same(a: str, b: str) -> bool:
+    words = lambda t: " ".join(re.findall(r"\w+", str(t or "").lower()))[:120]
+    return bool(words(a)) and words(a) == words(b)
+
+
+def already_up(settings, conn, home, slug: str, caption: str) -> dict | None:
+    """The account's newest post with this caption ({"id", "link"}), when a try that failed went up after all (a 500
+    from Instagram can come after the post was made). Looks at the 5 newest posts; None when none matches or the list
+    can't be read."""
+    from .. import instagram
+    try:
+        uid, token = instagram._publisher(conn, home, slug, caption)
+        got = instagram._get(f"{uid}/media", token, settings, fields="id,caption,permalink", limit=5)
+    except (instagram.InstagramError, net.NetError):
+        return None
+    for m in got.get("data") or []:
+        if _same(m.get("caption"), caption):
+            return {"id": str(m.get("id")), "link": m.get("permalink") or ""}
+    return None
 
 
 def channel_link(channel: str, message_id) -> str:

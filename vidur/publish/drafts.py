@@ -23,7 +23,7 @@ import shutil
 import time
 from pathlib import Path
 
-from .. import instagram
+from .. import db, instagram
 from . import telegram
 
 STATES = ("new", "shown", "scheduled", "posted", "skipped", "failed")
@@ -309,6 +309,10 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
                           (now,)).fetchall():
         try:
             line = post(conn, settings, r["id"], send=send, now=now, home=home)
+            tries = retries(conn)
+            if tries.pop(str(r["id"]), None) is not None:
+                db.set_meta(conn, "publish_retries", tries)
+                conn.commit()
             if get(conn, r["id"]).get("card_ref") == "posted":
                 failed = conn.execute("SELECT channel_ref FROM ig_posts WHERE draft_id = ? AND channel_ref LIKE "
                                       "'failed:%'", (r["id"],)).fetchone()
@@ -320,12 +324,42 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
                     out.append(reel.group(0))
                 continue                          # an Instagram post: its preview card now says so, with the link
             out.append(line)
-        except DraftError as e:                   # failed once is enough: it isn't tried again every 5 minutes
+        except DraftError as e:
+            tries = retries(conn)
+            n = int(tries.get(str(r["id"]), 0))
+            if passing(str(e)) and n < len(RETRY_MINUTES):   # Instagram's or the network's side: try again by itself
+                tries[str(r["id"])] = n + 1
+                db.set_meta(conn, "publish_retries", tries)
+                conn.execute("UPDATE drafts SET state = 'scheduled', error = ?, scheduled_at = ? WHERE id = ?",
+                             (str(e)[:300], now + RETRY_MINUTES[n] * 60, r["id"]))
+                conn.commit()
+                continue                          # he hears only if the last try fails too
             conn.execute("UPDATE drafts SET state = 'failed', error = ?, scheduled_at = NULL WHERE id = ? AND "
-                         "state = 'scheduled'", (str(e)[:300], r["id"]))
+                         "state IN ('scheduled', 'failed')", (str(e)[:300], r["id"]))
             conn.commit()
-            out.append(str(e))
+            out.append(str(e) + (f" (tried {n + 1} times in {sum(RETRY_MINUTES[:n])} minutes)" if n else ""))
     return out
+
+
+# 1.16.2 (his yes, 14 Dec 2026, after posts #113-#115 were lost to Instagram's "HTTP 500: An unknown error occurred"
+# between 10:00 and 10:30, while the 12:30 posts went fine): a post that fails on Instagram's or the network's side is
+# tried again 10 minutes later, then 15 minutes after that (25 minutes after its time). A refusal on our side (a
+# permission, a caption too long, a bad picture) is not tried again. Before a retry, igpost.publish checks the account's
+# newest posts, so a try that went up after all is never posted twice.
+RETRY_MINUTES = (10, 15)
+PASSING = re.compile(r"HTTP 5\d\d\b|TimeoutError|timed out|URLError|RemoteDisconnected|ConnectionResetError|"
+                     r"ConnectionRefusedError|IncompleteRead|temporarily unavailable|try again later", re.I)
+
+
+def passing(error: str) -> bool:
+    """A failure on Instagram's or the network's side, likely gone in a few minutes."""
+    return bool(PASSING.search(str(error or "")))
+
+
+def retries(conn) -> dict:
+    """draft id (as text) -> the retries it has had."""
+    got = db.get_meta(conn, "publish_retries") or {}
+    return got if isinstance(got, dict) else {}
 
 
 def attach(conn, draft_id, image: str) -> str:
