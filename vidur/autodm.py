@@ -28,8 +28,13 @@ each full clean hour (an hour with writes and no refusal) up to max_per_hour (12
 Instagram refuses (never below 3). A refusal also pauses every auto-DM with no calls at all for 15, 30, 60, then 120
 minutes as it comes back. A run spreads the hour's writes over the 12 runs of an hour.
 
-How long. 2 days unless set (instagram.autodm_defaults.days), never more than 30 days after it was switched on.
-3 hours before the end he gets a card: [+12 hours] [+1 day] [+2 days] [Let it end]. It runs from Hermes' timed job
+How long (1.16.2, his rule of 14 Dec 2026: "when a reel didn't get any message for like 1 day, then we stop the
+AutoDM automatically. Otherwise the AutoDM should run"). No set number of days: it runs while people comment, and stops
+by itself once 24 hours (instagram.autodm_defaults.quiet_hours) pass with no new comment from anyone else, counted from
+the newest comment or from when it was switched on, whichever is later. It stops only after a read of the comments
+has seen those quiet hours, so a reel that can't be read for a while is never stopped blind. An "until" he wrote in
+vidur.yaml is still a hard end. When it stops he gets one line with [▶ Turn on again]; that button, the old more-time
+buttons and "keep the oracle auto DM on" in the chat all switch an ended one on again. It runs from Hermes' timed job
 "vidur-autodm" every 5 minutes; a run stops after about 4 minutes and the next one carries on.
 """
 from __future__ import annotations
@@ -46,13 +51,12 @@ from .words import cut
 
 DAY = 86400
 WINDOW_DAYS = 7                # Instagram allows a private reply within 7 days of the comment
-MAX_DAYS = 30                  # it never runs longer than this after it was switched on
+QUIET_HOURS = 24               # it stops after this many hours with no new comment (1.16.2, his rule of 14 Dec 2026)
 RUN_SECONDS = 220              # a run stops writing after this long (the job runs every 5 minutes)
 MAX_TRIES = 2                  # a comment whose write failed is tried at most this many times
 PAGES = 20                     # pages of posts or comments read at most (50 a page)
 WAIT_SECONDS = 300             # a reel started from the chat waits this long for his texts, then uses the defaults
-ASK_BEFORE_END = 3 * 3600      # the "keep it going?" card comes this long before the end
-EXTEND_HOURS = (12, 24, 48)
+EXTEND_HOURS = (12, 24, 48)    # the old more-time buttons (before 1.16.2): they now switch an ended one on again
 CAPTION_MAX = 2000
 WEB_PER_RUN = 3                # web searches at most in one run (each takes a second or two)
 LINK_SLOT = autodm_sort.LINK_SLOT
@@ -62,7 +66,8 @@ JOB_DEFAULTS = {"account": "", "post": "", "message": "", "public_reply": "", "p
 TEXT_DEFAULTS = {"message": "Thank you for your comment! 🙌 You can DM me here for more information.",
                  "public_reply": "Thanks for your comment! I've sent you a DM 📩",
                  "thanks": ["Thank you so much! 🙌", "Glad you liked it! ❤️", "Thanks a lot! 🔥"],
-                 "days": 2, "max_per_hour": 120, "ai_calls_per_day": 50, "web_searches_per_day": 200}
+                 "days": 2, "quiet_hours": QUIET_HOURS, "max_per_hour": 120, "ai_calls_per_day": 50,
+                 "web_searches_per_day": 200}
 DM_MORE = " Want anything more? DM me 📩"
 # Instagram's limit (5 Dec 2026: Meta answered "(#4) Application request limit reached" after about 20 DMs in 5 minutes,
 # far below the 750 an hour its pages name). After it, Vidur makes no calls at all for a while, longer each time it
@@ -209,13 +214,6 @@ def switch(conn, name: str, on: bool, now: int, ended: int | None = None) -> dic
     return m
 
 
-def _set_until(conn, name: str, until: int) -> None:
-    every = _switches(conn)
-    every[name] = {**every.get(name, {}), "until": int(until)}
-    db.set_meta(conn, "autodm_switch", every)
-    conn.commit()
-
-
 def parse_until(text, tz) -> int | None:
     """"2026-12-05 09:00" (his timezone) -> a timestamp; "" or a bad value -> None."""
     s = str(text or "").strip()
@@ -230,25 +228,47 @@ def parse_until(text, tz) -> int | None:
     return int(d.timestamp())
 
 
-def ends_at(settings, job: dict, since: int | None, until: int | None = None) -> int | None:
-    """When it stops: the end he moved with a button (until), else the earliest of its days after switch-on and its
-    "until"; never later than 30 days after switch-on."""
-    if since and until:
-        return min(int(until), since + MAX_DAYS * DAY)
+def quiet_hours(settings) -> float:
+    """Hours with no new comment after which an auto-DM stops by itself (24 unless set; 1 to 168)."""
+    try:
+        h = float(defaults(settings).get("quiet_hours") or QUIET_HOURS)
+    except (TypeError, ValueError):
+        h = QUIET_HOURS
+    return min(max(h, 1.0), 168.0)
+
+
+def _seen_all(conn) -> dict:
+    got = db.get_meta(conn, "autodm_seen") or {}
+    return {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
+
+
+def seen(conn, name: str) -> dict:
+    """{"comment": the newest comment from someone else, "read": the last good read of the comments} (timestamps)."""
+    return _seen_all(conn).get(name, {})
+
+
+def _note_seen(conn, name: str, newest: int | None, read_at: int) -> None:
+    every = _seen_all(conn)
+    old = every.get(name) or {}
+    every[name] = {"comment": max(int(old.get("comment") or 0), int(newest or 0)) or None, "read": int(read_at)}
+    db.set_meta(conn, "autodm_seen", every)
+    conn.commit()
+
+
+def ends_at(settings, job: dict, since: int | None, until=None, last_comment: int | None = None) -> int | None:
+    """When it stops, as far as is known now: the hard end he wrote in vidur.yaml ("until"), else the quiet end, 24
+    hours after the newest comment from someone else or after switch-on, whichever is later. (until: an end kept by
+    the more-time buttons before 1.16.2; no longer used.)"""
     ends = [parse_until(job.get("until"), settings.tz)]
     if since:
-        try:
-            days = float(job.get("days") or MAX_DAYS)
-        except (TypeError, ValueError):
-            days = MAX_DAYS
-        ends += [since + int(min(days, MAX_DAYS) * DAY), since + MAX_DAYS * DAY]
+        ends.append(max(int(since), int(last_comment or 0)) + int(quiet_hours(settings) * 3600))
     ends = [e for e in ends if e is not None]
     return min(ends) if ends else None
 
 
 def end_of(settings, conn, name: str, job: dict) -> int | None:
     s = state(conn, name)
-    return ends_at(settings, job, s.get("since"), s.get("until"))
+    return ends_at(settings, job, s.get("since"), None, seen(conn, name).get("comment"))
 
 
 def when(ts: int, tz) -> str:
@@ -601,7 +621,8 @@ def start_card(settings, conn, name: str):
     lines += [f"Default DM: \"{d['message']}\"", f"Default public reply: \"{d['public_reply']}\"", "",
               "Starts in 5 minutes with the default texts unless you choose. Or send me: DM: … and Reply: …"]
     if end:
-        lines.append(f"It runs until {when(end, settings.tz)}; 3 hours before the end I'll ask if you want more time.")
+        lines.append(f"It runs while people comment, and stops by itself after {quiet_hours(settings):g} hours with no "
+                     "new comment.")
     lines.append("Abuse and other people's links get hidden, praise gets a thank-you, and questions get a short AI "
                  "reply from the caption.")
     row = ([("✅ Use suggested", f"vd:as:{name}")] if sug.get("message") or sug.get("public_reply") else [])
@@ -682,31 +703,38 @@ def use_texts(settings, conn, name: str, which: str) -> str:
     return f"'{name}' uses the {'suggested' if which == 'suggested' else 'default'} texts:\n" + _texts_line(job)
 
 
-def extend(settings, conn, name: str, hours: int, now: int | None = None) -> tuple[str, int | None]:
-    """His button: run this many hours past the current end (never past 30 days after it started). (text, new end)."""
+def turn_on(settings, conn, name: str, now: int | None = None) -> tuple[str, bool]:
+    """His ▶ Turn on again, the old more-time buttons and "keep the oracle auto DM on" in the chat (1.16.2): one that
+    ended or was stopped is switched on again (the comments it missed, up to 7 days old, are answered on the next
+    runs); one that is on stays on. (text, switched on now)."""
     now = int(now if now is not None else time.time())
     job = jobs(settings, conn).get(name)
-    s = state(conn, name)
-    if job is None or not s.get("on"):
-        return f"'{name}' is off. To run it again, send me the reel's link.", None
-    end = end_of(settings, conn, name, job) or now
-    new = min(max(end, now) + int(hours) * 3600, int(s["since"]) + MAX_DAYS * DAY)
-    if new <= end:
-        return f"'{name}' can't run longer: {MAX_DAYS} days after it started is the most.", None
-    _set_until(conn, name, new)
-    return f"'{name}' now runs until {when(new, settings.tz)}.", new
+    if job is None:
+        return f"No auto-DM called '{name}' now. See /autodm", False
+    rule = f"it stops by itself after {quiet_hours(settings):g} hours with no new comment"
+    if state(conn, name).get("on"):
+        return f"'{name}' is on: {rule}.", False
+    missing = problems(job, name)
+    if missing:
+        return f"'{name}' can't start again yet: " + "; ".join(missing), False
+    _forget_asked(conn, name)
+    switch(conn, name, True, now)
+    return (f"'{name}' is on again. It answers the comments it missed (up to 7 days old) within the next runs, and "
+            f"{rule}."), True
 
 
-def extend_chat(settings, conn, word, hours, now: int | None = None) -> str:
-    """His ask in the chat, like "keep the oracle auto DM one more day" (1.9.0, his word, 6 Dec 2026: he had tapped
-    Let it end by mistake, asked in the chat, and Vidur had no way to do it). Like the +1 day button: more hours past
-    the end (1 to 30 days' worth, never past 30 days after it started). One that is off (it ended, or was stopped) is
-    switched on again for that long, if nothing is missing. An empty or unknown name only asks which one."""
-    now = int(now if now is not None else time.time())
-    try:
-        hours = max(1, min(int(float(hours or 24)), MAX_DAYS * 24))
-    except (TypeError, ValueError):
-        hours = 24
+def extend(settings, conn, name: str, hours: int = 0, now: int | None = None) -> tuple[str, int | None]:
+    """The old more-time buttons (before 1.16.2): there is no set end now, so they switch an ended one on again.
+    (text, its end as far as is known now, or None when nothing changed)."""
+    text, on = turn_on(settings, conn, name, now)
+    job = jobs(settings, conn).get(name)
+    return text, (end_of(settings, conn, name, job) if on and job else None)
+
+
+def extend_chat(settings, conn, word, hours=None, now: int | None = None) -> str:
+    """His ask in the chat, like "keep the oracle auto DM one more day" or "turn the oracle auto DM on again" (1.9.0;
+    since 1.16.2 there is no set end, so it switches one that ended or was stopped on again, and a running one stays
+    on). An empty or unknown name only asks which one."""
     every = jobs(settings, conn)
     name = find(settings, word, conn)
     if name is None:
@@ -715,14 +743,7 @@ def extend_chat(settings, conn, word, hours, now: int | None = None) -> str:
         words = [w for w in re.split(r"[\s'\"/]+", str(word or "").lower()) if w and w not in NOISE]
         return (f"Which one? Yours: {names_line(settings, conn)}." if not words
                 else unknown(settings, conn, " ".join(words)))
-    if state(conn, name).get("on"):
-        return extend(settings, conn, name, hours, now)[0]
-    missing = problems(every[name], name)
-    if missing:
-        return f"'{name}' can't start again yet: " + "; ".join(missing)
-    switch(conn, name, True, now)
-    _set_until(conn, name, now + hours * 3600)
-    return f"'{name}' is on again and runs until {when(now + hours * 3600, settings.tz)}."
+    return turn_on(settings, conn, name, now)[0]
 
 
 # --- the run ---------------------------------------------------------------------------------------------------
@@ -767,10 +788,16 @@ def run(settings, conn, home, now: int | None = None, sleep=time.sleep, clock=ti
         s = state(conn, name)
         if not s.get("on"):
             continue
-        end = ends_at(settings, job, s.get("since"), s.get("until"))
-        if end is not None and now >= end:
-            switch(conn, name, False, now, ended=end)
+        hard = parse_until(job.get("until"), settings.tz)
+        if hard is not None and now >= hard:              # the end he wrote in vidur.yaml
+            switch(conn, name, False, now, ended=hard)
             out["jobs"][name] = _blank("ended")
+            continue
+        look = seen(conn, name)
+        quiet = ends_at(settings, {}, s.get("since"), None, look.get("comment"))
+        if quiet is not None and now >= quiet and int(look.get("read") or 0) >= quiet:   # a read saw the quiet hours
+            switch(conn, name, False, now, ended=quiet)
+            out["jobs"][name] = _blank("quiet")
             continue
         started = None
         if job.get("texts") == "waiting":                # his texts: no calls at all until he chooses or 5 minutes pass
@@ -906,6 +933,10 @@ def _run(settings, conn, home, now, sleep, clock, start, name: str, job: dict, p
         slug, info, token = account(settings, conn, home, job, name)
         mid, caption = media(settings, conn, token, job, name, info["user_id"])
         all_comments = comments(settings, mid, token)
+        mine = {str(info.get("user_id") or ""), (info.get("username") or "").lower()} - {""}
+        _note_seen(conn, name, max((int(c["at"]) for c in all_comments if c.get("at")
+                                    and c["user_id"] not in mine and (c["username"] or "").lower() not in mine),
+                                   default=None), now)
     except Stop as e:
         got["stopped"] = {"kind": e.kind, "text": "Reading the post's comments: " + _explain(e, word), "wait": e.wait}
         return got
@@ -1158,22 +1189,11 @@ def _forget_asked(conn, name: str) -> None:
         conn.commit()
 
 
-def extend_card(settings, conn, name: str, end: int, now: int):
-    from . import buttons
-    n = counts(conn, name=name)
-    hours = max(1, round((end - now) / 3600))
-    text = (f"Vidur · Instagram auto-DM '{name}' ends {when(end, settings.tz)} (in about {hours} "
-            f"hour{'s' if hours != 1 else ''}). So far: {n['sent']} DMs, {n['public']} public replies, "
-            f"{n['hidden']} hidden. Keep it going?")
-    return buttons.Card(text, [[("+12 hours", f"vd:ae:{name}:12"), ("+1 day", f"vd:ae:{name}:24"),
-                                ("+2 days", f"vd:ae:{name}:48"), ("Let it end", f"vd:al:{name}")]])
-
-
 def notices(settings, conn, got: dict, now: int | None = None) -> list:
     """The messages a run leaves for him (buttons.Card each; the job delivers them): the default texts just started,
-    one "keep it going?" card per end time 3 hours before it, and one line when one ended."""
+    and one line when one stopped by itself, with ▶ Turn on again. (The "keep it going?" card before the end is gone
+    since 1.16.2: an auto-DM now runs while people comment.)"""
     from . import buttons
-    now = int(now if now is not None else time.time())
     out = []
     every = jobs(settings, conn)
     for name, r in (got.get("jobs") or {}).items():
@@ -1182,24 +1202,13 @@ def notices(settings, conn, got: dict, now: int | None = None) -> list:
             out.append(buttons.Card(
                 f"Vidur · Instagram auto-DM: Started '{name}' with the default texts (no choice came in 5 minutes).\n"
                 + _texts_line(job) + f"\nChange them: send me DM: … and Reply: … · stop it: /autodm {name} off"))
-        if r.get("note") == "ended":
+        if r.get("note") in ("ended", "quiet"):
             n = counts(conn, name=name)
-            out.append(buttons.Card(f"Vidur · Instagram auto-DM '{name}' ended: {n['sent']} DMs, {n['public']} public "
-                                    f"replies, {n['hidden']} hidden. To run it again, send me the reel's link."))
-    asked = db.get_meta(conn, "autodm_extend_asked") or {}
-    asked = asked if isinstance(asked, dict) else {}
-    changed = False
-    for name, job in every.items():
-        if not state(conn, name).get("on"):
-            continue
-        end = end_of(settings, conn, name, job)
-        if end and 0 < end - now <= ASK_BEFORE_END and asked.get(name) != end:
-            asked[name] = end
-            changed = True
-            out.append(extend_card(settings, conn, name, end, now))
-    if changed:
-        db.set_meta(conn, "autodm_extend_asked", asked)
-        conn.commit()
+            why = (f"no new comment for {quiet_hours(settings):g} hours" if r["note"] == "quiet"
+                   else "the end time in vidur.yaml came")
+            out.append(buttons.Card(f"Vidur · Instagram auto-DM '{name}' stopped: {why}. So far: {n['sent']} DMs, "
+                                    f"{n['public']} public replies, {n['hidden']} hidden.",
+                                    [[("▶ Turn on again", f"vd:ar:{name}"), (f"Details {name}", f"vd:ai:{name}")]]))
     return out
 
 
@@ -1207,7 +1216,8 @@ def notices(settings, conn, got: dict, now: int | None = None) -> list:
 
 def tap(settings, conn, what: str, name: str, extra: str = "", now: int | None = None):
     """One of his taps on an auto-DM card (buttons.tap sends these here; only the owner's taps count):
-    as / ad use the suggested / default texts, ao stop, ae extend by `extra` hours, al let it end, ai details."""
+    as / ad use the suggested / default texts, ao stop, ar turn on again (and ae, the old more-time buttons), al the
+    old Let it end, ai details."""
     from . import buttons
     now = int(now if now is not None else time.time())
     every = jobs(settings, conn)
@@ -1229,22 +1239,16 @@ def tap(settings, conn, what: str, name: str, extra: str = "", now: int | None =
         stop(settings, conn, name, now)
         return buttons.Reply(f"'{name}' stopped: no more DMs or replies go out." if was else f"'{name}' was already off.",
                              row=[(f"⏹ '{name}' stopped", buttons.OK), (f"Details {name}", f"vd:ai:{name}")])
-    if what == "ae":
-        hours = int(extra) if extra.isdigit() and int(extra) in EXTEND_HOURS else 0
-        if not hours:
-            return buttons.Reply("This button is old. Use /autodm instead.", alert=True)
-        text, new = extend(settings, conn, name, hours, now)
-        if new is None:
+    if what in ("ar", "ae"):      # ▶ Turn on again (1.16.2), and the old +12 hours / +1 day / +2 days buttons
+        text, on = turn_on(settings, conn, name, now)
+        if not on:
             return buttons.Reply(text[:200], alert=True)
-        return buttons.Reply(text, row=[(f"✅ Runs until {when(new, settings.tz)}", buttons.OK)])
-    if what == "al":
-        end = end_of(settings, conn, name, job)
-        on = bool(end and state(conn, name).get("on"))
-        said = f"ends {when(end, settings.tz)}" if on else "is off"
-        # 1.9.0: the more-time buttons stay, so a tap on Let it end by mistake can be taken back (6 Dec 2026)
-        more = [("+12 hours", f"vd:ae:{name}:12"), ("+1 day", f"vd:ae:{name}:24"),
-                ("+2 days", f"vd:ae:{name}:48")] if on else []
-        return buttons.Reply(f"OK, '{name}' {said}.", row=more + [(f"OK, it {said}", buttons.OK)])
+        return buttons.Reply(text, row=[(f"✅ '{name}' is on", buttons.OK), (f"Details {name}", f"vd:ai:{name}")])
+    if what == "al":              # the old Let it end button: it stops by itself now
+        on = bool(state(conn, name).get("on"))
+        said = (f"stops by itself after {quiet_hours(settings):g} hours with no new comment" if on else "is off")
+        more = [] if on else [("▶ Turn on again", f"vd:ar:{name}")]
+        return buttons.Reply(f"OK, '{name}' {said}.", row=more + [("OK", buttons.OK)])
     if what == "ai":
         return buttons.Reply(send=[status_card(settings, conn, name, now)])
     return buttons.Reply("This button is old. Use /autodm instead.", alert=True)
@@ -1294,13 +1298,21 @@ def _last_ai(conn, name: str, since: int = 0) -> list[str]:
     return [f"- @{r['username'] or '?'}: \"{cut(r['text'], 80)}\" → \"{cut(r['reply_text'], 200)}\"" for r in rows]
 
 
-def _end_text(settings, job: dict, s: dict, now: int) -> str:
+def _end_text(settings, job: dict, s: dict, now: int, conn=None, name: str = "") -> str:
     if not s.get("on"):
         return f"ended {when(s['ended'], settings.tz)}, now off" if s.get("ended") else "off"
-    end = ends_at(settings, job, s.get("since"), s.get("until"))
-    if end is not None and now >= end:
-        return f"ended {when(end, settings.tz)}"
-    return f"on until {when(end, settings.tz)}" if end else "on"
+    hard = parse_until(job.get("until"), settings.tz)
+    look = seen(conn, name) if conn is not None else {}
+    quiet = ends_at(settings, {}, s.get("since"), None, look.get("comment"))
+    text = f"on while people comment: it stops after {quiet_hours(settings):g} hours with no new comment"
+    if look.get("comment"):
+        text += f" (newest comment {when(int(look['comment']), settings.tz)}"
+        text += f", so not before {when(quiet, settings.tz)})" if quiet else ")"
+    elif quiet:
+        text += f" (not before {when(quiet, settings.tz)})"
+    if hard:
+        text += f"; ends {when(hard, settings.tz)} at the latest (vidur.yaml)"
+    return text
 
 
 def _switch_line(name: str) -> str:
@@ -1330,7 +1342,7 @@ def status(settings, conn, name: str, now: int | None = None) -> str:
         same = kept.get("post") == str(job.get("post") or "").strip()
         link = kept.get("permalink") if same else None
         out.append(f"Post: {link or job.get('post')} (account: {job.get('account')})")
-        out.append(f"State: {_end_text(settings, job, s, now)}")
+        out.append(f"State: {_end_text(settings, job, s, now, conn, name)}")
         key = job.get("keyword") or autodm_sort.keyword(job.get("caption") or (kept.get("caption") if same else "")
                                                         or "")
         out.append("Keyword: " + (f"\"{key}\"" if key else "none in the caption") + f", plus {KEYWORD_NOTE}")
@@ -1468,7 +1480,7 @@ def brief_line(settings, conn, now: int) -> str | None:
         s = state(conn, name)
         line = (f"Instagram auto-DM '{name}': {n['sent']} DMs, {n['public']} public replies ({n['ai']} by the AI, "
                 f"{n['thanks']} thank-yous), {n['hidden']} hidden, {_waiting(conn, name)} waiting, {n['failed']} failed "
-                f"({_end_text(settings, job, s, now)}).")
+                f"({_end_text(settings, job, s, now, conn, name)}).")
         if s.get("on"):
             line += f" Writes allowed an hour now: {hour_budget(job, conn, now)}."
             until = paused_until(conn, now)
