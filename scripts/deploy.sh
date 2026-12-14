@@ -90,6 +90,10 @@ if [ -s "$SOUL" ] && ! ssh "$HOST" 'cat .hermes/SOUL.md' | cmp -s - "$SOUL"; the
   fi
 fi
 
+# Hermes' Tool Search stays off (1.16.2): with it on, the chat said "I don't have that tool" instead of searching for
+# Vidur's tools. Checked every time, so an update of Hermes can't turn it back on unseen.
+"$REPO/scripts/hermes-tools.sh" | sed 's/^/   /'
+
 echo "3. Check on the server"
 ssh "$HOST" '/usr/bin/python3 -c "
 import os, sys
