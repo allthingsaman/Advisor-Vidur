@@ -119,6 +119,7 @@ def due(settings, conn, now: int) -> list[tuple[str, int]]:
     out = []
     for slug in memes.accounts(settings):
         for at in igpost.slots(settings, {"times": [time_of(settings, slug)]}, today)[:per_day(settings)]:
+            at = memes.moved_later(conn, "experiments_later", slug, at)    # a busy retry's later time (15 Dec 2026)
             if not at - lead <= now < at - 10 * 60:
                 continue
             if conn.execute("SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone():
@@ -127,6 +128,15 @@ def due(settings, conn, now: int) -> list[tuple[str, int]]:
                 continue
             out.append((slug, at))
     return out
+
+
+def give_up(conn, slug: str, at: int, now: int) -> None:
+    """No more tries for this slot today (the models were busy after the half-hour retry, or the free limits are used
+    up): the next `tried` counts it as the last."""
+    seen = db.get_meta(conn, "experiments_tried") or {}
+    seen[f"{slug}@{at}"] = TRIES - 1
+    db.set_meta(conn, "experiments_tried", {k: v for k, v in seen.items() if int(k.split("@")[1]) > now - 86400})
+    conn.commit()
 
 
 def tried(conn, slug: str, at: int, now: int) -> int:

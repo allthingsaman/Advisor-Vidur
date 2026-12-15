@@ -62,7 +62,12 @@ DEFAULTS = {
         # Memes (1.16.0, his yes, 9 Dec 2026 night): the best free models measured on his own keys. Gemini 4 Hydrogen
         # writes (6.3 of 10 in a blind review; the Groq writer 1.9), Gemini 3.5 Flash judges (98% on clear pairs).
         # "spare" names the role that answers when this one can't (Hydrogen is often overloaded).
-        "meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_spare"},
+        # The writer's backup since 15 Dec 2026 (his yes): Gemini 3.8 Flash, the only other free model whose memes
+        # passed our checks in the laptop bake-off (ALL THINGS 15 of 21, Gaming 12 of 12; a blind review 5.4 of 10 to
+        # Hydrogen's 6.1). Each Gemini model has its own free limit, and their busy spells came at different times.
+        # Nemotron (meme_spare) wrote no meme in our format and stays only as the truth check's last, non-Google line.
+        "meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_backup"},
+        "meme_backup": {"service": "gemini", "model": "gemini-3.8-flash"},
         "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": "meme_writer"},
         "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
         "max_tokens_per_call": 6000,
@@ -206,7 +211,7 @@ DEFAULTS = {
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
-AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_judge", "meme_spare")
+AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_backup", "meme_judge", "meme_spare")
 NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
 LEANS = ("shorts", "long")

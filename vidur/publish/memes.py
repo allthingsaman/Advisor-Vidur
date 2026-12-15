@@ -47,6 +47,7 @@ STAGGER = 30 * 60                  # each next account's memes come this much la
 HOT_FROM_HOUR, HOT_TO_HOUR = 9, 23
 HOT_LEAD = 150 * 60                # a hot moment brings the next meme forward only when it is this far away
 GAP = 50 * 60                      # never this close to another post on the same account
+LATER = 30 * 60                    # a meme whose AI models were busy gets one more try this much later (15 Dec 2026)
 INLINE_SOURCE = re.compile(r"\s*\((?:sources?|via|credit)\s*:[^)]*\)", re.I)
 SETUP_MAX, PUNCH_MAX = (16, 110), (9, 64)       # words, characters: the top line, and the bottom line when there is one
 SMALL_NUMBERS = 12                 # numbers up to this (and years) may be the joke's own ("5 minute aur")
@@ -128,13 +129,42 @@ def times_of(settings, slug: str) -> list[str]:
     return out
 
 
+class Busy(igpost.SkipSlot):
+    """No meme: the AI models were busy (overloaded or too slow). The slot gets one more try half an hour later."""
+
+
+class OutOfLimit(igpost.SkipSlot):
+    """No meme: the free AI limits are used up. No more tries for this slot (his word, 15 Dec 2026: "if it's about
+    limit reach, then we can skip")."""
+
+
+def later(conn, meta: str, slug: str, at: int, now: int) -> bool:
+    """Move a slot whose models were busy half an hour later, once (his word, 15 Dec 2026: "if this also not work,
+    then I think we should retry half an hour later"). False when this slot was already moved (its one retry is
+    used). `meta`: memes_later or experiments_later, {"slug@old": new}."""
+    moves = db.get_meta(conn, meta) or {}
+    if any(k.startswith(f"{slug}@") and int(v) == at for k, v in moves.items()):
+        return False
+    new_at = at + LATER
+    moves = {k: v for k, v in moves.items() if int(k.split("@")[1]) > now - 2 * 86400}
+    moves[f"{slug}@{at}"] = new_at
+    db.set_meta(conn, meta, moves)
+    conn.commit()
+    return True
+
+
+def moved_later(conn, meta: str, slug: str, at: int) -> int:
+    """The slot's time after a busy retry moved it (else the slot's own time)."""
+    return int((db.get_meta(conn, meta) or {}).get(f"{slug}@{at}", at))
+
+
 def slots(settings, conn, slug: str, day: dt.date) -> list[int]:
     """The account's meme times that day (the per_day first), with a hot moment's earlier time in place of the slot
-    it moved."""
+    it moved, and a busy retry's later time in place of the slot it moved."""
     per = int(settings.get("instagram.memes.per_day") or 2)
     base = igpost.slots(settings, {"times": times_of(settings, slug)}, day)[:per]
     moved = db.get_meta(conn, "memes_moved") or {}
-    return sorted(int(moved.get(f"{slug}@{at}", at)) for at in base)
+    return sorted(moved_later(conn, "memes_later", slug, int(moved.get(f"{slug}@{at}", at))) for at in base)
 
 
 def _taken(conn, slug: str, at: int, gap: int = GAP) -> bool:
@@ -581,7 +611,11 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
     try:
         options = memewriter.write(settings, pool, name, niche, listing, templates,
                                    memewriter.donors(conn, kind, now), his, extra, today=today_words(settings, now))
-    except memewriter.NoMemes:
+    except memewriter.NoMemes as e:
+        if e.why == "busy":
+            raise Busy("no AI could write memes: the AI models were busy") from None
+        if e.why == "limit":
+            raise OutOfLimit("no AI could write memes: today's free AI limits are used up") from None
         raise igpost.SkipSlot("no AI could write memes") from None
     conn.commit()
     facts, names = _facts(mat), _real_names(conn, mat)
@@ -1449,7 +1483,10 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
         try:
             did = make(settings, conn, home, pool, slug, at, now, put=put, hot_key=hot.get(key))
         except igpost.SkipSlot as e:
-            tried[key] = int(tried.get(key, 0)) + 1
+            if isinstance(e, Busy) and later(conn, "memes_later", slug, at, now):
+                continue               # the models were busy: one more try half an hour later (15 Dec 2026)
+            done = isinstance(e, (Busy, OutOfLimit))      # the retry was used, or the limits: no more tries
+            tried[key] = 3 if done else int(tried.get(key, 0)) + 1
             db.set_meta(conn, "memes_tried", {k: v for k, v in tried.items() if int(k.split("@")[1]) > now - 86400})
             conn.commit()
             if tried[key] >= 3:
@@ -1464,6 +1501,10 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
             did = experiments.make(settings, conn, home, pool, slug, at, now, put=put)
         except Exception as e:         # noqa: BLE001 - a SkipSlot, or anything else: the reels still run
             why = str(e) if isinstance(e, igpost.SkipSlot) else f"{type(e).__name__}: {e}"
+            if isinstance(e, Busy) and later(conn, "experiments_later", slug, at, now):
+                continue               # the models were busy: one more try half an hour later (15 Dec 2026)
+            if isinstance(e, (Busy, OutOfLimit)):
+                experiments.give_up(conn, slug, at, now)
             if experiments.tried(conn, slug, at, now) >= experiments.TRIES:
                 out.append(f"Vidur · no experiment on {igpost.account_name(settings, conn, slug)} today: {why}."[:400])
             continue

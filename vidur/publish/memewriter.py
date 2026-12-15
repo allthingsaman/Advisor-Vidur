@@ -138,7 +138,25 @@ JUDGE_SYSTEM = (
 
 
 class NoMemes(Exception):
-    """No AI wrote any meme."""
+    """No AI wrote any meme. `why` (15 Dec 2026, his word: "if this also not work, then I think we should retry half an
+    hour later, but if it's about limit reach, then we can skip that day"): "busy" when a model was overloaded or too
+    slow (a try half an hour later may work), "limit" when only the free limits stopped it, else ""."""
+
+    def __init__(self, msg: str = "no AI wrote memes", said: str = ""):
+        super().__init__(msg)
+        self.why = why_failed(said)
+
+
+BUSY = re.compile(r"HTTP 5\d\d|time[d ]?out|high demand|overloaded|URLError|connection", re.I)
+
+
+def why_failed(said: str) -> str:
+    """What the models' failures say: "busy" (overloaded or slow: worth a later try) wins over "limit" (a free limit:
+    no try helps until it resets), since a busy model with free calls left may answer later."""
+    said = str(said or "")
+    if BUSY.search(said):
+        return "busy"
+    return "limit" if re.search(r"\blimit\b", said, re.I) else ""
 
 
 # --- what the writer sees ---------------------------------------------------------------------------------------
@@ -249,11 +267,15 @@ def _json(text: str):
         return None
 
 
-def _ask(settings, pool, role: str, system: str, prompt: str, temperature: float, max_out: int, backup: bool = True):
+def _ask(settings, pool, role: str, system: str, prompt: str, temperature: float, max_out: int, backup: bool = True,
+         errors: list | None = None):
+    """`errors`: a list that gets what the models said when none answered."""
     try:
         reply = ai.ask(prompt, settings=settings, pool=pool, role=role, system=system, want_json=True,
                        max_out=max_out, temperature=temperature, cap=CAP, backup=backup)
-    except ai.AIError:
+    except ai.AIError as e:
+        if errors is not None:
+            errors.append(str(e))
         return None, None
     return _json(reply.text), reply
 
@@ -269,16 +291,16 @@ def write(settings, pool, page: str, niche: str, listing: str, templates: str, d
             if today else "")
     system = WRITE_SYSTEM.format(page=page, niche=niche, donors=donors_text, his=his or "(none yet)",
                                  templates=templates or "(none: use stills)", extra=extra, k=k)
-    out = []
+    out, errors = [], []
     for c in range(calls):
         got, reply = _ask(settings, pool, "meme_writer", system,
                           f"{when}MATERIAL:\n{listing}\n\n(Batch {c + 1}: start from different items than an earlier "
-                          f"batch would.)", 1.0, WRITE_OUT)
+                          f"batch would.)", 1.0, WRITE_OUT, errors=errors)
         for o in (got or {}).get("memes") or []:
             if isinstance(o, dict) and str(o.get("top") or o.get("dialogue") or "").strip():
                 out.append({**o, "by": f"{reply.service} {reply.model}"})
     if not out:
-        raise NoMemes("no AI wrote memes")
+        raise NoMemes("no AI wrote memes", " | ".join(errors))
     return out
 
 

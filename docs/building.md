@@ -1393,8 +1393,9 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
 
 - **Meme engine v2** (`vidur/publish/memewriter.py`, called by `memes.think`): one strong writer writes many memes,
   code checks them, a judge compares them two at a time.
-  1. `write`: 2 calls to `ai.meme_writer` (Gemini `gemini-4-hydrogen`, spare `ai.meme_spare`, NVIDIA
-     `nemotron-3-ultra`), 12 memes each, from the day's material (moments first: at least half on what India talks
+  1. `write`: 2 calls to `ai.meme_writer` (Gemini `gemini-4-hydrogen`, spare `ai.meme_backup`, Gemini
+     `gemini-3.8-flash` since 15 Dec 2026; until then NVIDIA's `nemotron-3-ultra`, which wrote no meme in our format),
+     12 memes each, from the day's material (moments first: at least half on what India talks
      about now), the 110 best-known templates in India with a kept picture (`templates_for`), up to 8 real memes that
      beat their page's usual 8 times or more in the last month (`donors`, the shape only) and his own ratings with his
      reasons (`memes.his_ratings`, the "Aman's ratings" sections of `cards/meme-examples.md`).
@@ -1517,7 +1518,8 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
   out every time on the laptop trial). Two timeouts in a row hand the call to the spare model. When every key of a
   service rests for under 75 seconds (a per-minute limit), the call waits once for the first instead of going to
   the spare (`KeyPool.soonest`, `ai.SHORT_REST`).
-- **The AI roles** are `settings.AI_ROLES` (writer, checker, backup, advisor, meme_writer, meme_judge, meme_spare);
+- **The AI roles** are `settings.AI_ROLES` (writer, checker, backup, advisor, meme_writer, meme_backup, meme_judge,
+  meme_spare);
   each may name its `spare`, another role.
 - **Music on every Reel** (`vidur/publish/music.py`, `reels.py`, `reel.py`, `instagram.audio`; his words: "by default
   choose any music to put on according to the vibe, and if I like your taste I will just post it, and if I don't …
@@ -1972,3 +1974,27 @@ LinkedIn's terms are strict about apps, so the public docs will say plainly: con
 5. Send to the server; a live check.
 6. **You try it on Telegram** and give notes.
 7. Fixes; then the docs, `HANDOVER.md` and the memory note are updated, and the work is committed locally.
+
+### 3.26 Version 1.18.1 (15 Dec 2026): a backup meme writer that works, and a half-hour retry
+
+His words, 15 Dec 2026: "set it as a backup meme writer and deploy it to the server … if this also not work, then I
+think we should retry half an hour later, but if it's about limit reach, then we can skip that day."
+
+- **The backup writer** (`ai.meme_backup`, `settings.py`): Gemini `gemini-3.8-flash` answers when Hydrogen can't
+  (`ai.meme_writer.spare`). The laptop bake-off of 15 Dec (same material, same judge, Gemini 3.5 Flash):
+  Hydrogen 20 of 24 memes passed the code checks on ALL THINGS, 3.8 Flash 15 of 21 and 12 of 12 on Gaming Things;
+  Gemini 3.5 Flash passed none (no picture chosen), Kimi K3.1 Pro and MiniMax M3.1 Flash wrote nothing, Nemotron
+  wrote none in our format (earlier trial). A fresh blind review: Hydrogen 6.1 of 10, 3.8 Flash 5.4, four postable
+  each. Each Gemini model has its own free limit (20 calls a key a day), so the backup has its own. The night's
+  lessons and the experiments' designs (both on `meme_writer`) fall to it too. `ai.meme_spare` (Nemotron) stays the
+  truth check's last, non-Google line (`memewriter.CHECKERS`).
+- **Busy or out of limit** (`memewriter.why_failed`, `NoMemes.why`): when no model wrote a meme, what they said
+  decides. An overload (HTTP 5xx, "high demand") or a time-out is `busy`; only free limits is `limit`; busy wins
+  when both appear (the busy model may still have calls left).
+  - `memes.Busy`: the slot moves half an hour later (`memes.LATER`, meta `memes_later` / `experiments_later`,
+    read by `memes.slots` and `experiments.due`), once. Busy again: the slot is given up and he gets the usual
+    "no meme on … at …" line with the reason. The move does not look at the 50-minute gap to a news post.
+  - `memes.OutOfLimit`: that meme is skipped at once (no retry) and he gets the line. Later slots that day still try
+    (Gemini's day resets at 13:30 IST, and a resting key is passed over without a call).
+  - The same for the day's experiment (`experiments.give_up`).
+
