@@ -259,3 +259,14 @@ class IGReplies(Base):
         self.assertTrue(any("instagram_replies.on" in p for p in bad))
         self.assertTrue(any("instagram_replies.post_days" in p for p in bad))
         self.assertTrue(any("instagram_replies.delay_minutes" in p for p in bad))
+
+    def test_the_instagram_checks_refuse_what_sounds_made(self):
+        """The 15 Dec 2026 laptop trial: stock openings, long dashes, promises of news, an invented guide or bio, and
+        a swear word quoted from a meme."""
+        ok, _ = igreplies.ig_check("Ye Berserk hai — Black Swordsman arc", "caption")
+        self.assertEqual(ok, "Ye Berserk hai, Black Swordsman arc")
+        for bad in ("Totally agree, Darcy brings smarts", "Haha, love the enthusiasm!", "Hang in there, keep trying",
+                    "Price aate hi hum batayenge!", "Exact details guide mein check kar sakte ho",
+                    "Check the link in my bio"):
+            self.assertIsNone(igreplies.ig_check(bad, "The reel's caption: \"Oracle free server\"")[0], bad)
+        self.assertEqual(igreplies.ig_check("Haan, guide caption mein hai", "Comment GUIDE for the guide")[1], "")

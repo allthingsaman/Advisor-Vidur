@@ -199,7 +199,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | **The business review** (`scripts/server/vidur_review.py`) | Hermes timed job `vidur-review`, Sunday 10:00 AM (made 3 Dec 2026 with `--no-wrap-response`; first run Sun 6 Dec) | The week that ended, Sunday to Saturday: goals, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, the one decision. Laid out by code; the decision line is the free AI's, dropped when it carries a number the review doesn't have |
 | **Timed posts** (`scripts/server/vidur_publish.py`) | Hermes timed job `vidur-publish`, every 5 minutes (from 4 Dec 2026) | Posts each draft you timed with `/post N 5pm` when its time comes, checked once more against the text you saw. Sends a message only when it posted something or a post failed; a failed one is not tried again |
 | **Vidur's own posts** (`scripts/server/vidur_social.py`) | Hermes timed job `vidur-social`, every 5 minutes, 8 AM to 10 PM (made 5 Dec 2026 with `--no-wrap-response`) | An hour before each Instagram posting time, the post and its preview card (with Skip); at 7 PM the day's LinkedIn draft card. Prints only when a slot gets no post, there is no LinkedIn draft, or the setup misses something (once a day) (section 3.6) |
-| **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
+| **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Then (1.19.0) the replies to comments on his whole Instagram accounts, only with what the auto-DMs leave (section 3.27). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
 | **The health card** (`scripts/server/vidur_health.py`) | Hermes timed job `vidur-health`, 6:30 AM (1.7.0, made with `--no-wrap-response`) | Checks the timed jobs, Hermes' cron doctor and incidents, the AI keys, YouTube and Meta limits, the sign-ins, the disk and memory, the scouts and Hermes' version. Sends a card only when something is wrong (section 3.9) |
 | **Comment replies** (`scripts/server/vidur_ytreplies.py`) | Hermes timed job `vidur-ytreplies`, every 10 minutes, day and night (1.8.0, made with `--no-wrap-response`) | Reads each channel's new comments every 30 minutes, posts the replies that are due, reads back the ones posted, and makes the memory of new uploads. Prints only the first-start line per channel, a channel paused or a missing permission (section 3.10) |
 | **The 72-hour check** (`scripts/server/vidur_videocheck.py`) | Hermes timed job `vidur-videocheck`, 12:20 PM (1.7.0, made with `--no-wrap-response`) | Up to 3 of his new videos that are 3 to 7 days old: a card each with the diagnosis and one fix. Nothing due, no message (section 3.9) |
@@ -259,6 +259,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM): applied to by e-mail where the ad allows, the rest ready to apply with ✅ Applied / ✖ Skip (section 3.7) |
 | `/applied`, `/applied reply 12` | The jobs you applied to in the last 14 days, how each ended, and your reply rate per source; job 12 replied (1.7.0) |
 | `/ytreplies`, `/ytreplies off gaming`, `/ytreplies on gaming` | Vidur's replies to your YouTube comments: each channel's state, the last day, the last replies; one channel's switch (1.8.0, section 3.10) |
+| `/igreplies`, `/igreplies off gaming`, `/igreplies on gaming` | Vidur's replies to your Instagram comments (after the auto-DMs): each account's day, the posts known, the last replies; one account's switch (1.19.0, section 3.27) |
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
@@ -1998,3 +1999,63 @@ think we should retry half an hour later, but if it's about limit reach, then we
     (Gemini's day resets at 13:30 IST, and a resting key is passed over without a call).
   - The same for the day's experiment (`experiments.give_up`).
 
+
+### 3.27 Version 1.19.0 (15 Dec 2026): replies to the comments on his whole Instagram accounts
+
+His words, 15 Dec 2026: "if user commenting something on my reel or video, I want them to feel special by replying
+them. So like we are doing on YouTube, I want to do that on Instagram also"; "the auto DM apply separately on reel
+should have more priority, should handle first. But if we have spare tokens and reply we can do, then I think we
+should apply auto reply to our post and reels as well"; "start from last 7 days"; "the model should be same as we are
+using for YouTube replies"; "you don't have to run any Gemini API thing on that … if you couldn't find what content
+inside that … you could use your Gemini model for watching that video". Code: `vidur/publish/igreplies.py`; tests
+`tests/test_igreplies.py`.
+
+1. **Where it runs.** No new timed job: the auto-DM's job (`scripts/server/vidur_autodm.py`, every 5 minutes) runs the
+   auto-DMs first, then `igreplies.safe_run` with what they returned. A failure in the replies is told once a day and
+   never touches the auto-DMs, which are done by then. Its own lock (`igreplies.lock`), and a run starts no new call
+   after 150 seconds.
+2. **The auto-DMs first** (`autodm_busy`, `autodm_posts`, `Calls`). The replies make no call at all while Instagram's
+   limit has paused the auto-DMs, while an auto-DM's run says it has more to do ("more next run", the hour's writes
+   used, Meta's hourly budget, its AI calls) or has comments waiting, or once the hour's calls to Meta reach
+   `CALLS_CAP` (120: the last 60 of the safe 180 are kept for the auto-DMs). A post or reel with an auto-DM on is left
+   to it, and a comment the auto-DM handled (`autodm_sent`) is never answered again. A refusal for Meta's limit
+   during the replies pauses the auto-DMs too (`autodm.pause`: the limit is the app's), and they go first after it.
+   `/igreplies` shows "Waiting for the auto-DMs now: …" when the last hour had such a wait.
+3. **Reading** (every `read_minutes`, 15). One call lists each account's posts of the last `post_days` (7) days with
+   their comment counts (`media_list`, 25 a page, at most 4 pages); only a post whose count went up has its comments
+   read (`read_comments`). Vidur's own reply raises the kept count, so it doesn't trigger a read. The first start
+   answers the last `backlog_days` (7) days.
+4. **Sorting** (`take_comments`, the YouTube sorter `ytreplies.judge`): abuse hidden (`hide=true`), other people's links
+   and self-promotion left, his own comments left, a comment he answered himself left. Every other top-level comment
+   is planned 10 to 60 minutes after it was written. When the same person answers Vidur's reply, one more reply
+   (`per_thread`, 2). Replies between other people are left alone.
+5. **What the post is about** (`ensure_memory`, table `ig_memory`, made once and kept):
+   - **Vidur's own posts** (news, carousels, memes, Reels: `ig_posts.made`, `reels.made`): the headline, lines, facts,
+     the meme's setup, punch and dialogue (`own_post`; never addresses or file paths). Source `vidur`.
+   - **His ClipKaro reels**: a YouTube link in the caption, else `match_clip`, which compares the reel's caption with
+     each ClipKaro clip's Instagram caption (from the post kit), titles and hook: sure at 0.85, from 0.50 only when it
+     leads the next clip by 0.12. On 15 Dec 2026 that matched 109 of his 114 ALL THINGS reels of three weeks to their
+     own clip, and none of 50 Gaming Things reels (live GTA 6 clips, no ClipKaro transcript) to a wrong one. The
+     memory is the clip's own lines of the video's transcript (`videomemory.part_text`) with the video's card
+     (`videomemory.ensure`). Source `clipkaro`. `scripts/transcripts.sh` now sends each clip's `instagram_caption` and
+     `hook` (`transcripts.pack`, `videomemory.import_folder`).
+   - **A reel with no clip**: Gemini watches the reel itself, once (`watch_reel`: the reel's file from Instagram's
+     `media_url`, inside the request up to 15 MB, else through Gemini's file store; `youtube_replies.video_model`;
+     120 seconds counted against the same free hours a day as YouTube). One reel a run. A reply waits for it at most
+     3 hours, then goes with the caption. Source `gemini`.
+   - **Anything else**: the caption. Source `caption`.
+6. **Writing** (`write`): the YouTube replies' model (`ai.writer`), language rules (`ytreplies.RULES`) and checks
+   (`ytreplies.check`: the comment's language and letters, 200 characters, no links, prices, dates, promises, @mentions
+   or hashtags, never too close to a reply given in 30 days); the prompt says Instagram post or reel. Code puts the
+   commenter's `@username` in front (`good_username`); the AI never sees it. Posted with `POST /<comment>/replies`.
+7. **Limits**: `max_per_hour` 15 and `max_per_day` 150 for both accounts together, at most 2 a run.
+8. **Checking**: 10 minutes after posting, the reply is read (`GET /<reply>?fields=id,hidden`); missing or hidden
+   twice, that account's replies stop until midnight and he is told. A sign-in problem is told once a day.
+9. **What he sees**: the first start, per account (how many will get replies, hidden, left); `/igreplies` (each
+   account's day, posts known by source, the hour's calls, the last replies); `/igreplies off gaming` and `on`; the
+   9 AM report only when a reply was hidden or refused. From the chat: `vidur_command igreplies`, and
+   `vidur_settings` for `instagram_replies.on`, `max_per_hour`, `max_per_day`, `delay_minutes`, `post_days`.
+10. **Settings** (`instagram_replies`, checked by `settings._check_ig_replies`): `on` (false; true on the server),
+    `accounts` (empty: all connected), `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150, `per_thread`
+    2, `post_days` 7, `backlog_days` 7, `hide_abuse` true, `read_minutes` 15. Database layout 37 (`ig_replies`,
+    `ig_memory`).
