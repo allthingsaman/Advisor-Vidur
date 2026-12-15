@@ -81,7 +81,8 @@ def _label(r: dict) -> str:
         made = {}
     m = made.get("meme") or {}
     words = " / ".join(x for x in (m.get("setup"), m.get("punch"), m.get("dialogue")) if x)
-    return cut(words or r.get("hook") or r.get("story") or "", 90)
+    a = made.get("answer") if isinstance(made.get("answer"), dict) else {}
+    return cut(words or a.get("headline") or r.get("story") or "", 90)     # "hook" is the hook's kind, not words
 
 
 def posts_of(settings, conn, slug: str, day: dt.date) -> list[dict]:
@@ -115,8 +116,8 @@ def _score(r: dict) -> float:
 
 
 def _nums(r: dict) -> str:
-    return (f"reach {r['reach']}, {r['likes'] or 0} likes, {r['shares'] or 0} sends, {r['saved'] or 0} saves"
-            if r.get("reach") is not None else "no numbers yet")
+    return (f"reach {r['reach']}, {_n(r['likes'] or 0, 'like')}, {_n(r['shares'] or 0, 'send')}, "
+            f"{_n(r['saved'] or 0, 'save')}" if r.get("reach") is not None else "no numbers yet")
 
 
 def _what(r: dict) -> str:
@@ -333,6 +334,10 @@ def learn(settings, conn, home, pool, now: int | None = None, refresh: bool = Tr
             new_lessons[slug] = verdict["lessons"]
 
     styles: dict[str, list[dict]] = {}                    # page: the picks whose style its experiment learns
+    for pid, by in keeps.items():                          # a pick's style is one page's experiment a night, so the
+        took = [s for s, v in by.items() if "style" in v]  # two pages try two styles (15 Dec trial: both took #2)
+        for slug in took[1:]:
+            by[slug] = [k for k in by[slug] if k != "style"]
     if read:
         out += ["", "Your picks"]
     for p, x, tid, where in read:

@@ -208,7 +208,7 @@ class Night(ex.Experiments):
         report = self.learn()
         self.assertIn("• 3 went out: 2 memes, 1 post. Reach so far: 2 to 12 a post (middle 4; the usual of the 14 "
                       "days before: 3).", report)
-        self.assertIn('• Best: meme #902 "Meme 902 / the punch" (reach 12, 0 likes, 1 sends, 0 saves).', report)
+        self.assertIn('• Best: meme #902 "Meme 902 / the punch" (reach 12, 0 likes, 1 send, 0 saves).', report)
         self.assertIn("• Weakest: post #903", report)
         self.assertIn("Reach is still tiny", report)
         self.assertEqual(self.think_prompts, [], "nothing new to learn from: no thinking call")
