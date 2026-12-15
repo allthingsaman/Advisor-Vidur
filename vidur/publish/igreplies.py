@@ -659,7 +659,8 @@ def take_comments(settings, conn, call: Calls, token: str, account: dict, post: 
 
 STOCK = re.compile(r"(?i)^\W*(?:haha+[,!. ]+)?(?:thanks? (?:for|so much)|thank you|glad you|love (?:the|your|this)|"
                    r"totally(?: agree)?[,!. ]|great (?:question|point|comment)|hang in there|sounds (?:frustrating|tough|great)|"
-                   r"awesome,? glad|so glad|absolutely[!,]|exactly[!,]|you(?:'re| are) (?:so )?right)")
+                   r"awesome,? glad|so glad|absolutely[!,]|exactly[!,]|you(?:'re| are) (?:so )?right|haha,? feeling|"
+                   r"post ke hisaab se|is (?:reel|post) (?:mein|me) .{0,40} nahi (?:diya|bataya|mention))")
 LATER = re.compile(r"(?i)\b(?:batayenge|bataunga|bata denge|bata dunga|update (?:karenge|karunga|denge)|"
                    r"(?:we|i)(?:'ll| will) (?:let you know|update|share|tell|post|send)|send you|bhej (?:dunga|denge|deta)|"
                    r"bhejta|dm (?:karunga|karta)|stay tuned|coming soon|jald(?:i)? hi|"
@@ -667,7 +668,7 @@ LATER = re.compile(r"(?i)\b(?:batayenge|bataunga|bata denge|bata dunga|update (?
 NAMED = ("guide", "bio", "link", "dm", "description", "pinned", "playlist", "full video")
 
 
-def ig_check(reply: str, context: str) -> tuple[str | None, str]:
+def ig_check(reply: str, context: str, comment_lang: str = "") -> tuple[str | None, str]:
     """The Instagram writer's own checks, after the YouTube ones (15 Dec 2026 laptop trial): long dashes become
     commas, a stock opening, a swear word, a promise of news later, and a guide, bio, link or DM the post doesn't
     name are refused."""
@@ -676,6 +677,8 @@ def ig_check(reply: str, context: str) -> tuple[str | None, str]:
         return None, "a stock opening (sounds like a bot)"
     if sorting.abuse(r):
         return None, "a swear word"
+    if comment_lang == "hinglish" and lang.message_lang(r) == "en" and len(r.split()) > 4:
+        return None, "plain English for a Hinglish comment: reply in Hinglish"
     if LATER.search(r):
         return None, "a promise of news later"
     low, ctx = r.lower(), (context or "").lower()
@@ -772,7 +775,7 @@ def write(settings, conn, pool, row: dict, comment: str, memory: dict | None, po
             return None, f"the AI left it: {str((got or {}).get('why') or 'spam or not worth a reply')[:120]}"
         reply, why = ytreplies.check(said, comment_lang, earlier)
         if reply:
-            reply, why = ig_check(reply, known)
+            reply, why = ig_check(reply, known, comment_lang)
         if reply:
             return reply, ""
         note = f"\n\nYour last reply broke a rule ({why}). Write a new one that keeps every rule."
