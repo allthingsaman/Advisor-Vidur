@@ -2059,3 +2059,11 @@ inside that … you could use your Gemini model for watching that video". Code: 
     `accounts` (empty: all connected), `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150, `per_thread`
     2, `post_days` 7, `backlog_days` 7, `hide_abuse` true, `read_minutes` 15. Database layout 37 (`ig_replies`,
     `ig_memory`).
+11. **The laptop trial (15 Dec 2026)**: 32 comments on real posts (4 real ones from the week, 11 real ones from the
+    Oracle reel, 17 written for real posts), the server's models, nothing posted. Every ClipKaro reel found its clip;
+    Gemini watched the Oracle reel (the first try got HTTP 503 "high demand": that reply waits and Gemini tries again
+    an hour later). First run: stock openings with long dashes, "the guide in my bio" invented, a promise, a swear word
+    quoted from a meme, a cheer for card fraud. Second run after `ig_check` and the prompt's rules: those gone. A fresh
+    reviewer (outputs only) still found English answers to Hinglish comments, a "post ke hisaab se" habit, one
+    invented how-to and one promise; all four are now refused by code (3 tries, then the comment is left). Deployed
+    15 Dec 2026 ~23:30 IST with 1.17.0 and 1.18.x (his yes); `instagram_replies.on: true` in the server's settings.
