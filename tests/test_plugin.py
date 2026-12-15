@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from vidur import db, net, voice
 from vidur.publish import drafts
@@ -105,7 +106,7 @@ class Plugin(PluginHome):
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
         self.assertEqual(sorted(self.ctx.commands), [
             "alerts", "applied", "audit", "autodm", "brief", "clip", "clips", "comments", "daily", "drafts", "fill",
-            "goals", "hitrate", "idea", "ideas", "jobs", "learned", "linkedin", "linkedin_numbers", "monetise", "news",
+            "goals", "hitrate", "idea", "ideas", "igreplies", "jobs", "learned", "linkedin", "linkedin_numbers", "monetise", "news",
             "pack", "photo", "post", "result", "rule", "score", "skip", "studio", "target", "titlecheck", "watches",
             "week", "weekreview", "ytreplies"])
         self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
@@ -567,8 +568,11 @@ class TheServersHands(PluginHome):
                            ("patch", {"path": "~/.hermes/memories/MEMORY.md", "old_string": "a", "new_string": "b"}),
                            ("write_file", {"path": "~/.hermes/skills/x/SKILL.md", "content": "x\n"})):
             self.assertIn(self.plugin.WHY["memory"], self.guard(name, args)["message"], args)
-        self.assertEqual(self.run_cmd("rm -f ~/.hermes/vidur/out/old.png")["action"], "approve",
-                         "a file inside Vidur's folder may go")
+        # The server's own PATH: on the laptop a tool may put a wrapper script named rm first, which the guard
+        # would read as the server's rm (15 Dec 2026).
+        with mock.patch.dict(os.environ, {"PATH": "/usr/local/bin:/usr/bin:/bin"}):
+            self.assertEqual(self.run_cmd("rm -f ~/.hermes/vidur/out/old.png")["action"], "approve",
+                             "a file inside Vidur's folder may go")
 
     def test_no_fork_bomb_no_filled_disk_no_installs(self):
         """Review fixes 10 and 11."""

@@ -74,6 +74,11 @@ ALLOWED = (
     ("youtube_replies.max_per_hour", "comment replies an hour at most"),
     ("youtube_replies.max_per_day", "comment replies a day at most"),
     ("youtube_replies.delay_minutes", "how long after a comment its reply goes, like [10, 60] minutes"),
+    ("instagram_replies.on", "replies to comments on his whole Instagram accounts (after the auto-DMs), on or off"),
+    ("instagram_replies.max_per_hour", "Instagram comment replies an hour at most"),
+    ("instagram_replies.max_per_day", "Instagram comment replies a day at most"),
+    ("instagram_replies.delay_minutes", "how long after an Instagram comment its reply goes, like [10, 60] minutes"),
+    ("instagram_replies.post_days", "posts this many days old get replies (7 by his word)"),
     ("linkedin.daily_time", "the time of the daily LinkedIn card"),
     ("linkedin.when_no_work", "on a day with no new work: ask (send him a question) or news (a take on tech news)"),
     ("linkedin.needs_tap", "LinkedIn's tap rule: true (the default) = the daily LinkedIn post goes out only when he "
@@ -453,7 +458,7 @@ def _clock(text: str) -> str:
 # --- Vidur's own commands ----------------------------------------------------------------------------------------
 
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
-audit comments hitrate learned rule scout memes ytreplies watch week pack""".split())
+audit comments hitrate learned rule scout memes ytreplies igreplies watch week pack""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
     ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),

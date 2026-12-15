@@ -444,6 +444,24 @@ MIGRATIONS = [
     );
     CREATE INDEX his_picks_by_state ON his_picks (state, id);
     """,
+    # 37 (1.19.0): replies to the comments on his Instagram posts and reels, as on YouTube (his words, 15 Dec 2026:
+    # "if user commenting something on my reel or video, I want them to feel special by replying them. So like we
+    # are doing on YouTube, I want to do that on Instagram also"). ig_replies: one row per comment, like yt_replies
+    # (account: the account's short name; username: the commenter's, only for the @ code puts before the reply; the
+    # AI never sees it). ig_memory: what each post or reel is about, made once and kept: Vidur's own post's words, a
+    # ClipKaro clip's lines (matched by its Instagram caption), or Gemini watching a reel that has no transcript.
+    """
+    CREATE TABLE ig_replies (
+        comment_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, account TEXT NOT NULL, media_id TEXT NOT NULL,
+        text TEXT, round INTEGER NOT NULL DEFAULT 1, who TEXT, username TEXT, state TEXT NOT NULL, why TEXT,
+        due_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, reply_id TEXT, reply TEXT, posted_at INTEGER,
+        checks INTEGER NOT NULL DEFAULT 0, published_at INTEGER, seen_at INTEGER NOT NULL);
+    CREATE INDEX ig_replies_by_state ON ig_replies (state, due_at);
+    CREATE INDEX ig_replies_by_thread ON ig_replies (thread_id);
+    CREATE TABLE ig_memory (
+        media_id TEXT PRIMARY KEY, account TEXT, kind TEXT, caption TEXT, source TEXT, video_id TEXT, ranges TEXT,
+        card TEXT, words TEXT, made_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, tried_at INTEGER, problem TEXT);
+    """,
 ]
 
 

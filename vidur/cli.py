@@ -43,6 +43,7 @@
     python -m vidur transcripts         pack ClipKaro's transcripts of your videos for the server (--from FOLDER)
     python -m vidur memes               the memes: status, radar (read the trends now), moments, warm N
     python -m vidur ytreplies           the comment replies: on or off per channel, the last ones (on/off CHANNEL)
+    python -m vidur igreplies           the Instagram comment replies: on or off per account (on/off ACCOUNT)
     python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
     python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
     python -m vidur scout               the daily watches: Clip Scout, tech news, jobs and his own keyword watches
@@ -159,6 +160,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("words", nargs="*")
     p = sub.add_parser("ytreplies", help="the replies to comments on your videos: status, on/off CHANNEL")
     p.add_argument("words", nargs="*", help="on CHANNEL or off CHANNEL")
+    p = sub.add_parser("igreplies", help="the replies to comments on your Instagram posts: status, on/off ACCOUNT")
+    p.add_argument("words", nargs="*", help="on ACCOUNT or off ACCOUNT")
     p = sub.add_parser("linkedin", help="write a LinkedIn draft in your voice (it is only saved; /post publishes it)")
     p.add_argument("about", nargs="*", help="what it should be about, in your words (optional)")
     sub.add_parser("publish-due", help="post the drafts whose time has come")
@@ -286,6 +289,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if args.command == "ytreplies":
             from .publish import ytreplies
             say(ytreplies.command(settings, conn, " ".join(args.words)))
+            return 0
+        if args.command == "igreplies":
+            from .publish import igreplies
+            say(igreplies.command(settings, conn, " ".join(args.words)))
             return 0
         if args.command == "linkedin":
             try:

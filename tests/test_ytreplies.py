@@ -247,7 +247,7 @@ class ClipKaroFiles(unittest.TestCase):
         self.assertEqual((data["title"], data["channel"], data["language"]), ("Biryani Ki Kahani", "Riya Cooks",
                                                                               "hinglish"))
         self.assertEqual(data["clips"], [{"title": "Kesar Kab Daale", "youtube_title": "Kesar Kab Daale?",
-                                          "ranges": [[0.4, 20.5]]}])
+                                          "instagram_caption": "", "hook": "", "ranges": [[0.4, 20.5]]}])
         self.assertTrue(data["transcript"].startswith("[0.40-6.20] To aaj"))
         self.assertEqual(transcripts.scan(root / "output", out, ["Riya Cooks"]), ([], 1), "unchanged: not written again")
 

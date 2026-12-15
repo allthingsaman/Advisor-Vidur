@@ -110,6 +110,8 @@ def import_folder(conn, folder, now: int | None = None) -> int:
         if not VID.match(vid) or vid != f.stem or not isinstance(data.get("transcript"), str):
             continue
         clips = [{"title": str(c.get("title") or "")[:200], "youtube_title": str(c.get("youtube_title") or "")[:200],
+                  "instagram_caption": str(c.get("instagram_caption") or "")[:600],
+                  "hook": str(c.get("hook") or "")[:300],
                   "ranges": _ranges(c.get("ranges"))} for c in data.get("clips") or [] if isinstance(c, dict)]
         conn.execute(
             """INSERT INTO video_memory (video_id, title, source, transcript, clips, file_mtime, tries)

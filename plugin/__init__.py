@@ -3276,6 +3276,13 @@ def cmd_studio(settings, conn, home, arg):
     return problem or monetise.save_studio(settings, conn, channel, rest)
 
 
+def cmd_igreplies(settings, conn, home, arg):
+    """/igreplies: the replies to comments on his Instagram posts and reels; /igreplies off gaming, /igreplies on
+    gaming (1.19.0)."""
+    from vidur.publish import igreplies
+    return igreplies.command(settings, conn, arg, int(time.time()))
+
+
 def cmd_ytreplies(settings, conn, home, arg):
     """/ytreplies: the replies to comments on his videos; /ytreplies off gaming, /ytreplies on gaming."""
     from vidur.publish import ytreplies
@@ -3438,6 +3445,8 @@ COMMANDS = [
     ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
     ("ytreplies", cmd_ytreplies, "Vidur's replies to your YouTube comments: the last day, the last replies; "
      "/ytreplies off gaming", "[on|off channel]"),
+    ("igreplies", cmd_igreplies, "Vidur's replies to your Instagram comments (after the auto-DMs): the last day, the "
+     "last replies; /igreplies off gaming", "[on|off account]"),
     ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
     ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
     ("monetise", cmd_monetise, "YouTube's bars per channel (by 31 Jan, from 1 Feb, fan funding), the date at this "
