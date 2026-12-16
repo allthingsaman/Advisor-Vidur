@@ -3,20 +3,19 @@
 Vidur's four jobs, what to say to him, what comes free with Hermes, and what he won't do.
 How it works inside is in [architecture.md](architecture.md). His character is in [persona.md](persona.md).
 
-*2 Dec 2026, updated 3 Dec. Built so far: the core code; the content analyst's watch list, ideas with ratings, rating check and*
-*script pack; ideas, packs, hot alerts and the title check on Telegram; the weekly plan file, the audit, comments and the hit rate*
-*([ideas.md](ideas.md)). The other jobs are still a plan. When each part arrives is in [roadmap.md](roadmap.md).*
+*2 Dec 2026, up to date with Vidur 1.20.0 (16 Dec 2026). Everything on this page is built and running; what changed in
+each version is in [CHANGELOG.md](../CHANGELOG.md).*
 
 ## In simple words
 
 Vidur lives on your Telegram. He has four jobs:
 
-| Job | In one line | Arrives in |
+| Job | In one line | Built |
 |---|---|---|
-| **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | Steps 1–2 |
-| **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | Step 3 (built 3 Dec 2026; Instagram waits for your sign-in) |
-| **3. Publisher** | Drafts LinkedIn posts, with an image, from what you actually built, and posts them when you say `/post`; replies to your YouTube comments (1.8.0) | Built 4 Dec 2026 (step 4) |
-| **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | Step 5 |
+| **1. Content analyst** | Finds what's working in your niches, tells you what to make (**Shorts first**), and writes the full video pack in your Hinglish | 2–3 Dec 2026 |
+| **2. Business advisor and analyst** | Keeps the scoreboard, tracks your goals, reviews the week, and gives a blunt recommendation when you ask | 3 Dec 2026 |
+| **3. Publisher** | Runs your Instagram pages (news posts, carousels, memes, Reels with a song), replies to every comment on YouTube and Instagram, runs auto-DMs, and drafts LinkedIn posts that go out only on your tap | 4 to 16 Dec 2026 |
+| **4. Scout** | Clip Scout, tech news, new jobs, and anything else you ask him to watch | 4 Dec 2026 |
 
 Behind all four: **he learns** from your marks and results, and **everything about you is a setting**.
 
@@ -58,6 +57,12 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/clip 3` | Clip Scout's video 3 as a ready line for ClipKaro, remembered as your pick (built 4 Dec 2026) |
 | `/learned` | What Vidur has learned about you: your rules, the ideas you take, the clips you pick, your LinkedIn results |
 | `/autodm <reel link>`, `/autodm`, `/autodm oracle`, `/autodm off <reel link>`, `/autodm oracle off` | The Intelligent auto-DM: start one from a reel's link (or say "auto DM this reel <link>"); the list with Stop buttons; how one is going. Askers get your DM and reply, praise a thank-you, questions a short AI reply, abuse and others' links are hidden (built 4 Dec 2026, intelligent in 0.17.0) |
+| *"Gaming Things pe ek meme banao <topic>"*, *"ALL THINGS pe <topic> ki post 9pm pe"* | Makes it now; its card waits for your tap, or goes out at the time you named (1.15.0) |
+| *"4 posts a day on Gaming Things"*, then *"undo"* | Changes the setting and repeats it back; undo puts it back (1.15.0) |
+| *"Use a different picture"*, *"make the hook catchier"* (as a reply to a card) | Redraws that post; the same card comes back with Post now and Skip (1.9.1) |
+| *(a meme you like, sent as a photo)* + *"my pick"* | Keeps it, studies it at night, and the 8 AM report says what he kept (1.18.0) |
+| `/igreplies` | Vidur's replies to your Instagram comments: the day, the posts he knows, the last replies, any waiting for your OK, and Meta's own usage meter (1.19.0) |
+| `/important`, `/important test` | Whether the alerts bot works; a test message to it (1.20.0) |
 
 ---
 
@@ -452,10 +457,40 @@ last 24 hours:
   out.
 - The 7 AM brief says how many got it in the last 24 hours. Details: [building.md](building.md), section 3.5.
 
+### Memes he runs himself (1.12.0 to 1.18.1)
+- **Five a day per page** for now, at set times (a preview card 30 minutes before; no tap needed). A trend radar
+  (Google Trends, YouTube's charts, the news, watched pages) says what people talk about; a meme bank holds memes that
+  worked on other pages; a library of about 500 templates is mapped by meaning.
+- A strong model writes many options, code checks them, and a judge compares every pair; below a 7 of 10, the slot
+  stays empty. The drawn meme gets a last look before it goes out.
+- **Experiments:** one meme a day per page in a new style learned from what works this week. You rate it 🔥 Keep,
+  😐 Okay or 👎 Drop; a kept style joins the writer, a dropped one never returns.
+- **Your picks and the night:** send a meme you like with "my pick". At 1 AM he reads the day's numbers and your picks
+  and keeps at most 3 lessons; at 8 AM the report comes, with 🗑 Forget last night's lessons.
+- Never a joke on a religion, caste or community; an AI picture never shows a real person. Details:
+  [building.md](building.md), sections 3.19 to 3.26.
+
+### Reels with a song (1.11.0, 1.14.0, 1.16.0)
+- The day's first carousel and GIF memes become 9:16 Reels. He picks a song trending on Instagram that fits, and the
+  card waits for you: ✅ Approve, 🔁 Other song, 🎵 My song (a YouTube link or a song file), 🔇 No song. No tap in 48
+  hours, no post.
+
+### Replies to your Instagram comments (1.19.0 and 1.20.0)
+- Every comment on your posts and reels gets a reply 10 to 60 minutes later, with the person's @name, in their language,
+  built on what the post really says (Vidur's own post, your ClipKaro transcript, the caption, or Gemini watching the
+  reel). At most 15 an hour and 150 a day. The auto-DMs always go first.
+- **A reply that speaks for you waits for your OK:** one that agrees with an opinion your post doesn't show, promises a
+  next part, or touches religion or politics comes to the alerts bot with ✅ Post it, ✂ Post without the opening,
+  ✍ Write my own and ✖ Skip. `/igreplies` shows what waits. Details: [building.md](building.md), sections 3.27 and 3.28.
+
+### The alerts bot (1.20.0)
+- A second Telegram bot that speaks only when something needs you: a timed job that failed, a decision to make, a reply
+  that needs your OK. Updates, the scout and everything else stay in Vidur's chat. Set it up with a token from
+  BotFather as `TELEGRAM_BOT_TOKEN_FOR_ALERT`, press Start in the new bot once, then `/important test`.
+
 ### Later
 - **X:** posting costs about $0.015 a post through X's API (reading X is the expensive part). Same `/post` flow.
 - **Threads and Bluesky:** free, if you want them.
-- **Carousels made for you** from a post's points, drawn by code.
 
 ---
 

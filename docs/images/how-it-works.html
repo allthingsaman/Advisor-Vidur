@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- The README's "How it works" picture. Made into how-it-works.png with:
+     google-chrome --headless=new --hide-scrollbars --window-size=1600,690 --screenshot=how-it-works.png how-it-works.html -->
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: M; src: url(../../vidur/publish/fonts/Montserrat-Bold.otf); font-weight: 700; }
+@font-face { font-family: M; src: url(../../vidur/publish/fonts/Montserrat-Medium.otf); font-weight: 500; }
+@font-face { font-family: M; src: url(../../vidur/publish/fonts/Montserrat-ExtraBold.otf); font-weight: 800; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1600px; height: 690px; background: #0d1117; color: #f0f6fc; font: 500 19px/1.35 M, sans-serif;
+       padding: 40px 48px; }
+h1 { font-weight: 800; font-size: 34px; text-align: center; margin-bottom: 34px; }
+.row { display: flex; gap: 26px; align-items: stretch; }
+.col { flex: 1; display: flex; flex-direction: column; gap: 18px; }
+.box { background: #161b22; border: 2px solid #30363d; border-radius: 16px; padding: 18px 20px; }
+.box b { display: block; font-weight: 800; font-size: 22px; margin-bottom: 6px; }
+.you { border-color: #ffb03b; }
+.core { border-color: #58a6ff; }
+.out b { color: #ffb03b; }
+.small { color: #8b949e; font-size: 17px; }
+.arrow { display: flex; align-items: center; justify-content: center; color: #ffb03b; font-size: 44px;
+         font-weight: 800; width: 40px; }
+.jobs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.jobs span { background: #0d1117; border: 1px solid #30363d; border-radius: 99px; padding: 3px 12px; font-size: 16px; }
+.never { margin-top: 26px; text-align: center; color: #8b949e; font-size: 18px; }
+.never b { color: #f0f6fc; }
+</style></head><body>
+<h1>How Vidur works</h1>
+<div class="row">
+  <div class="col" style="flex:.8">
+    <div class="box you"><b>You, on Telegram</b>Chat in Hindi, Hinglish or English. Tap Post, Skip, Approve.</div>
+    <div class="box you"><b>His alerts bot</b><span class="small">Only what needs you: a failure, a decision, a
+      reply that speaks for you.</span></div>
+  </div>
+  <div class="arrow">⇄</div>
+  <div class="col" style="flex:1.5">
+    <div class="box core"><b>Your own server</b><span class="small">A free cloud server. No Vidur company in
+      between: your keys and your data stay on it.</span>
+      <div class="jobs" style="margin-top:14px">
+        <span>Hermes Agent: the chat</span><span>Vidur plugin: persona, tools, guards</span>
+        <span>Vidur's core: plain Python + SQLite</span></div>
+    </div>
+    <div class="box core"><b>Timed jobs, day and night</b>
+      <div class="jobs"><span>7 AM brief</span><span>9 AM report</span><span>news posts</span><span>memes</span>
+        <span>Reels</span><span>comment replies</span><span>auto-DMs</span><span>7 PM LinkedIn card</span>
+        <span>scout</span><span>1 AM learning</span><span>health check</span></div>
+    </div>
+  </div>
+  <div class="arrow">⇄</div>
+  <div class="col" style="flex:1.2">
+    <div class="box out"><b>Reads</b>YouTube (your numbers, read-only), news, trends, release calendars, other
+      pages' memes, job boards</div>
+    <div class="box out"><b>Posts and replies</b>Instagram, YouTube comments, your Telegram channel, LinkedIn
+      (on your tap), e-mail (on your tap)</div>
+    <div class="box out"><b>Thinks with</b>Free AI models in a key pool: Gemini, Groq, NVIDIA</div>
+  </div>
+</div>
+<p class="never"><b>Never without you:</b> a LinkedIn post, an e-mail, a Reel, a reply
+  that speaks for you. <b>Never at all:</b> the AI pressing a publish button.</p>
+</body></html>

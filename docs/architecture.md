@@ -9,6 +9,8 @@ How the code is written is in [building.md](building.md).
 *1 Dec 2026 (second version: renamed from Odin, with the publisher, the business advisor and the configuration page).*
 *Built and running: the core code, the plugin, the timed jobs, the Vidur tab (4 Dec 2026, Vidur 0.12.0) and Telegram buttons
 (4 Dec 2026, Vidur 0.13.0), and English by default with a language line on each reply (4 Dec 2026, Vidur 0.14.0).*
+*Up to date with Vidur 1.20.0 (16 Dec 2026): the newer timed jobs are in section 8.8, the newer tools in 8.4, and the
+alerts bot and the terminal's guard in section 14.*
 
 ## In simple words
 
@@ -343,6 +345,14 @@ sends by itself is the Intelligent auto-DM on an Instagram reel: it starts only 
 each shown whole on a Telegram card an hour before with Skip, then posted by the timed job if he didn't skip it
 ([building.md](building.md), section 3.6).
 
+**Since 1.9 (to 1.20)** the chat AI also has: `vidur_make` (a post, meme or GIF Reel on his topic, which waits for his
+tap or his time), `vidur_settings` (the everyday settings, with undo), `vidur_jobs` (run, pause, resume or move a timed
+job), `vidur_command` (Vidur's read commands), `vidur_instagram_edit` and `vidur_linkedin_edit` (a change he asks for on
+a card: the same card comes back), `vidur_reel_music` (his own song for a Reel), `vidur_meme_pick` (a meme he likes, kept
+and studied at night), `vidur_learn` (a rule, after his yes) and `vidur_wish` (what no tool covers, noted for the next
+update). Each runs only on his own turn, and none of them publishes: a card still waits for his tap or goes out by code
+at its time ([building.md](building.md), sections 3.15 to 3.25).
+
 ### 8.5 Commands (code only, from you)
 
 | Command | Does |
@@ -384,6 +394,10 @@ and how much of each free limit was used today.
 | Every 2 hours, 9 AM–9 PM | **Hot check** | C: only when it matters |
 | Saturday 7:00 PM | **The weekly content plan** as two files: what worked, when to post, what to make and post each day (built 3 Dec 2026) | A: script only |
 | Sunday 10 AM | **Weekly business review:** goals, the plan against what went up, each channel, Instagram, the pace to monetise, the one decision (built 3 Dec 2026) | A: script only, plus two checked lines (the decision) |
+| Every 10 minutes, 7 AM–midnight | **Memes** (1.12.0 to 1.18.1): the trend radar, then each page's memes at their times (five a day per page for now), and one experiment a day at 7 PM (7:30 PM for the second page) | A: script, plus the writer (Gemini), a judge and the critic that sees pictures |
+| Every 5 minutes, day and night | **Auto-DMs first, then replies to Instagram comments** (1.19.0): the replies use only the calls the auto-DMs leave free | A: script, plus one AI call per reply |
+| 1 AM and 8 AM | **The night** (1.18.0): at 1 AM, silently, the day's numbers and his picks are read and the lessons kept; at 8 AM the report comes | A: script, plus one strong-model call per page |
+| Every minute | **The alerts bot** (1.20.0): reads his taps on its cards (a reply that needs his OK); every job's failure line goes to it first | A: script only |
 
 **Rough daily use** *(my estimate)*: NVIDIA 100–250 calls against about 10,000 allowed; Groq under 300 against about 7,000;
 YouTube inside its 100 searches (Vidur caps himself at 90; since 1.7.0 a search is counted only against them, as Google now
@@ -475,6 +489,11 @@ So the AI asks once, Vidur's code does the steps itself, and the AI presents the
 - Risky commands need your approval. Timed jobs are never allowed risky commands.
 - No browser and no "computer use" at first.
 - Only skills and plugins we've read get installed.
+- **Since 1.16.0** the chat's terminal and file tools work only on his tap on Hermes' card, behind Vidur's guard: keys,
+  root, the cloud account, code changes and stopping Hermes stay blocked even with a tap. Every change to the guard gets
+  a fresh security review.
+- **Since 1.20.0** a second Telegram bot (the alerts bot) carries failures, decisions and replies that need his OK. It
+  answers only the owner's account, and its token is never shown.
 
 ---
 

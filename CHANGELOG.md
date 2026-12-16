@@ -1,0 +1,216 @@
+# Changelog
+
+What changed in each version of Vidur, newest first. The full design notes of every version are in
+[docs/building.md](docs/building.md), section 3.
+
+## 1.20.0 (16 Dec 2026): a second bot for what matters, replies that wait for your OK
+
+- **An alerts bot**, separate from Vidur's chat: a job that failed, a decision to make, or a reply that needs your OK
+  comes there. Updates, the scout and everything else stay in the main chat. `/important` shows if it works.
+- **Replies that speak for you wait for your tap.** An Instagram reply that agrees with an opinion your post doesn't
+  show, promises a next part, or touches religion or politics comes to the alerts bot with ✅ Post it, ✂ Post without
+  the opening, ✍ Write my own and ✖ Skip. A plain answer to a question still goes out by itself.
+- **Meta's own usage meter** is read on every call and shown in `/igreplies` and the health card.
+- **Fixes:** ClipKaro's transcripts are matched to reels again, and a reel waiting for its video notes no longer holds
+  up the replies to other reels.
+
+## 1.19.0 (15 Dec 2026): a reply to every comment on your Instagram
+
+- Every comment on your posts and reels (the last 7 days at first) gets a reply 10 to 60 minutes later, starting with
+  the person's @name, in their language: Hinglish gets Hinglish.
+- Each reply is built on what the post really says: Vidur's own post, your ClipKaro clip's transcript, or the reel's
+  caption; Gemini watches a reel only when nothing else tells what is in it.
+- The auto-DMs always go first: the replies use only the calls they leave free.
+
+## 1.18.0 and 1.18.1 (12 to 15 Dec 2026): your picks, the night, a backup writer
+
+- **Your picks:** send a meme you like and say "my pick". He keeps it and studies it at night.
+- **The night:** at 1 AM he reads the day's numbers and your picks, keeps what is worth keeping (an idea, a template,
+  a style) and at most 3 lessons, and plans the day's experiments. At 8 AM the report comes, with 🗑 Forget last
+  night's lessons.
+- **A backup meme writer** when the main model is busy, and one more try half an hour later; a day whose free limit is
+  used up is skipped.
+
+## 1.17.0 (12 Dec 2026): experiments
+
+- One meme a day per page in a new style, learned from what is working on other pages this week. You rate it 🔥 Keep,
+  😐 Okay or 👎 Drop: a kept style joins the usual writer, a dropped one never returns.
+- News cards: a nested look about one post in three, the small photo never on a face, and a film uses its own stills.
+
+## 1.16.0 to 1.16.2 (9 to 14 Dec 2026): meme engine v2, music on Reels, the server from the chat
+
+- **Meme engine v2:** a strong model writes 24 memes, code checks them, and a judge compares every pair; five memes a
+  day per page for the first weeks.
+- **A song on every Reel**, picked to fit from what is trending: ✅ Approve, 🔁 Other song, 🎵 My song, 🔇 No song.
+- **The server from the chat:** the terminal on your tap, behind a guard that blocks keys, root, code changes and the
+  cloud account.
+- **Keys one after another:** the main key first, the next only when it fails or runs out.
+- 1.16.2: an auto-DM stops after a quiet day, and a post Instagram refuses is tried again twice.
+
+## 1.15.0 (9 Dec 2026): everything from the chat
+
+- Make a post, a meme or a GIF Reel on your topic now; change the everyday settings with undo; run, pause or move the
+  timed jobs; Vidur's read commands, all by just asking.
+
+## 1.12.0 to 1.14.0 (7 to 8 Dec 2026): memes he runs himself
+
+- A trend radar (Google Trends, YouTube's charts, the news, watched pages), a meme bank of memes that worked on other
+  pages, a library of 500 templates mapped by meaning, eight card layouts, and GIF memes as Reels.
+- Greetings on festivals and national days from a calendar. Never a joke on a religion, caste or community.
+
+## 1.10.0 and 1.11.0 (7 Dec 2026): new cards, carousels, Reels
+
+- Taller 4:5 cards in four looks, colours taken from each photo, faces found first so no head is cut or covered,
+  never the same picture twice, the source on the card. Hooks chosen from research on what grows a news page.
+- Carousels of 3 slides when a story has 3 checked facts, and the day's first carousel as a 9:16 Reel.
+- The Sunday review ranks hook kinds by sends and saves per 1,000 people reached.
+
+## 1.9.0 to 1.9.2 (6 to 7 Dec 2026): hooks, changes from the chat, a critic
+
+- The big line on the picture is a hook, the small line the fact, and words never sit on a face.
+- Change any post by replying to its card; Vidur never says "I can't" (what no tool does is noted for the next update).
+- A critic looks at every post before you do, and a weak card is drawn again.
+
+## 1.8: He replies to your YouTube comments
+
+- **Every comment gets a reply**, on Shorts and long videos, on the channels you choose, by itself: in the commenter's
+  language (Hindi, Hinglish or English), starting with their @handle, and in your way of talking, learnt from your own
+  transcripts. Each reply goes 10 to 60 minutes after the comment, at most 15 an hour and 150 a day, and at most 2 of
+  his in one thread (a viewer who answers back gets one more).
+- **He knows the video.** A reply is written from what the video says: the transcript ClipKaro made when it clipped the
+  video (sent to the server by itself, every hour), else the video's captions, and only when there are no words to
+  read, Gemini watches the public video. A comment on a Short is answered from the matching part of the full video (found from the
+  full video's link in the Short's description, or the clip's title). What he learns about a video is kept for good,
+  so a comment months later is answered from it; what Gemini saw on screen is kept even after a transcript arrives.
+- **Safe by code:** abusive comments get no reply and are held for review (hidden); comments with someone else's link
+  or self-promotion get no reply; the AI never sees the commenter's name; each reply is checked before it goes: the
+  comment's language, 200 characters at most, no links, prices, dates or promises, never the same reply twice. Every
+  reply is read back after posting: if YouTube hid it, that channel stops for the day and you are told.
+- **On first start** he answers only the comments from the last 3 days. `/ytreplies` shows the last day and the last
+  replies; `/ytreplies off gaming` stops one channel. You hear about replies only when something goes wrong (a reply
+  YouTube hid or refused, a sign-in that can't post); a normal day sends nothing.
+- **Needs one more permission from Google** (to post replies) and one more sign-in per channel; the privacy page says
+  what it is used for.
+
+## 1.7: Ready for YouTube's 2027 bar, checks that catch problems early
+
+- **The monetise tracker knows the 2027 rules.** YouTube's bar for new channels doubles on 1 February 2027 (8,000 watch
+  hours or 20 million Shorts views). `/monetise` shows three roads: the old bar while you can still apply (until
+  31 January), the new bar, and the first level (500 subscribers). It also shows the "active channel" rule, the terms to
+  accept, and, for a Shorts channel, the Shorts creator pool (10 million Shorts views in 90 days).
+- **Your numbers match Studio's.** Once a week, send `/studio gaming 12 lakh shorts` with what Studio's Earn page
+  shows: Vidur keeps Studio's exact count next to his own, with a safety margin. A click rate in percent is read
+  right, and a normal that mixes views from before and after YouTube's 24 August 2026 view rule is marked.
+- **Every new video gets a check after 72 hours:** how many people engaged, the click rate, how many stayed past
+  30 seconds, and where the views came from, against your own usual. One line says what went wrong (the title and
+  thumbnail, the opening, or YouTube hasn't found it an audience yet) and one fix.
+- **A health card at 6:30 AM, only when something is wrong:** a timed job that failed or didn't run, an AI key pool
+  that ran dry, YouTube or Instagram near their limits, a sign-in about to run out, a full disk, a scout that found
+  nothing for three days, a newer Hermes. The Sunday review gets the full picture.
+- **Jobs:** Forward Deployed Engineer roles from a starter list of company boards that hire for them, with the many
+  names the role goes by; Hacker News' monthly "Who is hiring?" thread; pay where the board shows it; and jobs that ask
+  for more years than you have are marked "stretch" instead of hidden.
+- **Follow-ups on your applications:** a card at 7 to 10 days and at 14 to 21 days, with the follow-up e-mail ready
+  (one tap on ✉ Send) or the text to send yourself, and 💬 Got a reply. A posting that disappears is marked "likely
+  closed"; after 4 weeks with no reply, "closed". `/applied` shows your reply rate per source.
+- **LinkedIn's own numbers file:** export your analytics on LinkedIn (an .xlsx file) and send it in the chat, or
+  `/linkedin_numbers`: every post's numbers at once, instead of typing `/result` for each.
+- **After each upload:** a long video's channel post asks fans to Hype it in its first week (for channels with 500 or
+  more subscribers), and your own chat gets a Test & Compare reminder, a second one 14 days later to read the winner,
+  and an auto-dubbing reminder for anime and gaming videos.
+- **Sturdier:** Instagram calls are counted per hour so the auto-DM slows down before Meta's limit, and searches are
+  counted against YouTube's own search allowance.
+
+## 1.6: E-mails from your Gmail
+
+- **Ask in the chat:** "mail hr@company.com: thank them for the interview". Vidur writes the e-mail in your voice and
+  shows it on a card: To, Subject, what is attached, and the whole text.
+- **One tap on ✉ Send** sends it from your own Gmail, so it is in your Sent folder and replies come to you. ✖ Skip
+  drops it; "make it shorter" gives a new card that replaces the old one. "With my resume" attaches it.
+- **Only addresses you typed.** Vidur writes only to addresses in your own message, and the AI has no way to send:
+  only your tap does. Anything only you know comes as a [gap] to fill first. At most 20 a day.
+- **The jobs list is easier to read:** a blank line between jobs, and the job titles in bold.
+
+## 1.5: Jobs he applies to
+
+- **Applications by e-mail.** When a job ad asks for applications by e-mail, Vidur sends one from your own Gmail: a
+  short note written for that job from your career card, with your resume attached. It is in your Sent folder, and
+  replies come to you. At most a few a day, one company once in 60 days, never the same job twice, and only for jobs
+  the AI rates a good fit. Off until you turn it on and add a Gmail app password.
+- **Every other job, ready to apply.** The link, why it fits, a note to paste and two points from your resume to bring
+  up, with ✅ Applied and ✖ Skip buttons. Job sites like Indeed and Naukri give no way for a program to apply, so the
+  last click there is yours.
+- **Your first-choice roles first.** `scout.jobs.priority` puts the roles you want most at the top.
+- **The tracker.** `/applied` lists what you applied to in the last two weeks, and the Sunday review counts it.
+
+## 1.4: Cleaner mornings
+
+- **Your own uploads on your channel.** Name your channels in `publish.channel_from`, and each new video or Short of
+  theirs goes to your Telegram channel by itself within about an hour: its title and link. The morning brief no
+  longer makes a channel post of other channels' top videos.
+- **Clip Scout skips what children watch.** Videos YouTube marks as made for kids, cartoons and animated stories are
+  left out. The sections are now Podcasts, Comedy (funny videos, roasts, stand-up) and the Open Feed.
+- **An easier daily report.** Each channel comes in short blocks: yesterday, the goal (now → at this pace, on pace or
+  not), today's work, then Google's late numbers.
+- **A shorter brief.** The auto-DM line keeps its counts and any problem; the AI's replies are only in `/autodm NAME`.
+
+## 1.3: Your Telegram channel runs by itself
+
+- **The same posts on your Telegram channel.** Set `channel: true` on an Instagram account, and each of its posts also
+  goes to your Telegram channel right after Instagram: the same picture, the same caption. When it goes, the preview
+  card gets a second link, **✈ Channel · open**. If the channel refuses it, he tells you once; the Instagram post
+  stays as it is.
+- **Only LinkedIn waits for your tap.** LinkedIn's rules forbid automated posting, so a LinkedIn draft still goes out
+  only when you tap Post.
+- **A day with no new work: he asks you.** At the LinkedIn time, if your projects had no new work, he asks what
+  today's post should be about. Answer with `/linkedin <your idea>`, or just tell him in the chat, and he writes the
+  post with a picture for your OK. A post about a film, a game or a product gets that thing's picture. (Set
+  `linkedin.when_no_work: news` to get a post on the day's tech news instead, as before.)
+
+## 1.2: Real pictures, square posts
+
+- **A real picture behind every Instagram post.** For a film, a series or a person, the picture comes from The Movie
+  Database (with a free TMDB key); for a game, from its store page; otherwise from the story's own news page or the
+  web search. Other people's social media posts and small, blurry pictures are never used.
+- **Never posted as found.** The picture is cropped to a 1080 x 1080 square and Vidur draws his own layers over it: the
+  account's name, the headline, one line, the source and his round mark in the bottom-right corner.
+- **Six looks, taking turns:** the photo full and the text over it, the photo on top and the text below, the photo
+  framed on a blurred copy of itself, two tall pictures side by side, one big number from the story, or text only. A
+  wide picture is picked first; a tall one fills the square (or two go side by side), so the sides are never empty,
+  and a small picture is never stretched. With no good picture, the post still goes out as a text card.
+- **Credits in every caption.** The caption names the news sources and where the picture came from, and ends with
+  the story's own popular hashtags (five at most, Instagram's limit).
+- **LinkedIn cards with pictures too.** A post about one of your projects gets the biggest picture of that project's
+  README on GitHub (a screenshot, say); a post on the day's tech news gets the article's own picture. The credit is on
+  the card. With nothing else, a calm background photo from the post's world (a laptop with code, say) sits behind
+  the words (1.8.4): the plain card comes only when you ask for it.
+- **Change a LinkedIn draft just by asking (1.8.3).** Tell him in the chat what to change ("change the image", "mention
+  everything it does", "make a timeline picture"): he rewrites the post with his checks, makes the new picture (a real
+  one, or a list card with YouTube, Instagram, Telegram, Gmail and LinkedIn icons over a photo) and sends the same
+  draft's card again with Post and Skip. Ask only about the picture and the words stay as they are; say "make it
+  plain" for no photo. Never code to save, never a post to copy.
+- **He learns which look works.** The Sunday review names the look that reached the most people.
+
+## 1.1: Vidur's own posts
+
+- **One tap.** The 📤 Post button under a draft posts it at once. No second "are you sure" tap.
+- **Instagram posts from the day's news**, at the times you set for each account (three a day works well). Each one
+  is about one story of the last 24 hours that a second source also reports; with no second source, the story is
+  dropped. Rumours, leaks, spoilers, politics, religion and crime stay out, and no story goes out twice. An hour
+  before each one you get the whole post on Telegram with **Post now** and **Skip**; with no tap, it goes out at
+  its time.
+- **A LinkedIn card every evening** (never before 7 PM), written from the day's real work in your own projects, or
+  from the day's tech news when there was no work. It posts only when you tap Post.
+- **Gaps are yours.** Where the material doesn't say something (like what was hard), the draft leaves a gap in square
+  brackets. Answer it with `/fill 7 <your words>`, or in the chat, and he rewrites the post with your words. Tap Post
+  without answering and the gap is left out. A gap never goes out.
+- **Signed and marked.** Every post he writes ends with his signature, and every card carries his round picture.
+- **He learns from reach.** Each post's reach is saved, and the Sunday review shows which kinds of post and which
+  times did best, so he leans toward them.
+
+
+## 1.0.0 (5 Dec 2026): the first public release
+
+The core (settings, database, key pool, collectors), the content analyst (ideas with ratings, script packs, hot
+alerts, the weekly plan, the daily report), the LinkedIn publisher, the scout, Telegram buttons and the Instagram
+auto-DM. Built from 1 Dec 2026; the history before 1.0.0 is in the commits.
