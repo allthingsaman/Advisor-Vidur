@@ -54,6 +54,9 @@ NO_SONG = re.compile(r"\b(stampede|(plane|car|bus|train|helicopter|road) (crash|
                      r"disaster|blast|explosion|terror(ist)? attack|flood(s|ed|ing)?|earthquake|cyclone|murder\w*|rape\w*|"
                      r"suicide|riots?|massacre|tragedy|victims?|injured|death toll|shot dead|airstrikes?)\b", re.I)
 
+# Tracks too worn out to use (the second fresh review of the laptop trial, 16 Dec 2026: "a very overused meme track").
+WORN = re.compile(r"hall of the mountain king", re.I)
+
 PICK_SYSTEM = (
     "You choose the background song for an Instagram post of an Indian page ({page}: {niche}) for viewers aged 16 to "
     "30. The post goes out as a short video of its own card, so the song is all you hear. You get the post and a "
@@ -182,7 +185,7 @@ def shelf(settings, conn, home, slug: str, now: int, exclude=(), find=None) -> l
     except (instagram.InstagramError, net.NetError):
         trend = []
     for t in list(trend) + moods(settings, conn, home, slug, now, find):
-        if t["audio_id"] in seen or t["audio_id"] in skip or music.devotional(t):
+        if t["audio_id"] in seen or t["audio_id"] in skip or music.devotional(t) or WORN.search(t.get("title") or ""):
             continue
         seen.add(t["audio_id"])
         out.append(t)

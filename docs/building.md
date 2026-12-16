@@ -2233,4 +2233,9 @@ just have to replace the approve button with the post now"; "if no song fits a r
      a sad song on a meme only when the joke treats a small loss as a tragedy, a stock track judged by its title first,
      and a trending song only for a reason tied to the post. Run 3: the malware warning got "Tension", the Hera Pheri
      meme light comedy, Ramayana's record a celebration track, the South-dubs meme a trending Telugu song.
+     The second fresh review (run 3): "ready for a one-week half-and-half test: yes, with caution", 1 bad of 29 (an
+     overused meme track, "In the Hall of the Mountain King", now never offered: `songs.WORN`), the safety rules hold
+     (no song on the tragedy, no devotional song); still mostly stock music (Instagram's list for apps has few
+     Indian songs), and an ironic sad piano on a meme stays a gamble his numbers will judge.
+5. **Deployed 16 Dec 2026** with the song test on (`instagram.songs.on`, default true).
 
