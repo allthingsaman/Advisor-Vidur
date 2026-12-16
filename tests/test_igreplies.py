@@ -96,6 +96,9 @@ class IGReplies(Base):
             if path in self.gone_replies:
                 return self.json({"error": {"message": "Object with ID 'x' does not exist", "code": 100}}, 400)
             return self.json({"id": path, "hidden": False})
+        one = next((m for m in self.media if m["id"] == path), None)
+        if one and "caption" in call["query"].get("fields", ""):
+            return self.json(one)
         if call["query"].get("fields") == "media_url":
             return self.json({"media_url": "https://cdn.example/reel.mp4"})
         return self.json({"error": {"message": f"unknown {path}", "code": 100}}, 400)
@@ -202,6 +205,28 @@ class IGReplies(Base):
         self.assertIn("GTA 6 glitch", self.last_prompt)
         self.assertEqual(igreplies.get_memory(self.conn, "R1")["source"], "gemini")
 
+    def test_a_reel_waiting_for_its_retry_doesnt_hold_up_the_next(self):
+        """16 Dec 2026: Gemini failed on one reel; while it waited its hour, it took the run's one watch, so the next
+        reel's reply went out 1h45m late."""
+        self.media[0]["caption"] = "GTA 6 mein ek aur glitch 😂 Jason dumbbell pe khada"
+        self.media.insert(1, {"id": "R2", "caption": "GTA 6 ka naya trailer breakdown", "media_product_type": "REELS",
+                              "media_type": "VIDEO", "permalink": "https://www.instagram.com/reel/R2/",
+                              "timestamp": stamp(NOW - DAY), "comments_count": 1})
+        self.comments["R2"] = [cmt("d1", "601", "neha", "Trailer mein Lucia kahan thi?", ago=800)]
+        ok = self.gemini
+        self.gemini_fail = True
+
+        def gemini(call):
+            if self.gemini_fail:
+                self.gemini_fail = False
+                return net.Response(503, b'{"error": {"message": "high demand"}}')
+            return ok(call)
+        self.net.on("generativelanguage.googleapis.com", gemini)
+        self.go()
+        self.go(now=NOW + 3600)                  # R1's watch fails: it waits an hour
+        self.go(now=NOW + 3900)                  # R2 is watched now, not after R1's hour
+        self.assertEqual(self.rows()["d1"]["state"], "posted")
+
     def test_vidurs_own_post_uses_what_it_was_made_from(self):
         self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, kind, story, media_id, made) VALUES "
                           "(1, 'allthings', ?, 'box office', 'Ramayana overseas', 'R1', ?)",
@@ -261,12 +286,212 @@ class IGReplies(Base):
         self.assertTrue(any("instagram_replies.delay_minutes" in p for p in bad))
 
     def test_the_instagram_checks_refuse_what_sounds_made(self):
-        """The 15 Dec 2026 laptop trial: stock openings, long dashes, promises of news, an invented guide or bio, and
-        a swear word quoted from a meme."""
+        """The 15 Dec 2026 laptop trial: long dashes, an invented guide or bio, and a swear word are refused (the
+        writer tries again); a stock opening or a promise is no longer refused here: needs_ok() sends it to him."""
         ok, _ = igreplies.ig_check("Ye Berserk hai — Black Swordsman arc", "caption")
         self.assertEqual(ok, "Ye Berserk hai, Black Swordsman arc")
-        for bad in ("Totally agree, Darcy brings smarts", "Haha, love the enthusiasm!", "Hang in there, keep trying",
-                    "Price aate hi hum batayenge!", "Exact details guide mein check kar sakte ho",
-                    "Check the link in my bio"):
+        for bad in ("Exact details guide mein check kar sakte ho", "Check the link in my bio"):
             self.assertIsNone(igreplies.ig_check(bad, "The reel's caption: \"Oracle free server\"")[0], bad)
         self.assertEqual(igreplies.ig_check("Haan, guide caption mein hai", "Comment GUIDE for the guide")[1], "")
+        self.assertEqual(igreplies.ig_check("Totally agree, Darcy brings smarts", "x")[1], "")
+
+    def test_what_speaks_for_him_needs_his_ok_unless_his_post_shows_it(self):
+        """His rule, 16 Dec 2026: a promise always; a side taken or a stock opening only when the reply isn't built
+        on his post ("if you have make something from the video and then it start with totally agree ... fine")."""
+        ctx = "The creator's own lines in it:\nAur ye hai Darcy Lewis. My favorite yaar. Ek beauty bhi hona chahiye."
+        needs = igreplies.needs_ok
+        self.assertIn("promises", needs("Part 2 jaldi aayega bhai", "none", "", ctx))
+        self.assertIn("side", needs("Totally agree, Darcy is the best", "agree", "", ctx))
+        self.assertIn("side", needs("Haan Darcy best hai", "agree", "Thor is my favourite", ctx))     # not in the post
+        self.assertEqual(needs("Totally agree, Darcy meri favourite hai", "agree", "Darcy Lewis. My favorite yaar", ctx),
+                         "")
+        self.assertIn("stock", needs("Thanks for watching bhai, mazaa aaya?", "none", "", ctx))
+        self.assertEqual(needs("Haha, Darcy ka vibe hi alag hai", "none", "", ctx), "")
+        self.assertEqual(igreplies.opening_cut("Totally agree, Darcy meri favourite hai isliye team mein li"),
+                         "Darcy meri favourite hai isliye team mein li")
+        self.assertEqual(igreplies.opening_cut("Haha, Wanda is wild"), "")
+        # 16 Dec trial: religion or politics with a side always waits, even with his words behind it.
+        after = "Mere hisaab se jaha par hamaara belief hota hai, ham marne ke baad vahaan jaate honge."
+        self.assertIn("religion", needs("Haha, samajh raha hoon, philosophy bhi mazedaar hai na?", "none", "", after,
+                                         "Bhai religion pe video mat banao, controversy hogi"))
+        self.assertIn("caption", needs("I was on the free tier, not pay as you go", "none", "", "caption",
+                                       "Were you on pay as you go tier?", "caption"))
+        self.assertEqual(needs("Thank you bhai, mazaa aaya 🙏", "none", "", "caption", "Mast video bhai 🔥", "caption"), "")
+        self.assertIn("religion", needs("Arre, belief hi decide karta hai, afterlife zaroor hoti hai", "disagree",
+                                         "jaha par hamaara belief hota hai", after,
+                                         "Mere hisaab se afterlife hota hi nahi"))
+
+    def test_hinglish_promises_are_caught(self):
+        """16 Dec 2026 trial: "jaise hi ready hoga, zarur post karunga" nearly went out for him."""
+        for t in ("jaise hi ready hoga, zarur post karunga", "Part 2 bhi aayega bhai", "Video bana dunga",
+                  "Next video mein dekhna", "Coming soon!",
+                  "jaise hi plan banega batata hu", "aise topics future mein explore karenge shayad",
+                  "Appreciate the support, bro! Will keep building more crazy teams for you."):
+            self.assertIn("promises", igreplies.needs_ok(t, "none", "", "x"), t)
+        for t in ("Dekhenge kaun jeetega, bas ticket book kar lo, maza aayega!", "Maine bata diya tha video mein"):
+            self.assertNotIn("promises", igreplies.needs_ok(t, "none", "", "x"), t)
+
+    def test_a_question_about_what_comes_next_is_his(self):
+        for c in ("Part 2 kab aayega is theory ka?", "next video kab?", "When will you upload the full one?"):
+            self.assertIn("comes next", igreplies.needs_ok("Abhi koi date nahi hai 😄", "none", "", "x", c), c)
+        self.assertEqual(igreplies.needs_ok("Haha, Darcy ka vibe alag hai", "none", "", "x", "darcy is underrated frr"), "")
+
+    def test_a_side_on_a_post_about_religion_waits_even_with_his_words(self):
+        """The third fresh review: the afterlife reel and the Aurangzeb joke are his call, even when his lines speak."""
+        ctx = "His lines: mere hisaab se afterlife mein jaha hamaara belief hai wahan jaate hain, soul omnipresent hai"
+        self.assertIn("religion", igreplies.needs_ok("Mere hisaab se soul omnipresent hai, Tony bhi ja sakta hai", "disagree",
+                                                     "soul omnipresent hai", ctx, "ye sab bakwas theory hai"))
+        self.assertIn("religion", igreplies.needs_ok("Haan yaar, bilkul 😂", "agree", "", "x",
+                                                     "Aurangzeb aur Mughal shasak ne kiya kardiya bhai 😅"))
+
+    def test_praise_gets_thanks_and_comparisons_need_his_words(self):
+        """The second fresh review, 16 Dec 2026: "Great video bro, keep it up!" answered about Wanda; "Darcy over
+        Black Widow?" answered with "Black Widow's still a legend"."""
+        needs = igreplies.needs_ok
+        self.assertIn("praise", needs("Wanda's definitely the ace for Team Doom 😄", "none", "", "x",
+                                      "Great video bro, keep it up!"))
+        self.assertEqual(needs("Thanks bhai, means a lot 🙏", "none", "", "x", "Great video bro, keep it up!"), "")
+        self.assertEqual(needs("Haan, Duat ka vibe alag hi level ka tha! 😎", "none", "", "x",
+                               "Moon Knight ka Duat wala scene mast tha"), "")
+        ctx = "His lines: Darcy Lewis my favorite yaar, brain hai to beauty bhi honi chahiye"
+        self.assertIn("compare", needs("Black Widow's still a legend though!", "none", "", ctx,
+                                       "Darcy over Black Widow? seriously bro"))
+        self.assertEqual(needs("Darcy meri favorite hai, brain aur beauty dono 😄", "none",
+                               "Darcy Lewis my favorite yaar", ctx, "Darcy over Black Widow? seriously bro"), "")
+
+    def test_a_followers_short_hinglish_comment_is_hinglish(self):
+        for text in ("Jane aur Tony mil jaayenge, mast theory 🔥", "Mere her week 550 rupees charge ho rhe the card se",
+                     "Hyderabad wale me bhi nahi ho raha h mera"):
+            self.assertEqual(igreplies.comment_lang(text), "hinglish", text)
+        for text in ("Were you on pay as you go tier?", "Great video bro, keep it up!", "darcy is underrated frr"):
+            self.assertEqual(igreplies.comment_lang(text), "en", text)
+
+    def test_no_cut_button_when_the_cut_still_promises(self):
+        self._alerts()
+        self.asked = fake_groq(self.net, lambda system, prompt: {
+            "reply": "Thanks for watching bhai, part 2 jaldi aayega 😊", "side": "none", "from": ""})
+        self.go()
+        self.go(now=NOW + 3600)
+        row = self.rows()["c1"]
+        self.assertEqual((row["state"], row["cut"]), ("asking", None))
+        card = [b for m, b in self.tg if m == "sendMessage"][-1]
+        datas = [b["callback_data"] for r in card["reply_markup"]["inline_keyboard"] for b in r]
+        self.assertNotIn("ir:cut:c1", datas)
+
+    # --- his alerts bot (1.20.0) ------------------------------------------------------------------------------------
+
+    def _alerts(self):
+        from unittest import mock
+        env = mock.patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN_FOR_ALERT": "123:ABCsecret", "TELEGRAM_HOME_CHANNEL": "999",
+                                             "TELEGRAM_ALLOWED_USERS": "999"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.tg, self.updates = [], []
+
+        def telegram(call):
+            method = call["url"].rsplit("/", 1)[1]
+            body = json.loads(call["body"] or b"{}")
+            self.tg.append((method, body))
+            if method == "getUpdates":
+                got, self.updates = self.updates, []
+                return self.json({"ok": True, "result": got})
+            return self.json({"ok": True, "result": {"message_id": 40 + len(self.tg)} if method == "sendMessage"
+                              else True})
+        self.net.on("api.telegram.org", telegram)
+
+    def _speaks_for_him(self, system, prompt):
+        self.last_prompt = prompt
+        return {"reply": "Totally agree, Thor ki maa sabse best hai!", "side": "agree", "from": ""}
+
+    def test_a_reply_that_speaks_for_him_waits_for_his_tap(self):
+        self._alerts()
+        self.asked = fake_groq(self.net, self._speaks_for_him)
+        self.go()
+        self.go(now=NOW + 3600)
+        row = self.rows()["c1"]
+        self.assertEqual(row["state"], "asking")
+        self.assertEqual(self.posted, [])                                 # nothing went out
+        self.assertEqual(row["cut"], "Thor ki maa sabse best hai!")
+        self.assertEqual(len(json.loads(row["drafts"])), 3)              # every try is kept
+        card = [b for m, b in self.tg if m == "sendMessage"][-1]
+        self.assertIn("needs your OK", card["text"])
+        self.assertIn("Bhai Thor ki maa to Frigga thi na?", card["text"])
+        datas = [b["callback_data"] for r in card["reply_markup"]["inline_keyboard"] for b in r]
+        self.assertEqual(datas, ["ir:ok:c1", "ir:cut:c1", "ir:own:c1", "ir:skip:c1"])
+        self.assertEqual(row["asked_msg"], 41 + [m for m, _ in self.tg].index("sendMessage"))
+        self.assertNotIn("ABCsecret", json.dumps(self.tg))
+        # His tap ✂: the reply without the opening goes out at the next run.
+        from vidur import important
+        self.updates = [{"update_id": 5, "callback_query": {"id": "q1", "from": {"id": 999}, "data": "ir:cut:c1",
+                                                            "message": {"message_id": 41, "chat": {"id": 999}}}}]
+        self.assertEqual(important.poll(self.s, self.conn, None, NOW + 3700), 1)
+        self.assertEqual(self.rows()["c1"]["state"], "approved")
+        self.go(now=NOW + 3800)
+        self.assertEqual(self.posted, [("c1", "@asha_k Thor ki maa sabse best hai!")])
+        self.assertEqual(db.get_meta(self.conn, important.OFFSET), 6)
+
+    def test_his_own_words_and_only_his_taps(self):
+        self._alerts()
+        self.asked = fake_groq(self.net, self._speaks_for_him)
+        self.go()
+        self.go(now=NOW + 3600)
+        from vidur import important
+        stranger = {"update_id": 1, "callback_query": {"id": "q0", "from": {"id": 5}, "data": "ir:ok:c1",
+                                                       "message": {"message_id": 41, "chat": {"id": 5}}}}
+        own = {"update_id": 2, "callback_query": {"id": "q1", "from": {"id": 999}, "data": "ir:own:c1",
+                                                  "message": {"message_id": 41, "chat": {"id": 999}}}}
+        words = {"update_id": 3, "message": {"message_id": 50, "from": {"id": 999}, "chat": {"id": 999},
+                                             "text": "Frigga ne paala, par asli maa Gaea hai 😄"}}
+        self.updates = [stranger, own, words]
+        important.poll(self.s, self.conn, None, NOW + 3700)
+        self.assertEqual(self.rows()["c1"]["reply"], "Frigga ne paala, par asli maa Gaea hai 😄")
+        self.go(now=NOW + 3800)
+        self.assertEqual(self.posted, [("c1", "@asha_k Frigga ne paala, par asli maa Gaea hai 😄")])
+
+    def test_a_card_he_leaves_for_a_day_is_skipped(self):
+        self._alerts()
+        self.asked = fake_groq(self.net, self._speaks_for_him)
+        self.go()
+        self.go(now=NOW + 3600)
+        self.go(now=NOW + 3600 + DAY + 60)
+        self.assertEqual(self.rows()["c1"]["state"], "skipped")
+        self.assertEqual(self.posted, [])
+
+    def test_without_the_alerts_bot_the_reply_waits_and_failures_go_the_old_way(self):
+        from vidur import important
+        self.asked = fake_groq(self.net, self._speaks_for_him)
+        self.go()
+        self.go(now=NOW + 3600)
+        self.assertEqual(self.rows()["c1"]["state"], "asking")
+        self.assertIsNone(self.rows()["c1"]["asked_msg"])
+        self.assertEqual(important.route(self.s, "Vidur · something failed", environ={}), "Vidur · something failed")
+
+    def test_meta_usage_headers_are_kept(self):
+        h = {"X-App-Usage": json.dumps({"call_count": 12, "total_time": 30, "total_cputime": 5}),
+             "X-Business-Use-Case-Usage": json.dumps({"17841": [{"type": "instagram", "call_count": 4,
+                                                                 "total_time": 2, "total_cputime": 1,
+                                                                 "estimated_time_to_regain_access": 0}]})}
+        instagram.note_usage(self.conn, self.s, h, NOW)
+        instagram.note_usage(self.conn, self.s, {"X-App-Usage": json.dumps({"call_count": 8})}, NOW + 60)
+        line = instagram.usage_line(self.s, self.conn, NOW + 60)
+        self.assertIn("the app 8% of its hourly limit", line)
+        self.assertIn("highest today: app 30%, account 4%", line)
+
+    def test_old_transcript_copies_are_taken_in_again_and_keep_their_notes(self):
+        import os
+        import tempfile
+        from vidur import videomemory
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "vidTHOR0001.json")
+            with open(f, "w") as out:
+                json.dump({"video_id": "vidTHOR0001", "title": "Marvel Ke Bhagwan", "transcript": TRANSCRIPT,
+                           "clips": CLIPS}, out)
+            old = [{k: v for k, v in c.items() if k not in ("instagram_caption", "hook")} for c in CLIPS]
+            self.conn.execute("UPDATE video_memory SET clips = ?, file_mtime = ? WHERE video_id = 'vidTHOR0001'",
+                              (json.dumps(old), int(os.stat(f).st_mtime)))
+            self.conn.commit()
+            self.assertEqual(videomemory.import_folder(self.conn, d, NOW), 1)
+            row = videomemory.get(self.conn, "vidTHOR0001")
+            self.assertIn("instagram_caption", json.loads(row["clips"])[0])
+            self.assertEqual(row["card"], "SUMMARY: Marvel's gods.")             # same transcript: notes kept
+            self.assertEqual(videomemory.import_folder(self.conn, d, NOW), 0)

@@ -462,6 +462,19 @@ MIGRATIONS = [
         media_id TEXT PRIMARY KEY, account TEXT, kind TEXT, caption TEXT, source TEXT, video_id TEXT, ranges TEXT,
         card TEXT, words TEXT, made_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, tried_at INTEGER, problem TEXT);
     """,
+    # 38 (1.20.0): a reply that would speak for him goes to his alerts bot first (his words, 16 Dec 2026: "for these
+    # kind of reply you can simply give me an alert kind of thing on my Vidur ... to approve this or to cut these part
+    # and the rest of the reply can stay, or the reply on your own"). State "asking": draft is the AI's reply, cut the
+    # same without its stock opening, flag why it waits, asked_msg the alert card's message id, asked_at when sent;
+    # state "approved": `reply` is the text he chose, posted at the next run. Every refused draft is kept in drafts.
+    """
+    ALTER TABLE ig_replies ADD COLUMN draft TEXT;
+    ALTER TABLE ig_replies ADD COLUMN cut TEXT;
+    ALTER TABLE ig_replies ADD COLUMN flag TEXT;
+    ALTER TABLE ig_replies ADD COLUMN asked_msg INTEGER;
+    ALTER TABLE ig_replies ADD COLUMN asked_at INTEGER;
+    ALTER TABLE ig_replies ADD COLUMN drafts TEXT;
+    """,
 ]
 
 

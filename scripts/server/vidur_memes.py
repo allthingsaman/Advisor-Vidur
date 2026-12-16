@@ -17,7 +17,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.publish import memebank, memes, radar  # noqa: E402
 
 conn = home = None
@@ -27,7 +27,7 @@ try:
     if memes.on(settings):
         conn = db.connect(home / paths.DB_FILE)
         pool = keys.KeyPool.from_env(settings, conn)
-        lines = []
+        lines, fails = [], []
         for part in ("radar", "bank", "sort", "weekly", "memes"):
             try:
                 if part == "radar":
@@ -53,11 +53,12 @@ try:
                     db.set_meta(conn, "memes_told", {k: v for k, v in told.items()
                                                      if k.endswith(dt.date.today().isoformat())})
                     conn.commit()
-                    lines.append(f"Vidur · memes ({part}) failed: {keys.scrub(e)}"[:300])
+                    fails.append(f"Vidur · memes ({part}) failed: {keys.scrub(e)}"[:300])
         if lines:
             print("\n\n".join(lines))
+        important.say(settings, "\n\n".join(fails), conn)
 except Exception as e:                                   # no database or settings: a stamp keeps it to once a day
     stamp = (home or paths.home()) / "memes.told"
     if not stamp.exists() or stamp.read_text().strip() != dt.date.today().isoformat():
         stamp.write_text(dt.date.today().isoformat())
-        print(f"Vidur · the memes job could not start ({keys.scrub(e)}).")
+        important.say(None, f"Vidur · the memes job could not start ({keys.scrub(e)}).")

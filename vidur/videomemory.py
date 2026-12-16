@@ -99,8 +99,8 @@ def import_folder(conn, folder, now: int | None = None) -> int:
             mtime = int(f.stat().st_mtime)
         except OSError:
             continue
-        row = conn.execute("SELECT file_mtime FROM video_memory WHERE video_id = ?", (f.stem,)).fetchone()
-        if row and row["file_mtime"] == mtime:
+        row = conn.execute("SELECT file_mtime, clips FROM video_memory WHERE video_id = ?", (f.stem,)).fetchone()
+        if row and row["file_mtime"] == mtime and _clips_current(row["clips"]):
             continue
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
@@ -116,13 +116,29 @@ def import_folder(conn, folder, now: int | None = None) -> int:
         conn.execute(
             """INSERT INTO video_memory (video_id, title, source, transcript, clips, file_mtime, tries)
                VALUES (?, ?, 'clipkaro', ?, ?, ?, 0)
-               ON CONFLICT (video_id) DO UPDATE SET title = excluded.title, source = 'clipkaro',
-                 transcript = excluded.transcript, clips = excluded.clips, file_mtime = excluded.file_mtime,
-                 card = NULL, made_at = NULL, tries = 0, tried_at = NULL, problem = NULL""",
+               ON CONFLICT (video_id) DO UPDATE SET title = excluded.title, clips = excluded.clips,
+                 file_mtime = excluded.file_mtime, card = CASE WHEN {SAME} THEN card END,
+                 made_at = CASE WHEN {SAME} THEN made_at END, tries = CASE WHEN {SAME} THEN tries ELSE 0 END,
+                 tried_at = CASE WHEN {SAME} THEN tried_at END, problem = CASE WHEN {SAME} THEN problem END,
+                 source = 'clipkaro', transcript = excluded.transcript""".format(SAME=SAME),
             (vid, str(data.get("title") or "")[:300], data["transcript"][:TRANSCRIPT_MAX], json.dumps(clips), mtime))
         n += 1
     conn.commit()
     return n
+
+
+# The video's notes (card) are kept when only the clips changed: the same transcript makes the same notes.
+SAME = "(video_memory.source = 'clipkaro' AND video_memory.transcript IS excluded.transcript)"
+
+
+def _clips_current(clips) -> bool:
+    """Was this video's copy taken in with every field a clip has now? (A copy taken in by older code is taken in
+    again: on 15 Dec 2026 the server's copies missed the clips' Instagram captions, so no reel found its clip.)"""
+    try:
+        got = json.loads(clips or "[]")
+    except ValueError:
+        return False
+    return all(isinstance(c, dict) and "instagram_caption" in c and "hook" in c for c in got)
 
 
 def _ranges(value) -> list[list[float]]:

@@ -3283,6 +3283,15 @@ def cmd_igreplies(settings, conn, home, arg):
     return igreplies.command(settings, conn, arg, int(time.time()))
 
 
+def cmd_important(settings, conn, home, arg):
+    """/important: is his alerts bot set up and working; /important test sends it a test message (1.20.0)."""
+    from vidur import important
+    if arg.strip().lower() == "test":
+        sent = important.send(settings, "✅ Vidur's alerts bot works. Only what needs you comes here.", conn=conn)
+        return "Sent: look in your alerts bot." if sent else "Not sent: " + important.status_text(settings, conn) + "."
+    return "Vidur · " + important.status_text(settings, conn) + "."
+
+
 def cmd_ytreplies(settings, conn, home, arg):
     """/ytreplies: the replies to comments on his videos; /ytreplies off gaming, /ytreplies on gaming."""
     from vidur.publish import ytreplies
@@ -3447,6 +3456,8 @@ COMMANDS = [
      "/ytreplies off gaming", "[on|off channel]"),
     ("igreplies", cmd_igreplies, "Vidur's replies to your Instagram comments (after the auto-DMs): the last day, the "
      "last replies; /igreplies off gaming", "[on|off account]"),
+    ("important", cmd_important, "Your alerts bot (only what needs you: failures, decisions, replies that need your "
+     "OK): is it working? /important test sends it a test message", "[test]"),
     ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
     ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
     ("monetise", cmd_monetise, "YouTube's bars per channel (by 31 Jan, from 1 Feb, fan funding), the date at this "

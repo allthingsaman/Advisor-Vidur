@@ -458,7 +458,7 @@ def _clock(text: str) -> str:
 # --- Vidur's own commands ----------------------------------------------------------------------------------------
 
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
-audit comments hitrate learned rule scout memes ytreplies igreplies watch week pack""".split())
+audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
     ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),

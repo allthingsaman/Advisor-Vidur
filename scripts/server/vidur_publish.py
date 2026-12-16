@@ -7,7 +7,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.publish import drafts  # noqa: E402
 
 try:
@@ -18,4 +18,5 @@ try:
     if lines:
         print("Vidur, timed posts:\n" + "\n".join(lines))
 except Exception as e:                                   # he hears that it failed, and what to do
-    print(f"Vidur: a timed post could not go out ({keys.scrub(e)}). See /drafts, then post it now with /post N.")
+    important.say(None, f"Vidur: a timed post could not go out ({keys.scrub(e)}). See /drafts, then post it now "
+                        "with /post N.")

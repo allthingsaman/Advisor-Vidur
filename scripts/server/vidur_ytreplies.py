@@ -8,12 +8,11 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.publish import ytreplies  # noqa: E402
 
 home = paths.home()
 settings = settings_mod.load(home / paths.SETTINGS_FILE)
 conn = db.connect(home / paths.DB_FILE)
 text = ytreplies.safe_run(settings, conn, keys.KeyPool.from_env(settings, conn), home, int(time.time()))
-if text:
-    print(text)
+important.say(settings, text, conn)      # a first start, a pause, a missing permission: the alerts bot

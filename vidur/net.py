@@ -56,7 +56,7 @@ def set_transport(fn):
     return old
 
 
-_meter = None          # fn(method, url, status) after every call that got an answer (instagram.graph_meter counts Meta's)
+_meter = None          # fn(method, url, status, headers) after every call that got an answer (instagram.graph_meter counts Meta's)
 
 
 def set_meter(fn):
@@ -93,7 +93,7 @@ def request(method: str, url: str, headers: dict | None = None, body: bytes | No
         raise NetError(keys.scrub(f"{type(e).__name__}: {e}")) from None
     if _meter is not None:
         try:
-            _meter(method, url, r.status)
+            _meter(method, url, r.status, r.headers)
         except Exception:   # a meter never breaks a call
             pass
     return r

@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, health, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, health, important, keys, paths, settings as settings_mod  # noqa: E402
 
 try:
     home = paths.home()
@@ -17,5 +17,4 @@ try:
     text = health.run_daily(settings, conn, home, int(time.time()))
 except Exception as e:  # the check itself broke: that is worth one line too
     text = keys.scrub(f"Vidur · health: the daily check could not run ({type(e).__name__}: {e})")[:300]
-if text:
-    print(text)
+important.say(None, text)          # the card comes only when something is wrong: the alerts bot

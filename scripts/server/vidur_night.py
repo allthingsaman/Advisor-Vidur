@@ -12,7 +12,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.publish import night  # noqa: E402
 
 conn = None
@@ -36,10 +36,10 @@ try:
         if text:
             print(text)
     elif todo == "missed":
-        print("Vidur · last night's learning did not run (the night job was off or the server was down). It runs "
-              "again tonight at 1 AM.")
+        important.say(settings, "Vidur · last night's learning did not run (the night job was off or the server was "
+                                "down). It runs again tonight at 1 AM.", conn)
 except Exception as e:
-    print(f"Vidur · the night job failed: {keys.scrub(e)}"[:400])
+    important.say(None, f"Vidur · the night job failed: {keys.scrub(e)}"[:400])
 finally:
     if conn is not None:
         conn.close()

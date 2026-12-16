@@ -7,7 +7,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import daily, db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import daily, db, important, keys, paths, settings as settings_mod  # noqa: E402
 
 try:
     home = paths.home()
@@ -16,4 +16,5 @@ try:
     pool = keys.KeyPool.from_env(settings, conn)
     print(daily.text(settings, conn, pool))
 except Exception as e:                                   # he still hears that it failed, and what to do
-    print(f"Vidur: today's report could not be made ({keys.scrub(e)}). Send /daily on Telegram to try again.")
+    important.say(None, f"Vidur: today's report could not be made ({keys.scrub(e)}). Send /daily on Telegram to try "
+                        "again.")

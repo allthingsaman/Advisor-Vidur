@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, keys, paths, review, settings as settings_mod  # noqa: E402
+from vidur import db, important, keys, paths, review, settings as settings_mod  # noqa: E402
 
 try:
     home = paths.home()
@@ -17,5 +17,5 @@ try:
     pool = keys.KeyPool.from_env(settings, conn)
     print(review.text(settings, conn, pool))
 except Exception as e:                                   # he still hears that it failed, and what to do
-    print(f"Vidur: this week's review could not be made ({keys.scrub(e)}). Send /weekreview on Telegram to try "
-          "again.")
+    important.say(None, f"Vidur: this week's review could not be made ({keys.scrub(e)}). Send /weekreview on "
+                        "Telegram to try again.")
