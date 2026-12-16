@@ -1,39 +1,17 @@
 # Vidur documentation
 
-**Vidur is your personal AI advisor on Telegram:** a content analyst, a publisher for LinkedIn, and a business advisor and analyst.
+**Vidur is your personal AI advisor on Telegram:** a content analyst, a publisher that runs your Instagram pages and
+drafts your LinkedIn posts, a business advisor and analyst, and a scout.
 He's named after Vidura, the counsellor in the Mahabharata who told the king the truth even when the king didn't want to hear it.
 
 He's built as a **plugin for Hermes Agent**, a free, open-source assistant that provides chat, memory, timed jobs,
 voice notes and a configuration page. Vidur adds the persona, the know-how and the tools.
 
-*Version 1.12.0 (7 Dec 2026): all four jobs are built and tested, and run every day on the first owner's own server. 1.12.0
-adds memes the owner leaves wholly to Vidur: a trend radar of what India is talking about (Google Trends, YouTube's
-India charts, the news, watched Instagram pages), a shelf of evergreen reaction templates, a calendar of festivals and
-fan days, and two memes a day per account written, ranked and posted by themselves. 1.11.0
-adds carousels when a story has three or more checked facts, a 9:16 Reel made from the day's first carousel for the
-owner to post with a song, and a Sunday check of what people sent and saved per 1,000 reached for each hook. 1.10.0
-gives the Instagram posts new 4:5 cards in the owner's own order of looks, colours taken from each photo that always
-read, faces found first so no head is cut or covered, a check that never uses the same picture twice (even at another
-size or cut), the source on the card and under the caption, an AI that picks the better of two drawings, and hooks from
-research on what grows a news page. 1.9.2 puts a
-critic in front of every Instagram post (it looks, finds what is weak and draws the post again), uses the whole square, chooses
-from many pictures of the story's own subject, and keeps the owner's feedback as rules for every post after. 1.9.1 lets
-him change an Instagram post from the chat, keeps text inside the card with a photo behind it, and never repeats a
-picture. 1.9.0 puts
-a hook on every Instagram picture (a question, a this-or-that, a surprising fact) and keeps the words off faces. 1.8.5 writes
-replies from a video's captions without Gemini and never makes a reply wait. 1.8.4 uses
-several web search keys in turn with no daily search limit for posts, picks wide pictures (or two tall ones side by
-side) and never leaves a LinkedIn picture plain unless he asks. 1.8.3 lets
-him change a LinkedIn draft by asking in the chat (new words, a new picture, the card again with Post and Skip). 1.8.0
-added replies to the comments on his YouTube channels, in each viewer's language, written from what the video says.
-1.7.0 added
-YouTube's 2027 bar to the monetise tracker, Studio's own numbers (/studio), a check on every video after 72 hours, a daily
-health card, FDE job boards and Hacker News' hiring thread, follow-ups on applications, LinkedIn's numbers file and
-upload nudges ([capabilities.md](capabilities.md)).*
-*The content analyst (ideas with ratings, script packs, alerts, the daily report and the weekly plan), the publisher*
-*(LinkedIn and a Telegram channel, only on your `/post`), the business advisor (the scoreboard, goals, the weekly*
-*review, the Instagram auto-DM) and the scout (clips, news and jobs). [roadmap.md](roadmap.md) has the steps and*
-*their dates.*
+*Version 1.20.0 (16 Dec 2026): all four jobs are built and run every day on the first owner's own server. The newest:
+news posts, carousels, memes and Reels with a song on his Instagram pages, made and posted by Vidur himself; a reply to
+every comment on YouTube and Instagram; experiments and learning at night; everything from the chat; and a second
+Telegram bot for what needs him. What changed in each version is in [CHANGELOG.md](../CHANGELOG.md); every feature
+and command is in [capabilities.md](capabilities.md).*
 
 New here? Read the "In simple words" part of [architecture.md](architecture.md) first.
 
@@ -51,18 +29,10 @@ The owner's own setup notes (the server, the keys, the first sign-ins) and the p
 
 ## Vidur in one minute
 
-```
- You (Telegram) ──► Hermes, on a free Oracle server ──► the Vidur plugin: persona, skills, tools
-                        │                                        │
-                        │ free AI: NVIDIA (+ backups)            │ free data: YouTube, Google News, trends,
-                        │ voice notes: Groq                      │ calendars, your GitHub, job feeds
-                        ▼                                        │ writing: Groq + Gemini, small calls
-                    reply in Vidur's voice  ◄────────────────────┘
-
- A LinkedIn post:  Vidur drafts ──► you read it on Telegram ──► you send /post ──► code publishes it
-```
+![How Vidur works: you and his alerts bot on Telegram; your own server running Hermes, the Vidur plugin and his core with its timed jobs; what he reads, where he posts and replies, and the free AI models he thinks with](images/how-it-works.png)
 
 - **Your message goes straight to Hermes.** Hermes reads Vidur's persona and skills, uses his tools, and replies as Vidur.
-- **Vidur drafts; you publish.** Only your `/post` command sends anything out. The AI can't.
-- **Keys, the Telegram token and LinkedIn** are set on Hermes' configuration page, where Vidur has his own tab.
+- **The AI never publishes.** Posts go out by code: at their time (Instagram, after a preview you can skip) or only on
+  your tap (LinkedIn, e-mails, Reels, a reply that speaks for you).
+- **Keys stay on your server,** in Hermes' own key file; `scripts/send-keys.py` copies them there without showing them.
 - **Cost: ₹0.** A free server, free data and free AI.
