@@ -2152,3 +2152,9 @@ limit, "measure first point is good". Code: `vidur/important.py`, `vidur/publish
    rather than the exact point (#18, "Jennifer Lawrence wali Mystique best thi"). The trial's files:
    `/tmp/claude-1000/s/274785041245/scratchpad/trial/` (run1.txt to run8.txt and the review inputs; the folder is
    cleared on reboot).
+10. **Deployed 16 Dec 2026 ~11:25 IST** (layout 38, chat link restarted; the alerts bot's token line appended to
+    `~/.hermes/.env`, backup `.env.before-alerts-bot`; job `vidur-important` made, backup
+    `cron/jobs.json.before-important`). `important test` reached his alerts bot. The Darcy comment was put back in the
+    queue: at 11:30 it got "Totally, she's the perfect mix of brain and beauty 😄" (built on his own line), and the
+    Kate Bishop comment got its reply from its ClipKaro clip (the first live clip match). Meta's meter: the answers
+    carry only `X-Business-Use-Case-Usage` (the account's own Instagram limit, 1% at 11:30), no `X-App-Usage`.
