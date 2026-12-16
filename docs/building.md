@@ -2185,7 +2185,8 @@ just have to replace the approve button with the post now"; "if no song fits a r
    minutes) around the copy, commit and push, and tries a failed push once more after 5 seconds.
 3. **Reels by themselves** (`reels.py`, DB layout 39: `reels.post_at`, `reels.tries`): a Reel's time is an hour after
    its card (or the time he named in the chat), moved to keep GAP (50 minutes) from every post, meme, experiment and
-   Reel of the page, between 08:00 and 23:30. The card says the time; ▶ Post now (same code as ✅ Approve, old cards
+   Reel of the page, between 08:00 and 23:30 (GAP 30 minutes for a Reel: 50 left Gaming Things no free time on the
+   evening of 16 Dec, with posts at 18:00, 19:30, 20:30, 22:00 and 23:30). The card says the time; ▶ Post now (same code as ✅ Approve, old cards
    still work), 🔁 Other song, 🎵 My song (holds the clock: post_at NULL; when his song is in, `resend` gives it a time
    30 minutes on), 🔇 No song, ✖ Skip (`rx`). The 5-minute job `vidur-publish` runs `reels.post_due`: claims the Reel
    (state posting, so his tap and the job never both post it), posts it with its song, with its own sound when

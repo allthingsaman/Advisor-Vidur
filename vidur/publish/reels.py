@@ -45,7 +45,8 @@ SKIP = "rx"                                   # ✖ Skip (1.21.0): this Reel is 
 REPLACED = "🔁 Replaced by the new card below"
 LEAD = 60 * 60                    # a Reel goes out this long after its card (1.21.0), like a post's preview
 AFTER_SONG = 30 * 60              # and this long after his own song is in
-GAP = 50 * 60                     # never this close to another post, meme or Reel of the same page
+GAP = 30 * 60                     # never this close to another post, meme or Reel of the same page (50 left no
+                                  # room on a busy evening: 16 Dec 2026)
 DAY_FROM, DAY_TO = (8, 0), (23, 30)   # Reels go out between these times (his day)
 AUTO_TRIES = 3                    # tries at its time before he hears it failed
 RETRY = 10 * 60                   # minutes between those tries

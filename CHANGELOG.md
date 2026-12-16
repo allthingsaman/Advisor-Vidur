@@ -5,7 +5,7 @@ What changed in each version of Vidur, newest first. The full design notes of ev
 
 ## 1.21.0 (16 Dec 2026): no meme twice, Reels go out by themselves
 
-- **Reels go out by themselves.** A Reel's card comes with its time (an hour later, never within 50 minutes of another
+- **Reels go out by themselves.** A Reel's card comes with its time (an hour later, never within 30 minutes of another
   post of that page, between 8 AM and 11:30 PM) and ▶ Post now, 🔁 Other song, 🎵 My song, 🔇 No song and ✖ Skip.
   With no tap it goes out at its time with its song; when Instagram refuses the song, with its own sound. 🎵 My song
   holds it until your song is in.
