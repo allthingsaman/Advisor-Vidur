@@ -99,7 +99,8 @@ DEVOTIONAL = re.compile(
     r"\b(bhajan|aarti|arti|kirtan|keertan|naat|naath|hamd|qawwali|mantra|chalisa|stuti|vandana|stotram|shabad|gurbani"
     r"|ram|rama|shri ?ram|siya ?ram|krishna|krishn|kanha|kanhaiya|shyam|govind|gopal|radhe|radha|shiv|shiva|shankar"
     r"|mahadev|bholenath|bhole|hanuman|bajrang|bala ?ji|ganesh|ganpati|ganapati|durga|mata|maiya|ambe|sai ?baba"
-    r"|waheguru|allah|khwaja|maula|jesus|yeshu|masih)\b"
+    r"|waheguru|allah|khwaja|maula|jesus|yeshu|masih|chhath|chhathi|chhathi ?maiya|suraj ?dev|surya ?dev|dinanath"
+    r"|devi ?maa|sherawali|jai ?mata)\b"
     r"|भजन|आरती|कीर्तन|राम|कृष्ण|कान्हा|कन्हैया|श्याम|गोविंद|राधे|राधा|शिव|शंकर|महादेव|भोले|हनुमान|बजरंग|गणेश|गणपति"
     r"|दुर्गा|माता|मैया|साईं|वाहेगुरु|अल्लाह|ख्वाजा|मौला", re.I)
 

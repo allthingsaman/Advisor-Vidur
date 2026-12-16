@@ -39,7 +39,7 @@ import zlib
 from pathlib import Path
 
 from .. import ai, db, instagram, net, settings as settings_mod
-from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard,
+from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard, songs,
                memewriter, night, picks, picture, radar, reel, reels, shelf)
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
@@ -1294,6 +1294,13 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
             "answer": {"subject": (still or {}).get("subject") or ""},
             "copies": copies, "prints": prints, "measure": measure, "photo_url": (still or {}).get("url")}
     layout = str(measure.get("look") or "meme-band-top")
+    kept = None
+    if did is not None:                                   # made again: its half of the song test and its song stay
+        old = conn.execute("SELECT made FROM ig_posts WHERE draft_id = ?", (did,)).fetchone()
+        try:
+            kept = json.loads(old["made"] or "{}") if old else None
+        except (TypeError, ValueError):
+            kept = None
     if did is None:
         did = drafts.add(conn, text, made_by="vidur", target="instagram", now=now, image=image,
                          source=f"Meme: {story[:160]}")
@@ -1317,6 +1324,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     if what == "greeting":
         greeted = db.get_meta(conn, "memes_greeted") or {}
         db.set_meta(conn, "memes_greeted", {**greeted, slug: dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()})
+    conn.commit()
+    songs.attach(settings, conn, home, pool, did, now, keep=kept)   # the song test (1.21.0)
     drafts.mark_shown(conn, did, now)
     if not wait:                                          # one he asked for in the chat waits for his tap
         conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))

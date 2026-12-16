@@ -158,7 +158,11 @@ DEFAULTS = {
         # is popular in India and trending and fit the vibe of that reel"): on, each Reel's card comes with a song
         # trending on Instagram in India that fits it (Instagram attaches it when the Reel goes out); off, Reels come
         # as before, with only their own sound.
-        "reels": {"music": {"on": True}}},
+        "reels": {"music": {"on": True}},
+        # The song test (vidur/publish/songs.py, his word, 16 Dec 2026: "every second post have the song … then we
+        # will review that after a week"): every second news post and meme of each page goes out as a short Reel of
+        # its card with a song; off, every post goes as a picture.
+        "songs": {"on": True}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
     # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)

@@ -324,7 +324,8 @@ class Posting(Social):
         self.made()
         drafts.skip(self.conn, 1)
         self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [])
-        self.assertEqual(self.graph, [], "a skipped post never reaches Instagram")
+        self.assertEqual([g for g in self.graph if g[1] != "ig_audio"], [],
+                         "a skipped post never reaches Instagram (reading the music list for its song is no post)")
         self.conn.execute("UPDATE drafts SET state = 'scheduled' WHERE id = 1")
         r = buttons.tap(self.s, self.conn, self.home, "vd:dp:1", PLAN + 600)
         self.assertEqual(r.job, ("post", 1), "one tap on Post now")

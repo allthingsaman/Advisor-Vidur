@@ -9,6 +9,10 @@ What changed in each version of Vidur, newest first. The full design notes of ev
   post of that page, between 8 AM and 11:30 PM) and ▶ Post now, 🔁 Other song, 🎵 My song, 🔇 No song and ✖ Skip.
   With no tap it goes out at its time with its song; when Instagram refuses the song, with its own sound. 🎵 My song
   holds it until your song is in.
+- **The song test.** For a week, every second news post and every second meme on each page goes out as a short Reel
+  of its card with a song from Instagram's music (Instagram puts a song only on a Reel): the film's own song when it
+  is trending, else one whose sound fits the post; a calm one for a farewell, none for a tragedy. Its card says which
+  song, with 🔁 Other song and 🔇 No song. The Sunday review compares the two halves.
 - **Fix: the same meme twice.** A trending moment could move the evening meme onto the midday slot, and that slot then
   got two memes sharing one picture (14 and 15 Dec). A moved meme now keeps 50 minutes from every planned meme, post
   and experiment; a slot gets one meme; each meme has its own picture file; and a picture already posted is never

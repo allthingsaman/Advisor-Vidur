@@ -2192,4 +2192,37 @@ just have to replace the approve button with the post now"; "if no song fits a r
    (state posting, so his tap and the job never both post it), posts it with its song, with its own sound when
    Instagram refuses the song (he hears that), tries 3 times 10 minutes apart, then tells him and waits for his tap.
    Its card's buttons then say "✅ Reel #N posted". Only a Reel held for his song is let go after 48 hours.
+4. **The song test** (`songs.py`, his words: "every second post have the song … half will go in the same old way and
+   half will go with the song, and then we will review that after a week how it's doing. If it's boosting our reach,
+   then we adapt the thing which is working well"; "song should go on memes too"; "if someone died and we are posting
+   about rest in peace post, then you could use Chitthi Na Koi Sandesh type of song"):
+   - **What the API allows (checked live, 16 Dec)**: a picture post with `audio_configuration` is refused ("Invalid
+     parameter"; the same container without it is taken), so a post with a song goes out as a short Reel of its own
+     card (`reel.still`: the card whole over a heavily blurred, darkened copy, 9:16, 10 seconds for news and 8 for a
+     meme, silent; Instagram puts the song on, at full volume). Only Instagram's list for apps: 25 trending tracks (on
+     16 Dec 8 real Indian songs, two of them Chhath songs, which `music.DEVOTIONAL` now catches) and the Sound
+     Collection by search. A search by a film song's name ("Veja Veja", "Chitthi Na Koi Sandesh", "Kesariya")
+     finds only stock music, so a film's own song is possible only while it trends (the Doomsday anthem did on 14
+     Dec); else a song whose kind fits, from the trending list or 12 moods of stock music (`MOODS`, 6 tracks each,
+     read once a day per page).
+   - **Turns**: per page, news posts (single pictures; a carousel keeps its own Reel) and memes (not the day's
+     experiment) each take turns, song then picture (`turn`). When no song fits one whose turn it is, it goes as a
+     picture and the next takes the song's turn. A change from the chat keeps the post's half and song.
+   - **The choice** (`choose`, `ai.meme_judge`, one call): the post's own film song first, else the kind of sound
+     for its feeling (the reel-sounds card for memes); never devotional, never a song used on the page in 3 days;
+     answer 0 or a fit under 6 of 10 is no song. A story title about harm (stampede, killed, blast, flood …, read in
+     the title only) gets no song and no AI call; one person's death may get a calm song.
+   - **The card**: "🎵 Song test: this one goes out as a short Reel of the same card with …" (where the song is from,
+     why, a link to hear it), with 🔁 Other song (`so`) and 🔇 No song (`sn`); or "this one goes out as a picture".
+   - **Posting** (`igpost.publish` → `songs.publish`): the video, then `publish_reel` with the song; when the video
+     can't be made or Instagram refuses the song, the picture as before (kept as `song_posted: false` with why).
+   - **The review**: `songs.report_lines` in the Sunday review, per page: the middle reach and sends and saves per
+     1,000 reached of the posts with a song against those without, news and memes apart. His one-week look: about 23
+     Dec 2026.
+   - **The laptop trial (16 Dec)**: 26 real posts and memes of 14-16 Dec and 3 written ones (a star's death, a
+     stampede, "GTA 6 delayed again"), the real song list, Gemini 3.5 Flash. Run 1: sensible kinds of sound (epic
+     trailer music for box-office news, electronic for phone launches, soft piano for the death, none for the
+     stampede, suspense under the parents-and-kissing-scene meme); one mistake (the Meta outage meme taken for a
+     tragedy from its "crash" line: the check now reads only the story's title); one stock track picked 8 times (live,
+     a page never repeats a song within 3 days); two calls lost to Gemini timeouts (the post then goes as a picture).
 

@@ -395,6 +395,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         from .publish import reels                       # another song, his own song, no song (9 Dec 2026), the steps
         return reels.tap(settings, conn, what, value, now)
 
+    if what in ("so", "sn"):                            # a post's song in the song test (1.21.0): other song, none
+        from .publish import songs
+        return songs.tap(settings, conn, what, value, now)
+
     if what == "xr":                                    # his rating of an experiment's style (12 Dec 2026)
         from .publish import experiments
         return experiments.rate(conn, value, extra, now)
@@ -468,6 +472,9 @@ def finish(settings, conn, home, job: tuple) -> Reply:
     if what in ("reel", "reelbare", "reelsong"):        # a Reel (1.14.0): posted with its song or with none, or
         from .publish import reels                       # another song found (9 Dec 2026)
         return reels.finish(settings, conn, home, what, value)
+    if what == "postsong":                               # 🔁 Other song on a post of the song test (1.21.0)
+        from .publish import songs
+        return songs.finish(settings, conn, home, value)
     if what == "mail":
         from . import mail
         try:
