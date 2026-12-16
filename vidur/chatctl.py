@@ -5,7 +5,8 @@ for that day?").
 
 - Make now (`make_now`): a news post on a topic he names, a meme on it, or a GIF meme Reel, for one of his Instagram
   accounts, on top of the day's plan. It comes to his chat as the real card and waits for his tap (or goes out at the
-  time he named, unless he taps Skip). A Reel always waits for ✅ Approve or 🎵 Add music.
+  time he named, unless he taps Skip). A Reel goes out an hour later, or at the time he named, unless he
+  taps ✖ Skip (1.21.0; until then it waited for ✅ Approve).
 - His settings (`change`, `undo`, `shown`): what he changes in the chat is kept in settings-chat.json next to
   vidur.yaml, so his own file and its notes stay as they are; settings.load reads it over vidur.yaml. Each change
   keeps its old value, so "undo" brings it back. Only the settings in ALLOWED can change. Since 1.16.0 (his words,
@@ -557,10 +558,12 @@ def make_now(settings, conn, home, pool, kind: str, account: str, topic: str = "
         elif kind in ("meme", "memes"):
             did = memes.make(settings, conn, home, pool, slug, slot, now, topic=topic, wait=wait)
         elif kind in ("reel", "gif", "gif meme", "gif reel"):
-            rid = memes.make_reel(settings, conn, home, pool, slug, now, topic=topic)
-            return (f"The GIF meme Reel #{rid} for {igpost.account_name(settings, conn, slug)} is in your chat: ✅ "
-                    "Approve posts it with its own sound, 🎵 Add music lets you post it by hand with a song." +
-                    (BELOW if _below(conn, "reels", "id", rid) else ""))
+            from .publish import reels
+            rid = memes.make_reel(settings, conn, home, pool, slug, now, topic=topic, post_at=None if wait else slot)
+            at = (reels.get(conn, rid) or {}).get("post_at")
+            return (f"The GIF meme Reel #{rid} for {igpost.account_name(settings, conn, slug)} is in your chat and "
+                    f"goes out{' at ' + igpost._clock(settings, at) if at else ''} unless you tap ✖ Skip (▶ Post now "
+                    "puts it out at once)." + (BELOW if _below(conn, "reels", "id", rid) else ""))
         else:
             raise ChatError(f"'{kind}' is not something Vidur makes: post, meme or reel.")
     except igpost.SkipSlot as e:

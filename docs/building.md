@@ -2158,3 +2158,37 @@ limit, "measure first point is good". Code: `vidur/important.py`, `vidur/publish
     queue: at 11:30 it got "Totally, she's the perfect mix of brain and beauty 😄" (built on his own line), and the
     Kate Bishop comment got its reply from its ClipKaro clip (the first live clip match). Meta's meter: the answers
     carry only `X-Business-Use-Case-Usage` (the account's own Instagram limit, 1% at 11:30), no `X-App-Usage`.
+
+### 3.29 Version 1.21.0 (16 Dec 2026): no meme twice, Reels go out by themselves
+
+His words, 16 Dec 2026: "some exactly same meme being repost … one post you write template Shark Tank India, and one
+post you write template Pushpa"; "from now on you can simply post reels without my approval as well. Like you are
+doing with post, you give me that reel post, and if I not click on post now, you could post it on their time. You
+just have to replace the approve button with the post now"; "if no song fits a reel, then it's go with its own sound".
+
+1. **The double memes (14 Dec #116/#117, 15 Dec #130/#131 and #132/#133).** Not a restart: the server had been up since
+   2 Dec. `memes._move_for_hot` puts a hot moment at now + 35 minutes, rounded to 5; around 11:52 that is 12:30, already
+   a meme slot of the five a day (1.16.1). It checked only posts already made, so it moved the 17:30 meme onto 12:30.
+   `slots()` then listed 12:30 twice, one run made two memes with one `now`, and the file name
+   (`meme-<page>-<slot>-<now % 100000>`) was the same: the second meme drew over the first's picture, so both posts
+   showed the second picture with two captions. The evening meme was lost each day. Fixes:
+   - a hot time near (under GAP) a meme slot of its own: that slot takes the moment, nothing moves (marked as the
+     day's move); a move never lands within GAP of any planned meme, experiment or news post (`memes.planned`);
+   - `slots()` is a set; `due()` lists a slot once; `run()` checks again before each meme;
+   - each meme's file name ends in 6 random letters;
+   - `igpost.posted_twin`: a post whose picture address another post already put out, or a meme for a slot whose meme
+     already went out, is refused (he hears it).
+   The wrong posts (#116, #130, #132) can't be deleted by Vidur: deleting needs `instagram_manage_contents`, which his
+   sign-in doesn't have. He deletes them in the app.
+2. **Reels lost to two uploads (#9, #12, #16, #17).** Two ✅ taps seconds apart pushed to the picture repo at once; the
+   second push failed ("cannot lock ref"). `media.put` now holds a file lock (`media-repo.lock`, waits up to 5
+   minutes) around the copy, commit and push, and tries a failed push once more after 5 seconds.
+3. **Reels by themselves** (`reels.py`, DB layout 39: `reels.post_at`, `reels.tries`): a Reel's time is an hour after
+   its card (or the time he named in the chat), moved to keep GAP (50 minutes) from every post, meme, experiment and
+   Reel of the page, between 08:00 and 23:30. The card says the time; ▶ Post now (same code as ✅ Approve, old cards
+   still work), 🔁 Other song, 🎵 My song (holds the clock: post_at NULL; when his song is in, `resend` gives it a time
+   30 minutes on), 🔇 No song, ✖ Skip (`rx`). The 5-minute job `vidur-publish` runs `reels.post_due`: claims the Reel
+   (state posting, so his tap and the job never both post it), posts it with its song, with its own sound when
+   Instagram refuses the song (he hears that), tries 3 times 10 minutes apart, then tells him and waits for his tap.
+   Its card's buttons then say "✅ Reel #N posted". Only a Reel held for his song is let go after 48 hours.
+

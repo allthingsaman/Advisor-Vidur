@@ -3,6 +3,19 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.21.0 (16 Dec 2026): no meme twice, Reels go out by themselves
+
+- **Reels go out by themselves.** A Reel's card comes with its time (an hour later, never within 50 minutes of another
+  post of that page, between 8 AM and 11:30 PM) and ▶ Post now, 🔁 Other song, 🎵 My song, 🔇 No song and ✖ Skip.
+  With no tap it goes out at its time with its song; when Instagram refuses the song, with its own sound. 🎵 My song
+  holds it until your song is in.
+- **Fix: the same meme twice.** A trending moment could move the evening meme onto the midday slot, and that slot then
+  got two memes sharing one picture (14 and 15 Dec). A moved meme now keeps 50 minutes from every planned meme, post
+  and experiment; a slot gets one meme; each meme has its own picture file; and a picture already posted is never
+  posted again.
+- **Fix: Reels lost to two uploads at once.** Two taps a few seconds apart made two uploads collide ("cannot lock
+  ref"). Uploads now take turns, and a failed upload is tried once more.
+
 ## 1.20.0 (16 Dec 2026): a second bot for what matters, replies that wait for your OK
 
 - **An alerts bot**, separate from Vidur's chat: a job that failed, a decision to make, or a reply that needs your OK

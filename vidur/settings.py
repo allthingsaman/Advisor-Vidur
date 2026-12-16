@@ -156,7 +156,7 @@ DEFAULTS = {
         "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7, "author": ""},
         # Music on every Reel (vidur/publish/music.py, his word, 9 Dec 2026: "by default add a music to the reel which
         # is popular in India and trending and fit the vibe of that reel"): on, each Reel's card comes with a song
-        # trending on Instagram in India that fits it (Instagram attaches it when he taps ✅ Approve); off, Reels come
+        # trending on Instagram in India that fits it (Instagram attaches it when the Reel goes out); off, Reels come
         # as before, with only their own sound.
         "reels": {"music": {"on": True}}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where

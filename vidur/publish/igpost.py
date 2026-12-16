@@ -1661,6 +1661,9 @@ def publish(settings, conn, home, d: dict) -> dict:
         made = {}
     deck = [u for u in made.get("carousel") or [] if u] if isinstance(made, dict) else []
     url = p["image_url"] if p else None
+    twin = posted_twin(conn, d["id"], p)
+    if twin:
+        raise drafts.DraftError(twin)
     if not url and len(deck) < 2:
         if not d.get("image"):
             raise drafts.DraftError(f"Draft #{d['id']} has no picture; an Instagram post needs one.")
@@ -1688,6 +1691,28 @@ def publish(settings, conn, home, d: dict) -> dict:
                      (got["id"], got["link"], int(time.time()), d["id"]))
         conn.commit()
     return got
+
+
+def posted_twin(conn, did: int, p) -> str:
+    """Why this post must not go out because its twin already did, else "". The last guard against the same meme
+    twice (14-15 Dec 2026: two memes made for one slot shared one picture file, and both went out a second apart):
+    a picture address already posted by another post, or a meme for a slot whose meme already went out."""
+    if not p:
+        return ""
+    if p["image_url"]:
+        row = conn.execute("SELECT draft_id FROM ig_posts WHERE image_url = ? AND draft_id != ? AND posted_at IS NOT "
+                           "NULL", (p["image_url"], did)).fetchone()
+        if row:
+            return (f"Post #{did} was not posted: its picture is the one post #{row[0]} already put out, so it would "
+                    "be the same post twice.")
+    if p["kind"] in ("meme", "experiment") and p["slot_at"]:
+        row = conn.execute("SELECT draft_id FROM ig_posts WHERE account = ? AND slot_at = ? AND kind = ? AND "
+                           "draft_id != ? AND posted_at IS NOT NULL", (p["account"], p["slot_at"], p["kind"],
+                                                                       did)).fetchone()
+        if row:
+            return (f"Meme #{did} was not posted: meme #{row[0]} already went out for the same time, and a time gets "
+                    "one meme.")
+    return ""
 
 
 def _same(a: str, b: str) -> bool:
@@ -1783,7 +1808,7 @@ REELS_A_DAY = 1                   # per account, at most (instagram.reels.per_da
 def reel_after(settings, conn, home, d: dict, environ: dict | None = None, make=None, send=None,
                now: int | None = None) -> str:
     """Right after a carousel went out on Instagram: the same slides as a 9:16 video (reel.py), sent to his chat
-    with ✅ Approve (Vidur posts it) and 🎵 Add music (he posts it by hand with a song; reels.py, 1.14.0). The first
+    with its song; it goes out by itself an hour later unless he skips it (reels.py, 1.14.0; 1.21.0). The first
     carousel of the day per account (instagram.reels.per_day); off with instagram.reels.on: false. Returns a line for
     him ('' when none was due or it went), and never stops the post itself."""
     from . import reels, telegram

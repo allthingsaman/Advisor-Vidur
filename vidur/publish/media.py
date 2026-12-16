@@ -11,7 +11,9 @@ file's path (https://raw.githubusercontent.com/<user>/vidur-media/main/<day>/<fi
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import fcntl
 import os
 import re
 import shutil
@@ -92,6 +94,31 @@ def author(settings) -> tuple[str, str]:
     return (owner.group(1), f"{owner.group(1)}@users.noreply.github.com") if owner else ("Vidur", "vidur@localhost")
 
 
+LOCK_WAIT = 300                   # seconds an upload waits for another one to finish
+PUSH_TRIES = 2                    # a push that fails is tried once more, a few seconds later
+
+
+@contextlib.contextmanager
+def _one_at_a_time(work: Path, wait_s: int = LOCK_WAIT):
+    """Only one upload at a time, across every Vidur job and tap (16 Dec 2026: two ✅ taps on Reels a few seconds
+    apart pushed at once, and the second failed with "cannot lock ref": Reels #9, #12, #16 and #17 never went out)."""
+    work.mkdir(parents=True, exist_ok=True)
+    with open(work.parent / f"{WORK}.lock", "w") as f:
+        end = time.time() + wait_s
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.time() > end:
+                    raise MediaError("another upload has been running for 5 minutes; try again") from None
+                time.sleep(1)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
 def put(settings, home, path: str, now: int | None = None, run=subprocess.run, fetch=net.get,
         wait=time.sleep) -> str:
     """Put one picture online and return its public address, once it answers. Raises MediaError."""
@@ -105,6 +132,13 @@ def put(settings, home, path: str, now: int | None = None, run=subprocess.run, f
     if not src.is_file():
         raise MediaError(f"The picture {src.name} is missing.")
     work = Path(home) / WORK
+    with _one_at_a_time(work):
+        _push(settings, work, src, now, run, wait)
+    return _answers(settings, src, now, fetch, wait)
+
+
+def _push(settings, work: Path, src: Path, now: int, run, wait) -> None:
+    """Copy the file into the repo's folder of its day and push the repo's one commit."""
     work.mkdir(parents=True, exist_ok=True)
     today = dt.datetime.fromtimestamp(now, settings.tz).date()
     keep = max(1, int(settings.get("instagram.media.keep_days") or 7))
@@ -129,7 +163,19 @@ def put(settings, home, path: str, now: int | None = None, run=subprocess.run, f
     _git(work, ["-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "-q",
                 *(["--amend", "--reset-author"] if has_head else []),
                 "-m", f"Pictures for Instagram posts (the last {keep} days)"], env, run)
-    _git(work, ["push", "-q", "-f", "origin", "main"], env, run, timeout=120)
+    for n in range(PUSH_TRIES):
+        try:
+            _git(work, ["push", "-q", "-f", "origin", "main"], env, run, timeout=120)
+            break
+        except MediaError:
+            if n + 1 >= PUSH_TRIES:
+                raise
+            wait(5)
+
+
+def _answers(settings, src: Path, now: int, fetch, wait) -> str:
+    """The file's public address, once it gives back this file. Raises MediaError."""
+    today = dt.datetime.fromtimestamp(now, settings.tz).date()
     url = str(settings.get("instagram.media.url")).strip().rstrip("/") + f"/{today.isoformat()}/{src.name}"
     # The address answers when it gives back this file: its first bytes, whatever the file is. Until 12 Dec 2026 it
     # had to start like a JPEG, so a Reel's MP4 never passed, though it was online (every ✅ Approve on a Reel

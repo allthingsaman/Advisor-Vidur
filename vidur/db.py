@@ -475,6 +475,15 @@ MIGRATIONS = [
     ALTER TABLE ig_replies ADD COLUMN asked_at INTEGER;
     ALTER TABLE ig_replies ADD COLUMN drafts TEXT;
     """,
+    # 39 (1.21.0): Reels go out by themselves at their time unless he skips (his word, 16 Dec 2026: "from now on you
+    # can simply post reels without my approval as well … if I not click on post now, you could post it on their
+    # time"). post_at: when it goes out (NULL while it waits for his own song, or once decided); tries: tries at its
+    # time that failed.
+    """
+    ALTER TABLE reels ADD COLUMN post_at INTEGER;
+    ALTER TABLE reels ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX reels_by_time ON reels (state, post_at);
+    """,
 ]
 
 

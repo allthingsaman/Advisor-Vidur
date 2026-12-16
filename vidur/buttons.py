@@ -391,7 +391,7 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             return Reply(f"Draft #{n} skipped.", row=[(f"✖ #{n} skipped", OK)])
         return Reply(f"Posting #{n}…", row=[(f"⏳ #{n} posting…", f"{WAIT}:d{n}")], job=("post", n))
 
-    if what in ("rp", "rm", "ro", "rs", "rn"):          # a Reel waiting for his tap (1.14.0): post it with its song,
+    if what in ("rp", "rm", "ro", "rs", "rn", "rx"):    # a Reel (1.14.0; ✖ Skip 1.21.0): post it now with its song,
         from .publish import reels                       # another song, his own song, no song (9 Dec 2026), the steps
         return reels.tap(settings, conn, what, value, now)
 

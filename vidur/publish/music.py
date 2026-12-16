@@ -9,7 +9,7 @@ that reel."
 
 - The default song (pick): Instagram's own list of about 25 tracks trending in India (instagram.audio, kept 6 hours per
   account); the AI picks the one that fits the Reel's vibe, never one used on that account in the last 3 days.
-  Instagram puts it on the Reel when he taps ✅ Approve (it plays from its start). When anything fails, the Reel comes
+  Instagram puts it on the Reel when it goes out (at its time or on his ▶ Post now; it plays from its start). When anything fails, the Reel comes
   exactly as before, with no song: a song never holds a Reel back.
 - His own song (change(), the chat tool vidur_reel_music):
   - a song name found in Instagram's music: put on by Instagram; with his seconds, its file is mixed in instead;
@@ -372,7 +372,7 @@ def change(settings, conn, home, reel: str, song: str, start: str = "", end: str
         reels.set_song(conn, r, {"source": "none", "tried": _tried(r)})
         conn.commit()
         why = reels.resend(settings, conn, home, n, environ=environ, send=send)
-        return (f"Reel #{n} has no song now. " + (f"Its card is in your chat again: ✅ Approve posts it with "
+        return (f"Reel #{n} has no song now. " + (f"Its card is in your chat again: it goes out with "
                                                    f"{'only its own sound' if r['sound'] else 'no sound'}."
                                                    if not why else f"Its new card could not be sent ({why})."))
     if word in STEPS_WORDS:
@@ -417,8 +417,8 @@ def _by_name(settings, conn, home, r: dict, name: str, a, b, now: int, starter, 
         conn.commit()
         why = reels.resend(settings, conn, home, n, environ=environ, send=send)
         return (f"Reel #{n} now has {who} (from Instagram's music; it plays from its start). "
-                + ("Its card is in your chat again: tap ✅ Approve to post it." if not why else
-                   f"Its new card could not be sent ({why}); ✅ Approve on the old card posts it with this song."))
+                + ("Its card is in your chat again, with its time." if not why else
+                   f"Its new card could not be sent ({why}); it still goes out with this song at its time."))
     if t and t.get("download_url"):
         ask = _new_ask(conn, r, "meta", t["download_url"], a, b, now, title=who)
         start_done(home, ask, starter=starter)

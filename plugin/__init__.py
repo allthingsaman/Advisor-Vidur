@@ -2486,8 +2486,8 @@ def tool_reel_music(params):
         return {"reply": str(e), "tell_owner": "Tell him this in one line."}
     finally:
         conn.close()
-    return {"reply": line, "tell_owner": "Tell him this in one or two short lines. Never say the Reel is posted: only "
-                                         "his ✅ Approve tap posts it."}
+    return {"reply": line, "tell_owner": "Tell him this in one or two short lines. Never say the Reel is posted: it "
+                                         "goes out at the time on its card, or on his ▶ Post now tap."}
 
 
 WISHES = "wishes.md"
@@ -2951,7 +2951,7 @@ TOOLS = [
      "the GTA 6 trailer', 'ek aur post daalo iss pe', 'iss trend pe meme banao'), even while Vidur's own memes are "
      "paused. Vidur searches the web for the topic, writes it with all his checks, draws it, and sends the real card "
      "to his chat in 2 to 5 minutes: it waits for his Post or Skip tap (with 'at', it goes out at that time unless he "
-     "taps Skip; a Reel always waits for Approve or Add music). account = the account he named or the one the topic "
+     "taps Skip; a Reel goes out an hour later, or at 'at', unless he taps Skip). account = the account he named or the one the topic "
      "fits: allthings for films, series and Indian pop culture, gamingthings for gaming, tech, phones and software. "
      "For several memes, call it once per meme. Never write the post or meme yourself and never answer with ideas "
      "instead: this tool makes the real thing.",
@@ -3052,7 +3052,7 @@ TOOLS = [
      "artist if he said it), 'file' for the audio or video file he just sent in this chat, 'none' for no song, or "
      "'steps'; start and end = where the part of the song begins and ends, in seconds or m:ss, only if he said them. "
      "Vidur puts the song on and sends the Reel's card again with its buttons (a song from YouTube is downloaded by "
-     "his laptop first). Nothing is posted until he taps Approve; never say it is posted.",
+     "his laptop first); the Reel waits for his song, then goes out 30 minutes after it is in. Never say it is posted.",
      {"reel": {"type": "string", "description": "Optional: the Reel's number, like 12"},
       "song": {"type": "string", "description": "A YouTube link exactly as he sent it, a song name, 'file', 'none' "
                                                 "or 'steps'"},

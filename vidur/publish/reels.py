@@ -17,11 +17,20 @@ song trending on Instagram in India that fits it (music.py) and four buttons:
 - 🔇 No song: posted with only its own sound (the GIF's, or none).
 When no song could be found (Instagram's list or the AI failed, or instagram.reels.music.on is false), the card is the
 one from before: ✅ Approve (its own sound) and 🎵 Add music (the steps to post it by hand with a song, and the caption
-to copy). Cards already in his chat keep working. No tap, no post: after KEEP_HOURS the Reel is let go and its files
-deleted.
+to copy). Cards already in his chat keep working.
+
+Since 1.21.0 (his word, 16 Dec 2026: "from now on you can simply post reels without my approval as well. Like you are
+doing with post, you give me that reel post, and if I not click on post now, you could post it on their time. You just
+have to replace the approve button with the post now, and all the rest button from the reels can have the same
+thing"; "if no song fits a reel, then it's go with its own sound"): every Reel gets a time (post_at) an hour after its
+card, at least GAP from any other post or meme of that page, between 08:00 and 23:30; ✅ Approve is ▶ Post now, and
+✖ Skip stops it. With no tap it goes out at its time (post_due, the 5-minute posting job) with its song; when Instagram
+refuses the song, with its own sound. 🎵 My song holds the clock until his song is in (then 30 minutes); 🎵 Add music
+(his to post by hand) stops it. Only a held Reel is let go after KEEP_HOURS.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import time
 from pathlib import Path
@@ -32,7 +41,14 @@ from . import media, music
 KEEP_HOURS = 48
 APPROVE, MUSIC = "rp", "rm"                  # ✅ Approve; 🎵 Add music (the steps; cards before 9 Dec 2026)
 OTHER, MINE, BARE = "ro", "rs", "rn"         # 🔁 Other song, 🎵 My song, 🔇 No song
+SKIP = "rx"                                   # ✖ Skip (1.21.0): this Reel is not posted
 REPLACED = "🔁 Replaced by the new card below"
+LEAD = 60 * 60                    # a Reel goes out this long after its card (1.21.0), like a post's preview
+AFTER_SONG = 30 * 60              # and this long after his own song is in
+GAP = 50 * 60                     # never this close to another post, meme or Reel of the same page
+DAY_FROM, DAY_TO = (8, 0), (23, 30)   # Reels go out between these times (his day)
+AUTO_TRIES = 3                    # tries at its time before he hears it failed
+RETRY = 10 * 60                   # minutes between those tries
 
 GUIDE = (
     "🎵 Post Reel #{id} with a song, by hand:\n"
@@ -52,11 +68,59 @@ YOURS = ("🎵 Your own song for Reel #{id}: send me a YouTube link with the sec
 
 
 def keys(rid: int, song: bool = False) -> list:
-    """The card's buttons: with a song (or his choice of none), two rows of four; without, the two from before."""
+    """The card's buttons: with a song (or his choice of none), ▶ Post now, 🔁 Other song, 🎵 My song, 🔇 No song and
+    ✖ Skip; without, ▶ Post now, 🎵 Add music and ✖ Skip. (Until 1.21.0 the first was ✅ Approve and there was no Skip;
+    the old cards' buttons still work.)"""
+    skip = [("✖ Skip", f"vd:{SKIP}:{rid}")]
     if not song:
-        return [[("✅ Approve", f"vd:{APPROVE}:{rid}"), ("🎵 Add music", f"vd:{MUSIC}:{rid}")]]
-    return [[("✅ Approve", f"vd:{APPROVE}:{rid}"), ("🔁 Other song", f"vd:{OTHER}:{rid}")],
-            [("🎵 My song", f"vd:{MINE}:{rid}"), ("🔇 No song", f"vd:{BARE}:{rid}")]]
+        return [[("▶ Post now", f"vd:{APPROVE}:{rid}"), ("🎵 Add music", f"vd:{MUSIC}:{rid}")], skip]
+    return [[("▶ Post now", f"vd:{APPROVE}:{rid}"), ("🔁 Other song", f"vd:{OTHER}:{rid}")],
+            [("🎵 My song", f"vd:{MINE}:{rid}"), ("🔇 No song", f"vd:{BARE}:{rid}")], skip]
+
+
+def busy_times(settings, conn, account: str, day: dt.date, rid: int | None = None) -> list[int]:
+    """Every time the page has something going out or planned that day: its posts and memes (at their real times),
+    their planned slots, and its other Reels' times."""
+    from . import memes
+    a = int(dt.datetime.combine(day, dt.time(0), settings.tz).timestamp())
+    b = a + 2 * 86400
+    out = set(memes.planned(settings, conn, account, day))
+    for (t,) in conn.execute("SELECT COALESCE(d.posted_at, d.scheduled_at, p.slot_at) FROM ig_posts p LEFT JOIN drafts "
+                             "d ON d.id = p.draft_id WHERE p.account = ? AND COALESCE(d.state, '') NOT IN ('skipped', "
+                             "'failed') AND COALESCE(d.posted_at, d.scheduled_at, p.slot_at) BETWEEN ? AND ?",
+                             (account, a - GAP, b)):
+        if t:
+            out.add(int(t))
+    for (t,) in conn.execute("SELECT COALESCE(posted_at, post_at) FROM reels WHERE account = ? AND id != ? AND state "
+                             "IN ('waiting', 'posting', 'posted') AND COALESCE(posted_at, post_at) BETWEEN ? AND ?",
+                             (account, int(rid or 0), a - GAP, b)):
+        if t:
+            out.add(int(t))
+    return sorted(out)
+
+
+def free_time(settings, conn, account: str, want: int, rid: int | None = None) -> int:
+    """The first time from `want` (on 5 minutes) that is GAP from everything else of the page and inside his day."""
+    t = (int(want) + 299) // 300 * 300
+    for _ in range(2 * 24 * 12):
+        local = dt.datetime.fromtimestamp(t, settings.tz)
+        if (local.hour, local.minute) < DAY_FROM:
+            t = int(dt.datetime.combine(local.date(), dt.time(*DAY_FROM), settings.tz).timestamp())
+            continue
+        if (local.hour, local.minute) > DAY_TO:
+            t = int(dt.datetime.combine(local.date() + dt.timedelta(days=1), dt.time(*DAY_FROM),
+                                        settings.tz).timestamp())
+            continue
+        near = [x for x in busy_times(settings, conn, account, local.date(), rid) if abs(x - t) < GAP]
+        if not near:
+            return t
+        t = (max(near) + GAP + 299) // 300 * 300
+    return (int(want) + 299) // 300 * 300
+
+
+def clock(settings, t: int) -> str:
+    from . import igpost
+    return igpost._clock(settings, t)
 
 
 def board(r: dict) -> list:
@@ -97,28 +161,31 @@ def note(settings, conn, r: dict) -> str:
     from . import igpost
     n, sound = r["id"], bool(r["sound"])
     head = f"🎬 Reel #{n} for {igpost.account_name(settings, conn, r['account'])}: {info(r)['what']}"
-    tail = f"No tap, no post (it waits {KEEP_HOURS} hours).\n\nCaption:\n{r['caption']}"
+    when = (f"It goes out at {clock(settings, r['post_at'])} unless you tap ✖ Skip." if r.get("post_at") else
+            "It waits for your song, then goes out 30 minutes after it is in (✖ Skip stops it).")
+    tail = f"{when}\n\nCaption:\n{r['caption']}"
     m = song_of(r)
     if m is None:
-        sound_line = ("It has its own sound (the clip's), so ✅ Approve posts it as it is." if sound else
-                      "It has no sound of its own: ✅ Approve posts it silent; 🎵 Add music is better.")
-        return (f"{head}\n{sound_line}\n✅ Approve: I post it now. 🎵 Add music: you post it with a song; I'll send the "
+        sound_line = ("It has its own sound (the clip's), and goes out with it." if sound else
+                      "No song fitted it, so it goes out with its own sound (none); 🎵 Add music if you want one.")
+        return (f"{head}\n{sound_line}\n▶ Post now: I post it now. 🎵 Add music: you post it with a song; I'll send the "
                 f"steps. {tail}")
     bare = "with only its own sound" if sound else "silent"
     if m.get("source") == "none":
-        return (f"{head}\n{music.song_line(m, sound)}\n✅ Approve: I post it {bare}. 🔁 Other song: I pick a trending "
+        return (f"{head}\n{music.song_line(m, sound)}\n▶ Post now: I post it {bare}. 🔁 Other song: I pick a trending "
                 f"one. 🎵 My song: use yours. {tail}")
     sound_line = ("The clip's own sound stays under the song." if sound else
                   "It has no sound of its own, so the song is all you hear.")
-    return (f"{head}\n{music.song_line(m, sound)}\n{sound_line}\n✅ Approve: I post it with this song. 🔁 Other song: I "
-            f"pick another. 🎵 My song: use yours. 🔇 No song: I post it {bare}. {tail}")
+    return (f"{head}\n{music.song_line(m, sound)}\n{sound_line}\n▶ Post now: I post it with this song. 🔁 Other song: "
+            f"I pick another. 🎵 My song: use yours. 🔇 No song: I post it {bare}. {tail}")
 
 
 def offer(settings, conn, home, account: str, video: str, caption: str, kind: str, sound: bool, what: str,
           made: dict | None = None, draft_id: int | None = None, now: int | None = None,
-          environ: dict | None = None, send=None, pick=None, pool=None) -> int | None:
-    """Send the Reel to his chat with a song that fits it and its buttons, and keep it waiting. `what` says in a line
-    what the Reel is. Returns its id, or None when there is no chat to send it to (then nothing is kept)."""
+          environ: dict | None = None, send=None, pick=None, pool=None, post_at: int | None = None) -> int | None:
+    """Send the Reel to his chat with a song that fits it and its buttons, timed to go out by itself an hour later
+    (or at `post_at`, a time he named; moved to keep GAP). `what` says in a line what the Reel is. Returns its id, or
+    None when there is no chat to send it to (then nothing is kept)."""
     from .. import buttons
     from . import telegram
     now = int(now if now is not None else time.time())
@@ -132,11 +199,12 @@ def offer(settings, conn, home, account: str, video: str, caption: str, kind: st
         song = (pick or music.pick)(settings, conn, home, account, {"what": what, "caption": caption,
                                                                     "mood": made.get("mood") or ""},
                                     bool(sound), now, pool=pool)
+    at = free_time(settings, conn, account, max(int(post_at or 0), now + (0 if post_at else LEAD)))
     cur = conn.execute("INSERT INTO reels (account, kind, path, original, caption, sound, draft_id, made, music, "
-                       "made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                       "made_at, post_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (account, kind, video, video, caption, int(bool(sound)), draft_id,
                         json.dumps(made, ensure_ascii=False), json.dumps(song, ensure_ascii=False) if song else None,
-                        now))
+                        now, at))
     rid = cur.lastrowid
     conn.commit()
     r = get(conn, rid)
@@ -174,6 +242,11 @@ def resend(settings, conn, home, rid: int, environ: dict | None = None, send=Non
     from . import telegram
     send = send or telegram.send_video
     r = get(conn, rid)
+    if r and r["state"] == "waiting" and not r.get("post_at"):    # held for his song: it is in, so the clock runs
+        conn.execute("UPDATE reels SET post_at = ? WHERE id = ?",
+                     (free_time(settings, conn, r["account"], int(time.time()) + AFTER_SONG, rid), rid))
+        conn.commit()
+        r = get(conn, rid)
     try:
         chat = buttons.home_chat(settings, environ)
         if not chat:
@@ -228,7 +301,7 @@ def tap(settings, conn, what: str, value: str, now: int | None = None):
         return Reply("This Reel is no longer here.", alert=True)
     n = r["id"]
     done = {"posted": f"✅ Reel #{n} posted", "manual": f"🎵 Reel #{n}: yours to post", "posting": f"⏳ #{n} posting…",
-            "expired": f"⌛ Reel #{n} let go", "failed": f"✖ Reel #{n} failed"}
+            "expired": f"⌛ Reel #{n} let go", "failed": f"✖ Reel #{n} failed", "skipped": f"✖ Reel #{n} skipped"}
     if r["state"] != "waiting":
         return Reply(done.get(r["state"], "Already decided."), alert=True, keys=[[(done.get(r["state"], "Done"), OK)]])
     if not r["path"] or not Path(r["path"]).is_file():
@@ -236,19 +309,31 @@ def tap(settings, conn, what: str, value: str, now: int | None = None):
         conn.commit()
         return Reply(f"Reel #{n}'s video is gone (older than {KEEP_HOURS} hours).", alert=True,
                      keys=[[(done["expired"], OK)]])
+    if what == SKIP:
+        conn.execute("UPDATE reels SET state = 'skipped', decided_at = ?, post_at = NULL WHERE id = ? AND state = "
+                     "'waiting'", (now, n))
+        conn.commit()
+        return Reply(f"Reel #{n} skipped: it won't go out.", keys=[[(done["skipped"], OK)]])
     if what == MUSIC:
         conn.execute("UPDATE reels SET state = 'manual', decided_at = ? WHERE id = ?", (now, n))
         conn.commit()
         return Reply(f"Reel #{n} is yours to post with a song: the steps are below.",
                      keys=[[(done["manual"], OK)]], send=[Card(guide(settings, conn, r))])
-    if what == MINE:
-        return Reply("How to give your own song: see below.", send=[Card(YOURS.format(id=n))])
+    if what == MINE:                     # his song is coming: the clock waits for it (1.21.0)
+        conn.execute("UPDATE reels SET post_at = NULL WHERE id = ?", (n,))
+        conn.commit()
+        return Reply("How to give your own song: see below. The Reel waits for it.",
+                     send=[Card(YOURS.format(id=n) + " It goes out 30 minutes after your song is in; ✖ Skip stops "
+                                                      "it.")])
     if what == OTHER:
         return Reply("Finding another song…", keys=[[("⏳ Finding another song…", f"{WAIT}:r{n}")]],
                      job=("reelsong", n))
     m = song_of(r) if what == APPROVE else None
-    conn.execute("UPDATE reels SET state = 'posting', decided_at = ? WHERE id = ?", (now, n))
+    got = conn.execute("UPDATE reels SET state = 'posting', decided_at = ? WHERE id = ? AND state = 'waiting'",
+                       (now, n))
     conn.commit()
+    if not got.rowcount:                 # its time came at the same moment: the posting job has it
+        return Reply(done["posting"], alert=True, keys=[[(done["posting"], f"{WAIT}:r{n}")]])
     title = m.get("title") if m and m.get("source") != "none" else ""
     return Reply(f"Posting Reel #{n}{' with ' + title if title else ''} (Instagram takes a few minutes with a video)…",
                  keys=[[(done["posting"], f"{WAIT}:r{n}")]], job=("reel" if what == APPROVE else "reelbare", n))
@@ -340,8 +425,10 @@ def tidy(conn, now: int | None = None) -> int:
     Returns how many were let go."""
     now = int(now if now is not None else time.time())
     gone = 0
-    for r in conn.execute("SELECT id, path, original, state, made_at, decided_at FROM reels WHERE state IN "
+    for r in conn.execute("SELECT id, path, original, state, made_at, decided_at, post_at FROM reels WHERE state IN "
                           "('waiting', 'manual') AND path IS NOT NULL").fetchall():
+        if r["state"] == "waiting" and r["post_at"]:
+            continue                     # timed: it goes out at its time (1.21.0), never let go
         old = (r["state"] == "waiting" and now - r["made_at"] > KEEP_HOURS * 3600) or \
               (r["state"] == "manual" and now - (r["decided_at"] or r["made_at"]) > 86400)
         if not old:
@@ -363,3 +450,67 @@ def today(settings, conn, account: str, kind: str, now: int) -> int:
     a = int(dt.datetime.combine(day, dt.time(0), settings.tz).timestamp())
     return conn.execute("SELECT COUNT(*) FROM reels WHERE account = ? AND kind = ? AND made_at >= ?",
                         (account, kind, a)).fetchone()[0]
+
+
+def post_due(settings, conn, home, now: int | None = None, put=media.put, publish=None, environ: dict | None = None,
+             edit=None) -> list[str]:
+    """What the 5-minute posting job does for Reels (1.21.0): each waiting Reel whose time has come goes out with its
+    song; when Instagram refuses the song, with its own sound (his word: "if no song fits a reel, then it's go with
+    its own sound"). A try that fails is tried again RETRY later, AUTO_TRIES times. Its card's buttons then say what
+    happened. Returns lines for him: only what went wrong or changed."""
+    now = int(now if now is not None else time.time())
+    out = []
+    for (rid,) in conn.execute("SELECT id FROM reels WHERE state = 'waiting' AND post_at IS NOT NULL AND post_at <= ? "
+                               "ORDER BY post_at", (now,)).fetchall():
+        claimed = conn.execute("UPDATE reels SET state = 'posting', decided_at = ? WHERE id = ? AND state = 'waiting'",
+                               (now, rid))
+        conn.commit()
+        if not claimed.rowcount:
+            continue                                   # his tap took it a moment ago
+        r = get(conn, rid)
+        if not r["path"] or not Path(r["path"]).is_file():
+            conn.execute("UPDATE reels SET state = 'expired', post_at = NULL WHERE id = ?", (rid,))
+            conn.commit()
+            out.append(f"Reel #{rid} could not go out: its video is gone.")
+            continue
+        extra = ""
+        try:
+            try:
+                r = post(settings, conn, home, rid, put=put, publish=publish, now=now, song=True)
+            except instagram.SongRefused as e:
+                conn.execute("UPDATE reels SET state = 'posting' WHERE id = ?", (rid,))
+                conn.commit()
+                r = post(settings, conn, home, rid, put=put, publish=publish, now=now, song=False)
+                extra = f" Instagram refused its song ({e}), so it went out with its own sound."
+        except (instagram.InstagramError, media.MediaError) as e:
+            tries = int((get(conn, rid) or {}).get("tries") or 0) + 1
+            if tries < AUTO_TRIES:
+                conn.execute("UPDATE reels SET state = 'waiting', tries = ?, post_at = ? WHERE id = ?",
+                             (tries, now + RETRY, rid))
+            else:
+                conn.execute("UPDATE reels SET state = 'waiting', tries = ?, post_at = NULL WHERE id = ?",
+                             (tries, rid))
+                out.append(f"Reel #{rid} did not go out after {tries} tries: {e} Tap ▶ Post now on its card to try "
+                           "again.")
+            conn.commit()
+            continue
+        _mark_card(settings, r, f"✅ Reel #{rid} posted", environ, edit)
+        if extra:
+            out.append(f"Reel #{rid} is live: {r.get('link') or ''}.{extra}")
+    return out
+
+
+def _mark_card(settings, r: dict, label: str, environ=None, edit=None) -> None:
+    """The Reel's card's buttons become one line saying what happened (nothing when it can't be changed)."""
+    from .. import buttons
+    from . import telegram
+    if not r.get("message_id"):
+        return
+    try:
+        chat = buttons.home_chat(settings, environ)
+        if not chat:
+            return
+        (edit or telegram.call)(telegram.token(settings, environ), "editMessageReplyMarkup", {
+            "chat_id": chat, "message_id": r["message_id"], "reply_markup": buttons.markup([[(label, buttons.OK)]])})
+    except Exception:                                  # noqa: BLE001 - only the card's look
+        pass

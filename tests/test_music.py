@@ -151,11 +151,12 @@ class DefaultSong(Music):
                          "is silent: Instagram puts the song on when it posts. Hear it: "
                          "https://www.instagram.com/reels/audio/a1/\n"
                          "The clip's own sound stays under the song.\n"
-                         "✅ Approve: I post it with this song. 🔁 Other song: I pick another. 🎵 My song: use yours. "
-                         "🔇 No song: I post it with only its own sound. No tap, no post (it waits 48 hours).\n\n"
-                         "Caption:\nCaption here #food")
-        self.assertEqual(self.labels(self.cards[0]), [[("✅ Approve", "vd:rp:1"), ("🔁 Other song", "vd:ro:1")],
-                                                      [("🎵 My song", "vd:rs:1"), ("🔇 No song", "vd:rn:1")]])
+                         "▶ Post now: I post it with this song. 🔁 Other song: I pick another. 🎵 My song: use yours. "
+                         "🔇 No song: I post it with only its own sound. It goes out at 11:00 AM unless you tap ✖ "
+                         "Skip.\n\nCaption:\nCaption here #food")
+        self.assertEqual(self.labels(self.cards[0]), [[("▶ Post now", "vd:rp:1"), ("🔁 Other song", "vd:ro:1")],
+                                                      [("🎵 My song", "vd:rs:1"), ("🔇 No song", "vd:rn:1")],
+                                                      [("✖ Skip", "vd:rx:1")]])
         m = self.song()
         self.assertEqual({k: m[k] for k in ("source", "from", "audio_id", "title", "artist", "audio_volume",
                                             "video_volume")},
@@ -226,9 +227,10 @@ class DefaultSong(Music):
         self.offer()
         for rid, card in enumerate(self.cards, 1):
             self.assertIsNone(reels.get(self.conn, rid)["music"])
-            self.assertIn("It has its own sound (the clip's), so ✅ Approve posts it as it is.", card["text"])
+            self.assertIn("It has its own sound (the clip's), and goes out with it.", card["text"])
             self.assertNotIn("🎵 Song:", card["text"])
-            self.assertEqual(self.labels(card), [[("✅ Approve", f"vd:rp:{rid}"), ("🎵 Add music", f"vd:rm:{rid}")]])
+            self.assertEqual(self.labels(card), [[("▶ Post now", f"vd:rp:{rid}"), ("🎵 Add music", f"vd:rm:{rid}")],
+                                                 [("✖ Skip", f"vd:rx:{rid}")]])
 
     def test_off_means_no_song_and_no_call(self):
         self.s.data["instagram"]["reels"]["music"] = {"on": False}
@@ -329,7 +331,8 @@ class Taps(Music):
         self.assertIsNone(got.keys)
         self.assertEqual(got.send[0].text, "🎵 Your own song for Reel #1: send me a YouTube link with the seconds, "
                                            "like: reel 1 song https://youtu.be/xxxx 0:45 to 1:00; or a song name; or "
-                                           "send the song as a file. Or say 'steps' for posting by hand.")
+                                           "send the song as a file. Or say 'steps' for posting by hand. It goes "
+                                           "out 30 minutes after your song is in; ✖ Skip stops it.")
         self.assertEqual(reels.get(self.conn, 1)["state"], "waiting")
 
     def test_the_old_cards_buttons_still_work(self):
@@ -371,8 +374,7 @@ class HisSong(Music):
         search = [g for g in self.graph if g[1] == "ig_audio"][-1][2]
         self.assertEqual(search["search_query"], "Kesariya by Arijit Singh")
         self.assertEqual(line, "Reel #1 now has Kesariya (From Brahmastra) by Arijit Singh, Pritam (from Instagram's "
-                               "music; it plays from its start). Its card is in your chat again: tap ✅ Approve to post "
-                               "it.")
+                               "music; it plays from its start). Its card is in your chat again, with its time.")
         m = self.song()
         self.assertEqual((m["source"], m["from"], m["audio_id"], m["tried"]), ("instagram", "search", "s9", ["a1"]))
         self.assertIn("🎵 Song: Kesariya (From Brahmastra) by Arijit Singh, Pritam (from Instagram's music; it plays "
@@ -429,8 +431,9 @@ class HisSong(Music):
         self.assertIn("afade=t=out:st=14.00:d=1.0", " ".join(mix))
         self.assertIn("🎵 Song: your YouTube song, 0:45 to 1:00, mixed into the video: https://youtu.be/abcDEF12345",
                       self.cards[-1]["text"])
-        self.assertEqual(self.labels(self.cards[-1]), [[("✅ Approve", "vd:rp:1"), ("🔁 Other song", "vd:ro:1")],
-                                                       [("🎵 My song", "vd:rs:1"), ("🔇 No song", "vd:rn:1")]])
+        self.assertEqual(self.labels(self.cards[-1]), [[("▶ Post now", "vd:rp:1"), ("🔁 Other song", "vd:ro:1")],
+                                                       [("🎵 My song", "vd:rs:1"), ("🔇 No song", "vd:rn:1")],
+                                                       [("✖ Skip", "vd:rx:1")]])
         self.assertEqual(self.asks()[0]["state"], "done")
         self.assertFalse((self.home / "music" / "in" / "1.m4a").exists())
         self.assertEqual(music.todo(self.conn, SLOT + 600), [])
@@ -475,9 +478,9 @@ class HisSong(Music):
     def test_none_and_steps(self):
         self.offer()
         line = self.change("none")
-        self.assertEqual(line, "Reel #1 has no song now. Its card is in your chat again: ✅ Approve posts it with only "
+        self.assertEqual(line, "Reel #1 has no song now. Its card is in your chat again: it goes out with only "
                                "its own sound.")
-        self.assertIn("🔇 No song: you chose its own sound only.\n✅ Approve: I post it with only its own sound. 🔁 "
+        self.assertIn("🔇 No song: you chose its own sound only.\n▶ Post now: I post it with only its own sound. 🔁 "
                       "Other song: I pick a trending one.", self.cards[-1]["text"])
         self.assertIsNone(reels.attached(self.song()))
         line = self.change("steps")
@@ -665,5 +668,5 @@ class ChatTool(Music):
                                       "reel": "1"}))
         self.assertTrue(got["ok"])
         self.assertTrue(got["reply"].startswith("Got it: that YouTube song (0:45 to 1:00) for Reel #1."))
-        self.assertIn("only his ✅ Approve tap posts it", got["tell_owner"])
+        self.assertIn("goes out at the time on its card, or on his ▶ Post now tap", got["tell_owner"])
         self.assertEqual(music.todo(self.conn, SLOT)[0]["section"], "45-60")
