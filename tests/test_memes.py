@@ -256,6 +256,62 @@ class Memes(Social):
 
     # --- times ---------------------------------------------------------------------------------------------
 
+    # --- busy models and used-up limits (his word, 15 Dec 2026: "retry half an hour later, but if it's about limit
+    # reach, then we can skip") -----------------------------------------------------------------------------------
+
+    BUSY_SAID = ("No AI model answered. gemini gemini-4-hydrogen: HTTP 503, This model is currently experiencing high "
+                 "demand. | gemini gemini-3.8-flash: HTTP 503, This model is currently experiencing high demand.")
+    LIMIT_SAID = ("No AI model answered. gemini gemini-4-hydrogen: no gemini key can be used right now (GEMINI_API_KEY_2: "
+                  "this key used today's limit)")
+
+    def test_what_the_models_said_tells_busy_from_limit(self):
+        self.assertEqual(memewriter.why_failed(self.BUSY_SAID), "busy")
+        self.assertEqual(memewriter.why_failed("gemini x: TimeoutError: timed out"), "busy")
+        self.assertEqual(memewriter.why_failed(self.LIMIT_SAID), "limit")
+        self.assertEqual(memewriter.why_failed(self.LIMIT_SAID + " | gemini y: HTTP 503, busy"), "busy",
+                         "one model out of limit, the other busy: a later try may still work")
+        self.assertEqual(memewriter.why_failed("gemini x: HTTP 400, bad request"), "")
+        with mock.patch("vidur.ai.ask", side_effect=memewriter.ai.AIError(self.BUSY_SAID)):
+            with self.assertRaises(memewriter.NoMemes) as got:
+                memewriter.write(S.Settings(), None, "ALL THINGS", "films", "M1. x", "", "", "")
+        self.assertEqual(got.exception.why, "busy")
+
+    def test_the_writer_falls_to_gemini_flash(self):
+        self.assertEqual(S.Settings().get("ai.meme_writer.spare"), "meme_backup")
+        self.assertEqual(S.Settings().get("ai.meme_backup"), {"service": "gemini", "model": "gemini-3.8-flash"})
+        self.assertEqual(S.Settings().get("ai.meme_spare.service"), "nvidia", "the truth check keeps its last line")
+
+    def test_busy_models_get_one_more_try_half_an_hour_later(self):
+        busy = memewriter.NoMemes("no AI wrote memes", self.BUSY_SAID)
+        with mock.patch("vidur.publish.memes.memewriter.write", side_effect=busy):
+            self.assertEqual(self.run_memes(RUN), [], "no word to him yet: it tries again")
+        self.assertIsNone(self.conn.execute("SELECT 1 FROM ig_posts").fetchone())
+        self.assertEqual(memes.due(self.s, self.conn, RUN + 600), [], "not again at the old time")
+        self.assertEqual(memes.due(self.s, self.conn, SLOT + 2), [("riyacooks", SLOT + memes.LATER)])
+        self.assertEqual(self.run_memes(SLOT + 2), [], "the models answer now")
+        row = self.conn.execute("SELECT slot_at, draft_id FROM ig_posts WHERE kind = 'meme'").fetchone()
+        self.assertEqual(row["slot_at"], SLOT + memes.LATER, "it posts half an hour later")
+        self.assertEqual(drafts.get(self.conn, row["draft_id"])["scheduled_at"], SLOT + memes.LATER)
+
+    def test_busy_again_after_the_retry_skips_the_meme_and_tells_him(self):
+        busy = memewriter.NoMemes("no AI wrote memes", self.BUSY_SAID)
+        with mock.patch("vidur.publish.memes.memewriter.write", side_effect=busy):
+            self.run_memes(RUN)
+            out = self.run_memes(SLOT + 2)
+        self.assertEqual(len(out), 1)
+        self.assertIn("no meme on", out[0])
+        self.assertIn("the AI models were busy", out[0])
+        self.assertEqual(memes.due(self.s, self.conn, SLOT + 602), [], "one retry only")
+
+    def test_used_up_limits_skip_the_meme_at_once(self):
+        spent = memewriter.NoMemes("no AI wrote memes", self.LIMIT_SAID)
+        with mock.patch("vidur.publish.memes.memewriter.write", side_effect=spent):
+            out = self.run_memes(RUN)
+        self.assertEqual(len(out), 1)
+        self.assertIn("today's free AI limits are used up", out[0])
+        self.assertEqual(memes.due(self.s, self.conn, RUN + 600), [], "no more tries")
+        self.assertEqual(memes.due(self.s, self.conn, SLOT + 2), [], "and no half-hour retry")
+
     def test_meme_times_and_each_next_account_later(self):
         self.assertEqual(memes.times_of(self.s, "riyacooks"), ["13:00", "22:00"])
         self.s.data["instagram"]["posts"]["accounts"]["second"] = {"times": ["11:00"], "topic": "Gaming news."}

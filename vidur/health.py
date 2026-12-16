@@ -157,6 +157,10 @@ def meta(settings, conn, now: int) -> list[dict]:
     if errors:
         line += f"; {errors} refused (last: {busiest['last_error'] or 'HTTP error'})"
     bad = errors > 0 or busiest["calls"] >= instagram.GRAPH_HOUR_SAFE
+    top = ((db.get_meta(conn, instagram.USAGE) or {}).get("days") or {}).get(day) or {}
+    if top:                    # Meta's own meter (1.20.0): 75% of a limit on any day is worth his look
+        line += f"; Meta's own meter peaked at app {top.get('app', 0)}%, account {top.get('account', 0)}%"
+        bad = bad or max(top.get("app", 0), top.get("account", 0)) >= 75
     return [_check("meta", not bad, line + ".")]
 
 
@@ -284,6 +288,15 @@ def linkedin_version(settings, now: int) -> list[dict]:
                                    + ("." if ok else f" ({left} days): set linkedin.api_version to a newer one."))]
 
 
+def alerts_bot(settings, conn, environ=None) -> list[dict]:
+    """His alerts bot (1.20.0): a problem only when it is set up and its last send failed."""
+    from . import important
+    if not important.token(settings, environ):
+        return []
+    st = db.get_meta(conn, important.STATUS) or {}
+    return [_check("alerts bot", st.get("ok", True), important.status_text(settings, conn).capitalize() + ".")]
+
+
 def notices(conn) -> list[dict]:
     got = db.get_meta(conn, "notices", {}) or {}
     return [_check("notices", False, n["text"]) for n in got.values()]
@@ -296,7 +309,8 @@ def check_all(settings, conn, home: Path | None = None, now: int | None = None, 
     out = (jobs(home.parent / "cron" / "jobs.json", now, run, settings.tz) + collect_parts(conn, now) + ai(conn, now)
            + youtube(settings, conn, now) + meta(settings, conn, now)
            + sign_ins(settings, conn, home, now, environ, smtp) + machine(home) + scouts(conn)
-           + hermes_version(conn, run) + linkedin_version(settings, now) + notices(conn))
+           + hermes_version(conn, run) + linkedin_version(settings, now) + alerts_bot(settings, conn, environ)
+           + notices(conn))
     db.set_meta(conn, "health_last", {"at": now, "checks": out})
     db.set_meta(conn, "notices", {})                     # shown once
     conn.commit()

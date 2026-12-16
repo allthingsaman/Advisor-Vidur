@@ -27,6 +27,7 @@ Everything real lives in Vidur's own code (the `vidur` package next to this file
                       settings: times, counts, on/off; undo), vidur_jobs (pause, resume, run now or move a timed
                       job), vidur_command (Vidur's own safe commands, as Claude runs them over SSH). The changes and
                       runs only work on his own turn in the chat, never from a timed job.
+                      1.18.0: vidur_meme_pick (a meme he sends as great: kept now, studied at night, reported at 8 AM).
   Commands, code only: /drafts [N], /post N [time], /skip N, /fill N <his words>, /linkedin [about], /photo N, /result N,
                       /linkedin_numbers,
                       /brief, /daily, /ideas [channel], /idea G12, /pack G12,
@@ -68,14 +69,14 @@ try:                                    # inside Hermes: Vidur's code is a packa
                         learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                         week)
     from .vidur.collect import analytics
-    from .vidur.publish import critic, drafts, igpost, linkedin_file, telegram, writer
+    from .vidur.publish import critic, drafts, igpost, linkedin_file, picks, telegram, writer
     from .vidur.scout import watches as scout
 except ImportError:                     # the tests: Vidur's code from the repository
     from vidur import (alerts, audit, autodm, buttons, cards, chatctl, comments, daily, db, goals, hitrate, ideas, keys, lang,
                        learn, monetise, paths, report, review, scoreboard, settings as settings_mod, titles, voice,
                        week)
     from vidur.collect import analytics
-    from vidur.publish import critic, drafts, igpost, linkedin_file, telegram, writer
+    from vidur.publish import critic, drafts, igpost, linkedin_file, picks, telegram, writer
     from vidur.scout import watches as scout
 
 
@@ -2492,6 +2493,42 @@ def tool_reel_music(params):
 WISHES = "wishes.md"
 
 
+PICK_MINUTES = 10                       # with no path in his message, the photo he sent in the last minutes
+
+
+def tool_meme_pick(params):
+    """A meme he sent as great (1.18.0, his words, 12 Dec 2026: "if I found any meme which I think is great, I will
+    send you that meme … Then you have to analyze it"): kept now, studied tonight (publish/picks.py, night.py)."""
+    if not _his_turn():
+        return NOT_HIS_TURN
+    home, settings, conn = _open()
+    try:
+        given = str(params.get("picture") or "").strip()
+        path = _hermes_image(given)
+        if not path and not given:                       # no path in his message: the photo he sent just now
+            shot = newest_image(Path(home).parent, time.time(), minutes=PICK_MINUTES)
+            path = str(shot) if shot else ""
+        if not path:
+            return {"reply": "", "tell_owner": "No picture came with it. Ask him to send the meme itself as a photo or "
+                                               "a screenshot (an Instagram link can't be read: a screenshot works)."}
+        said = " ".join(str(params.get("note") or "").split())
+        page = picks.page_of(settings, conn, str(params.get("page") or "")) or picks.page_of(settings, conn, said)
+        try:
+            p = picks.save(settings, conn, home, path, page=page, note=said)
+        except (ValueError, OSError) as e:
+            return {"reply": str(e), "tell_owner": "Send him the reply exactly as it is."}
+        name = igpost.account_name(settings, conn, page) if page else ""
+    finally:
+        conn.close()
+    if p.get("again"):
+        return {"reply": f"That one is already saved as your pick #{p['id']}.",
+                "tell_owner": "Send him the reply exactly as it is."}
+    return {"reply": f"Saved as your pick #{p['id']}" + (f" for {name}" if name else "") + ". I'll study it tonight "
+                     "(its joke, template, context and style) and tell you at 8 AM what I kept from it.",
+            "tell_owner": "Send him the reply exactly as it is, in one line. Don't analyse the meme now: the night "
+                          "does it."}
+
+
 def tool_wish(params):
     what = " ".join(str(params.get("what") or "").split())[:600]
     if not what:
@@ -2952,7 +2989,8 @@ TOOLS = [
      "any of these. Pausing posting stops every post going out.",
      {"action": {"type": "string", "enum": ["list", "run", "pause", "resume", "time"]},
       "job": {"type": "string", "description": "The job: brief, daily, alerts, week, review, health, videocheck, "
-                                               "publish, memes, scout, social, autodm, ytreplies, collect"},
+                                               "publish, memes, scout, social, autodm, ytreplies, collect, night "
+                                               "(1 AM learning, 8 AM report)"},
       "time": {"type": "string", "description": "For time: the new time, like 8:30am or 20:00"}}),
     ("vidur_command", tool_command, "Run one of Vidur's own commands on the server and read its output, the same ones "
      "Claude Code runs over SSH. Use it for anything about Vidur's work that no other tool covers, before ever "
@@ -2960,10 +2998,21 @@ TOOLS = [
      "[channel], monetise, goals, review, timing [channel] (when to post), audit [channel], comments [channel], "
      "hitrate, alerts (what is hot now), title \"<title>\" (check a title), learned, rule, scout [clips|news|jobs], "
      "watch list, memes status | memes moments (trending moments) | memes bank | memes experiments (the daily "
-     "experiment memes: each style tried, his rating, its numbers) | memes library find films|gaming <a "
+     "experiment memes: each style tried, his rating, its numbers) | memes picks (the memes he sent as great, what "
+     "was kept from each) | memes lessons (what the night taught the meme writer) | memes night (last night's "
+     "report) | memes library find films|gaming <a "
      "joke idea> (which meme templates fit), ytreplies [status], brief, week, pack G12, goal \"<goal>\". "
      "command = the command and its words, like 'timing gaming' or 'memes moments'.",
      {"command": {"type": "string", "description": "The command with its words, like 'memes moments'"}}),
+    ("vidur_meme_pick", tool_meme_pick, "Keep a meme the owner sends as a GREAT one to learn from, when his message "
+     "says so (\"my pick\", \"meme for you\", \"isse seekho\", \"learn from this\", \"great meme\"); a picture for "
+     "something else (a LinkedIn screenshot, a post to change) never goes here, and when unsure, ask him: "
+     "Vidur studies it tonight (its joke, template, context and style), decides what the pages keep from it and "
+     "reports at 8 AM. Use it whenever he sends a meme to learn from; never analyse it yourself instead. An Instagram "
+     "link can't be read: ask him for a screenshot.",
+     {"picture": {"type": "string", "description": "The path of the picture he sent or replied to, from his message"},
+      "page": {"type": "string", "description": "Optional: the page he named for it (ALL THINGS or Gaming Things)"},
+      "note": {"type": "string", "description": "Optional: his words with it, as he wrote them"}}),
     ("vidur_wish", tool_wish, "Note something the owner asked for that none of Vidur's tools can do yet, so it is "
      "built in the next update (Claude Code reads this list). Use it only after checking every other tool; then tell "
      "him in one line that it's noted, and do the nearest thing a tool can do. what = his request in his words; "
@@ -3227,6 +3276,22 @@ def cmd_studio(settings, conn, home, arg):
     return problem or monetise.save_studio(settings, conn, channel, rest)
 
 
+def cmd_igreplies(settings, conn, home, arg):
+    """/igreplies: the replies to comments on his Instagram posts and reels; /igreplies off gaming, /igreplies on
+    gaming (1.19.0)."""
+    from vidur.publish import igreplies
+    return igreplies.command(settings, conn, arg, int(time.time()))
+
+
+def cmd_important(settings, conn, home, arg):
+    """/important: is his alerts bot set up and working; /important test sends it a test message (1.20.0)."""
+    from vidur import important
+    if arg.strip().lower() == "test":
+        sent = important.send(settings, "✅ Vidur's alerts bot works. Only what needs you comes here.", conn=conn)
+        return "Sent: look in your alerts bot." if sent else "Not sent: " + important.status_text(settings, conn) + "."
+    return "Vidur · " + important.status_text(settings, conn) + "."
+
+
 def cmd_ytreplies(settings, conn, home, arg):
     """/ytreplies: the replies to comments on his videos; /ytreplies off gaming, /ytreplies on gaming."""
     from vidur.publish import ytreplies
@@ -3389,6 +3454,10 @@ COMMANDS = [
     ("comments", cmd_comments, "What viewers asked for, corrected and asked in your comments", "[channel]"),
     ("ytreplies", cmd_ytreplies, "Vidur's replies to your YouTube comments: the last day, the last replies; "
      "/ytreplies off gaming", "[on|off channel]"),
+    ("igreplies", cmd_igreplies, "Vidur's replies to your Instagram comments (after the auto-DMs): the last day, the "
+     "last replies; /igreplies off gaming", "[on|off account]"),
+    ("important", cmd_important, "Your alerts bot (only what needs you: failures, decisions, replies that need your "
+     "OK): is it working? /important test sends it a test message", "[test]"),
     ("hitrate", cmd_hitrate, "Did the ideas you took become videos, and did they hit", ""),
     ("score", cmd_score, "The scoreboard: the last 7 days per channel, Instagram, GitHub", "[channel]"),
     ("monetise", cmd_monetise, "YouTube's bars per channel (by 31 Jan, from 1 Feb, fan funding), the date at this "

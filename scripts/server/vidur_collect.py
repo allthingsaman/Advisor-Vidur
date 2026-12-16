@@ -18,7 +18,7 @@ cli.main(["collect"], io.StringIO())
 cli.main(["label"], io.StringIO())
 cli.main(["comments", "--sort"], io.StringIO())
 
-from vidur import db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.publish import nudges, uploads  # noqa: E402
 
 home = paths.home()
@@ -28,11 +28,12 @@ try:
     for line in uploads.run(settings, conn):
         print(line)
 except Exception as e:                       # the collect is done; only the channel post failed
-    print(f"Vidur · your new uploads could not be checked for your Telegram channel: {keys.scrub(e)}")
+    important.say(settings, f"Vidur · your new uploads could not be checked for your Telegram channel: {keys.scrub(e)}",
+                  conn)
 try:
     said = nudges.run(settings, conn)
     if said:                                 # nothing printed: no message
         print("\n\n".join(said))
 except Exception as e:
-    print(f"Vidur · the Studio nudges for your new uploads could not be made: {keys.scrub(e)}")
+    important.say(settings, f"Vidur · the Studio nudges for your new uploads could not be made: {keys.scrub(e)}", conn)
 conn.close()

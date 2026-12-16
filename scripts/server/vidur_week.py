@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, keys, paths, settings as settings_mod, week  # noqa: E402
+from vidur import db, important, keys, paths, settings as settings_mod, week  # noqa: E402
 
 home = paths.home()
 settings = settings_mod.load(home / paths.SETTINGS_FILE)
@@ -15,4 +15,5 @@ pool = keys.KeyPool.from_env(settings, conn)
 try:
     print(week.message(week.build(settings, conn, pool, home, make_ideas="always")))
 except Exception as e:                                   # say so in one line, never a wall of error text
-    print(f"Vidur: this week's plan could not be made ({keys.scrub(e)}). Send /week on Telegram to try again.")
+    important.say(settings, f"Vidur: this week's plan could not be made ({keys.scrub(e)}). Send /week on Telegram to "
+                            "try again.", conn)

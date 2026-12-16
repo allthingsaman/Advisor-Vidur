@@ -21,7 +21,7 @@ import time
 
 from . import audit, channels as channels_mod, db, report
 from .collect.analytics import ad_bar
-from .publish import ytreplies
+from .publish import igreplies, ytreplies
 from .settings import parse_date
 from .timing import time_label
 from .week import day_label
@@ -312,6 +312,9 @@ def text(settings, conn, pool=None, now: int | None = None, use_ai: bool = True)
     replies = ytreplies.day_line(settings, conn, start, start + 86400)
     if replies:
         body += f"\n\n{replies}"
+    ig_replies = igreplies.day_line(settings, conn, start, start + 86400)
+    if ig_replies:
+        body += f"\n\n{ig_replies}"
     note = ("Google's numbers come 2-3 days late; yesterday's views are Vidur's own hourly count. "
             "Pace = the last 7 days' average: an estimate, not a promise.")
     top = report.advice(settings, pool, body, system=DAILY_SYSTEM, label="The report") if use_ai else ""

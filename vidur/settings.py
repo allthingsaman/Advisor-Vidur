@@ -62,7 +62,12 @@ DEFAULTS = {
         # Memes (1.16.0, his yes, 9 Dec 2026 night): the best free models measured on his own keys. Gemini 4 Hydrogen
         # writes (6.3 of 10 in a blind review; the Groq writer 1.9), Gemini 3.5 Flash judges (98% on clear pairs).
         # "spare" names the role that answers when this one can't (Hydrogen is often overloaded).
-        "meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_spare"},
+        # The writer's backup since 15 Dec 2026 (his yes): Gemini 3.8 Flash, the only other free model whose memes
+        # passed our checks in the laptop bake-off (ALL THINGS 15 of 21, Gaming 12 of 12; a blind review 5.4 of 10 to
+        # Hydrogen's 6.1). Each Gemini model has its own free limit, and their busy spells came at different times.
+        # Nemotron (meme_spare) wrote no meme in our format and stays only as the truth check's last, non-Google line.
+        "meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_backup"},
+        "meme_backup": {"service": "gemini", "model": "gemini-3.8-flash"},
         "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": "meme_writer"},
         "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
         "max_tokens_per_call": 6000,
@@ -94,6 +99,15 @@ DEFAULTS = {
     "youtube_replies": {"on": False, "channels": [], "delay_minutes": [10, 60], "max_per_hour": 15,
                         "max_per_day": 150, "per_thread": 2, "backlog_days": 3, "hide_abuse": True,
                         "read_minutes": 30, "points_per_day": 8000, "video_model": "gemini-3.5-flash"},
+    # Replies to the comments on his Instagram posts and reels (1.19.0), as on YouTube: every comment gets a reply
+    # written for it, in its own language, from what the post or reel is about. They run in the auto-DM's job, after
+    # it, and only with what the auto-DMs leave: never while one of them is busy. `accounts`: short names of his
+    # connected Instagram accounts (empty: all). `post_days`: posts this young are watched (his word: "start from
+    # last 7 days"). `backlog_days`: on the first day, comments this old are answered too. `read_minutes`: how often
+    # each account's posts are looked at. The rest as youtube_replies.
+    "instagram_replies": {"on": False, "accounts": [], "delay_minutes": [10, 60], "max_per_hour": 15,
+                          "max_per_day": 150, "per_thread": 2, "post_days": 7, "backlog_days": 7, "hide_abuse": True,
+                          "read_minutes": 15},
     "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 90}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
     # "signature" is the last line of every post Vidur writes himself ({owner} is owner.call_me; empty: no line).
@@ -206,7 +220,7 @@ DEFAULTS = {
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
-AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_judge", "meme_spare")
+AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_backup", "meme_judge", "meme_spare")
 NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
 LEANS = ("shorts", "long")
@@ -466,6 +480,33 @@ def check(data) -> list[str]:
         p.append("linkedin.auto_minutes must be a whole number of minutes from 5 to 180.")
     p += _check_jobs((section("scout") or {}).get("jobs"))
     p += _check_yt_replies(data.get("youtube_replies"))
+    p += _check_ig_replies(data.get("instagram_replies"))
+    return p
+
+
+def _check_ig_replies(r) -> list[str]:
+    """instagram_replies (1.19.0)."""
+    if r is None:
+        return []
+    if not isinstance(r, dict):
+        return ["instagram_replies must be a block of lines."]
+    p = []
+    for key in ("on", "hide_abuse"):
+        if r.get(key) is not None and not isinstance(r.get(key), bool):
+            p.append(f"instagram_replies.{key} must be true or false.")
+    accs = r.get("accounts")
+    if accs is not None and (not isinstance(accs, list) or not all(isinstance(x, str) and x.strip() for x in accs)):
+        p.append("instagram_replies.accounts must be a list of your Instagram accounts' short names, like "
+                 "[allthings, gamingthings].")
+    d = r.get("delay_minutes")
+    if d is not None and not (isinstance(d, list) and len(d) == 2 and all(isinstance(x, int) and not isinstance(x, bool)
+                                                                          for x in d) and 0 <= d[0] <= d[1] <= 1440):
+        p.append("instagram_replies.delay_minutes must be two numbers of minutes, like [10, 60].")
+    for key, low, high in (("max_per_hour", 1, 60), ("max_per_day", 1, 500), ("per_thread", 1, 5),
+                           ("post_days", 1, 30), ("backlog_days", 0, 7), ("read_minutes", 5, 720)):
+        v = r.get(key)
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or not low <= v <= high):
+            p.append(f"instagram_replies.{key} must be a whole number from {low} to {high}.")
     return p
 
 

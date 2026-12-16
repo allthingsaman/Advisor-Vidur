@@ -74,6 +74,11 @@ ALLOWED = (
     ("youtube_replies.max_per_hour", "comment replies an hour at most"),
     ("youtube_replies.max_per_day", "comment replies a day at most"),
     ("youtube_replies.delay_minutes", "how long after a comment its reply goes, like [10, 60] minutes"),
+    ("instagram_replies.on", "replies to comments on his whole Instagram accounts (after the auto-DMs), on or off"),
+    ("instagram_replies.max_per_hour", "Instagram comment replies an hour at most"),
+    ("instagram_replies.max_per_day", "Instagram comment replies a day at most"),
+    ("instagram_replies.delay_minutes", "how long after an Instagram comment its reply goes, like [10, 60] minutes"),
+    ("instagram_replies.post_days", "posts this many days old get replies (7 by his word)"),
     ("linkedin.daily_time", "the time of the daily LinkedIn card"),
     ("linkedin.when_no_work", "on a day with no new work: ask (send him a question) or news (a take on tech news)"),
     ("linkedin.needs_tap", "LinkedIn's tap rule: true (the default) = the daily LinkedIn post goes out only when he "
@@ -87,8 +92,9 @@ ALLOWED = (
     ("ai.backup", "the AI that answers when another can't: {\"service\", \"model\"}"),
     ("ai.advisor", "the AI behind the brief's advice lines: {\"service\", \"model\"}"),
     ("ai.meme_writer", "the AI that writes memes: {\"service\", \"model\", \"spare\"}"),
+    ("ai.meme_backup", "the AI that writes memes when the meme writer can't (its \"spare\"): {\"service\", \"model\"}"),
     ("ai.meme_judge", "the AI that judges memes: {\"service\", \"model\", \"spare\"}"),
-    ("ai.meme_spare", "the AI that answers for the meme writer when it can't: {\"service\", \"model\"}"),
+    ("ai.meme_spare", "the last AI that checks memes' facts, when the judge and the writer can't: {\"service\", \"model\"}"),
     ("alerts.max_items", "how many items a hot alert carries"),
     ("alerts.kinds.*", "a kind of hot alert (rising, news), on or off"),
     ("hours.sleep", "his sleep hours, when Vidur sends nothing, like \"22:00-06:00\""),
@@ -354,7 +360,8 @@ JOB_NAMES = {               # what he may call a job -> its Hermes name
     "memes": "vidur-memes", "scout": "vidur-scout", "watches": "vidur-scout", "social": "vidur-social",
     "instagram posts": "vidur-social", "autodm": "vidur-autodm", "auto dm": "vidur-autodm",
     "ytreplies": "vidur-ytreplies", "youtube replies": "vidur-ytreplies", "comment replies": "vidur-ytreplies",
-    "collect": "vidur-collect",
+    "collect": "vidur-collect", "night": "vidur-night", "night report": "vidur-night", "night learning": "vidur-night",
+    "learning": "vidur-night",
 }
 
 
@@ -402,8 +409,8 @@ def _at_time(expr: str, hhmm: str) -> str:
     """A daily job's cron schedule moved to another time ("0 7 * * *" at 08:30 -> "30 8 * * *")."""
     parts = expr.split()
     if len(parts) != 5 or not parts[0].isdigit() or not parts[1].isdigit():
-        raise ChatError("That job runs every few minutes, not at one time a day: it can be paused, resumed or run "
-                        "now, not moved.")
+        raise ChatError("That job runs more than once a day, not at one time: it can be paused, resumed or run now, "
+                        "not moved.")
     h, m = hhmm.split(":")
     return " ".join([str(int(m)), str(int(h))] + parts[2:])
 
@@ -451,9 +458,9 @@ def _clock(text: str) -> str:
 # --- Vidur's own commands ----------------------------------------------------------------------------------------
 
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
-audit comments hitrate learned rule scout memes ytreplies watch week pack""".split())
+audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
-    ("memes", ("trial", "experiment", "warm", "library files", "library card", "library recard", "library embed", "library export",
+    ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),
 )
 COMMAND_SECONDS = 240

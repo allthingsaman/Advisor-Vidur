@@ -4,7 +4,8 @@ use clip karo to make the clips of them, I would also can send their data as wel
 
 ClipKaro keeps one folder per video in its output folder, named "<title words>-<YouTube id>", with
 transcript/transcript.txt (a few "# ..." lines on top: the title, the channel, the length, the language; then one
-"[start-end] text" line per sentence) and clips.json (each clip's title, its YouTube title and its place in the video).
+"[start-end] text" line per sentence) and clips.json (each clip's title, its YouTube title, its Instagram caption,
+its hook and its place in the video).
 Only the folders of his own channels' videos are packed (the "# channel:" line names one of them), one small JSON file
 per video, written only when it changed, so the server takes in only what is new. scripts/transcripts.sh sends them.
 Files only: Vidur never runs ClipKaro's code, and ClipKaro never knows Vidur is there.
@@ -48,8 +49,13 @@ def pack(project: Path) -> dict | None:
     for c in (raw.get("clips") if isinstance(raw, dict) else raw) or []:
         if not isinstance(c, dict):
             continue
-        yt = ((c.get("post") or {}).get("youtube") or {}) if isinstance(c.get("post"), dict) else {}
+        post = c.get("post") if isinstance(c.get("post"), dict) else {}
+        yt = post.get("youtube") if isinstance(post.get("youtube"), dict) else {}
+        ig = post.get("instagram") if isinstance(post.get("instagram"), dict) else {}
+        # The Instagram caption (1.19.0): a reel on his Instagram is matched to its clip by it, so a reply knows
+        # the clip's own words.
         clips.append({"title": str(c.get("title") or ""), "youtube_title": str(yt.get("title") or ""),
+                      "instagram_caption": str(ig.get("caption") or ""), "hook": str(c.get("hook") or ""),
                       "ranges": [r for r in c.get("ranges") or [] if isinstance(r, list) and len(r) == 2]})
     return {"video_id": m.group(1), "title": head.get("title", ""), "channel": head.get("channel", ""),
             "duration": head.get("duration", ""), "language": head.get("language", ""),

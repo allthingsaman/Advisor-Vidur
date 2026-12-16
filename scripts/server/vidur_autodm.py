@@ -1,5 +1,6 @@
 """Hermes' timed job "vidur-autodm", every 5 minutes, script only: the Instagram auto-DMs the owner started (a reel's link
-in the chat, /autodm <link>, or /autodm NAME on for one in vidur.yaml).
+in the chat, /autodm <link>, or /autodm NAME on for one in vidur.yaml), then (1.19.0) the replies to the comments on
+his whole Instagram accounts, with what the auto-DMs leave (vidur/publish/igreplies.py).
 
 Each new comment on an auto-DM's reel is hidden, gets the DM, a thank-you or a short AI reply (vidur/autodm.py). Each
 auto-DM stops by itself after its days (2 unless set, never longer than 30 days).
@@ -17,7 +18,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import autodm, buttons, db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import autodm, buttons, db, important, keys, paths, settings as settings_mod  # noqa: E402
 
 
 def tell_once(conn, name: str, kind: str, text: str, long_pause: bool = False) -> None:
@@ -31,15 +32,15 @@ def tell_once(conn, name: str, kind: str, text: str, long_pause: bool = False) -
         told[key] = today
         db.set_meta(conn, "autodm_told", told)
         if kind == "rate":
-            print(f"Vidur · Instagram auto-DM '{name}' paused: {text}.\n"
-                  f"Nothing to do: see /autodm {name}, or ask me how it is going.")
+            important.say(None, f"Vidur · Instagram auto-DM '{name}' paused: {text}.\n"
+                                f"Nothing to do: see /autodm {name}, or ask me how it is going.", conn)
         else:
-            print(f"Vidur · Instagram auto-DM '{name}' stopped: {text}\n"
-                  f"See /autodm {name}, or stop it with /autodm {name} off.")
+            important.say(None, f"Vidur · Instagram auto-DM '{name}' stopped: {text}\n"
+                                f"See /autodm {name}, or stop it with /autodm {name} off.", conn)
     conn.commit()
 
 
-conn = home = None
+conn = home = got = None
 try:
     home = paths.home()
     settings = settings_mod.load(home / paths.SETTINGS_FILE)
@@ -63,12 +64,24 @@ except Exception as e:                                   # he hears that it fail
                 told["run:error"] = dt.date.today().isoformat()
                 db.set_meta(conn, "autodm_told", told)
                 conn.commit()
-                print(f"Vidur · Instagram auto-DM: the run failed ({keys.scrub(e)})"[:300]
-                      + ". See /autodm, or stop them all with /autodm all off.")
+                important.say(None, f"Vidur · Instagram auto-DM: the run failed ({keys.scrub(e)})"[:300]
+                              + ". See /autodm, or stop them all with /autodm all off.", conn)
         except Exception:
-            print(f"Vidur · Instagram auto-DM: the run failed ({keys.scrub(e)}). See /autodm.")
+            important.say(None, f"Vidur · Instagram auto-DM: the run failed ({keys.scrub(e)}). See /autodm.")
     else:                                                # no database: a stamp file keeps it to once a day
         stamp = (home or paths.home()) / "autodm.told"
         if not stamp.exists() or stamp.read_text().strip() != dt.date.today().isoformat():
             stamp.write_text(dt.date.today().isoformat())
-            print(f"Vidur · Instagram auto-DM: the run could not start ({keys.scrub(e)}). See /autodm.")
+            important.say(None, f"Vidur · Instagram auto-DM: the run could not start ({keys.scrub(e)}). See /autodm.")
+
+# Second, the replies to comments on his whole Instagram accounts (1.19.0), only after the auto-DMs ran and only with
+# what they left (vidur/publish/igreplies.py: nothing while an auto-DM is busy or Instagram's limit has paused them).
+# A failure here never touches the auto-DMs, which are done by now.
+if got is not None:
+    try:
+        from vidur.publish import igreplies  # noqa: E402
+        text = igreplies.safe_run(settings, conn, keys.KeyPool.from_env(settings, conn), home, int(time.time()),
+                                  autodm_got=got)
+        important.say(settings, text, conn)              # a first start, a stop, a failure: all for the alerts bot
+    except Exception as e:                               # safe_run catches its own; this is only a broken import
+        important.say(None, f"Vidur · Instagram replies couldn't start ({keys.scrub(e)})"[:300])

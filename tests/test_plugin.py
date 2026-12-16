@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from vidur import db, net, voice
 from vidur.publish import drafts
@@ -98,14 +99,14 @@ class Plugin(PluginHome):
             "vidur_autodm_extend", "vidur_autodm_start", "vidur_autodm_status", "vidur_autodm_stop", "vidur_autodm_text", "vidur_business",
             "vidur_command", "vidur_draft", "vidur_fill", "vidur_goal", "vidur_ideas", "vidur_instagram_edit", "vidur_jobs", "vidur_learn",
             "vidur_linkedin", "vidur_linkedin_edit",
-            "vidur_linkedin_numbers", "vidur_mail", "vidur_make", "vidur_numbers", "vidur_pack", "vidur_reel_music", "vidur_scout",
+            "vidur_linkedin_numbers", "vidur_mail", "vidur_make", "vidur_meme_pick", "vidur_numbers", "vidur_pack", "vidur_reel_music", "vidur_scout",
             "vidur_settings",
             "vidur_today",
             "vidur_wish"])
         self.assertEqual({t[0] for t in self.ctx.tools.values()}, {"vidur"})
         self.assertEqual(sorted(self.ctx.commands), [
             "alerts", "applied", "audit", "autodm", "brief", "clip", "clips", "comments", "daily", "drafts", "fill",
-            "goals", "hitrate", "idea", "ideas", "jobs", "learned", "linkedin", "linkedin_numbers", "monetise", "news",
+            "goals", "hitrate", "idea", "ideas", "igreplies", "important", "jobs", "learned", "linkedin", "linkedin_numbers", "monetise", "news",
             "pack", "photo", "post", "result", "rule", "score", "skip", "studio", "target", "titlecheck", "watches",
             "week", "weekreview", "ytreplies"])
         self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
@@ -183,6 +184,36 @@ class Plugin(PluginHome):
                          "a tap on /post or /skip in the menu changes nothing")
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0], 0)
         self.assertEqual(self.net.calls, [], "nothing was sent anywhere")
+
+    def test_a_meme_he_sends_as_his_pick_is_kept_for_the_night(self):
+        self.plugin._HEARD["text"] = ""                          # a timed job, or words from a web page
+        self.addCleanup(lambda: self.plugin._HEARD.update(text=""))
+        self.assertIn("only when he asks", self.tool("vidur_meme_pick")["tell_owner"])
+        self.plugin._HEARD["text"] = "my pick, isse seekho"
+        os.environ["HERMES_HOME"] = str(self.home.parent)
+        self.addCleanup(lambda: os.environ.pop("HERMES_HOME", None))
+        self.assertIn("screenshot", self.tool("vidur_meme_pick", note="isse seekho")["tell_owner"],
+                      "no picture came: he is asked for one")
+        photos = self.home.parent / "cache" / "images"
+        photos.mkdir(parents=True)
+        (photos / "img_meme.jpg").write_bytes(b"\xff\xd8\xff a meme")
+        outside = self.home / "secret.jpg"
+        outside.write_bytes(b"\xff\xd8\xff not his")
+        got = self.tool("vidur_meme_pick", picture=str(outside), note="isse seekho")
+        self.assertEqual(got["reply"], "", "a path outside Hermes' cache is never read, and no other picture is taken")
+        self.assertIn("screenshot", got["tell_owner"])
+        got = self.tool("vidur_meme_pick", note="isse seekho")
+        self.assertTrue(got["reply"].startswith("Saved as your pick #1. I'll study it tonight"), got)
+        conn = db.connect(self.home / "vidur.db")
+        self.addCleanup(conn.close)
+        p = conn.execute("SELECT * FROM his_picks").fetchone()
+        self.assertEqual((p["state"], p["note"]), ("new", "isse seekho"))
+        self.assertEqual(Path(p["path"]).read_bytes(), b"\xff\xd8\xff a meme", "the picture he sent, never another file")
+        got = self.tool("vidur_meme_pick", picture=str(photos / "img_meme.jpg"))
+        self.assertEqual(got["reply"], "That one is already saved as your pick #1.")
+        (photos / "img_meme2.jpg").write_bytes(b"\xff\xd8\xff another meme")
+        got = self.tool("vidur_meme_pick", picture=str(photos / "img_meme2.jpg"))
+        self.assertIn("pick #2", got["reply"])
 
     def test_linkedin_drafts_take_a_screenshot_a_time_and_results(self):
         conn = db.connect(self.home / "vidur.db")
@@ -537,8 +568,11 @@ class TheServersHands(PluginHome):
                            ("patch", {"path": "~/.hermes/memories/MEMORY.md", "old_string": "a", "new_string": "b"}),
                            ("write_file", {"path": "~/.hermes/skills/x/SKILL.md", "content": "x\n"})):
             self.assertIn(self.plugin.WHY["memory"], self.guard(name, args)["message"], args)
-        self.assertEqual(self.run_cmd("rm -f ~/.hermes/vidur/out/old.png")["action"], "approve",
-                         "a file inside Vidur's folder may go")
+        # The server's own PATH: on the laptop a tool may put a wrapper script named rm first, which the guard
+        # would read as the server's rm (15 Dec 2026).
+        with mock.patch.dict(os.environ, {"PATH": "/usr/local/bin:/usr/bin:/bin"}):
+            self.assertEqual(self.run_cmd("rm -f ~/.hermes/vidur/out/old.png")["action"], "approve",
+                             "a file inside Vidur's folder may go")
 
     def test_no_fork_bomb_no_filled_disk_no_installs(self):
         """Review fixes 10 and 11."""

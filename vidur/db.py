@@ -425,6 +425,56 @@ MIGRATIONS = [
     CREATE INDEX experiments_by_account ON experiments (account, slot_at);
     CREATE INDEX experiments_by_draft ON experiments (draft_id);
     """,
+    # 36 (his picks, his words, 12 Dec 2026: "if I send you a meme, then analyzing that, seeing the template context
+    # for the experiment, then choosing if we keep that template or the style or what we learn from that meme … at
+    # night time"): memes he sends on Telegram as great, kept at once and read at night. state: new, read, failed.
+    # reading: JSON, the AI's reading (memebank's, plus template, source, context, style). verdict: JSON, what was done.
+    """
+    CREATE TABLE his_picks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        page TEXT,
+        note TEXT,
+        state TEXT NOT NULL DEFAULT 'new',
+        made_at INTEGER NOT NULL,
+        read_at INTEGER,
+        reading TEXT,
+        verdict TEXT,
+        tries INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX his_picks_by_state ON his_picks (state, id);
+    """,
+    # 37 (1.19.0): replies to the comments on his Instagram posts and reels, as on YouTube (his words, 15 Dec 2026:
+    # "if user commenting something on my reel or video, I want them to feel special by replying them. So like we
+    # are doing on YouTube, I want to do that on Instagram also"). ig_replies: one row per comment, like yt_replies
+    # (account: the account's short name; username: the commenter's, only for the @ code puts before the reply; the
+    # AI never sees it). ig_memory: what each post or reel is about, made once and kept: Vidur's own post's words, a
+    # ClipKaro clip's lines (matched by its Instagram caption), or Gemini watching a reel that has no transcript.
+    """
+    CREATE TABLE ig_replies (
+        comment_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, account TEXT NOT NULL, media_id TEXT NOT NULL,
+        text TEXT, round INTEGER NOT NULL DEFAULT 1, who TEXT, username TEXT, state TEXT NOT NULL, why TEXT,
+        due_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, reply_id TEXT, reply TEXT, posted_at INTEGER,
+        checks INTEGER NOT NULL DEFAULT 0, published_at INTEGER, seen_at INTEGER NOT NULL);
+    CREATE INDEX ig_replies_by_state ON ig_replies (state, due_at);
+    CREATE INDEX ig_replies_by_thread ON ig_replies (thread_id);
+    CREATE TABLE ig_memory (
+        media_id TEXT PRIMARY KEY, account TEXT, kind TEXT, caption TEXT, source TEXT, video_id TEXT, ranges TEXT,
+        card TEXT, words TEXT, made_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, tried_at INTEGER, problem TEXT);
+    """,
+    # 38 (1.20.0): a reply that would speak for him goes to his alerts bot first (his words, 16 Dec 2026: "for these
+    # kind of reply you can simply give me an alert kind of thing on my Vidur ... to approve this or to cut these part
+    # and the rest of the reply can stay, or the reply on your own"). State "asking": draft is the AI's reply, cut the
+    # same without its stock opening, flag why it waits, asked_msg the alert card's message id, asked_at when sent;
+    # state "approved": `reply` is the text he chose, posted at the next run. Every refused draft is kept in drafts.
+    """
+    ALTER TABLE ig_replies ADD COLUMN draft TEXT;
+    ALTER TABLE ig_replies ADD COLUMN cut TEXT;
+    ALTER TABLE ig_replies ADD COLUMN flag TEXT;
+    ALTER TABLE ig_replies ADD COLUMN asked_msg INTEGER;
+    ALTER TABLE ig_replies ADD COLUMN asked_at INTEGER;
+    ALTER TABLE ig_replies ADD COLUMN drafts TEXT;
+    """,
 ]
 
 

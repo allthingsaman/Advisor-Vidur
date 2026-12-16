@@ -136,13 +136,83 @@ def calls_this_hour(conn, settings, now: float | None = None) -> int:
     return row[0] if row else 0
 
 
+USAGE = "meta_usage"     # Meta's own meter from its answers: {"at", "app", "accounts", "days": {day: highest %}}
+USAGE_DAYS = 8
+
+
+def _usage_pct(d) -> int:
+    """The highest of call_count, total_time and total_cputime (each a % of the limit) in one usage entry."""
+    if not isinstance(d, dict):
+        return 0
+    return max((int(d.get(k) or 0) for k in ("call_count", "total_time", "total_cputime")
+                if isinstance(d.get(k), (int, float))), default=0)
+
+
+def note_usage(conn, settings, headers: dict | None, now: float | None = None) -> None:
+    """Keep Meta's usage headers (1.20.0, his yes of 16 Dec 2026 to "measure first"): X-App-Usage is the app's share
+    of its hourly limit (the one that stopped us with code 4), X-Business-Use-Case-Usage each account's share of its
+    own Instagram limit. The latest of each, and each day's highest, are kept for USAGE_DAYS days."""
+    headers = {str(k).lower(): v for k, v in (headers or {}).items()}
+    app_raw, buc_raw = headers.get("x-app-usage"), headers.get("x-business-use-case-usage")
+    if not app_raw and not buc_raw:
+        return
+    try:
+        app = json.loads(app_raw) if app_raw else None
+        buc = json.loads(buc_raw) if buc_raw else None
+    except ValueError:
+        return
+    now = int(now or time.time())
+    got = db.get_meta(conn, USAGE) or {}
+    got = got if isinstance(got, dict) else {}
+    got["at"] = now
+    day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
+    days = got.get("days") or {}
+    today = days.get(day) or {"app": 0, "account": 0}
+    if isinstance(app, dict):
+        got["app"] = {k: app.get(k) for k in ("call_count", "total_time", "total_cputime")}
+        today["app"] = max(today["app"], _usage_pct(app))
+    if isinstance(buc, dict):
+        accounts = got.get("accounts") or {}
+        for bid, entries in buc.items():
+            for e in entries if isinstance(entries, list) else []:
+                if isinstance(e, dict):
+                    accounts[str(bid)] = {k: e.get(k) for k in ("type", "call_count", "total_time", "total_cputime",
+                                                                "estimated_time_to_regain_access")}
+                    today["account"] = max(today["account"], _usage_pct(e))
+        got["accounts"] = accounts
+    days[day] = today
+    got["days"] = {k: days[k] for k in sorted(days)[-USAGE_DAYS:]}
+    db.set_meta(conn, USAGE, got)
+
+
+def usage_line(settings, conn, now: float | None = None) -> str:
+    """Meta's own meter in one line, or "" before the first answer that carried it."""
+    got = db.get_meta(conn, USAGE) or {}
+    if not isinstance(got, dict) or not got.get("at"):
+        return ""
+    now = int(now or time.time())
+    at = dt.datetime.fromtimestamp(int(got["at"]), settings.tz).strftime("%H:%M")
+    parts = []
+    if got.get("app"):
+        parts.append(f"the app {_usage_pct(got['app'])}% of its hourly limit")
+    if got.get("accounts"):
+        parts.append(f"the busiest account {max(_usage_pct(a) for a in got['accounts'].values())}% of its own")
+    day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
+    top = (got.get("days") or {}).get(day) or {}
+    line = f"Meta's own meter at {at}: " + (", ".join(parts) or "no figures")
+    if top:
+        line += f"; highest today: app {top.get('app', 0)}%, account {top.get('account', 0)}%"
+    return line + "."
+
+
 def metered(fn):
-    """Counts every call to Meta made while fn(settings, conn, ...) runs."""
+    """Counts every call to Meta made while fn(settings, conn, ...) runs, and keeps Meta's own usage figures."""
     @functools.wraps(fn)
     def wrapper(settings, conn, *args, **kwargs):
-        def meter(method, url, status):
+        def meter(method, url, status, headers=None):
             if url.startswith(GRAPH):
                 count_call(conn, settings, status)
+                note_usage(conn, settings, headers)
         old = net.set_meter(meter)
         try:
             return fn(settings, conn, *args, **kwargs)
@@ -560,7 +630,8 @@ def read_account(settings, conn, slug: str, info: dict, token: str, now: int) ->
 
 
 @metered
-def collect(settings, conn, home, now: int) -> dict:
+def collect(settings, conn, home, now: int, force: bool = False) -> dict:
+    """Read each account's posts and numbers, at most once in EVERY_HOURS (`force`: now, for the night's report)."""
     got = accounts(conn)
     if not got:
         return {"note": "no Instagram account connected"}
@@ -568,7 +639,7 @@ def collect(settings, conn, home, now: int) -> dict:
     problems = []
     store = connections.store(home)
     for slug, info in got.items():
-        if info.get("read_at") and now - info["read_at"] < EVERY_HOURS * 3600:
+        if not force and info.get("read_at") and now - info["read_at"] < EVERY_HOURS * 3600:
             continue
         try:
             token = store.get(_key(slug))

@@ -199,7 +199,8 @@ The collector reads each list, so "Short or long" is never a guess.
 | **The business review** (`scripts/server/vidur_review.py`) | Hermes timed job `vidur-review`, Sunday 10:00 AM (made 3 Dec 2026 with `--no-wrap-response`; first run Sun 6 Dec) | The week that ended, Sunday to Saturday: goals, the plan against what went up, each channel, Instagram, the pace to monetise, the hit rate, the one decision. Laid out by code; the decision line is the free AI's, dropped when it carries a number the review doesn't have |
 | **Timed posts** (`scripts/server/vidur_publish.py`) | Hermes timed job `vidur-publish`, every 5 minutes (from 4 Dec 2026) | Posts each draft you timed with `/post N 5pm` when its time comes, checked once more against the text you saw. Sends a message only when it posted something or a post failed; a failed one is not tried again |
 | **Vidur's own posts** (`scripts/server/vidur_social.py`) | Hermes timed job `vidur-social`, every 5 minutes, 8 AM to 10 PM (made 5 Dec 2026 with `--no-wrap-response`) | An hour before each Instagram posting time, the post and its preview card (with Skip); at 7 PM the day's LinkedIn draft card. Prints only when a slot gets no post, there is no LinkedIn draft, or the setup misses something (once a day) (section 3.6) |
-| **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day |
+| **The Instagram auto-DMs** (`scripts/server/vidur_autodm.py`) | Hermes timed job `vidur-autodm`, every 5 minutes, day and night (made 4 Dec 2026, with `--no-wrap-response`) | Each auto-DM is off unless you started it (a reel link in your message, or `/autodm NAME on`). DMs, replies, thanks or hides each new comment on that reel (section 3.5). Then (1.19.0) the replies to comments on his whole Instagram accounts, only with what the auto-DMs leave (section 3.27). Prints nothing on a normal run; one line only when it had to stop (a missing permission, a bad setting), the same stop at most once a day; since 1.20.0 those lines go to his alerts bot (section 3.28) |
+| **His alerts bot's taps** (`scripts/server/vidur_important.py`) | Hermes timed job `vidur-important`, every minute (1.20.0, made with `--no-wrap-response`) | Reads his taps and messages on his alerts bot (✅ Post it, ✂ Post without the opening, ✍ Write my own, ✖ Skip) and acts on his own only. Prints nothing; does nothing when the alerts bot isn't set up (section 3.28) |
 | **The health card** (`scripts/server/vidur_health.py`) | Hermes timed job `vidur-health`, 6:30 AM (1.7.0, made with `--no-wrap-response`) | Checks the timed jobs, Hermes' cron doctor and incidents, the AI keys, YouTube and Meta limits, the sign-ins, the disk and memory, the scouts and Hermes' version. Sends a card only when something is wrong (section 3.9) |
 | **Comment replies** (`scripts/server/vidur_ytreplies.py`) | Hermes timed job `vidur-ytreplies`, every 10 minutes, day and night (1.8.0, made with `--no-wrap-response`) | Reads each channel's new comments every 30 minutes, posts the replies that are due, reads back the ones posted, and makes the memory of new uploads. Prints only the first-start line per channel, a channel paused or a missing permission (section 3.10) |
 | **The 72-hour check** (`scripts/server/vidur_videocheck.py`) | Hermes timed job `vidur-videocheck`, 12:20 PM (1.7.0, made with `--no-wrap-response`) | Up to 3 of his new videos that are 3 to 7 days old: a card each with the diagnosis and one fix. Nothing due, no message (section 3.9) |
@@ -259,6 +260,8 @@ The collector reads each list, so "Short or long" is never a guess.
 | `/jobs`, `/jobs new` | New jobs that match your roles and skills (11 AM): applied to by e-mail where the ad allows, the rest ready to apply with ✅ Applied / ✖ Skip (section 3.7) |
 | `/applied`, `/applied reply 12` | The jobs you applied to in the last 14 days, how each ended, and your reply rate per source; job 12 replied (1.7.0) |
 | `/ytreplies`, `/ytreplies off gaming`, `/ytreplies on gaming` | Vidur's replies to your YouTube comments: each channel's state, the last day, the last replies; one channel's switch (1.8.0, section 3.10) |
+| `/important`, `/important test` | Is your alerts bot working? `test` sends it a test message (1.20.0, section 3.28) |
+| `/igreplies`, `/igreplies off gaming`, `/igreplies on gaming` | Vidur's replies to your Instagram comments (after the auto-DMs): each account's day, the posts known, the last replies; one account's switch (1.19.0, section 3.27) |
 | `/clip 3`, `/clip 3 7` | Clip Scout's video 3 (the list has one numbering) as a ready line for a Claude Code chat in your ClipKaro folder; remembered as your pick |
 | `/rule`, `/rule linkedin: 'journey' mat likho`, `/rule drop 2`, `/rule on 2` | Your rules: list, add (that is your yes), drop, or say yes to one the chat saved |
 | `/learned` | What Vidur has learned: rules, the ideas you take, the hit rate, the clips you pick, LinkedIn results |
@@ -1393,8 +1396,9 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
 
 - **Meme engine v2** (`vidur/publish/memewriter.py`, called by `memes.think`): one strong writer writes many memes,
   code checks them, a judge compares them two at a time.
-  1. `write`: 2 calls to `ai.meme_writer` (Gemini `gemini-4-hydrogen`, spare `ai.meme_spare`, NVIDIA
-     `nemotron-3-ultra`), 12 memes each, from the day's material (moments first: at least half on what India talks
+  1. `write`: 2 calls to `ai.meme_writer` (Gemini `gemini-4-hydrogen`, spare `ai.meme_backup`, Gemini
+     `gemini-3.8-flash` since 15 Dec 2026; until then NVIDIA's `nemotron-3-ultra`, which wrote no meme in our format),
+     12 memes each, from the day's material (moments first: at least half on what India talks
      about now), the 110 best-known templates in India with a kept picture (`templates_for`), up to 8 real memes that
      beat their page's usual 8 times or more in the last month (`donors`, the shape only) and his own ratings with his
      reasons (`memes.his_ratings`, the "Aman's ratings" sections of `cards/meme-examples.md`).
@@ -1517,7 +1521,8 @@ Gemini 4 Hydrogen 6.3). Memes post again from this version (`instagram.memes.acc
   out every time on the laptop trial). Two timeouts in a row hand the call to the spare model. When every key of a
   service rests for under 75 seconds (a per-minute limit), the call waits once for the first instead of going to
   the spare (`KeyPool.soonest`, `ai.SHORT_REST`).
-- **The AI roles** are `settings.AI_ROLES` (writer, checker, backup, advisor, meme_writer, meme_judge, meme_spare);
+- **The AI roles** are `settings.AI_ROLES` (writer, checker, backup, advisor, meme_writer, meme_backup, meme_judge,
+  meme_spare);
   each may name its `spare`, another role.
 - **Music on every Reel** (`vidur/publish/music.py`, `reels.py`, `reel.py`, `instagram.audio`; his words: "by default
   choose any music to put on according to the vibe, and if I like your taste I will just post it, and if I don't …
@@ -1698,6 +1703,55 @@ truth check on every word).
     makes one per page on the laptop without posting.
   - Table `experiments` (DB layout 35). Two tries a slot (each is a whole Gemini run), then one line to him.
   - Posts may get experiments later; memes first.
+
+### 3.25 Version 1.18.0 (12 Dec 2026): his picks, and the night
+
+His words, 12 Dec 2026: "if I found any meme which I think is great, I will send you that meme … Then you have to
+analyze it, like what the context of that"; his choice the same day: "Telegram way, build that one"; and "the learning
+thing, and see how our things did today, making the report. Or if I send you a meme, then analyzing that, seeing the
+template context for the experiment, then choosing if we keep that template or the style or what we learn from that
+meme. I want these kind of learning kind of thing you should do at night time, like around 12 to 4 AM, because at that
+time the server will be idle". (Instagram's API gives a post shared into a DM to apps only as "unsupported", so his
+picks come by Telegram.)
+
+- **His picks** (`vidur/publish/picks.py`, tool `vidur_meme_pick`, persona 3.3): he sends a meme picture to Vidur on
+  Telegram ("my pick", "isse seekho", "great meme", or a meme with no other ask). The tool takes the picture from
+  Hermes' own cache only (the path in his message, else the newest photo of the last hour), keeps a copy in
+  `out/memes/picks/` (Hermes clears its cache), notes the page he names, and answers in one line: saved, studied
+  tonight, told at 8 AM. Only on his own turn. An Instagram link can't be read: Vidur asks for a screenshot. Table
+  `his_picks` (DB layout 36). `memes picks` (also from the chat) lists them with what was kept from each.
+- **The night** (`vidur/publish/night.py`, timed job `vidur-night`, `scripts/server/vidur_night.py`, "0 1,8 * * *"
+  India time). At 1 AM (`night.learn`), nothing is sent:
+  1. Instagram's numbers are read again for every page (`instagram.collect(force=True)`), so the report is fresh.
+  2. Each new pick is read by the AI that sees pictures (NVIDIA; the meme bank's reading plus its template's name,
+     the film or show it comes from, its context and its style; a larger copy, so small words read). A pick that
+     can't be read waits for the next night; after three nights it is marked failed.
+  3. Each page's report of the day that ended: how many went out, the reach so far (lowest, highest, middle, and the
+     usual of the 14 days before), the best and the weakest, the day's experiment against the usual with his rating.
+     While a page's usual reach is under 50 a post, the report says plainly that numbers this small can't tell a good
+     meme from a weak one, and no lesson is drawn from them.
+  4. One thinking call per page (`ai.meme_writer`, the strong model; THINK_SYSTEM), only when there is something new
+     (a pick for the page, a rating in the last day, or numbers big enough): for each pick, what the page keeps
+     (`idea`: the meme bank, above every proven meme, for the pages that keep it; `template`: first in the writer's
+     template list when it is in the library, else a line in `wishes.md` for Claude to add it on the laptop; `style`:
+     the page's next experiment, one pick a night), and at most 3 lessons, each one plain instruction. Code drops a
+     lesson with a number that was not in what the call was shown, and one that repeats an earlier lesson. With no
+     answer, each pick gets the usual choice (its idea when usable, its template when it has one, the first pick's
+     style).
+  5. Today's experiment per page is designed at night (`experiments.design(first=…)`: a pick whose style was kept is
+     W1 and the style comes from it unless he dropped it) and kept as the day's plan (`experiments.plan`); the
+     evening's slot only makes the meme. A style he drops before then is not used.
+- **At 8 AM** the report ("🌙 What I learned last night") goes to his chat once, as a card: each page's day, his
+  picks (what is funny, the template, what was kept), the night's lessons, today's experiments (and "from your pick
+  #N"), and any problem. With new lessons it has 🗑 Forget last night's lessons (`vd:nf:<day>`). If the card can't be
+  sent, the job prints the text and Hermes delivers it. A night that did not run is told at 8 AM.
+- **The writer** reads the page's newest 6 lessons ("WHAT VIDUR LEARNED LATELY", after his own rules) and sees the
+  templates of his picks first in its template list (`memewriter.templates_for(liked=…)`). The experiment designer and
+  the meme writer see a pick as "HIS PICK: the owner sent it as a great meme". A pick meant for one page stays with it
+  (the reading's `for`).
+- **From the chat**: `memes picks`, `memes lessons`, `memes night` (last night's report) with `vidur_command`; the job
+  as "night" with `vidur_jobs` (pause, resume, run now; it can't be moved, it runs twice a day). `memes night learn`
+  runs the night now, on the laptop only (heavy).
 
 ## 4. Three ways Vidur's code gets called
 
@@ -1923,3 +1977,184 @@ LinkedIn's terms are strict about apps, so the public docs will say plainly: con
 5. Send to the server; a live check.
 6. **You try it on Telegram** and give notes.
 7. Fixes; then the docs, `HANDOVER.md` and the memory note are updated, and the work is committed locally.
+
+### 3.26 Version 1.18.1 (15 Dec 2026): a backup meme writer that works, and a half-hour retry
+
+His words, 15 Dec 2026: "set it as a backup meme writer and deploy it to the server … if this also not work, then I
+think we should retry half an hour later, but if it's about limit reach, then we can skip that day."
+
+- **The backup writer** (`ai.meme_backup`, `settings.py`): Gemini `gemini-3.8-flash` answers when Hydrogen can't
+  (`ai.meme_writer.spare`). The laptop bake-off of 15 Dec (same material, same judge, Gemini 3.5 Flash):
+  Hydrogen 20 of 24 memes passed the code checks on ALL THINGS, 3.8 Flash 15 of 21 and 12 of 12 on Gaming Things;
+  Gemini 3.5 Flash passed none (no picture chosen), Kimi K3.1 Pro and MiniMax M3.1 Flash wrote nothing, Nemotron
+  wrote none in our format (earlier trial). A fresh blind review: Hydrogen 6.1 of 10, 3.8 Flash 5.4, four postable
+  each. Each Gemini model has its own free limit (20 calls a key a day), so the backup has its own. The night's
+  lessons and the experiments' designs (both on `meme_writer`) fall to it too. `ai.meme_spare` (Nemotron) stays the
+  truth check's last, non-Google line (`memewriter.CHECKERS`).
+- **Busy or out of limit** (`memewriter.why_failed`, `NoMemes.why`): when no model wrote a meme, what they said
+  decides. An overload (HTTP 5xx, "high demand") or a time-out is `busy`; only free limits is `limit`; busy wins
+  when both appear (the busy model may still have calls left).
+  - `memes.Busy`: the slot moves half an hour later (`memes.LATER`, meta `memes_later` / `experiments_later`,
+    read by `memes.slots` and `experiments.due`), once. Busy again: the slot is given up and he gets the usual
+    "no meme on … at …" line with the reason. The move does not look at the 50-minute gap to a news post.
+  - `memes.OutOfLimit`: that meme is skipped at once (no retry) and he gets the line. Later slots that day still try
+    (Gemini's day resets at 13:30 IST, and a resting key is passed over without a call).
+  - The same for the day's experiment (`experiments.give_up`).
+
+
+### 3.27 Version 1.19.0 (15 Dec 2026): replies to the comments on his whole Instagram accounts
+
+His words, 15 Dec 2026: "if user commenting something on my reel or video, I want them to feel special by replying
+them. So like we are doing on YouTube, I want to do that on Instagram also"; "the auto DM apply separately on reel
+should have more priority, should handle first. But if we have spare tokens and reply we can do, then I think we
+should apply auto reply to our post and reels as well"; "start from last 7 days"; "the model should be same as we are
+using for YouTube replies"; "you don't have to run any Gemini API thing on that … if you couldn't find what content
+inside that … you could use your Gemini model for watching that video". Code: `vidur/publish/igreplies.py`; tests
+`tests/test_igreplies.py`.
+
+1. **Where it runs.** No new timed job: the auto-DM's job (`scripts/server/vidur_autodm.py`, every 5 minutes) runs the
+   auto-DMs first, then `igreplies.safe_run` with what they returned. A failure in the replies is told once a day and
+   never touches the auto-DMs, which are done by then. Its own lock (`igreplies.lock`), and a run starts no new call
+   after 150 seconds.
+2. **The auto-DMs first** (`autodm_busy`, `autodm_posts`, `Calls`). The replies make no call at all while Instagram's
+   limit has paused the auto-DMs, while an auto-DM's run says it has more to do ("more next run", the hour's writes
+   used, Meta's hourly budget, its AI calls) or has comments waiting, or once the hour's calls to Meta reach
+   `CALLS_CAP` (120: the last 60 of the safe 180 are kept for the auto-DMs). A post or reel with an auto-DM on is left
+   to it, and a comment the auto-DM handled (`autodm_sent`) is never answered again. A refusal for Meta's limit
+   during the replies pauses the auto-DMs too (`autodm.pause`: the limit is the app's), and they go first after it.
+   `/igreplies` shows "Waiting for the auto-DMs now: …" when the last hour had such a wait.
+3. **Reading** (every `read_minutes`, 15). One call lists each account's posts of the last `post_days` (7) days with
+   their comment counts (`media_list`, 25 a page, at most 4 pages); only a post whose count went up has its comments
+   read (`read_comments`). Vidur's own reply raises the kept count, so it doesn't trigger a read. The first start
+   answers the last `backlog_days` (7) days.
+4. **Sorting** (`take_comments`, the YouTube sorter `ytreplies.judge`): abuse hidden (`hide=true`), other people's links
+   and self-promotion left, his own comments left, a comment he answered himself left. Every other top-level comment
+   is planned 10 to 60 minutes after it was written. When the same person answers Vidur's reply, one more reply
+   (`per_thread`, 2). Replies between other people are left alone.
+5. **What the post is about** (`ensure_memory`, table `ig_memory`, made once and kept):
+   - **Vidur's own posts** (news, carousels, memes, Reels: `ig_posts.made`, `reels.made`): the headline, lines, facts,
+     the meme's setup, punch and dialogue (`own_post`; never addresses or file paths). Source `vidur`.
+   - **His ClipKaro reels**: a YouTube link in the caption, else `match_clip`, which compares the reel's caption with
+     each ClipKaro clip's Instagram caption (from the post kit), titles and hook: sure at 0.85, from 0.50 only when it
+     leads the next clip by 0.12. On 15 Dec 2026 that matched 109 of his 114 ALL THINGS reels of three weeks to their
+     own clip, and none of 50 Gaming Things reels (live GTA 6 clips, no ClipKaro transcript) to a wrong one. The
+     memory is the clip's own lines of the video's transcript (`videomemory.part_text`) with the video's card
+     (`videomemory.ensure`). Source `clipkaro`. `scripts/transcripts.sh` now sends each clip's `instagram_caption` and
+     `hook` (`transcripts.pack`, `videomemory.import_folder`).
+   - **A reel with no clip**: Gemini watches the reel itself, once (`watch_reel`: the reel's file from Instagram's
+     `media_url`, inside the request up to 15 MB, else through Gemini's file store; `youtube_replies.video_model`;
+     120 seconds counted against the same free hours a day as YouTube). One reel a run. A reply waits for it at most
+     3 hours, then goes with the caption. Source `gemini`.
+   - **Anything else**: the caption. Source `caption`.
+6. **Writing** (`write`): the YouTube replies' model (`ai.writer`), language rules (`ytreplies.RULES`) and checks
+   (`ytreplies.check`: the comment's language and letters, 200 characters, no links, prices, dates, promises, @mentions
+   or hashtags, never too close to a reply given in 30 days); the prompt says Instagram post or reel. Code puts the
+   commenter's `@username` in front (`good_username`); the AI never sees it. Posted with `POST /<comment>/replies`.
+7. **Limits**: `max_per_hour` 15 and `max_per_day` 150 for both accounts together, at most 2 a run.
+8. **Checking**: 10 minutes after posting, the reply is read (`GET /<reply>?fields=id,hidden`); missing or hidden
+   twice, that account's replies stop until midnight and he is told. A sign-in problem is told once a day.
+9. **What he sees**: the first start, per account (how many will get replies, hidden, left); `/igreplies` (each
+   account's day, posts known by source, the hour's calls, the last replies); `/igreplies off gaming` and `on`; the
+   9 AM report only when a reply was hidden or refused. From the chat: `vidur_command igreplies`, and
+   `vidur_settings` for `instagram_replies.on`, `max_per_hour`, `max_per_day`, `delay_minutes`, `post_days`.
+10. **Settings** (`instagram_replies`, checked by `settings._check_ig_replies`): `on` (false; true on the server),
+    `accounts` (empty: all connected), `delay_minutes` [10, 60], `max_per_hour` 15, `max_per_day` 150, `per_thread`
+    2, `post_days` 7, `backlog_days` 7, `hide_abuse` true, `read_minutes` 15. Database layout 37 (`ig_replies`,
+    `ig_memory`).
+11. **The laptop trial (15 Dec 2026)**: 32 comments on real posts (4 real ones from the week, 11 real ones from the
+    Oracle reel, 17 written for real posts), the server's models, nothing posted. Every ClipKaro reel found its clip;
+    Gemini watched the Oracle reel (the first try got HTTP 503 "high demand": that reply waits and Gemini tries again
+    an hour later). First run: stock openings with long dashes, "the guide in my bio" invented, a promise, a swear word
+    quoted from a meme, a cheer for card fraud. Second run after `ig_check` and the prompt's rules: those gone. A fresh
+    reviewer (outputs only) still found English answers to Hinglish comments, a "post ke hisaab se" habit, one
+    invented how-to and one promise; all four are now refused by code (3 tries, then the comment is left). Deployed
+    15 Dec 2026 ~23:30 IST with 1.17.0 and 1.18.x (his yes); `instagram_replies.on: true` in the server's settings.
+
+### 3.28 Version 1.20.0 (16 Dec 2026): his alerts bot, replies that need his OK, Meta's own meter
+
+His words, 16 Dec 2026, after the first night of Instagram replies ("darcy is underrated frr" got no reply): "for
+these kind of reply ... you can simply give me an alert kind of thing on my Vidur ... to approve this or to cut these
+part and the rest of the reply can stay, or the reply on your own"; "my Vidur is already cluttered with lots of
+message, so for these important messages like important alerts, I want to make a new bot ... if something crash, if
+some decision you have to make, if these kind of comments need my approval, so only that kind of"; and on Meta's
+limit, "measure first point is good". Code: `vidur/important.py`, `vidur/publish/igreplies.py`,
+`scripts/server/vidur_important.py`; tests in `tests/test_igreplies.py`.
+
+1. **His alerts bot** (`vidur/important.py`): a second Telegram bot, its token `TELEGRAM_BOT_TOKEN_FOR_ALERT` in the
+   key file (laptop and `~/.hermes/.env`, never shown). It gets: a timed job that failed or couldn't start, the
+   health card (sent only when something is wrong), an auto-DM paused or stopped, an Instagram or YouTube replies
+   stop or first start, and the Instagram replies that need his OK. Everything else stays on Vidur's bot. Each job
+   script calls `important.say`: the alerts bot first, printed for Hermes (Vidur's bot) only when it didn't go. Not
+   set up, or he hasn't pressed Start in it: everything goes the old way, and replies needing his OK wait (skipped
+   after 2 days). Hermes doesn't know this bot: the timed job `vidur-important` (every minute, script only, prints
+   nothing) reads its taps and messages (`getUpdates`); only his own (`TELEGRAM_ALLOWED_USERS`) count. `/important`
+   (and `python -m vidur important`) says whether it works; `/important test` sends it a test message. The health
+   card shows a failed send.
+2. **Replies that need his OK** (`igreplies.needs_ok`): the writer now answers with `side` (agree, disagree, none) and
+   `from` (his own words from what is known about the post that the reply is built on). Code checks that `from` is
+   really there (word for word, or 80% of its words) and shares a word with the reply. Then a reply waits for his OK
+   when:
+   - it promises anything (English and Hinglish: "post karunga", "batata hu", "part 2 aayega", "future mein …
+     karenge", "coming soon" …);
+   - the comment asks what comes next (part 2, next video, "kab aayega", "when will"): only he knows his plans;
+   - the comment is about religion or politics, or the reply takes a side on them;
+   - only the post's caption is known (no ClipKaro clip, no Gemini watch, not Vidur's own) and the comment isn't
+     plain praise;
+   - the comment praises the post ("Great video bro, keep it up!") and the reply doesn't thank them (one answered
+     about Wanda instead);
+   - the comment compares two things ("Darcy over Black Widow?", "Ramayana > Avengers") and the reply isn't built on
+     his own words;
+   - it agrees or disagrees, or opens with a stock line ("Totally agree", "Absolutely", "Great point"), and isn't
+     built on his post. Built on his post, those are fine (his word: "if you have make something from the video and
+     then it start with totally agree, absolute, great point, I think that's fine"); a "Thank you" to plain praise
+     is fine too.
+   The writer gets two more tries to write one that needs no OK; if every try still does, the first such reply waits
+   (state `asking`). Its card on the alerts bot: the post, the comment, Vidur's reply, the reply without its opening
+   (only when that alone needs no OK), why it waits, and ✅ Post it · ✂ Post without the opening · ✍ Write my own ·
+   ✖ Skip. ✍ (or a reply to the card): his next message there is the reply, posted as he wrote it with their @name
+   in front. A tap makes the reply `approved`; the next run posts it, with the same limits and priority as any reply.
+   No answer in a day: skipped. At most 5 cards a run. Every refused draft is kept in the row (`drafts`), and
+   `/igreplies` shows the replies waiting for his OK and the comments left because no reply passed the checks.
+3. **Robotic replies** ("is reel mein iska mention nahi hai", "I can't confirm that"): the prompt forbids them, and a
+   reply like that gets another try; it is posted only if no better one comes. When his lines show his view (his
+   pick, his theory), the writer stands by it warmly, even against the comment.
+4. **A follower's language** (`igreplies.comment_lang`): `lang.message_lang` reads his own messages strictly (two
+   clear Hindi words), so "Jane aur Tony mil jaayenge, mast theory" was read as English and answered in English. For
+   a comment, one clear word, two short ones or a common chat spelling ("mere", "rhe", "nhi") is enough. (The YouTube
+   replies still use the strict one.)
+5. **ClipKaro matching live**: on 15 Dec the transcript files reached the server half an hour before the code, and
+   the YouTube replies' job took them in without the clips' Instagram captions, so no reel found its clip and Gemini
+   watched three ClipKaro reels. `videomemory.import_folder` now takes a file in again when its copy lacks a field
+   the code now carries, and keeps the video's notes when the transcript is the same; `igreplies` takes in the
+   newest transcripts at the start of each read. On the server's data: the Darcy and Wanda reels now find their clip.
+6. **Gemini's queue**: a reel only waiting for its next try (an hour after Gemini said "high demand") no longer uses
+   the run's one watch, so the reels after it aren't held up (16 Dec: two replies went out 1h45m late).
+7. **Meta's own meter** (`instagram.note_usage`, every call of a `@metered` job): `X-App-Usage` (the app's share of
+   its hourly limit, the one that stopped us with code 4) and `X-Business-Use-Case-Usage` (each account's share of
+   its own Instagram limit), the latest and each day's highest, kept 8 days (meta `meta_usage`). `/igreplies` shows
+   them; the health card names yesterday's peak and calls it a problem at 75%. A week of these figures decides the
+   next step (reading comments with fewer calls, then webhooks: `private/reports/Webhooks guide.md`).
+8. **The laptop trial (16 Dec 2026)**: 30 comments (10 real: the night's 4 and 6 from the Oracle reel; 20 written for
+   his real reels and posts), the server's models, nothing posted, six runs. Run 1 found English replies to Hinglish
+   comments, a cut that still promised, and "afterlife zaroor hoti hai" said for him; run 2 found robotic "the reel
+   doesn't mention" replies (one even said he hadn't backed Wanda, which he had); run 3 a Hinglish promise ("zarur
+   post karunga"). A fresh reviewer read run 4: not ready, 14 of 28 posts it was happy with, 5 bad (guesses on a
+   caption-only post, a promise, a reply on a religion comment). Each was fixed in code (items 2 to 4); run 6 and a
+   second fresh review are in item 9.
+9. **The last runs and reviews**: the second fresh review (run 6): close, 1 bad automatic reply of 20 ("Great video
+   bro, keep it up!" answered about Wanda), so praise must be thanked and comparisons need his words; run 7 found
+   "Will keep building more crazy teams for you" (a promise) and too wide a praise rule. The third fresh review (run
+   8): **"ready for a live trial with his alerts bot"**, no bad automatic reply, 13 of 18 it was happy to see go out,
+   5 bland or weak (generic answers to "Haaa", a Hinglish grammar slip, one reply that didn't engage); its last point
+   (a side taken on a post about religion or history, like the afterlife reel or the Aurangzeb joke, waits too) is
+   in item 2. My own review of run 8: no reply I'd stop. Still weak, for the live trial to show: bland replies to
+   one-word comments, now and then a Hinglish grammar slip, and the AI's agreement backed by a nearby line of his
+   rather than the exact point (#18, "Jennifer Lawrence wali Mystique best thi"). The trial's files:
+   `/tmp/claude-1000/s/274785041245/scratchpad/trial/` (run1.txt to run8.txt and the review inputs; the folder is
+   cleared on reboot).
+10. **Deployed 16 Dec 2026 ~11:25 IST** (layout 38, chat link restarted; the alerts bot's token line appended to
+    `~/.hermes/.env`, backup `.env.before-alerts-bot`; job `vidur-important` made, backup
+    `cron/jobs.json.before-important`). `important test` reached his alerts bot. The Darcy comment was put back in the
+    queue: at 11:30 it got "Totally, she's the perfect mix of brain and beauty 😄" (built on his own line), and the
+    Kate Bishop comment got its reply from its ClipKaro clip (the first live clip match). Meta's meter: the answers
+    carry only `X-Business-Use-Case-Usage` (the account's own Instagram limit, 1% at 11:30), no `X-App-Usage`.

@@ -64,6 +64,26 @@ class Experiments(base.Memes):
 
     # --- when --------------------------------------------------------------------------------------------------
 
+    def test_busy_models_move_the_experiment_half_an_hour_once(self):
+        busy = base.memewriter.NoMemes("no AI wrote memes", base.Memes.BUSY_SAID)
+        with base.mock.patch("vidur.publish.memes.memewriter.write", side_effect=busy):
+            self.assertEqual(self.run_at(EARLY), [], "no word to him yet: it tries again")
+            self.assertEqual(experiments.due(self.s, self.conn, EARLY + 600), [])
+            self.assertEqual(experiments.due(self.s, self.conn, AT + 2), [("riyacooks", AT + memes.LATER)])
+            out = self.run_at(AT + 2)
+        self.assertEqual(len(out), 1)
+        self.assertIn("no experiment on", out[0])
+        self.assertIn("busy", out[0])
+        self.assertEqual(experiments.due(self.s, self.conn, AT + 602), [], "one retry only")
+
+    def test_a_retried_experiment_is_made_at_its_new_time(self):
+        busy = base.memewriter.NoMemes("no AI wrote memes", base.Memes.BUSY_SAID)
+        with base.mock.patch("vidur.publish.memes.memewriter.write", side_effect=busy):
+            self.run_at(EARLY)
+        self.assertEqual(self.run_at(AT + 2), [])
+        e = self.conn.execute("SELECT * FROM experiments").fetchone()
+        self.assertEqual(e["slot_at"], AT + memes.LATER)
+
     def test_the_experiment_has_its_own_time_beside_the_usual_memes(self):
         self.assertEqual(experiments.time_of(self.s, "riyacooks"), "19:00")
         self.s.data["instagram"]["posts"]["accounts"]["second"] = {"times": ["11:00"], "topic": "Gaming news."}

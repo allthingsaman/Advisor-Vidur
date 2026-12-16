@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import buttons, db, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import buttons, db, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.scout import watches  # noqa: E402
 
 home = paths.home()
@@ -21,7 +21,9 @@ which = {}
 try:
     text = watches.timed(settings, conn, keys.KeyPool.from_env(settings, conn), home, int(time.time()), which=which)
 except Exception as e:  # one short line in the chat, not a long error; the watch isn't tried again today
-    text = keys.scrub(f"Vidur · scout: one of today's lists could not be made ({type(e).__name__}: {e})")[:300]
+    important.say(settings, keys.scrub(f"Vidur · scout: one of today's lists could not be made "
+                                       f"({type(e).__name__}: {e})")[:300], conn)
+    text = ""
 if text:
     make = {"clips": buttons.clips_card, "jobs": buttons.jobs_card}.get(which.get("watch"))
     card = make(conn, text) if make else buttons.Card(text)
@@ -36,4 +38,5 @@ if which.get("watch") == "jobs":     # 1.7.0: follow-ups on his applications, on
             if out:
                 print(out)
     except Exception as e:
-        print(keys.scrub(f"Vidur · job follow-ups could not be made ({type(e).__name__}: {e})")[:300])
+        important.say(settings, keys.scrub(f"Vidur · job follow-ups could not be made ({type(e).__name__}: {e})")[:300],
+                      conn)
