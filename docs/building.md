@@ -2225,4 +2225,12 @@ just have to replace the approve button with the post now"; "if no song fits a r
      stampede, suspense under the parents-and-kissing-scene meme); one mistake (the Meta outage meme taken for a
      tragedy from its "crash" line: the check now reads only the story's title); one stock track picked 8 times (live,
      a page never repeats a song within 3 days); two calls lost to Gemini timeouts (the post then goes as a picture).
+     Run 2 (oldest first, no song twice on a page, as live): more variety; a fresh reviewer: 10 good, 14
+     acceptable, 5 bad, "nearly ready, not ready as is": stock tracks judged by their search word not their title
+     ("A Final Snowfall" under hype news), phonk on a malware warning and on a Hera Pheri meme, a frantic track
+     under a warm reunion, ironic sad piano that can read as a real sad post. The prompt now has rules for warnings,
+     warm moments, tech launches, a meme's own world (a comedy template wants comedy), no phonk or edit sounds on news,
+     a sad song on a meme only when the joke treats a small loss as a tragedy, a stock track judged by its title first,
+     and a trending song only for a reason tied to the post. Run 3: the malware warning got "Tension", the Hera Pheri
+     meme light comedy, Ramayana's record a celebration track, the South-dubs meme a trending Telugu song.
 
