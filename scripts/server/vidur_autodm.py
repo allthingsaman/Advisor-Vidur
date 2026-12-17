@@ -3,12 +3,14 @@ in the chat, /autodm <link>, or /autodm NAME on for one in vidur.yaml), then (1.
 his whole Instagram accounts, with what the auto-DMs leave (vidur/publish/igreplies.py).
 
 Each new comment on an auto-DM's reel is hidden, gets the DM, a thank-you or a short AI reply (vidur/autodm.py). Each
-auto-DM stops by itself after its days (2 unless set, never longer than 30 days).
+auto-DM stops by itself after 24 hours with no new comment (1.16.2). The replies never touch an auto-DM's reel, on or
+off (17 Dec 2026).
 
 It prints nothing on a normal run, so he gets no message every 5 minutes. Vidur sends himself (with buttons; printed
-for Hermes to send only if that fails): "Started 'NAME' with the default texts" when he didn't choose in 5 minutes, and
-3 hours before an end the "keep it going?" card (+12 hours, +1 day, +2 days, Let it end), once per end time. One line
-when an auto-DM ended. One line when one had to stop (a missing permission, a bad setting), the same stop of the same
+for Hermes to send only if that fails): "Started 'NAME' with the default texts" when he didn't choose in 5 minutes.
+His alerts bot gets (17 Dec 2026), Vidur's bot only when it can't: 3 hours before a quiet day would stop one, the
+warning with ⏩ Keep on 1 more day and Let it go off, once per end time; and one line when it stopped, with ▶ Turn on
+again. One line when one had to stop (a missing permission, a bad setting), the same stop of the same
 auto-DM at most once a day. Instagram's limit pauses every auto-DM (no calls until the pause ends, then it carries on
 by itself with a halved hourly budget); it is told only when the pause is an hour or longer, at most once a day.
 """
@@ -52,7 +54,9 @@ try:
             tell_once(conn, name, st["kind"], st["text"], long_pause=int(st.get("until") or 0) - time.time() >= 3600)
         elif r["sent"] or r["failed"] or r.get("hidden") or r.get("replied"):
             autodm.note_stop(conn, name, None, None, int(time.time()))
-    for card in autodm.notices(settings, conn, got):     # the default texts started, "keep it going?", an end
+    for card in autodm.notices(settings, conn, got):     # the default texts started, the warning, an end
+        if card.alert and important.send(settings, card.text, card.keys, conn):
+            continue                                     # the warning and the end: his alerts bot (17 Dec 2026)
         out = buttons.deliver(settings, card)
         if out:
             print(out)

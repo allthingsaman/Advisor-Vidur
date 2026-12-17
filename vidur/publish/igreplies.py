@@ -8,7 +8,7 @@ Where it runs: in the auto-DM's timed job (every 5 minutes), right after the aut
 tokens and reply we can do, then I think we should apply auto reply to our post and reels as well"):
 - nothing at all while Instagram's limit has paused the auto-DMs, while one of them has comments waiting or ran out of
   its hour, or while the hour's calls to Meta are past CALLS_CAP (the last 60 of the hour's safe 180 are kept for
-  them); a post or reel with an auto-DM on is left to that auto-DM;
+  them); a post or reel with an auto-DM, on or off, is never touched (17 Dec 2026: there a reply needs the DM too);
 - a refusal for Meta's limit pauses the auto-DMs too (the limit is the app's), and they go first when it ends.
 
 What it does, like the YouTube replies (ytreplies.py):
@@ -211,12 +211,13 @@ def autodm_busy(settings, conn, got: dict | None, now: int) -> str:
 
 
 def autodm_posts(settings, conn) -> tuple[set, set]:
-    """(media ids, reel codes) of the posts an auto-DM that is on looks after: the replies leave them to it."""
+    """(media ids, reel codes) of every post with an auto-DM, on or off: the replies never touch them. A reply there
+    with no DM would annoy the people waiting for the guide (his words, 17 Dec 2026: "we cannot just reply at that, we
+    have to DM on that as well"); when its auto-DM is off, he turns it on again and it answers what it missed. Until
+    17 Dec only an auto-DM that was on kept its post."""
     kept = autodm._kept_media(conn)
     ids, codes = set(), set()
     for name, job in autodm.jobs(settings, conn).items():
-        if not autodm.state(conn, name).get("on"):
-            continue
         mid = job.get("media_id") or (kept.get(name) or {}).get("id")
         post = str(job.get("post") or "")
         if post.isdigit():

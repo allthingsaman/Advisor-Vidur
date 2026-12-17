@@ -443,9 +443,18 @@ to send me a message on Telegram" (5 Dec 2026).*
   comment from anyone else, counted from the newest comment or from switch-on, whichever is later (meta
   `autodm_seen`: the newest comment and the last good read). It stops only after a read has seen the quiet hours, so a
   reel that can't be read is never stopped blind. An `until` he wrote in `vidur.yaml` is still a hard end; `days` is
-  no longer used. When it stops he gets one line with **[▶ Turn on again] [Details]**; the "keep it going?" card before
-  the end is gone. (On 10 Dec 2026 the Oracle one ended after its days; his +12 hours tap answered "send the reel's
-  link again", and 14 comments waited 4 days.)
+  no longer used. When it stops he gets one line with **[▶ Turn on again] [Details]**. (On 10 Dec 2026 the Oracle one
+  ended after its days; his +12 hours tap answered "send the reel's link again", and 14 comments waited 4 days.)
+- **The warning before it goes off (17 Dec 2026, his words: "when it going to off, give me a message on Vidur alerts as
+  well, so I can, if I want, I can just say no, make it for another day"):** 3 hours (`WARN_HOURS`) before a quiet day
+  would stop it, his alerts bot gets "'oracle' goes off at 2:25 PM if nobody comments before then" with **[⏩ Keep on
+  1 more day] [Let it go off] [Details]**, once per end time (meta `autodm_extend_asked`). A warning that would fall
+  between 11 PM and 8 AM comes at 10 PM the evening before instead (`warn_at`), so he sees it awake. ⏩ (`vd:ak`) makes the
+  quiet hours count again from the tap (`kept` in meta `autodm_switch`, `quiet_from`), so it stays on at least a day
+  more; "keep oracle one more day" in the chat does the same. Let it go off (`vd:al`) changes nothing. The line when
+  it stops goes to the alerts bot too (`Card.alert`; Vidur's bot only when the alerts bot can't send), and the alerts
+  bot does these buttons itself (`important._vidur_tap`, only `buttons.AUTODM_TAPS`). (On 15 Dec 2026 the Oracle one
+  stopped after a quiet day and two comments waited until 17 Dec.)
 - **Stop and list:** `/autodm` lists them all, each with a Stop button. `/autodm off <link>`, `/autodm oracle off`,
   "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). On again: ▶ Turn on again (`vd:ar`), the
   old more-time buttons (`vd:ae`), `/autodm oracle on`, or "turn the oracle auto DM on again" in the chat
@@ -2019,8 +2028,10 @@ inside that … you could use your Gemini model for watching that video". Code: 
 2. **The auto-DMs first** (`autodm_busy`, `autodm_posts`, `Calls`). The replies make no call at all while Instagram's
    limit has paused the auto-DMs, while an auto-DM's run says it has more to do ("more next run", the hour's writes
    used, Meta's hourly budget, its AI calls) or has comments waiting, or once the hour's calls to Meta reach
-   `CALLS_CAP` (120: the last 60 of the safe 180 are kept for the auto-DMs). A post or reel with an auto-DM on is left
-   to it, and a comment the auto-DM handled (`autodm_sent`) is never answered again. A refusal for Meta's limit
+   `CALLS_CAP` (120: the last 60 of the safe 180 are kept for the auto-DMs). A post or reel with an auto-DM is never
+   touched, whether that auto-DM is on or off (since 17 Dec 2026, his words: "we cannot just reply at that, we have to
+   DM on that as well"; a reply with no DM annoys people waiting for the guide). When it is off he turns it on again,
+   and it answers what it missed. A comment the auto-DM handled (`autodm_sent`) is never answered again. A refusal for Meta's limit
    during the replies pauses the auto-DMs too (`autodm.pause`: the limit is the app's), and they go first after it.
    `/igreplies` shows "Waiting for the auto-DMs now: …" when the last hour had such a wait.
 3. **Reading** (every `read_minutes`, 15). One call lists each account's posts of the last `post_days` (7) days with

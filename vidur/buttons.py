@@ -57,6 +57,7 @@ class Card:
     tail: str = ""
     bold: tuple = ()                    # whole lines shown in bold when Vidur sends the card himself (the jobs list)
     album: tuple = ()                   # more pictures after `image`, sent with it as one album (a carousel's slides)
+    alert: bool = False                 # a decision for him: the job sends it through his alerts bot first (important.py)
 
     def plain(self) -> str:
         return self.text + self.tail
@@ -321,6 +322,7 @@ class Reply:
     keys: list | None = None
 
 
+AUTODM_TAPS = ("as", "ad", "ao", "ar", "ae", "ak", "al", "ai")   # autodm.tap's buttons, from either bot
 DATA = re.compile(r"vd:([a-z]{2,4})(?::([A-Za-z0-9_\-]{1,40}))?(?::(\d{1,4}))?")
 IDEA = re.compile(r"[A-Za-z]{1,3}\d{1,5}")
 
@@ -407,7 +409,7 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         from .publish import night
         return night.tap(conn, value)
 
-    if what in ("as", "ad", "ao", "ar", "ae", "al", "ai"):   # an Instagram auto-DM: texts, stop, on again, details
+    if what in AUTODM_TAPS:                             # an Instagram auto-DM: texts, stop, on again, a day more, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)
 

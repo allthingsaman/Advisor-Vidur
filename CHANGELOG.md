@@ -3,6 +3,15 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.21.1 (17 Dec 2026): auto-DM reels kept apart, a warning before one goes off
+
+- **Auto-DM reels are kept apart.** The replies to comments on your whole Instagram account never touch a reel that
+  has an auto-DM, even after the auto-DM has gone off. A public reply there with no DM would annoy people waiting for
+  the guide. When comments come in on such a reel, turn its auto-DM on again, and it answers what it missed.
+- **A warning before an auto-DM goes off.** 3 hours before a quiet day would stop an auto-DM, your alerts bot says
+  when it goes off, with ⏩ Keep on 1 more day and Let it go off. The line when it stops, with ▶ Turn on again, comes
+  to the alerts bot too. "Keep oracle one more day" in the chat does the same as ⏩.
+
 ## 1.21.0 (16 Dec 2026): no meme twice, Reels go out by themselves
 
 - **Reels go out by themselves.** A Reel's card comes with its time (an hour later, never within 30 minutes of another
