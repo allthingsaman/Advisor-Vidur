@@ -308,7 +308,8 @@ class Memes(Social):
         with mock.patch("vidur.publish.memes.memewriter.write", side_effect=spent):
             out = self.run_memes(RUN)
         self.assertEqual(len(out), 1)
-        self.assertIn("today's free AI limits are used up", out[0])
+        self.assertIn("free Gemini calls for today are used up on every key, so no AI could write it. They come "
+                      "back at 1:30 PM, and the next memes are made as usual. Nothing for you to do.", out[0])
         self.assertEqual(memes.due(self.s, self.conn, RUN + 600), [], "no more tries")
         self.assertEqual(memes.due(self.s, self.conn, SLOT + 2), [], "and no half-hour retry")
 

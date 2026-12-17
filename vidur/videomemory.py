@@ -272,15 +272,15 @@ def watch(settings, conn, pool, video_id: str, title: str, channel: str, seconds
     today = int(used.get("seconds", 0)) if used.get("day") == _gemini_day(now) else 0
     if today + (seconds or 600) > GEMINI_SECONDS * max(1, gemini_keys(pool)):
         raise VideoError("today's free hours of Gemini watching videos are used")
+    model = settings.get("youtube_replies.video_model") or "gemini-3.5-flash"
     try:
-        key = pool.pick("gemini")
+        key = pool.pick("gemini", model)
     except NoKey as e:
         raise VideoError(f"no Gemini key ({e})") from None
     body = {"contents": [{"role": "user", "parts": [
         {"file_data": {"file_uri": f"https://www.youtube.com/watch?v={video_id}"}},
         {"text": WATCH_PROMPT.format(channel=channel, title=title)}]}],
         "generationConfig": {"temperature": 0.2, "maxOutputTokens": 3000}}
-    model = settings.get("youtube_replies.video_model") or "gemini-3.5-flash"
     try:
         r = net.post_json(GEMINI_URL.format(model=model), body, {"x-goog-api-key": key.reveal()}, timeout=300)
     except net.NetError as e:
@@ -289,7 +289,7 @@ def watch(settings, conn, pool, video_id: str, title: str, channel: str, seconds
     text, tokens = ai._read("gemini", r)
     pool.used(key, tokens=tokens)
     if r.status == 429:
-        pool.block(key, ai._retry_after(r), "this key hit its limit")
+        ai.limit_hit(pool, key, model, r)                # that model only: the key still serves the others
     if r.status != 200 or not text.strip():
         raise VideoError(f"Gemini: HTTP {r.status}, {ai._problem(r) if r.status != 200 else 'an empty answer'}")
     db.set_meta(conn, GEMINI_META, {"day": _gemini_day(now), "seconds": today + (seconds or 600)})

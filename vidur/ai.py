@@ -77,16 +77,16 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
         slow, rested = 0, False
         for attempt in range(TRIES_PER_MODEL):
             try:
-                key = pool.pick(service)
+                key = pool.pick(service, model)
             except NoKey as e:
-                wait = pool.soonest(service)
+                wait = pool.soonest(service, model)
                 if rested or wait is None or wait > SHORT_REST:
                     said.append(f"{service} {model}: {e}")
                     break
                 rested = True       # every key rests for under a minute (a per-minute limit): one wait, then on
                 pause(wait + 1)     # (9 Dec 2026: the laptop trial's writer fell to its spare at once)
                 try:
-                    key = pool.pick(service)
+                    key = pool.pick(service, model)
                 except NoKey as e2:
                     said.append(f"{service} {model}: {e2}")
                     break
@@ -111,10 +111,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             problem = _problem(r) if r.status != 200 else "an empty reply"
             said.append(f"{service} {model}: HTTP {r.status}, {problem}")
             if r.status == 429:
-                if daily_limit(r, problem):                         # the day's limit, not the minute's
-                    pool.block_for_today(key, "this key used today's limit")
-                else:
-                    pool.block(key, _retry_after(r), "this key hit its limit")
+                limit_hit(pool, key, model, r, problem)
             elif r.status >= 500:
                 _rest(attempt)    # the model is busy (Gemini's 503 "overloaded"): another key won't help, a pause may
             elif r.status in (401, 403):
@@ -276,6 +273,25 @@ def _read(service: str, r: net.Response) -> tuple[str, int]:
 
 
 DAILY = re.compile(r"per ?day|daily|PerDay", re.I)
+
+
+PER_MODEL = ("gemini",)      # services whose free limits are counted per model, not per key (17 Dec 2026)
+
+
+def limit_hit(pool: KeyPool, key, model: str, r: net.Response, problem: str = "") -> None:
+    """A 429: the key rests until the day's reset (the day's limit) or for the wait the answer gives (the minute's).
+    On Gemini the limits are per model, so the key rests for that model only and still serves the others (17 Dec
+    2026: one model's day rested whole keys, and the backup meme writer was locked out with them)."""
+    daily = daily_limit(r, problem)
+    if key.service in PER_MODEL and model:
+        if daily:
+            pool.block_model_for_today(key, model, f"this key used today's limit for {model}")
+        else:
+            pool.block_model(key, model, _retry_after(r), f"this key hit its limit for {model}")
+    elif daily:
+        pool.block_for_today(key, "this key used today's limit")
+    else:
+        pool.block(key, _retry_after(r), "this key hit its limit")
 
 
 def daily_limit(r: net.Response, problem: str = "") -> bool:

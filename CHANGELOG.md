@@ -3,6 +3,15 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.21.2 (17 Dec 2026): Gemini's limits counted per model
+
+- **One Gemini model running out no longer stops the others.** Google gives about 20 free calls a day for each model
+  on each key. Until now, when one model (the meme writer, Gemini 4 Hydrogen) used up its calls, Vidur stopped using
+  that key for every Gemini model, so the backup meme writer had no key left and 7 memes and experiments did not go out
+  on 16 and 17 Dec. Now the key rests for that model only, and the backup writer and the fact checker keep working.
+- **A clearer "no meme" message.** When the free calls really are used up, it says what ran out, when it comes back
+  (1:30 PM), and that there is nothing for you to do. The morning health card also says a key "hit a model's limit".
+
 ## 1.21.1 (17 Dec 2026): auto-DM reels kept apart, a warning before one goes off
 
 - **Auto-DM reels are kept apart.** The replies to comments on your whole Instagram account never touch a reel that

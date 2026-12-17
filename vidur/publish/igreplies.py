@@ -527,8 +527,9 @@ def watch_reel(settings, conn, pool, account: dict, post: dict, token: str | Non
         raise videomemory.VideoError(f"the reel's file couldn't be downloaded (HTTP {r.status})")
     if len(data) > VIDEO_MAX:
         raise videomemory.VideoError("the reel's file is too big to send to Gemini")
+    model = settings.get("youtube_replies.video_model") or "gemini-3.5-flash"
     try:
-        key = pool.pick("gemini")
+        key = pool.pick("gemini", model)
     except NoKey as e:
         raise videomemory.VideoError(f"no Gemini key ({e})") from None
     secret = key.reveal()
@@ -539,7 +540,6 @@ def watch_reel(settings, conn, pool, account: dict, post: dict, token: str | Non
     body = {"contents": [{"role": "user", "parts": [video, {"text": WATCH_PROMPT.format(
         page=account.get("name") or account.get("slug"), caption=sorting.clean(post.get("caption") or "", 500))}]}],
         "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2500}}
-    model = settings.get("youtube_replies.video_model") or "gemini-3.5-flash"
     try:
         r = net.post_json(videomemory.GEMINI_URL.format(model=model), body, {"x-goog-api-key": secret}, timeout=150)
     except net.NetError as e:
@@ -548,7 +548,7 @@ def watch_reel(settings, conn, pool, account: dict, post: dict, token: str | Non
     text, tokens = ai._read("gemini", r)
     pool.used(key, tokens=tokens)
     if r.status == 429:
-        pool.block(key, ai._retry_after(r), "this key hit its limit")
+        ai.limit_hit(pool, key, model, r)                # that model only: the key still serves the others
     if r.status != 200 or not text.strip():
         raise videomemory.VideoError(f"Gemini: HTTP {r.status}, "
                                      f"{ai._problem(r) if r.status != 200 else 'an empty answer'}")

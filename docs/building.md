@@ -1673,7 +1673,13 @@ truth check on every word).
   word on #6 and #9); the last look's pass is 6 (was 5); did-it-land judges only what is on the meme, the writer's
   note being only what was meant (it once turned down a meme for a name the note had and the meme didn't need).
 - **Gemini's free limits** (20 calls a day per key and model): a key told it hit its DAILY limit rests until Gemini's
-  day turns (13:30 IST), read from the error's quota id (`ai.daily_limit`); the truth check reads only the judge's
+  day turns (13:30 IST), read from the error's quota id (`ai.daily_limit`). Since 17 Dec 2026 (1.21.2) it rests for
+  THAT MODEL ONLY (`ai.limit_hit`, `KeyPool.block_model`, meta `ai_model_rests`; `pick` and `soonest` take the
+  model), and a minute's limit too; the key keeps serving the other Gemini models. Until then one model's day rested
+  the whole key: on 16-17 Dec Hydrogen's day rested all 6 keys, the backup writer Gemini 3.8 Flash found no key, and 7
+  memes and experiments did not go out. Groq and NVIDIA still rest the whole key. The "no meme" line says it plainly
+  (`memes.limit_words`: what ran out, when it comes back, nothing for him to do), and the health card says "hit a
+  model's limit" for Gemini; the truth check reads only the judge's
   shortlist, a second shortlist only when the first leaves fewer than 3 (`TRUTH_ROUNDS`, `SHORT_ENOUGH`). Found on
   12 Dec: the 11 Dec laptop trial used Gemini keys 1 to 5, and keys 2 to 5 are the server's too, so the server's keys
   2, 3 and 4 were spent next morning after a few calls. Laptop trials now blank every Gemini key but key 1.

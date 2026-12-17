@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 
 from . import db, instagram, keys, mail, net, paths
+from .ai import PER_MODEL
 from .publish import linkedin
 
 DAY = 86400
@@ -125,12 +126,17 @@ def ai(conn, now: int) -> list[dict]:
             continue
         calls, errors = sum(r["calls"] for r in rows), sum(r["errors"] for r in rows)
         hit = [r for r in rows if r["errors"]]
+        per_model = service in PER_MODEL      # 17 Dec 2026: a Gemini key rests for one model, not all of them
+        whose = "a model's" if per_model else "its" if len(hit) == 1 else "their"
         line = (f"{service.capitalize() if service != 'nvidia' else 'NVIDIA'} yesterday: {calls:,} calls on "
                 f"{len(rows)} key{'s' if len(rows) > 1 else ''}"
-                + (f", {len(hit)} hit {'its' if len(hit) == 1 else 'their'} limit" if hit else ""))
+                + (f", {len(hit)} hit {whose} limit" if hit else ""))
         bad = len(hit) == len(rows) or (calls and errors / calls > 0.2)
-        out.append(_check("ai", not bad, line + (": every key had to rest, so some AI writing may have failed" if
-                                                  len(hit) == len(rows) else "") + "."))
+        if len(hit) == len(rows):
+            line += (": every key ran out on at least one model (each model has its own free calls), so some AI "
+                     "writing may have failed" if per_model else ": every key had to rest, so some AI writing may "
+                                                                  "have failed")
+        out.append(_check("ai", not bad, line + "."))
     return out or [_check("ai", True, "Free AI: no calls yesterday.")]
 
 

@@ -38,7 +38,7 @@ import uuid
 import zlib
 from pathlib import Path
 
-from .. import ai, db, instagram, net, settings as settings_mod
+from .. import ai, db, instagram, keys, net, settings as settings_mod
 from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard, songs,
                memewriter, night, picks, picture, radar, reel, reels, shelf)
 
@@ -132,6 +132,14 @@ def times_of(settings, slug: str) -> list[str]:
 
 class Busy(igpost.SkipSlot):
     """No meme: the AI models were busy (overloaded or too slow). The slot gets one more try half an hour later."""
+
+
+def limit_words(settings, now: int) -> str:
+    """Why no meme, when the free limits stopped it, in words he gets at once (17 Dec 2026, his words: "I didn't get
+    much by reading the message"): what ran out, when it comes back, and that he has nothing to do."""
+    back = igpost._clock(settings, now + keys.seconds_to_reset("gemini", now))
+    return ("the meme writers' free Gemini calls for today are used up on every key, so no AI could write it. They "
+            f"come back at {back}, and the next memes are made as usual. Nothing for you to do")
 
 
 class OutOfLimit(igpost.SkipSlot):
@@ -647,7 +655,7 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         if e.why == "busy":
             raise Busy("no AI could write memes: the AI models were busy") from None
         if e.why == "limit":
-            raise OutOfLimit("no AI could write memes: today's free AI limits are used up") from None
+            raise OutOfLimit(limit_words(settings, now)) from None
         raise igpost.SkipSlot("no AI could write memes") from None
     conn.commit()
     facts, names = _facts(mat), _real_names(conn, mat)

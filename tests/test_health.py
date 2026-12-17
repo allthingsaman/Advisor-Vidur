@@ -73,6 +73,9 @@ class Health(Base):
         for k in range(1, 3):
             self.conn.execute("INSERT INTO usage (day, service, key_name, calls, errors) VALUES (?, 'groq', ?, 40, 1)",
                               (keys.day_of("groq", yday), f"GROQ_API_KEY_{k}"))
+        for k in range(1, 3):                   # 17 Dec 2026: a Gemini key runs out per model, not as a whole
+            self.conn.execute("INSERT INTO usage (day, service, key_name, calls, errors) VALUES (?, 'gemini', ?, 30, 1)",
+                              (keys.day_of("gemini", yday), f"GEMINI_API_KEY_{k}"))
         self.conn.execute("INSERT INTO usage (day, service, key_name, calls, errors) VALUES (?, 'nvidia', 'N', 3, 0)",
                           (keys.day_of("nvidia", yday),))
         self.conn.execute("INSERT INTO usage (day, service, key_name, calls, units) VALUES (?, 'youtube', 'Y', 9500, 9500)",
@@ -83,6 +86,8 @@ class Health(Base):
         card = self.daily()
         self.assertIn("• Groq yesterday: 80 calls on 2 keys, 2 hit their limit: every key had to rest, so some AI "
                       "writing may have failed.", card)
+        self.assertIn("• Gemini yesterday: 60 calls on 2 keys, 2 hit a model's limit: every key ran out on at least "
+                      "one model (each model has its own free calls), so some AI writing may have failed.", card)
         self.assertNotIn("NVIDIA", card, "3 calls, no limit: fine")
         self.assertIn("• YouTube yesterday: 9,500 of 10,000 points, 0 of 90 searches. Near the cap", card)
         self.assertIn("• Meta yesterday: 190 calls, busiest hour 15h with 190; 2 refused (last: HTTP 400).", card)
