@@ -162,9 +162,12 @@ Click **Create**. When the status turns **Running**, copy the **Public IP addres
 Nothing is wrong with your form: every free machine in your region is taken right now.
 - **Try 1 OCPU and 6 GB.** That's enough for Vidur.
 - **Try again at quiet hours** (late night, early morning) over a few days.
-- **A script can retry for you,** but only if you can read code. Such a script needs an Oracle API key, and that key
-  can do anything in your Oracle account, including things that cost money. Never run a script you can't read, and
-  delete the API key (Profile → User settings → Tokens and keys) the moment you have the server.
+- **Let the retry script wait for you:** [tools/oracle-free-server/](../tools/oracle-free-server/) in this repo asks
+  Oracle for the free server every two minutes and stops the moment it gets one (ours came after 107 tries, about
+  three and a half hours). Its README walks you through it. It only ever asks for one server of the free size, and
+  refuses anything bigger. It needs an Oracle API key, and that key can do anything in your Oracle account: keep it
+  on your own computer, and delete it (Profile → User settings → Tokens and keys) the moment you have the server.
+  Don't use retry scripts from elsewhere unless you can read their code.
 - **Never raise the size** to get past the error. Above 2 cores and 12 GB isn't free.
 - **Never upgrade the account** to get past it.
 - While you wait, run Vidur on Option B or C, and move him later (Part 7.4).
