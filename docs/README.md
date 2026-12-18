@@ -17,6 +17,7 @@ New here? Read the "In simple words" part of [architecture.md](architecture.md) 
 
 | Guide | What's inside | For |
 |---|---|---|
+| [run-your-own.md](run-your-own.md) | **Run your own Vidur, step by step:** a free server (and the alternatives), Hermes, Vidur, then each feature's accounts and keys, and keeping it running | everyone who sets him up |
 | [architecture.md](architecture.md) | **How Vidur works:** what he is (a plugin inside Hermes), what Hermes already does and what Vidur adds, the path of a message, of a timed job and of a post, the configuration page, his parts, safety | everyone |
 | [capabilities.md](capabilities.md) | **What Vidur can do:** his four jobs (content analyst, publisher, business advisor, scout), what to say to him, format advice for Shorts and long videos, the commands, and what he won't do | everyone |
 | [ideas.md](ideas.md) | **How ideas are found and rated:** the watch list, the four parts of a rating, the rating check and its pass mark, the script pack, the title check, the weekly plan, posting times, the audit, comments, the hit rate | everyone |
