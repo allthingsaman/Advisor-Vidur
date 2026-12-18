@@ -1,0 +1,6 @@
+settings.ini
+get_server.log
+server-ip.txt
+.get_server.lock
+.get_server.pid
+__pycache__/
