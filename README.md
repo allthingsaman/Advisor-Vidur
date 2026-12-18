@@ -120,6 +120,9 @@ python -m unittest           all tests: no internet, no keys
 
 ## Run him for real
 
+**The full step-by-step guide is [docs/run-your-own.md](docs/run-your-own.md):** choosing a server (Oracle's free one,
+and what to do when it says "Out of capacity"), Hermes, Vidur, and every feature's apps and keys. In short:
+
 1. **A server** that stays on (a free cloud server works), with [Hermes Agent](https://github.com/NousResearch/hermes-agent)
    installed and talking to your own Telegram bot.
 2. **Keys** in `~/.hermes/.env` on the server: your Telegram bot token, at least one free AI key (Gemini or Groq), a
