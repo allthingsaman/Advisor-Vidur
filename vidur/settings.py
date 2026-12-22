@@ -73,7 +73,9 @@ DEFAULTS = {
         # 20 Dec the writer found no Hydrogen calls left. A list is asked in its order; "meme_writer" alone is the old
         # way.
         "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": ["meme_writer", "meme_spare"]},
-        "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
+        "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b", "room": 12000},
+        # room (VD-001 trial, 22 Dec 2026): it reasons before it answers, 3,400 to over 6,000 tokens for the
+        # pair judging; with 4,000 and 6,000 it was cut off with no answer.
         "max_tokens_per_call": 6000,
     },
     # The weekly plan (Saturday 7 PM): his hours are a guide, never a cap on a good idea.
@@ -440,6 +442,9 @@ def check(data) -> list[str]:
             p.append(f"ai.{role} needs a service ({' or '.join(AI_SERVICES)}) and a model name.")
         elif r.get("spare") is not None and not spare_ok(role, r.get("spare")):
             p.append(f"ai.{role}.spare must name another AI role, or a list of them ({', '.join(AI_ROLES)}).")
+        elif r.get("room") is not None and (not isinstance(r.get("room"), int) or isinstance(r.get("room"), bool)
+                                            or not 0 <= r["room"] <= 32000):
+            p.append(f"ai.{role}.room must be a whole number of tokens, 0 to 32000.")
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")

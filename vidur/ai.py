@@ -110,6 +110,16 @@ def chain(settings, role: str, backup: bool = True) -> list[tuple[str, dict]]:
     return out
 
 
+def room(choice: dict) -> int:
+    """The least room to answer this model gets (its setting "room", 0 when none): NVIDIA's big model reasons before it
+    answers, and its reasoning counts against the room (VD-001 laptop trial, 22 Dec 2026: the meme shortlist's 4,000
+    tokens were all reasoning, no answer)."""
+    try:
+        return max(0, int(choice.get("room") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def kept(settings, pool, lender: str, service: str, model: str) -> str:
     """Why another role may not borrow this model now ("" when it may): the meme writer's model is lent only while
     more calls are left today than the writer still needs before the day turns (memes.writer_need)."""
@@ -163,6 +173,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             said.append(f"{service} {model}: {why_not}")
             continue
         slow, busy, rested = 0, 0, False
+        out = max(max_out, room(choice))     # a model that reasons out loud gets its own room (VD-001)
         for attempt in range(TRIES_PER_MODEL):
             try:
                 key = pool.pick(service, model)
@@ -180,7 +191,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
                     break
             started = time.time()
             try:
-                r = _call(service, model, key, system, prompt, want_json, max_out, temperature,
+                r = _call(service, model, key, system, prompt, want_json, out, temperature,
                           {**choice, "reasoning": reasoning} if reasoning and choice.get("reasoning") else choice,
                           image)
             except net.NetError as e:
@@ -200,7 +211,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             if r.status == 200 and finish in CUT and (want_json or not text.strip()):
                 # Out of room before the end (VD-001): half a JSON answer can't be read, and the same ask would be
                 # cut again, so the next model answers instead.
-                said.append(f"{service} {model}: cut off, it needed more room than {max_out} tokens")
+                said.append(f"{service} {model}: cut off, it needed more room than {out} tokens")
                 break
             if r.status == 200 and text.strip():
                 return Reply(text.strip(), service, model, key.name, tokens, round(time.time() - started, 2), finish)

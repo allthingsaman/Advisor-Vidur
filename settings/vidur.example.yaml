@@ -87,7 +87,8 @@ ai:                          # Vidur's own small calls. The main chat brain is s
   meme_backup: {service: gemini, model: gemini-3.8-flash}                       # ... another Gemini when it can't
   meme_judge:  {service: gemini, model: gemini-3.5-flash, spare: [meme_writer, meme_spare]}   # ... judges; borrows
                #   the writer's model only from what the writer can spare today, then NVIDIA (1.22.0)
-  meme_spare:  {service: nvidia, model: nvidia/nemotron-3-ultra-550b-a55b}      # the fact check's last line
+  meme_spare:  {service: nvidia, model: nvidia/nemotron-3-ultra-550b-a55b, room: 12000}   # the fact check's and the
+               #   judge's last line; room: it reasons before it answers, so it gets at least this many tokens
   max_tokens_per_call: 6000
 
 limits:                      # per key, per day. A key that reaches its cap rests until the next day

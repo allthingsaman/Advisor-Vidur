@@ -225,8 +225,8 @@ AI_EXAMPLE = '{"service": "gemini", "model": "gemini-3.5-flash"}'
 
 def _ai_role(dotted: str, raw, old: dict) -> dict:
     """His new AI for one role (ai.writer, ai.meme_judge …), checked before it is kept (1.16.0): a service Vidur has
-    keys for and a model name; "spare" (another role that answers when this one can't) and "reasoning" (groq only)
-    when he gives them. What he doesn't give is kept from the role as it is now, except the old model's reasoning.
+    keys for and a model name; "spare" (another role that answers when this one can't), "reasoning" (groq only) and
+    "room" (the least room to answer, for a model that reasons first) when he gives them. What he doesn't give is kept from the role as it is now, except the old model's reasoning.
     Never a key or a limit. Raises ChatError."""
     role = dotted.split(".", 1)[1]
     value = raw
@@ -237,9 +237,9 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
             value = None
     if not isinstance(value, dict):
         raise ChatError(f"'{dotted}' takes the service and the model together, like {AI_EXAMPLE}.")
-    extra = sorted(set(value) - {"service", "model", "spare", "reasoning"})
+    extra = sorted(set(value) - {"service", "model", "spare", "reasoning", "room"})
     if extra:
-        raise ChatError(f"'{dotted}' takes only service, model, spare and reasoning, not {', '.join(extra)}. Keys "
+        raise ChatError(f"'{dotted}' takes only service, model, spare, reasoning and room, not {', '.join(extra)}. Keys "
                         "and service limits can't be set from the chat.")
     service = str(value.get("service") or "").strip().lower()
     if service not in settings_mod.AI_SERVICES:
@@ -262,6 +262,13 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
         new["reasoning"] = str(reasoning).lower()
     elif (old or {}).get("reasoning") and (service, model) != (old.get("service"), old.get("model")):
         new["reasoning"] = None                  # the old model's reasoning effort doesn't carry to another model
+    if "room" in value:                          # the least room to answer, for a model that reasons first (VD-001)
+        got = value["room"]
+        if got is not None and (not isinstance(got, int) or isinstance(got, bool) or not 0 <= got <= 32000):
+            raise ChatError("room is a whole number of tokens, 0 to 32000, or null for none.")
+        new["room"] = got
+    elif (old or {}).get("room") and (service, model) != (old.get("service"), old.get("model")):
+        new["room"] = None                       # like reasoning: the old model's room doesn't carry to another model
     return new
 
 

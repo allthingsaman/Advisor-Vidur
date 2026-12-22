@@ -111,6 +111,24 @@ class Counting(WithPool):
         self.assertEqual((cut["cut"], cut["ok"], cut["step"]), (1, 0, "test_calls.test_a_cut_off_json_answer_goes_to_"
                                                                      "the_next_model_at_once"))
 
+    def test_a_model_with_its_own_room_gets_it(self):
+        # 22 Dec 2026 trial: NVIDIA's big model reasons before it answers; the shortlist's 4,000 tokens were all reasoning
+        rooms = {}
+        self.net.on(GEMINI, lambda call: net.Response(503, b'{"error": {"message": "high demand"}}'))
+
+        def nvidia(call):
+            rooms["nvidia"] = json.loads(call["body"])["max_tokens"]
+            return nvidia_says('{"best": [1]}')
+        self.net.on(NVIDIA, nvidia)
+        s = judge_settings(meme_spare={"service": "nvidia", "model": ULTRA, "room": 12000},
+                           meme_judge={"service": "gemini", "model": FLASH, "spare": "meme_spare"})
+        r = ai.ask("Shortlist.", settings=s, pool=self.pool, role="meme_judge", want_json=True, max_out=4000)
+        self.assertEqual((r.model, rooms["nvidia"]), (ULTRA, 12000))
+        gem = [json.loads(c["body"])["generationConfig"]["maxOutputTokens"] for c in self.net.calls if GEMINI in c["url"]]
+        self.assertEqual(set(gem), {4000}, "a model with no room setting keeps the room it was asked with")
+        r = ai.ask("Write.", settings=s, pool=self.pool, role="meme_spare", want_json=True, max_out=16000, cap=40000)
+        self.assertEqual(rooms["nvidia"], 16000, "the room is the least, never less than asked")
+
     def test_a_cut_off_answer_that_is_not_json_is_still_used(self):
         self.net.on(GEMINI, lambda call: gemini_says("A long post that ends in the midd", "MAX_TOKENS"))
         r = ai.ask("Write.", settings=self.s, pool=self.pool, role="meme_judge", max_out=100)
@@ -221,6 +239,17 @@ class Settings(Base):
                                                            "spare": ["meme_judge"]}}})
         self.assertTrue(any("ai.meme_judge.spare" in p for p in S.check(data)))
         self.assertFalse(any("spare" in p for p in S.check(S._merge(S.DEFAULTS, {}))))
+
+    def test_a_room_is_a_whole_number_of_tokens(self):
+        ok = S._merge(S.DEFAULTS, {"ai": {"meme_spare": {"service": "nvidia", "model": ULTRA, "room": 12000}}})
+        self.assertFalse(any("room" in p for p in S.check(ok)))
+        for bad in ("lots", -1, 40000, True):
+            data = S._merge(S.DEFAULTS, {"ai": {"meme_spare": {"service": "nvidia", "model": ULTRA, "room": bad}}})
+            self.assertTrue(any("ai.meme_spare.room" in p for p in S.check(data)), bad)
+        self.assertEqual(chatctl._ai_role("ai.meme_spare", {"service": "nvidia", "model": ULTRA, "room": 12000},
+                                          {})["room"], 12000)
+        with self.assertRaises(chatctl.ChatError):
+            chatctl._ai_role("ai.meme_spare", {"service": "nvidia", "model": ULTRA, "room": "lots"}, {})
 
     def test_the_chat_can_set_a_list_spare(self):
         new = chatctl._ai_role("ai.meme_judge", {"service": "gemini", "model": FLASH,
