@@ -484,6 +484,17 @@ MIGRATIONS = [
     ALTER TABLE reels ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX reels_by_time ON reels (state, post_at);
     """,
+    # 40 (1.22.0, VD-001, 22 Dec 2026): every AI call counted by model and by the step that asked, with what it came
+    # to. The health check of 22 Dec found Gemini's free calls used up every morning and nobody could see by whom:
+    # the usage table counts per key only. day: the service's own day (Gemini's turns at midnight Pacific).
+    """
+    CREATE TABLE ai_calls (
+        day TEXT NOT NULL, service TEXT NOT NULL, model TEXT NOT NULL, key_name TEXT NOT NULL, step TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, limited INTEGER NOT NULL DEFAULT 0,
+        busy INTEGER NOT NULL DEFAULT 0, cut INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0,
+        tokens INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, service, model, key_name, step));
+    """,
 ]
 
 

@@ -28,6 +28,7 @@
     python -m vidur audit [CHANNEL]     each channel's last 28 days against fixed rules, ending in one fix
     python -m vidur comments [CHANNEL]  what viewers asked, corrected and questioned (--sort: sort new ones first)
     python -m vidur hitrate             did the ideas you took become videos, and did they hit
+    python -m vidur calls [DAYS]        every AI call by model and by step (ok, limit, busy, cut off)
     python -m vidur daily               the 9 AM report: yesterday per channel, the pace to 1 Feb, today's work
                                         (--no-ai: without the two lines of advice)
     python -m vidur score [CHANNEL]     the scoreboard: the last 7 days per channel, Instagram, GitHub
@@ -149,6 +150,8 @@ def main(argv: list[str] | None = None, out=None) -> int:
         if name == "comments":
             p.add_argument("--sort", action="store_true", help="have the free AI sort new comments, then make ideas")
     sub.add_parser("hitrate", help="did the ideas you took become videos, and did they hit")
+    p = sub.add_parser("calls", help="every AI call by model and by step, with what it came to (ok, limit, busy, cut)")
+    p.add_argument("days", nargs="?", type=int, default=2, help="how many days, newest first (default 2)")
     p = sub.add_parser("worklog", help="the work log LinkedIn drafts are written from: scan, add, show")
     p.add_argument("action", choices=("scan", "add", "show"))
     p.add_argument("text", nargs="*", help='for add: "Project: what you did"')
@@ -275,6 +278,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
             return 0
         if args.command == "hitrate":
             say(hitrate.text(settings, conn))
+            return 0
+        if args.command == "calls":
+            from . import calls
+            say(calls.text(conn, int(time.time()), args.days))
             return 0
         if args.command == "worklog":
             return _worklog(say, args, settings, home)

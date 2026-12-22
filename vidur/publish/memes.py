@@ -269,6 +269,45 @@ def due(settings, conn, now: int) -> list[tuple[str, int]]:
     return out
 
 
+NIGHT_HOUR = 1                      # the night job's learning run (vidur-night, "0 1,8 * * *")
+NIGHT_CALLS = 3                     # a page's night: one thinking call and up to two designer calls
+NEED_MARGIN = 1.5                   # busy spells and a second drawing cost more calls than the plan
+
+
+def writer_need(settings, conn, now: int) -> int:
+    """About how many calls the meme writer's model still needs before Gemini's day turns (VD-001, 22 Dec 2026): the
+    meme slots and experiments not made yet, and each page's night when 1 AM comes first, with half again for busy
+    spells. The judge borrows the writer's model only while more is left than this (ai.kept)."""
+    pages = accounts(settings)
+    if not pages:
+        return 0
+    end = now + keys.seconds_to_reset("gemini", now)
+    lead = int(settings.get("instagram.memes.preview_minutes") or 30) * 60
+    tz = settings.tz
+    days = sorted({dt.datetime.fromtimestamp(t, tz).date() for t in (now, end)})
+    tests_on = experiments.on(settings)
+    n = 0
+
+    def open_slot(slug: str, at: int) -> bool:
+        return now - lead <= at <= end and not conn.execute(
+            "SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone()
+
+    for slug in pages:
+        for day in days:
+            n += memewriter.WRITE_CALLS * sum(open_slot(slug, at) for at in slots(settings, conn, slug, day))
+            if tests_on:
+                for at in igpost.slots(settings, {"times": [experiments.time_of(settings, slug)]}, day)[
+                        :experiments.per_day(settings)]:
+                    if open_slot(slug, moved_later(conn, "experiments_later", slug, at)):
+                        n += experiments.TRIES + memewriter.WRITE_CALLS
+    if tests_on:
+        for day in days:
+            t = int(dt.datetime.combine(day, dt.time(NIGHT_HOUR), tz).timestamp())
+            if now < t <= end:
+                n += NIGHT_CALLS * len(pages)
+    return int(n * NEED_MARGIN + 0.999)
+
+
 # --- the material ---------------------------------------------------------------------------------------------
 
 def _date(x) -> dt.date | None:

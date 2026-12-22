@@ -33,6 +33,9 @@ from . import igpost, memebank
 
 PER_DAY = 1                       # experiments a day per page (instagram.memes.experiments.per_day; 0 turns them off)
 TIME = "19:00"                    # the first page's time (instagram.memes.experiments.time); each next page 30 min on
+# The designer's room to answer (VD-001, 22 Dec 2026): 2,500 until then. A thinking model's thinking counts against
+# it, and every experiment from 12 to 22 Dec came back with "no answer".
+DESIGN_OUT = 8000
 TRIES = 2                         # tries for one slot (each a whole Gemini run) before the day's experiment is
 #                                   given up; the slot's 20 minutes hold two runs of the 10-minute job
 OUT_THERE = 14                    # memes working out there shown to the designer
@@ -339,12 +342,16 @@ def design(settings, conn, home, pool, slug: str, now: int, ask=None, first: lis
               (f"\n\nHE SENT {', '.join(f'W{n}' for n in range(1, len(first) + 1))} AS A GREAT MEME: learn today's "
                "style from it (name it in learned_from), unless it is a style he dropped." if first else ""))
     system = DESIGN_SYSTEM.format(page=page, niche=niche)
-    say = ask or (lambda p: memewriter._ask(settings, pool, "meme_writer", system, p, 0.9, 2500)[0])
+    said: list[str] = []          # what the models said when no answer came (VD-001: "no answer" alone hid why)
+    say = ask or (lambda p: memewriter._ask(settings, pool, "meme_writer", system, p, 0.9, DESIGN_OUT,
+                                            errors=said)[0])
     why: list[str] = []
     for _ in range(2):
         answer = say(prompt + (f"\n\nYOUR LAST ANSWER COULD NOT BE USED: {'; '.join(why)}. Pick another style."
                                if why else ""))
         why = faults(answer, items, history, now, settings.tz)
+        if why == ["no answer"] and said:
+            why = [f"no answer: {said[-1][:160]}"]
         if not why:
             form = str(answer.get("form") or "band").strip().lower()
             return {"style": cut(str(answer["style"]).strip(), 60), "recipe": cut(str(answer["recipe"]).strip(), 600),

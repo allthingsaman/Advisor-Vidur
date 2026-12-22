@@ -544,9 +544,11 @@ def watch_reel(settings, conn, pool, account: dict, post: dict, token: str | Non
         r = net.post_json(videomemory.GEMINI_URL.format(model=model), body, {"x-goog-api-key": secret}, timeout=150)
     except net.NetError as e:
         pool.used(key)
+        ai.note(pool, key, model, ai.outcome(0, slow=bool(ai.SLOW.search(str(e)))))
         raise videomemory.VideoError(f"Gemini: {e}") from None
     text, tokens = ai._read("gemini", r)
     pool.used(key, tokens=tokens)
+    ai.note(pool, key, model, ai.outcome(r.status, text, ai._finish("gemini", r)), tokens)
     if r.status == 429:
         ai.limit_hit(pool, key, model, r)                # that model only: the key still serves the others
     if r.status != 200 or not text.strip():

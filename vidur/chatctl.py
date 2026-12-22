@@ -251,9 +251,9 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
     new = {**(old or {}), "service": service, "model": model}
     if "spare" in value:
         spare = value["spare"]
-        if spare is not None and (spare not in settings_mod.AI_ROLES or spare == role):
-            raise ChatError(f"The spare must be another AI role ({', '.join(r for r in settings_mod.AI_ROLES if r != role)}), "
-                            "or null for none.")
+        if spare is not None and not settings_mod.spare_ok(role, spare):
+            raise ChatError(f"The spare must be another AI role, or a list of them "
+                            f"({', '.join(r for r in settings_mod.AI_ROLES if r != role)}), or null for none.")
         new["spare"] = spare
     reasoning = value.get("reasoning")
     if reasoning is not None:
@@ -459,7 +459,7 @@ def _clock(text: str) -> str:
 # --- Vidur's own commands ----------------------------------------------------------------------------------------
 
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
-audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack""".split())
+audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack calls""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
     ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),

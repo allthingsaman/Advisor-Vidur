@@ -277,7 +277,11 @@ def _ask(settings, pool, role: str, system: str, prompt: str, temperature: float
         if errors is not None:
             errors.append(str(e))
         return None, None
-    return _json(reply.text), reply
+    got = _json(reply.text)
+    if got is None and errors is not None:     # say why, never only "no answer" (VD-001, 22 Dec 2026)
+        errors.append(f"{reply.service} {reply.model} answered with something that is not JSON"
+                      + (" (cut off: it ran out of room)" if reply.finish in ai.CUT else ""))
+    return got, reply
 
 
 # --- writing ----------------------------------------------------------------------------------------------------
@@ -383,15 +387,24 @@ TRUTH_ABOUT = ("Also say whether each meme is about HIS REQUEST: \"about\" is tr
 
 TRUTH_EACH = 6                  # memes per truth call (12 ran out of room twice on 10 Dec: half a run unchecked)
 TRUTH_OUT = 5000
-CHECKERS = ("meme_judge", "meme_spare")   # Gemini Flash (its spare Hydrogen), then NVIDIA's big model: when Gemini's
-                                          # free day is used up the facts are still checked (10 Dec 2026 laptop trial)
+CHECKERS = ("meme_judge", "meme_spare")   # Gemini Flash and its spares, then NVIDIA's big model unless the judge's
+                                          # spares asked it already (VD-001): when Gemini's free day is used up the
+                                          # facts are still checked (10 Dec 2026 laptop trial)
 
 
 def _ask_checker(settings, pool, system: str, prompt: str, max_out: int):
     """Only the strong models check facts: Gemini Flash (then Hydrogen), then NVIDIA's big model, never its small
     backup (10 Dec 2026 trial: Groq's qwen 27B passed a meme that made no sense; his rule: a job that needs thinking
     gets the best model)."""
+    asked: set = set()
     for role in CHECKERS:
+        try:
+            models = {(c["service"], c["model"]) for _, c in ai.chain(settings, role, backup=role == "meme_judge")}
+        except ai.AIError:
+            continue
+        if asked and models <= asked:  # the judge's own spares already asked it (VD-001: NVIDIA is the judge's last)
+            continue
+        asked |= models
         got, reply = _ask(settings, pool, role, system, prompt, 0.1, max_out, backup=role == "meme_judge")
         if isinstance(got, dict):
             return got, reply

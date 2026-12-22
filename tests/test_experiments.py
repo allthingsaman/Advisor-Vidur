@@ -62,6 +62,25 @@ class Experiments(base.Memes):
         self.assertEqual(self.run_at(EARLY), [])
         return self.conn.execute("SELECT * FROM experiments").fetchone()
 
+    def test_a_cut_off_designer_says_so(self):
+        # VD-001, 22 Dec 2026: every experiment from 12 to 22 Dec failed with "no answer"; the designer now has more
+        # room (DESIGN_OUT), and when it still runs out the line says so.
+        plain = self.gemini
+
+        def gemini(call):
+            body = json.loads(call["body"])
+            system = "".join(p.get("text", "") for p in (body.get("systemInstruction") or {}).get("parts") or [])
+            if "You run the experiments of" not in system:
+                return plain(call)
+            self.assertEqual(body["generationConfig"]["maxOutputTokens"], experiments.DESIGN_OUT)
+            return base.net.Response(200, json.dumps({"candidates": [{
+                "content": {"parts": [{"text": '{"style": "X core", "reci'}]}, "finishReason": "MAX_TOKENS"}]}).encode())
+        self.net.on("generativelanguage.googleapis.com", gemini)
+        with self.assertRaises(experiments.NoExperiment) as e:
+            experiments.design(self.s, self.conn, self.home, make_pool(self.conn), "riyacooks", EARLY)
+        self.assertIn("no answer: No AI model answered.", str(e.exception))
+        self.assertIn(f"cut off, it needed more room than {experiments.DESIGN_OUT} tokens", str(e.exception))
+
     # --- when --------------------------------------------------------------------------------------------------
 
     def test_busy_models_move_the_experiment_half_an_hour_once(self):

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import sys
 import time
 from dataclasses import dataclass
 
@@ -36,6 +37,91 @@ class Reply:
     key_name: str
     tokens: int
     seconds: float
+    finish: str = ""          # why the model stopped (Gemini's finishReason, else finish_reason); see CUT
+
+
+# A reply that stopped because it ran out of room (VD-001, 22 Dec 2026): a thinking model's thinking counts against
+# maxOutputTokens, so a small room can end with half an answer, or none.
+CUT = ("MAX_TOKENS", "length")
+
+# Functions that only pass a call on: the step a call is counted under is the first function above them.
+PASS_ON = frozenset({"ask", "ask_json", "_ask", "_ask_checker", "_see", "see", "embed", "first_answer", "<lambda>",
+                     "note", "watch_note", "_note", "say"})
+
+
+def step() -> str:
+    """The step that asked for this AI call, like "memewriter.pairwise" or "experiments.design": the first calling
+    function outside this module that isn't only passing the call on (PASS_ON). No caller has to name itself."""
+    f = sys._getframe(1)
+    while f is not None:
+        mod, name = f.f_globals.get("__name__", ""), f.f_code.co_name
+        if mod != __name__ and name not in PASS_ON:
+            return f"{mod.rsplit('.', 1)[-1]}.{name}"[:80]
+        f = f.f_back
+    return "?"
+
+
+def outcome(status: int, text: str = "", finish: str = "", slow: bool = False) -> str:
+    """What one call came to, for the counter (keys.OUTCOMES). status 0: no answer came (slow: it timed out)."""
+    if status == 0:
+        return "busy" if slow else "failed"
+    if status == 200:
+        return "cut" if finish in CUT else "ok" if str(text or "").strip() else "failed"
+    if status == 429:
+        return "limited"
+    return "busy" if status >= 500 else "failed"
+
+
+def note(pool, key, model: str, result: str, tokens: int = 0, where: str | None = None) -> None:
+    """Count a call on the pool (a stand-in pool without a counter is left alone). A count never stops a call."""
+    counter = getattr(pool, "note", None)
+    if counter is None:
+        return
+    try:
+        counter(key, model, where or step(), result, tokens)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+# A role's model lent to another role as its spare only from what the role itself can spare today (VD-001): the meme
+# judge borrowed the meme writer's model when its own ran out, and from 20 Dec 2026 the writer found nothing left.
+KEEPERS = {"meme_writer": "the meme writer"}
+
+
+def chain(settings, role: str, backup: bool = True) -> list[tuple[str, dict]]:
+    """(role name, its model) in the order they are asked: the role's own model, then its spare or spares (a role
+    name or a list of them; ai.backup when none is named), each model once."""
+    first = settings.get(f"ai.{role}")
+    if not isinstance(first, dict) or not first.get("service"):
+        raise AIError(f"No AI model has the role '{role}' (ai.{role} in vidur.yaml).")
+    out = [(role, first)]
+    if backup:
+        spares = first.get("spare") or "backup"
+        for name in spares if isinstance(spares, list) else [spares]:
+            c = settings.get(f"ai.{name}")
+            if isinstance(c, dict) and c.get("service") and c.get("model") and \
+                    all((c["service"], c["model"]) != (x["service"], x["model"]) for _, x in out):
+                out.append((str(name), c))
+    return out
+
+
+def kept(settings, pool, lender: str, service: str, model: str) -> str:
+    """Why another role may not borrow this model now ("" when it may): the meme writer's model is lent only while
+    more calls are left today than the writer still needs before the day turns (memes.writer_need)."""
+    if lender not in KEEPERS or settings.get("limits.gemini.keep_for_writer") is False:
+        return ""
+    conn, left = getattr(pool, "conn", None), None
+    try:
+        left = pool.left(service, model)
+        if left is None or conn is None:
+            return ""
+        from .publish import memes
+        need = memes.writer_need(settings, conn, int(pool.clock()))
+    except Exception:            # noqa: BLE001 - the estimate never stops a call
+        return ""
+    if left > need:
+        return ""
+    return f"kept for {KEEPERS[lender]} ({left} calls left today, it needs about {need})"
 
 
 def est_tokens(text: str) -> int:
@@ -57,22 +143,19 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
     size = est_tokens(system) + est_tokens(prompt) + max_out
     if size > cap:
         raise TooBig(f"This call is about {size} tokens and the cap is {cap}. Split it into smaller calls.")
-    first = settings.get(f"ai.{role}")
-    if not isinstance(first, dict) or not first.get("service"):
-        raise AIError(f"No AI model has the role '{role}' (ai.{role} in vidur.yaml).")
-    chain = [first]
-    spare = settings.get(f"ai.{first.get('spare') or 'backup'}") if backup else None
-    if isinstance(spare, dict) and spare.get("service") and \
-            (spare["service"], spare["model"]) != (first["service"], first["model"]):
-        chain.append(spare)
+    models = chain(settings, role, backup)
     if temperature is None:
         temperature = 0.2 if role == "checker" else 0.7
 
-    said = []
-    for choice in chain:
+    said, where = [], step()
+    for name, choice in models:
         service, model = choice["service"], choice["model"]
         if image is not None and service != "gemini":
             said.append(f"{service} {model}: not asked to look at a picture")
+            continue
+        why_not = kept(settings, pool, name, service, model) if name != role else ""
+        if why_not:
+            said.append(f"{service} {model}: {why_not}")
             continue
         slow, rested = 0, False
         for attempt in range(TRIES_PER_MODEL):
@@ -97,6 +180,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
                           image)
             except net.NetError as e:
                 pool.used(key)
+                note(pool, key, model, outcome(0, slow=bool(SLOW.search(str(e)))), where=where)
                 said.append(f"{service} {model}: {e}")
                 if SLOW.search(str(e)):
                     slow += 1
@@ -105,9 +189,16 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
                 _rest(attempt)
                 continue
             text, tokens = _read(service, r)
+            finish = _finish(service, r)
             pool.used(key, tokens=tokens)
+            note(pool, key, model, outcome(r.status, text, finish), tokens, where=where)
+            if r.status == 200 and finish in CUT and (want_json or not text.strip()):
+                # Out of room before the end (VD-001): half a JSON answer can't be read, and the same ask would be
+                # cut again, so the next model answers instead.
+                said.append(f"{service} {model}: cut off, it needed more room than {max_out} tokens")
+                break
             if r.status == 200 and text.strip():
-                return Reply(text.strip(), service, model, key.name, tokens, round(time.time() - started, 2))
+                return Reply(text.strip(), service, model, key.name, tokens, round(time.time() - started, 2), finish)
             problem = _problem(r) if r.status != 200 else "an empty reply"
             said.append(f"{service} {model}: HTTP {r.status}, {problem}")
             if r.status == 429:
@@ -161,11 +252,14 @@ def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "advi
         r = net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=60)
     except net.NetError as e:
         pool.used(key)
+        note(pool, key, choice["model"], outcome(0, slow=bool(SLOW.search(str(e)))))
         raise AIError(f"nvidia: {e}") from None
     text, tokens = _read("nvidia", r)
     pool.used(key, tokens=tokens)
+    note(pool, key, choice["model"], outcome(r.status, text, _finish("nvidia", r)), tokens)
     if r.status == 200 and text.strip():
-        return Reply(text.strip(), "nvidia", choice["model"], key.name, tokens, round(time.time() - started, 2))
+        return Reply(text.strip(), "nvidia", choice["model"], key.name, tokens, round(time.time() - started, 2),
+                     _finish("nvidia", r))
     if r.status == 429:
         pool.block(key, _retry_after(r), "this key hit its limit")
     raise AIError(f"nvidia: HTTP {r.status}, {_problem(r) if r.status != 200 else 'an empty reply'}")
@@ -194,9 +288,11 @@ def embed(texts: list[str], *, settings, pool: KeyPool, kind: str = "passage") -
             r = net.post_json(EMBED_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=60)
         except net.NetError as e:
             pool.used(key)
+            note(pool, key, choice["model"], outcome(0, slow=bool(SLOW.search(str(e)))))
             said.append(str(e))
             continue
         pool.used(key)
+        note(pool, key, choice["model"], outcome(r.status, "x" if r.status == 200 else ""))
         if r.status == 200:
             try:
                 data = sorted(r.json()["data"], key=lambda d: d.get("index", 0))
@@ -270,6 +366,18 @@ def _read(service: str, r: net.Response) -> tuple[str, int]:
                 int((data.get("usageMetadata") or {}).get("totalTokenCount") or 0))
     except (net.NetError, KeyError, IndexError, TypeError, AttributeError, ValueError):
         return "", 0
+
+
+def _finish(service: str, r: net.Response) -> str:
+    """Why the model stopped: Gemini's finishReason ("STOP", "MAX_TOKENS" …), else the first choice's finish_reason
+    ("stop", "length" …); "" when the reply doesn't say."""
+    try:
+        data = r.json()
+        if service in ("groq", "nvidia"):
+            return str(data["choices"][0].get("finish_reason") or "")
+        return str(data["candidates"][0].get("finishReason") or "")
+    except (net.NetError, KeyError, IndexError, TypeError, AttributeError, ValueError):
+        return ""
 
 
 DAILY = re.compile(r"per ?day|daily|PerDay", re.I)

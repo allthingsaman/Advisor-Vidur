@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import re
+import sqlite3
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -131,6 +132,12 @@ def seconds_to_reset(service: str, now: float) -> int:
 
 
 MODEL_RESTS = "ai_model_rests"     # meta: {"service|key name|model": [until, why]} (17 Dec 2026)
+# What one AI call came to (table ai_calls, VD-001, 22 Dec 2026): an answer, the service's limit, busy (a 5xx or a
+# timeout), cut off (it ran out of room before the end), or anything else.
+OUTCOMES = ("ok", "limited", "busy", "cut", "failed")
+# The outcomes counted against a free day's calls. Google may count a busy reply too (developers report so; no
+# official word), so it is counted, to be safe, until the counter's own numbers show otherwise.
+COUNTED = ("ok", "busy", "cut")
 
 
 class KeyPool:
@@ -145,6 +152,7 @@ class KeyPool:
         self.keys, self.conn, self.limits, self.clock = list(keys), conn, limits or {}, clock
         self._mem: dict[tuple, dict] = {}
         self._rests: dict[str, list] = {}
+        self._calls: dict[tuple, dict] = {}
 
     @classmethod
     def from_env(cls, settings=None, conn=None, environ: dict | None = None, clock=time.time) -> "KeyPool":
@@ -258,6 +266,62 @@ class KeyPool:
             if svc == service and name in names and isinstance(v, list) and len(v) == 2 and int(v[0]) > self.clock():
                 out[model] = out.get(model, 0) + 1
         return out
+
+    # --- every AI call by model and by step (VD-001, 22 Dec 2026) ----------------------------------------
+
+    def note(self, key: Key, model: str, step: str, outcome: str, tokens: int = 0) -> None:
+        """Count one AI call: the service's day, the model, the key, the step that asked (memewriter.pairwise …) and
+        what it came to (OUTCOMES). Until 22 Dec 2026 calls were counted per key only, so nobody could see which step
+        or model used up Gemini's free calls. A count never stops a call."""
+        outcome = outcome if outcome in OUTCOMES else "failed"
+        ident = (day_of(key.service, self.clock()), key.service, str(model or ""), key.name, str(step or "?")[:80])
+        if self.conn is None:
+            row = self._calls.setdefault(ident, dict.fromkeys(("calls", *OUTCOMES, "tokens"), 0))
+            row["calls"] += 1
+            row[outcome] += 1
+            row["tokens"] += int(tokens or 0)
+            return
+        try:
+            self.conn.execute("INSERT OR IGNORE INTO ai_calls (day, service, model, key_name, step) "
+                              "VALUES (?, ?, ?, ?, ?)", ident)
+            self.conn.execute(f"UPDATE ai_calls SET calls = calls + 1, {outcome} = {outcome} + 1, tokens = tokens + ? "
+                              "WHERE day = ? AND service = ? AND model = ? AND key_name = ? AND step = ?",
+                              (int(tokens or 0), *ident))
+            self.conn.commit()
+        except sqlite3.Error:
+            pass
+
+    def counted(self, service: str, model: str) -> dict[str, int]:
+        """key name -> this model's calls today on that key that count against the free day (COUNTED)."""
+        day = day_of(service, self.clock())
+        if self.conn is None:
+            out: dict[str, int] = {}
+            for (d, svc, m, name, _), row in self._calls.items():
+                if (d, svc, m) == (day, service, model):
+                    out[name] = out.get(name, 0) + sum(row[x] for x in COUNTED)
+            return out
+        try:
+            rows = self.conn.execute(f"SELECT key_name, SUM({' + '.join(COUNTED)}) FROM ai_calls "
+                                     "WHERE day = ? AND service = ? AND model = ? GROUP BY key_name",
+                                     (day, service, model)).fetchall()
+        except sqlite3.Error:
+            return {}
+        return {r[0]: int(r[1] or 0) for r in rows}
+
+    def left(self, service: str, model: str) -> int | None:
+        """About how many calls this model has left today over the keys that can still serve it: the service's
+        limits.<service>.calls_per_model_day for each such key, less what was counted on it. None when that number
+        isn't set. Only an estimate: a key Google stops early rests at its first "limit" answer, as before."""
+        per = (self.limits.get(service) or {}).get("calls_per_model_day")
+        if not per:
+            return None
+        used = self.counted(service, model)
+        total = 0
+        for k in (k for k in self.keys if k.service == service):
+            if self._full(k, self._row(k)) or self.model_rest(k, model):
+                continue
+            total += max(0, int(per) - used.get(k.name, 0))
+        return total
 
     # --- what callers use --------------------------------------------------------------------------
 
