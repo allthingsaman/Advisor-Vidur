@@ -8,7 +8,7 @@ Where it runs: in the auto-DM's timed job (every 5 minutes), right after the aut
 tokens and reply we can do, then I think we should apply auto reply to our post and reels as well"):
 - nothing at all while Instagram's limit has paused the auto-DMs, while one of them has comments waiting or ran out of
   its hour, or while the hour's calls to Meta are past CALLS_CAP (the last 60 of the hour's safe 180 are kept for
-  them); a post or reel with an auto-DM on is left to that auto-DM;
+  them); a post or reel with an auto-DM, on or off, is never touched (17 Dec 2026: there a reply needs the DM too);
 - a refusal for Meta's limit pauses the auto-DMs too (the limit is the app's), and they go first when it ends.
 
 What it does, like the YouTube replies (ytreplies.py):
@@ -211,12 +211,13 @@ def autodm_busy(settings, conn, got: dict | None, now: int) -> str:
 
 
 def autodm_posts(settings, conn) -> tuple[set, set]:
-    """(media ids, reel codes) of the posts an auto-DM that is on looks after: the replies leave them to it."""
+    """(media ids, reel codes) of every post with an auto-DM, on or off: the replies never touch them. A reply there
+    with no DM would annoy the people waiting for the guide (his words, 17 Dec 2026: "we cannot just reply at that, we
+    have to DM on that as well"); when its auto-DM is off, he turns it on again and it answers what it missed. Until
+    17 Dec only an auto-DM that was on kept its post."""
     kept = autodm._kept_media(conn)
     ids, codes = set(), set()
     for name, job in autodm.jobs(settings, conn).items():
-        if not autodm.state(conn, name).get("on"):
-            continue
         mid = job.get("media_id") or (kept.get(name) or {}).get("id")
         post = str(job.get("post") or "")
         if post.isdigit():
@@ -526,8 +527,9 @@ def watch_reel(settings, conn, pool, account: dict, post: dict, token: str | Non
         raise videomemory.VideoError(f"the reel's file couldn't be downloaded (HTTP {r.status})")
     if len(data) > VIDEO_MAX:
         raise videomemory.VideoError("the reel's file is too big to send to Gemini")
+    model = settings.get("youtube_replies.video_model") or "gemini-3.5-flash"
     try:
-        key = pool.pick("gemini")
+        key = pool.pick("gemini", model)
     except NoKey as e:
         raise videomemory.VideoError(f"no Gemini key ({e})") from None
     secret = key.reveal()
@@ -538,16 +540,17 @@ def watch_reel(settings, conn, pool, account: dict, post: dict, token: str | Non
     body = {"contents": [{"role": "user", "parts": [video, {"text": WATCH_PROMPT.format(
         page=account.get("name") or account.get("slug"), caption=sorting.clean(post.get("caption") or "", 500))}]}],
         "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2500}}
-    model = settings.get("youtube_replies.video_model") or "gemini-3.5-flash"
     try:
         r = net.post_json(videomemory.GEMINI_URL.format(model=model), body, {"x-goog-api-key": secret}, timeout=150)
     except net.NetError as e:
         pool.used(key)
+        ai.note(pool, key, model, ai.outcome(0, slow=bool(ai.SLOW.search(str(e)))))
         raise videomemory.VideoError(f"Gemini: {e}") from None
     text, tokens = ai._read("gemini", r)
     pool.used(key, tokens=tokens)
+    ai.note(pool, key, model, ai.outcome(r.status, text, ai._finish("gemini", r)), tokens)
     if r.status == 429:
-        pool.block(key, ai._retry_after(r), "this key hit its limit")
+        ai.limit_hit(pool, key, model, r)                # that model only: the key still serves the others
     if r.status != 200 or not text.strip():
         raise videomemory.VideoError(f"Gemini: HTTP {r.status}, "
                                      f"{ai._problem(r) if r.status != 200 else 'an empty answer'}")

@@ -9,7 +9,7 @@ that reel."
 
 - The default song (pick): Instagram's own list of about 25 tracks trending in India (instagram.audio, kept 6 hours per
   account); the AI picks the one that fits the Reel's vibe, never one used on that account in the last 3 days.
-  Instagram puts it on the Reel when he taps ✅ Approve (it plays from its start). When anything fails, the Reel comes
+  Instagram puts it on the Reel when it goes out (at its time or on his ▶ Post now; it plays from its start). When anything fails, the Reel comes
   exactly as before, with no song: a song never holds a Reel back.
 - His own song (change(), the chat tool vidur_reel_music):
   - a song name found in Instagram's music: put on by Instagram; with his seconds, its file is mixed in instead;
@@ -99,7 +99,8 @@ DEVOTIONAL = re.compile(
     r"\b(bhajan|aarti|arti|kirtan|keertan|naat|naath|hamd|qawwali|mantra|chalisa|stuti|vandana|stotram|shabad|gurbani"
     r"|ram|rama|shri ?ram|siya ?ram|krishna|krishn|kanha|kanhaiya|shyam|govind|gopal|radhe|radha|shiv|shiva|shankar"
     r"|mahadev|bholenath|bhole|hanuman|bajrang|bala ?ji|ganesh|ganpati|ganapati|durga|mata|maiya|ambe|sai ?baba"
-    r"|waheguru|allah|khwaja|maula|jesus|yeshu|masih)\b"
+    r"|waheguru|allah|khwaja|maula|jesus|yeshu|masih|chhath|chhathi|chhathi ?maiya|suraj ?dev|surya ?dev|dinanath"
+    r"|devi ?maa|sherawali|jai ?mata)\b"
     r"|भजन|आरती|कीर्तन|राम|कृष्ण|कान्हा|कन्हैया|श्याम|गोविंद|राधे|राधा|शिव|शंकर|महादेव|भोले|हनुमान|बजरंग|गणेश|गणपति"
     r"|दुर्गा|माता|मैया|साईं|वाहेगुरु|अल्लाह|ख्वाजा|मौला", re.I)
 
@@ -372,7 +373,7 @@ def change(settings, conn, home, reel: str, song: str, start: str = "", end: str
         reels.set_song(conn, r, {"source": "none", "tried": _tried(r)})
         conn.commit()
         why = reels.resend(settings, conn, home, n, environ=environ, send=send)
-        return (f"Reel #{n} has no song now. " + (f"Its card is in your chat again: ✅ Approve posts it with "
+        return (f"Reel #{n} has no song now. " + (f"Its card is in your chat again: it goes out with "
                                                    f"{'only its own sound' if r['sound'] else 'no sound'}."
                                                    if not why else f"Its new card could not be sent ({why})."))
     if word in STEPS_WORDS:
@@ -417,8 +418,8 @@ def _by_name(settings, conn, home, r: dict, name: str, a, b, now: int, starter, 
         conn.commit()
         why = reels.resend(settings, conn, home, n, environ=environ, send=send)
         return (f"Reel #{n} now has {who} (from Instagram's music; it plays from its start). "
-                + ("Its card is in your chat again: tap ✅ Approve to post it." if not why else
-                   f"Its new card could not be sent ({why}); ✅ Approve on the old card posts it with this song."))
+                + ("Its card is in your chat again, with its time." if not why else
+                   f"Its new card could not be sent ({why}); it still goes out with this song at its time."))
     if t and t.get("download_url"):
         ask = _new_ask(conn, r, "meta", t["download_url"], a, b, now, title=who)
         start_done(home, ask, starter=starter)

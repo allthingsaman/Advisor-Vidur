@@ -557,6 +557,11 @@ def review_lines(settings, conn, now: int) -> list[str]:
             line += ". Reach per post shows once the insights permission works"
         out.append(line)
         out += rate_lines(settings, conn, slug, now)
+        try:                                   # the song test (1.21.0): posts with a song against those without
+            from . import songs
+            out += [x for x in songs.report_lines(settings, conn, now) if account_name(settings, conn, slug) in x]
+        except Exception:                      # noqa: BLE001 - never stops the review
+            pass
         try:                                   # the week's experiments, his rating and their numbers (12 Dec 2026)
             from . import experiments
             out += experiments.week_lines(settings, conn, slug, now)
@@ -847,6 +852,9 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
     db.set_meta(conn, LOOKS_META, {**seen, slug: ([*(seen.get(slug) or []), look])[-5:]})
     hooks = db.get_meta(conn, HOOKS_META) or {}
     db.set_meta(conn, HOOKS_META, {**hooks, slug: ([*(hooks.get(slug) or []), answer["hook_kind"]])[-5:]})
+    conn.commit()
+    from . import songs
+    songs.attach(settings, conn, home, pool, did, now)    # the song test (1.21.0): every second post with a song
     drafts.mark_shown(conn, did, now)                     # it is shown on the preview card, whole, right after this
     if not wait:
         conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))
@@ -1534,6 +1542,8 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
                         deck if slides else None),
                   did))
     conn.commit()
+    from . import songs
+    songs.attach(settings, conn, home, pool, did, now, keep=made)    # its half of the song test and its song stay
     drafts.show(conn, did, now)                          # he sees it whole on the new preview card, right after this
     lesson = learn.add_lesson(conn, "instagram", str(answer.get("lesson") or ""), change, now)
     return {"id": did, "look": look, "picture": (photo or {}).get("credit") or "no photo", "at": at, "kept": kept,
@@ -1573,8 +1583,14 @@ def preview_card(settings, conn, home, did: int):
         head = experiments.card_line(conn, did) + head    # an experiment says so first (12 Dec 2026)
     except Exception:                                    # noqa: BLE001 - a missing line never stops the card
         pass
+    try:
+        from . import songs
+        tail += songs.card_line(conn, did)
+        more = songs.keys_row(conn, did) if d["state"] in buttons.WAITING else []
+    except Exception:                                    # noqa: BLE001 - the song test never stops the card
+        more = []
     row = buttons.draft_row(d)
-    return buttons.Card(f"{head}\n\n{d['text']}{tail}", [row] if row else [], image,
+    return buttons.Card(f"{head}\n\n{d['text']}{tail}", [x for x in (row, more) if x], image,
                         drafts.media_line(home, d) + "".join(drafts.media_path_line(home, x) for x in album),
                         album=tuple(album))
 
@@ -1661,6 +1677,9 @@ def publish(settings, conn, home, d: dict) -> dict:
         made = {}
     deck = [u for u in made.get("carousel") or [] if u] if isinstance(made, dict) else []
     url = p["image_url"] if p else None
+    twin = posted_twin(conn, d["id"], p)
+    if twin:
+        raise drafts.DraftError(twin)
     if not url and len(deck) < 2:
         if not d.get("image"):
             raise drafts.DraftError(f"Draft #{d['id']} has no picture; an Instagram post needs one.")
@@ -1680,14 +1699,39 @@ def publish(settings, conn, home, d: dict) -> dict:
         if len(deck) >= 2:                                 # a carousel (1.11.0): its slides, already online
             got = instagram.publish_carousel(settings, conn, home, slug, deck, d["text"])
         else:
-            got = instagram.publish_photo(settings, conn, home, slug, url, d["text"])
-    except (instagram.InstagramError, net.NetError) as e:
+            from . import songs                            # the song test (1.21.0): a Reel of its card with its song
+            got = songs.publish(settings, conn, home, d, p, made) if p and songs.song_of(made) else None
+            if got is None:
+                got = instagram.publish_photo(settings, conn, home, slug, url, d["text"])
+    except (instagram.InstagramError, net.NetError, media.MediaError) as e:
         raise drafts.DraftError(str(e)) from None
     if p:
         conn.execute("UPDATE ig_posts SET media_id = ?, permalink = ?, posted_at = ? WHERE draft_id = ?",
                      (got["id"], got["link"], int(time.time()), d["id"]))
         conn.commit()
     return got
+
+
+def posted_twin(conn, did: int, p) -> str:
+    """Why this post must not go out because its twin already did, else "". The last guard against the same meme
+    twice (14-15 Dec 2026: two memes made for one slot shared one picture file, and both went out a second apart):
+    a picture address already posted by another post, or a meme for a slot whose meme already went out."""
+    if not p:
+        return ""
+    if p["image_url"]:
+        row = conn.execute("SELECT draft_id FROM ig_posts WHERE image_url = ? AND draft_id != ? AND posted_at IS NOT "
+                           "NULL", (p["image_url"], did)).fetchone()
+        if row:
+            return (f"Post #{did} was not posted: its picture is the one post #{row[0]} already put out, so it would "
+                    "be the same post twice.")
+    if p["kind"] in ("meme", "experiment") and p["slot_at"]:
+        row = conn.execute("SELECT draft_id FROM ig_posts WHERE account = ? AND slot_at = ? AND kind = ? AND "
+                           "draft_id != ? AND posted_at IS NOT NULL", (p["account"], p["slot_at"], p["kind"],
+                                                                       did)).fetchone()
+        if row:
+            return (f"Meme #{did} was not posted: meme #{row[0]} already went out for the same time, and a time gets "
+                    "one meme.")
+    return ""
 
 
 def _same(a: str, b: str) -> bool:
@@ -1783,7 +1827,7 @@ REELS_A_DAY = 1                   # per account, at most (instagram.reels.per_da
 def reel_after(settings, conn, home, d: dict, environ: dict | None = None, make=None, send=None,
                now: int | None = None) -> str:
     """Right after a carousel went out on Instagram: the same slides as a 9:16 video (reel.py), sent to his chat
-    with ✅ Approve (Vidur posts it) and 🎵 Add music (he posts it by hand with a song; reels.py, 1.14.0). The first
+    with its song; it goes out by itself an hour later unless he skips it (reels.py, 1.14.0; 1.21.0). The first
     carousel of the day per account (instagram.reels.per_day); off with instagram.reels.on: false. Returns a line for
     him ('' when none was due or it went), and never stops the post itself."""
     from . import reels, telegram

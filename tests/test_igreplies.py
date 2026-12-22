@@ -148,6 +148,18 @@ class IGReplies(Base):
         self.assertNotIn(("GET", "R1/comments"), self.reads)
         self.assertEqual(self.rows(), {})
 
+    def test_a_post_whose_auto_dm_went_off_is_still_left_alone(self):
+        # 17 Dec 2026, his words: "we cannot just reply at that, we have to DM on that as well".
+        db.set_meta(self.conn, "autodm_jobs", {"thor": {"account": "allthings", "post":
+                                                         "https://www.instagram.com/reel/R1/", "media_id": "R1",
+                                                         "source": "chat", "message": "hi", "texts": "default"}})
+        autodm.switch(self.conn, "thor", True, NOW - 3 * DAY)
+        autodm.switch(self.conn, "thor", False, NOW - DAY, ended=NOW - DAY)     # the quiet day stopped it
+        self.go()
+        self.assertNotIn(("GET", "R1/comments"), self.reads)
+        self.assertEqual(self.rows(), {})
+        self.assertIn(("GET", "77/media"), self.reads)                          # the other posts are still read
+
     def test_meta_limit_pauses_the_auto_dms_too(self):
         self.refuse = {"message": "Application request limit reached", "code": 4}
         self.go()
@@ -447,6 +459,35 @@ class IGReplies(Base):
         self.assertEqual(self.rows()["c1"]["reply"], "Frigga ne paala, par asli maa Gaea hai 😄")
         self.go(now=NOW + 3800)
         self.assertEqual(self.posted, [("c1", "@asha_k Frigga ne paala, par asli maa Gaea hai 😄")])
+
+    def test_the_auto_dm_buttons_work_on_the_alerts_bot(self):
+        """17 Dec 2026: the warning before a quiet day stops an auto-DM, and the stop, come to his alerts bot."""
+        self._alerts()
+        from vidur import important
+        db.set_meta(self.conn, "autodm_jobs", {"thor": {"account": "allthings", "post":
+                                                         "https://www.instagram.com/reel/R1/", "media_id": "R1",
+                                                         "source": "chat", "message": "hi", "texts": "default"}})
+        autodm.switch(self.conn, "thor", True, NOW - 22 * 3600)
+
+        def tap(n, data, who=999):
+            return {"update_id": n, "callback_query": {"id": f"q{n}", "from": {"id": who}, "data": data,
+                                                        "message": {"message_id": 41, "chat": {"id": who}}}}
+        self.updates = [tap(1, "vd:ak:thor", who=5), tap(2, "vd:ok"), tap(3, "vd:dp:3")]
+        important.poll(self.s, self.conn, None, NOW)
+        self.assertNotIn("kept", autodm.state(self.conn, "thor"), "a stranger's tap does nothing")
+        answers = [b.get("text", "") for m, b in self.tg if m == "answerCallbackQuery"]
+        self.assertEqual(answers, ["Only the owner's taps count.", "", "Use this button in Vidur's chat."])
+        self.tg.clear()
+        self.updates = [tap(4, "vd:ak:thor")]
+        important.poll(self.s, self.conn, None, NOW)
+        self.assertEqual(autodm.state(self.conn, "thor")["kept"], NOW)
+        edits = [b for m, b in self.tg if m == "editMessageReplyMarkup"]
+        self.assertEqual(edits[0]["reply_markup"]["inline_keyboard"][0][0]["text"], "✅ 'thor' on for another day")
+        self.tg.clear()
+        self.updates = [tap(5, "vd:ai:thor")]                 # Details: the status card comes in this chat
+        important.poll(self.s, self.conn, None, NOW)
+        self.assertTrue(any(m == "sendMessage" and "thor" in b["text"] for m, b in self.tg))
+        self.assertNotIn("ABCsecret", json.dumps(self.tg))
 
     def test_a_card_he_leaves_for_a_day_is_skipped(self):
         self._alerts()

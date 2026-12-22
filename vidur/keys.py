@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import re
+import sqlite3
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -130,12 +131,28 @@ def seconds_to_reset(service: str, now: float) -> int:
     return max(60, int((midnight - t).total_seconds()))
 
 
+MODEL_RESTS = "ai_model_rests"     # meta: {"service|key name|model": [until, why]} (17 Dec 2026)
+# What one AI call came to (table ai_calls, VD-001, 22 Dec 2026): an answer, the service's limit, busy (a 5xx or a
+# timeout), cut off (it ran out of room before the end), or anything else.
+OUTCOMES = ("ok", "limited", "busy", "cut", "failed")
+# The outcomes counted against a free day's calls. Google may count a busy reply too (developers report so; no
+# official word), so it is counted, to be safe, until the counter's own numbers show otherwise.
+COUNTED = ("ok", "busy", "cut")
+
+
 class KeyPool:
-    """Hands out the main key, and the next one only while the keys before it rest. With a database it remembers the day's use across runs."""
+    """Hands out the main key, and the next one only while the keys before it rest. With a database it remembers the day's use across runs.
+
+    A key can also rest for one model only (17 Dec 2026): Gemini's free limits are per model (about 20 calls a day
+    each), so a key that used up Gemini 4 Hydrogen's day can still serve Gemini 3.8 Flash and 3.5 Flash. Until then one
+    model's limit rested the whole key, so on 16-17 Dec all 6 keys were resting for every model and the backup meme
+    writer could not write: 7 memes and experiments did not go out."""
 
     def __init__(self, keys: list[Key], conn=None, limits: dict | None = None, clock=time.time):
         self.keys, self.conn, self.limits, self.clock = list(keys), conn, limits or {}, clock
         self._mem: dict[tuple, dict] = {}
+        self._rests: dict[str, list] = {}
+        self._calls: dict[tuple, dict] = {}
 
     @classmethod
     def from_env(cls, settings=None, conn=None, environ: dict | None = None, clock=time.time) -> "KeyPool":
@@ -205,15 +222,117 @@ class KeyPool:
             return f"today's {cap['units_per_day']} points are used"
         return None
 
+    # --- one model's rest on one key (17 Dec 2026) --------------------------------------------------
+
+    def _model_rests(self) -> dict:
+        if self.conn is None:
+            return self._rests
+        from . import db                 # imported here: db reaches net, which must not wait on this module
+        got = db.get_meta(self.conn, MODEL_RESTS) or {}
+        return got if isinstance(got, dict) else {}
+
+    def model_rest(self, key: Key, model: str | None) -> tuple[int, str] | None:
+        """(until, why) while this key rests for this model, else None."""
+        if not model:
+            return None
+        got = self._model_rests().get(f"{key.service}|{key.name}|{model}")
+        if isinstance(got, list) and len(got) == 2 and int(got[0]) > self.clock():
+            return int(got[0]), str(got[1])
+        return None
+
+    def block_model(self, key: Key, model: str, seconds: float, reason: str) -> None:
+        """Rest this key for one model only: that model's limit. It counts as an error on the key (the health card
+        shows it), and the key stays free for the service's other models."""
+        now = self.clock()
+        rests = {k: v for k, v in self._model_rests().items()
+                 if isinstance(v, list) and len(v) == 2 and int(v[0]) > now}       # the old rests fall away
+        rests[f"{key.service}|{key.name}|{model}"] = [int(now + seconds), scrub(reason)[:200]]
+        if self.conn is None:
+            self._rests = rests
+        else:
+            from . import db
+            db.set_meta(self.conn, MODEL_RESTS, rests)
+        self._add(key, errors=1, last_error=scrub(f"{model}: {reason}")[:200])
+
+    def block_model_for_today(self, key: Key, model: str, reason: str) -> None:
+        self.block_model(key, model, seconds_to_reset(key.service, self.clock()), reason)
+
+    def models_resting(self, service: str) -> dict[str, int]:
+        """model -> how many of this service's keys rest for it now."""
+        out: dict[str, int] = {}
+        names = {k.name for k in self.keys if k.service == service}
+        for ident, v in self._model_rests().items():
+            svc, name, model = (ident.split("|", 2) + ["", ""])[:3]
+            if svc == service and name in names and isinstance(v, list) and len(v) == 2 and int(v[0]) > self.clock():
+                out[model] = out.get(model, 0) + 1
+        return out
+
+    # --- every AI call by model and by step (VD-001, 22 Dec 2026) ----------------------------------------
+
+    def note(self, key: Key, model: str, step: str, outcome: str, tokens: int = 0) -> None:
+        """Count one AI call: the service's day, the model, the key, the step that asked (memewriter.pairwise …) and
+        what it came to (OUTCOMES). Until 22 Dec 2026 calls were counted per key only, so nobody could see which step
+        or model used up Gemini's free calls. A count never stops a call."""
+        outcome = outcome if outcome in OUTCOMES else "failed"
+        ident = (day_of(key.service, self.clock()), key.service, str(model or ""), key.name, str(step or "?")[:80])
+        if self.conn is None:
+            row = self._calls.setdefault(ident, dict.fromkeys(("calls", *OUTCOMES, "tokens"), 0))
+            row["calls"] += 1
+            row[outcome] += 1
+            row["tokens"] += int(tokens or 0)
+            return
+        try:
+            self.conn.execute("INSERT OR IGNORE INTO ai_calls (day, service, model, key_name, step) "
+                              "VALUES (?, ?, ?, ?, ?)", ident)
+            self.conn.execute(f"UPDATE ai_calls SET calls = calls + 1, {outcome} = {outcome} + 1, tokens = tokens + ? "
+                              "WHERE day = ? AND service = ? AND model = ? AND key_name = ? AND step = ?",
+                              (int(tokens or 0), *ident))
+            self.conn.commit()
+        except sqlite3.Error:
+            pass
+
+    def counted(self, service: str, model: str) -> dict[str, int]:
+        """key name -> this model's calls today on that key that count against the free day (COUNTED)."""
+        day = day_of(service, self.clock())
+        if self.conn is None:
+            out: dict[str, int] = {}
+            for (d, svc, m, name, _), row in self._calls.items():
+                if (d, svc, m) == (day, service, model):
+                    out[name] = out.get(name, 0) + sum(row[x] for x in COUNTED)
+            return out
+        try:
+            rows = self.conn.execute(f"SELECT key_name, SUM({' + '.join(COUNTED)}) FROM ai_calls "
+                                     "WHERE day = ? AND service = ? AND model = ? GROUP BY key_name",
+                                     (day, service, model)).fetchall()
+        except sqlite3.Error:
+            return {}
+        return {r[0]: int(r[1] or 0) for r in rows}
+
+    def left(self, service: str, model: str) -> int | None:
+        """About how many calls this model has left today over the keys that can still serve it: the service's
+        limits.<service>.calls_per_model_day for each such key, less what was counted on it. None when that number
+        isn't set. Only an estimate: a key Google stops early rests at its first "limit" answer, as before."""
+        per = (self.limits.get(service) or {}).get("calls_per_model_day")
+        if not per:
+            return None
+        used = self.counted(service, model)
+        total = 0
+        for k in (k for k in self.keys if k.service == service):
+            if self._full(k, self._row(k)) or self.model_rest(k, model):
+                continue
+            total += max(0, int(per) - used.get(k.name, 0))
+        return total
+
     # --- what callers use --------------------------------------------------------------------------
 
-    def pick(self, service: str) -> Key:
+    def pick(self, service: str, model: str | None = None) -> Key:
         """The first usable key of this service, main key first. Raises NoKey when none can be used.
 
         His rule (9 Dec 2026 night): the keys from his other accounts are a backup, never a way to raise a limit: "use
         all the keys in rotation, but don't use the one with higher limit. Only use the second one if one fully fails
         or fully exhaust." So the main key (a name with no number, or number 1) takes every call; the next key takes a
-        call only while every key before it is resting (it hit its limit, or the service refused it)."""
+        call only while every key before it is resting (it hit its limit, or the service refused it). With `model`, a
+        key resting for that model only is passed over too."""
         mine = sorted((k for k in self.keys if k.service == service), key=lambda k: (rank(k.name), self.keys.index(k)))
         if not mine:
             raise NoKey(f"no {service} key is set")
@@ -221,21 +340,26 @@ class KeyPool:
         for k in mine:
             row = self._row(k)
             reason = self._full(k, row)
+            rest = self.model_rest(k, model)
             if reason:
                 why.append(f"{k.name}: {reason}")
+            elif rest:
+                why.append(f"{k.name}: {rest[1]}")
             else:
                 ok.append((row["calls"], row["units"], mine.index(k), k))
         if not ok:
-            raise NoKey(f"no {service} key can be used right now ({'; '.join(why)})")
+            raise NoKey(f"no {service} key can be used right now" + (f" for {model}" if model else "")
+                        + f" ({'; '.join(why)})")
         return ok[0][3]
 
-    def soonest(self, service: str) -> float | None:
-        """Seconds until the first resting key of this service may be used again, when every key only rests for a while
-        (a per-minute limit), else None (no key, or a day's cap is used)."""
+    def soonest(self, service: str, model: str | None = None) -> float | None:
+        """Seconds until the first resting key of this service (for this model, when given) may be used again, when
+        every key only rests for a while (a per-minute limit), else None (no key, or a day's cap is used)."""
         waits = []
         for k in (k for k in self.keys if k.service == service):
             row = self._row(k)
-            left = row["blocked_until"] - self.clock()
+            rest = self.model_rest(k, model)
+            left = max(row["blocked_until"], rest[0] if rest else 0) - self.clock()
             if left <= 0:
                 if self._full(k, row):
                     continue            # a day's cap: no wait helps

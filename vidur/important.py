@@ -7,6 +7,8 @@ all the other things, stay on the same bot").
 What goes there:
 - a timed job that failed or couldn't start, and the health card (it is sent only when something is wrong);
 - a stop that waits for him: an Instagram auto-DM paused or stopped, a missing sign-in or permission, replies paused;
+- 3 hours before a quiet day stops an Instagram auto-DM, the warning with ⏩ Keep on 1 more day and Let it go off, and
+  the stop itself with ▶ Turn on again (17 Dec 2026); these buttons work here as on Vidur's bot;
 - an Instagram reply that would speak for him (igreplies.py): a promise, a side taken in an opinion his post doesn't
   show, or a stock opening on a reply that isn't built on his post. Under it: ✅ Post it · ✂ Post without the opening ·
   ✍ Write my own · ✖ Skip. "Write my own": the next message he sends this bot (or a reply to the card) is the reply,
@@ -139,6 +141,35 @@ def _say(tok: str, chat_id, text: str) -> None:
         pass
 
 
+def _vidur_tap(settings, conn, tok: str, q: dict, data: str, msg: dict, now: int) -> None:
+    """An Instagram auto-DM's button on this bot (17 Dec 2026: the warning before a quiet day stops one, and the stop):
+    ⏩ Keep on 1 more day, Let it go off, ▶ Turn on again, Details. Done by autodm.tap, as on Vidur's bot. Any other of
+    Vidur's buttons belongs in his chat."""
+    from . import autodm
+    if data == buttons.OK:                              # a button that only says what was done
+        _answer(tok, q.get("id", ""))
+        return
+    m = buttons.DATA.fullmatch(data)
+    if not m or m.group(1) not in buttons.AUTODM_TAPS:
+        _answer(tok, q.get("id", ""), "Use this button in Vidur's chat.")
+        return
+    r = autodm.tap(settings, conn, m.group(1), m.group(2) or "", m.group(3) or "", now)
+    _answer(tok, q.get("id", ""), r.toast)
+    where = (msg.get("chat") or {}).get("id")
+    if r.row is not None and where and msg.get("message_id"):
+        try:
+            telegram.call(tok, "editMessageReplyMarkup", {"chat_id": where, "message_id": msg["message_id"],
+                                                          "reply_markup": buttons.markup([r.row] if r.row else [])})
+        except telegram.SendError:
+            pass
+    for card in r.send:
+        if where:
+            try:
+                buttons.send(tok, where, card)
+            except (telegram.SendError, buttons.Unsent):
+                pass
+
+
 HELLO = ("This is Vidur's alerts bot. Only what needs you comes here: a job that failed, a decision, and Instagram "
          "replies that need your OK. Everything else stays with Vidur.")
 
@@ -171,6 +202,9 @@ def poll(settings, conn, home=None, now: int | None = None, environ: dict | None
                 continue
             data = str(q.get("data") or "")
             msg = q.get("message") or {}
+            if data.startswith("vd:"):
+                _vidur_tap(settings, conn, tok, q, data, msg, now)
+                continue
             if not data.startswith("ir:") or data == "ir:noop":
                 _answer(tok, q.get("id", ""))
                 continue

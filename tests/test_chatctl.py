@@ -143,7 +143,7 @@ def test_timed_jobs_are_paused_run_and_moved_through_hermes(tmp_path):
     chatctl.job("time", "brief", "8:30am", path=path, runner=runner)
     chatctl.job("pause", "posting", path=path, runner=runner)
     assert calls == [["cron", "run", "a1"], ["cron", "edit", "a1", "--schedule", "30 8 * * *"], ["cron", "pause", "b2"]]
-    with pytest.raises(chatctl.ChatError, match="every few minutes"):
+    with pytest.raises(chatctl.ChatError, match="more than once a day"):
         chatctl.job("time", "publish", "9pm", path=path, runner=runner)
     with pytest.raises(chatctl.ChatError, match="No timed job"):
         chatctl.job("run", "someone else", path=path, runner=runner)

@@ -34,6 +34,8 @@ from . import experiments, igpost, picks
 
 LEARN_UNTIL = 5                   # the learning runs from midnight until this hour (India); later runs only report
 REPORT_HOUR = 8
+THINK_OUT = 6000                 # the night's thinking call's room (2,000 until VD-001: a thinking model's thinking
+#                                  counts against it)
 SMALL_REACH = 50                  # a page whose usual post reaches fewer people teaches nothing by its numbers yet
 USUAL_DAYS = 14
 LESSONS_A_NIGHT = 3
@@ -238,7 +240,7 @@ def think(settings, conn, pool, slug: str, rep: dict, mine: list[tuple], rated: 
               "\n\nLESSONS SO FAR:\n" + ("\n".join(f"- {x['text']}" for x in had[-LESSONS_KEPT:]) or "(none)"))
     system = THINK_SYSTEM.format(page=page, niche=memes.niche_of(settings, slug, kind), most=LESSONS_A_NIGHT,
                                  small=SMALL_REACH)
-    say = ask or (lambda p: memewriter._ask(settings, pool, "meme_writer", system, p, 0.6, 2000)[0])
+    say = ask or (lambda p: memewriter._ask(settings, pool, "meme_writer", system, p, 0.6, THINK_OUT)[0])
     got = say(prompt)
     if not isinstance(got, dict):
         return {"keeps": {}, "lessons": [], "failed": True}

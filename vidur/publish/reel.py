@@ -258,3 +258,43 @@ def music_video(settings, video: str, song: str, out: str, start=None, end=None,
         Path(out).unlink(missing_ok=True)
         return None
     return {"path": str(out), "seconds": length, "start": start, "end": round(start + length, 2)}
+
+
+# --- a post or a meme as a Reel with a song (1.21.0) ------------------------------------------------------------------
+# His word, 16 Dec 2026: "I want to use songs, Instagram songs on post as well … every second post have the song".
+# Instagram's API puts a song only on a Reel (a picture post with audio_configuration is refused: "Invalid parameter",
+# tried 16 Dec 2026), so a post with a song goes out as its card, whole in the middle of a 9:16 frame over a blurred copy
+# of itself, for STILL_SECONDS, silent: Instagram puts the song on.
+STILL_SECONDS = {"meme": 8.0, "news": 10.0}
+
+
+def still_command(exe: str, image: str, out: str, secs: float) -> list[str]:
+    """The ffmpeg command that makes a silent 9:16 video of one card (any size), whole, over a blurred copy of it."""
+    return [exe, "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-t", f"{secs:.2f}",
+            "-i", str(image), "-f", "lavfi", "-t", f"{secs:.2f}", "-i", "anullsrc=r=44100:cl=stereo",
+            "-filter_complex",
+            f"[0:v]split=2[b][f];[b]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=90:4,"
+            f"eq=brightness=-0.3:saturation=0.8[g];[f]scale={W}:{H}:force_original_aspect_ratio=decrease[c];"
+            f"[g][c]overlay=(W-w)/2:(H-h)/2,fps={FPS},format=yuv420p,setsar=1[v]",
+            "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "21",
+            "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags",
+            "+faststart", "-threads", "2", str(out)]
+
+
+def still(settings, image: str, out: str, secs: float, run=subprocess.run) -> str | None:
+    """Make the card's video. Returns its path, or None when it couldn't be made (then the post goes as a picture)."""
+    exe = ffmpeg(settings)
+    if not exe or not Path(str(image)).is_file():
+        return None
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    from .. import db
+    db.release()
+    try:
+        r = run(still_command(exe, image, out, secs), capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        Path(out).unlink(missing_ok=True)
+        return None
+    if r.returncode != 0 or not Path(out).is_file() or Path(out).stat().st_size < 10_000:
+        Path(out).unlink(missing_ok=True)
+        return None
+    return out

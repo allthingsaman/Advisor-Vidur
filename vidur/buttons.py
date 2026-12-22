@@ -57,6 +57,7 @@ class Card:
     tail: str = ""
     bold: tuple = ()                    # whole lines shown in bold when Vidur sends the card himself (the jobs list)
     album: tuple = ()                   # more pictures after `image`, sent with it as one album (a carousel's slides)
+    alert: bool = False                 # a decision for him: the job sends it through his alerts bot first (important.py)
 
     def plain(self) -> str:
         return self.text + self.tail
@@ -321,6 +322,7 @@ class Reply:
     keys: list | None = None
 
 
+AUTODM_TAPS = ("as", "ad", "ao", "ar", "ae", "ak", "al", "ai")   # autodm.tap's buttons, from either bot
 DATA = re.compile(r"vd:([a-z]{2,4})(?::([A-Za-z0-9_\-]{1,40}))?(?::(\d{1,4}))?")
 IDEA = re.compile(r"[A-Za-z]{1,3}\d{1,5}")
 
@@ -391,9 +393,13 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
             return Reply(f"Draft #{n} skipped.", row=[(f"✖ #{n} skipped", OK)])
         return Reply(f"Posting #{n}…", row=[(f"⏳ #{n} posting…", f"{WAIT}:d{n}")], job=("post", n))
 
-    if what in ("rp", "rm", "ro", "rs", "rn"):          # a Reel waiting for his tap (1.14.0): post it with its song,
+    if what in ("rp", "rm", "ro", "rs", "rn", "rx"):    # a Reel (1.14.0; ✖ Skip 1.21.0): post it now with its song,
         from .publish import reels                       # another song, his own song, no song (9 Dec 2026), the steps
         return reels.tap(settings, conn, what, value, now)
+
+    if what in ("so", "sn"):                            # a post's song in the song test (1.21.0): other song, none
+        from .publish import songs
+        return songs.tap(settings, conn, what, value, now)
 
     if what == "xr":                                    # his rating of an experiment's style (12 Dec 2026)
         from .publish import experiments
@@ -403,7 +409,7 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
         from .publish import night
         return night.tap(conn, value)
 
-    if what in ("as", "ad", "ao", "ar", "ae", "al", "ai"):   # an Instagram auto-DM: texts, stop, on again, details
+    if what in AUTODM_TAPS:                             # an Instagram auto-DM: texts, stop, on again, a day more, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)
 
@@ -468,6 +474,9 @@ def finish(settings, conn, home, job: tuple) -> Reply:
     if what in ("reel", "reelbare", "reelsong"):        # a Reel (1.14.0): posted with its song or with none, or
         from .publish import reels                       # another song found (9 Dec 2026)
         return reels.finish(settings, conn, home, what, value)
+    if what == "postsong":                               # 🔁 Other song on a post of the song test (1.21.0)
+        from .publish import songs
+        return songs.finish(settings, conn, home, value)
     if what == "mail":
         from . import mail
         try:

@@ -475,6 +475,26 @@ MIGRATIONS = [
     ALTER TABLE ig_replies ADD COLUMN asked_at INTEGER;
     ALTER TABLE ig_replies ADD COLUMN drafts TEXT;
     """,
+    # 39 (1.21.0): Reels go out by themselves at their time unless he skips (his word, 16 Dec 2026: "from now on you
+    # can simply post reels without my approval as well … if I not click on post now, you could post it on their
+    # time"). post_at: when it goes out (NULL while it waits for his own song, or once decided); tries: tries at its
+    # time that failed.
+    """
+    ALTER TABLE reels ADD COLUMN post_at INTEGER;
+    ALTER TABLE reels ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX reels_by_time ON reels (state, post_at);
+    """,
+    # 40 (1.22.0, VD-001, 22 Dec 2026): every AI call counted by model and by the step that asked, with what it came
+    # to. The health check of 22 Dec found Gemini's free calls used up every morning and nobody could see by whom:
+    # the usage table counts per key only. day: the service's own day (Gemini's turns at midnight Pacific).
+    """
+    CREATE TABLE ai_calls (
+        day TEXT NOT NULL, service TEXT NOT NULL, model TEXT NOT NULL, key_name TEXT NOT NULL, step TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 0, limited INTEGER NOT NULL DEFAULT 0,
+        busy INTEGER NOT NULL DEFAULT 0, cut INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0,
+        tokens INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, service, model, key_name, step));
+    """,
 ]
 
 

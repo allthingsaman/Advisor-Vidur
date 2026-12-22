@@ -34,11 +34,12 @@ import datetime as dt
 import json
 import re
 import time
+import uuid
 import zlib
 from pathlib import Path
 
-from .. import ai, db, instagram, net, settings as settings_mod
-from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard,
+from .. import ai, db, instagram, keys, net, settings as settings_mod
+from . import (aiimage, card, critic, drafts, experiments, igpost, jokes, library, media, memebank, memecard, songs,
                memewriter, night, picks, picture, radar, reel, reels, shelf)
 
 CALENDAR = "india-calendar.yaml"   # in cards/: the dated festivals, fan days, birthdays, releases and seasons
@@ -133,6 +134,14 @@ class Busy(igpost.SkipSlot):
     """No meme: the AI models were busy (overloaded or too slow). The slot gets one more try half an hour later."""
 
 
+def limit_words(settings, now: int) -> str:
+    """Why no meme, when the free limits stopped it, in words he gets at once (17 Dec 2026, his words: "I didn't get
+    much by reading the message"): what ran out, when it comes back, and that he has nothing to do."""
+    back = igpost._clock(settings, now + keys.seconds_to_reset("gemini", now))
+    return ("the meme writers' free Gemini calls for today are used up on every key, so no AI could write it. They "
+            f"come back at {back}, and the next memes are made as usual. Nothing for you to do")
+
+
 class OutOfLimit(igpost.SkipSlot):
     """No meme: the free AI limits are used up. No more tries for this slot (his word, 15 Dec 2026: "if it's about
     limit reach, then we can skip")."""
@@ -164,7 +173,25 @@ def slots(settings, conn, slug: str, day: dt.date) -> list[int]:
     per = int(settings.get("instagram.memes.per_day") or 2)
     base = igpost.slots(settings, {"times": times_of(settings, slug)}, day)[:per]
     moved = db.get_meta(conn, "memes_moved") or {}
-    return sorted(moved_later(conn, "memes_later", slug, int(moved.get(f"{slug}@{at}", at))) for at in base)
+    # A set: two slots on one minute are one slot, never two memes (14-15 Dec 2026: a hot moment moved the 17:30
+    # meme onto 12:30, and 12:30 got two memes with one picture).
+    return sorted({moved_later(conn, "memes_later", slug, int(moved.get(f"{slug}@{at}", at))) for at in base})
+
+
+def planned(settings, conn, slug: str, day: dt.date) -> list[int]:
+    """Every time the account has planned that day, made or not: its meme slots (as moved), the day's experiment and
+    its news posts' slots. A hot moment keeps GAP from all of them, not only from posts already made (16 Dec 2026)."""
+    out = set(slots(settings, conn, slug, day))
+    try:
+        if experiments.on(settings):
+            for at in igpost.slots(settings, {"times": [experiments.time_of(settings, slug)]}, day)[
+                    :experiments.per_day(settings)]:
+                out.add(moved_later(conn, "experiments_later", slug, at))
+    except Exception:                  # noqa: BLE001 - the experiments' settings never stop the memes
+        pass
+    cfg = igpost.accounts_set(settings).get(slug) or {}
+    out.update(igpost.slots(settings, cfg, day))
+    return sorted(out)
 
 
 def _taken(conn, slug: str, at: int, gap: int = GAP) -> bool:
@@ -196,16 +223,28 @@ def _move_for_hot(settings, conn, slug: str, now: int) -> str | None:
     new_at = (now + lead + 5 * 60 + 299) // 300 * 300
     per = int(settings.get("instagram.memes.per_day") or 2)
     base = igpost.slots(settings, {"times": times_of(settings, slug)}, day)[:per]
-    nxt = [at for at in base if at > new_at and not conn.execute(
-        "SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone()]
+    made = lambda at: conn.execute("SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone()
+    # A meme slot of its own is already near the hot time: that meme takes the moment and nothing moves, so the day
+    # keeps all its memes (14-15 Dec 2026: the 17:30 meme was moved onto 12:30; two memes went out at 12:30 and none
+    # at 17:30). Marked as this day's move (onto itself), so it happens once a day like a move.
+    near = [at for at in base if abs(at - new_at) < GAP and at > now + 10 * 60 and not made(at)]
+    moved = {k: v for k, v in moved.items() if int(k.split("@")[1]) > now - 2 * 86400}
+    hot = db.get_meta(conn, "memes_hot") or {}
+    hot = {k: v for k, v in hot.items() if int(k.split("@")[1]) > now - 86400}
+    if near:
+        at = int(moved.get(f"{slug}@{near[0]}", near[0]))
+        db.set_meta(conn, "memes_moved", {**moved, f"{slug}@{near[0]}": at})
+        db.set_meta(conn, "memes_hot", {**hot, f"{slug}@{at}": m["key"]})
+        conn.commit()
+        return m["key"]
+    nxt = [at for at in base if at > new_at and not made(at)]
     if not nxt or nxt[0] - new_at < HOT_LEAD or _taken(conn, slug, new_at):
         return None
-    moved = {k: v for k, v in moved.items() if int(k.split("@")[1]) > now - 2 * 86400}
+    if any(abs(at - new_at) < GAP for at in planned(settings, conn, slug, day) if at != nxt[0]):
+        return None                    # never near another planned meme, experiment or post, made or not
     moved[f"{slug}@{nxt[0]}"] = new_at
     db.set_meta(conn, "memes_moved", moved)
-    hot = db.get_meta(conn, "memes_hot") or {}
-    db.set_meta(conn, "memes_hot", {**{k: v for k, v in hot.items() if int(k.split("@")[1]) > now - 86400},
-                                    f"{slug}@{new_at}": m["key"]})
+    db.set_meta(conn, "memes_hot", {**hot, f"{slug}@{new_at}": m["key"]})
     conn.commit()
     return m["key"]
 
@@ -225,8 +264,50 @@ def due(settings, conn, now: int) -> list[tuple[str, int]]:
                 continue
             if int(tried.get(f"{slug}@{at}", 0)) >= 3:
                 continue
-            out.append((slug, at))
+            if (slug, at) not in out:              # one slot, one meme
+                out.append((slug, at))
     return out
+
+
+NIGHT_HOUR = 1                      # the night job's learning run (vidur-night, "0 1,8 * * *")
+NIGHT_CALLS = 3                     # a page's night: one thinking call and up to two designer calls
+TEST_CALLS = 2                      # an experiment's own calls before its meme is written: its design when the
+#                                   night's failed, and one more for the second try (experiments.TRIES)
+NEED_MARGIN = 1.5                   # busy spells and a second drawing cost more calls than the plan
+
+
+def writer_need(settings, conn, now: int) -> int:
+    """About how many calls the meme writer's model still needs before Gemini's day turns (VD-001, 22 Dec 2026): the
+    meme slots and experiments not made yet, and each page's night when 1 AM comes first, with half again for busy
+    spells. The judge borrows the writer's model only while more is left than this (ai.kept)."""
+    pages = accounts(settings)
+    if not pages:
+        return 0
+    end = now + keys.seconds_to_reset("gemini", now)
+    lead = int(settings.get("instagram.memes.preview_minutes") or 30) * 60
+    tz = settings.tz
+    days = sorted({dt.datetime.fromtimestamp(t, tz).date() for t in (now, end)})
+    tests_on = experiments.on(settings)
+    n = 0
+
+    def open_slot(slug: str, at: int) -> bool:
+        return now - lead <= at <= end and not conn.execute(
+            "SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone()
+
+    for slug in pages:
+        for day in days:
+            n += memewriter.WRITE_CALLS * sum(open_slot(slug, at) for at in slots(settings, conn, slug, day))
+            if tests_on:
+                for at in igpost.slots(settings, {"times": [experiments.time_of(settings, slug)]}, day)[
+                        :experiments.per_day(settings)]:
+                    if open_slot(slug, moved_later(conn, "experiments_later", slug, at)):
+                        n += TEST_CALLS + memewriter.WRITE_CALLS
+    if tests_on:
+        for day in days:
+            t = int(dt.datetime.combine(day, dt.time(NIGHT_HOUR), tz).timestamp())
+            if now < t <= end:
+                n += NIGHT_CALLS * len(pages)
+    return int(n * NEED_MARGIN + 0.999)
 
 
 # --- the material ---------------------------------------------------------------------------------------------
@@ -615,7 +696,7 @@ def think(settings, conn, home, pool, slug: str, mat: dict, now: int, change: st
         if e.why == "busy":
             raise Busy("no AI could write memes: the AI models were busy") from None
         if e.why == "limit":
-            raise OutOfLimit("no AI could write memes: today's free AI limits are used up") from None
+            raise OutOfLimit(limit_words(settings, now)) from None
         raise igpost.SkipSlot("no AI could write memes") from None
     conn.commit()
     facts, names = _facts(mat), _real_names(conn, mat)
@@ -1172,7 +1253,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     facts = _facts(mat)
     names = _real_names(conn, mat)
     ids = {r[0] for r in conn.execute("SELECT id FROM meme_templates WHERE state != 'bad'")}
-    stem = f"meme-{slug}-{slot_at}-{now % 100000}"
+    stem = f"meme-{slug}-{slot_at}-{now % 100000}-{uuid.uuid4().hex[:6]}"   # never another meme's file (15 Dec)
     why = []
     for o in ranked[:6]:
         for k in ("setup", "punch"):
@@ -1262,6 +1343,13 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
             "answer": {"subject": (still or {}).get("subject") or ""},
             "copies": copies, "prints": prints, "measure": measure, "photo_url": (still or {}).get("url")}
     layout = str(measure.get("look") or "meme-band-top")
+    kept = None
+    if did is not None:                                   # made again: its half of the song test and its song stay
+        old = conn.execute("SELECT made FROM ig_posts WHERE draft_id = ?", (did,)).fetchone()
+        try:
+            kept = json.loads(old["made"] or "{}") if old else None
+        except (TypeError, ValueError):
+            kept = None
     if did is None:
         did = drafts.add(conn, text, made_by="vidur", target="instagram", now=now, image=image,
                          source=f"Meme: {story[:160]}")
@@ -1285,6 +1373,8 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, put=medi
     if what == "greeting":
         greeted = db.get_meta(conn, "memes_greeted") or {}
         db.set_meta(conn, "memes_greeted", {**greeted, slug: dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()})
+    conn.commit()
+    songs.attach(settings, conn, home, pool, did, now, keep=kept)   # the song test (1.21.0)
     drafts.mark_shown(conn, did, now)
     if not wait:                                          # one he asked for in the chat waits for his tap
         conn.execute("UPDATE drafts SET state = 'scheduled', scheduled_at = ? WHERE id = ?", (slot_at, did))
@@ -1349,8 +1439,8 @@ def ready(settings, conn, home, items: list, now: int, put=media.put, send=None)
 
 
 # --- GIF memes as Reels (1.14.0) -----------------------------------------------------------------------------------
-# His words, 8 Dec 2026: "GIF meme … treat as short"; "So yes, you can post reels on Instagram"; but a Reel is never
-# posted without his tap: it goes to his chat with ✅ Approve and 🎵 Add music (reels.py).
+# His words, 8 Dec 2026: "GIF meme … treat as short"; "So yes, you can post reels on Instagram". Its card goes to his
+# chat and, since 1.21.0, it goes out by itself an hour later unless he taps ✖ Skip (reels.py).
 REELS_A_DAY = 1                   # per account (instagram.memes.reels_per_day; 0 turns them off)
 REEL_TIME = "18:00"               # the first account's time (instagram.memes.reel_time); each next one 30 minutes on
 REEL_TRIES = 2                    # tries a day before the day's Reel is given up
@@ -1390,7 +1480,8 @@ def reels_due(settings, conn, now: int) -> list[str]:
     return out
 
 
-def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None, topic: str = "") -> int:
+def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None, topic: str = "",
+              post_at: int | None = None) -> int:
     """The account's GIF meme of the day, as a Reel waiting for his tap. Returns the Reel's id. Raises
     igpost.SkipSlot."""
     offer = offer or reels.offer
@@ -1438,7 +1529,7 @@ def make_reel(settings, conn, home, pool, slug: str, now: int, offer=None, topic
                           "seconds": got["seconds"],
                           "mood": "; ".join(x for x in (o.get("flip"), f"template: {t.get('name') or t['id']}"
                                                         + (f" ({t['meaning']})" if t.get("meaning") else ""))
-                                            if x)}, now=now)
+                                            if x)}, now=now, **({"post_at": post_at} if post_at else {}))
         if rid is None:
             Path(got["path"]).unlink(missing_ok=True)
             raise igpost.SkipSlot("there is no chat to send the Reel to")
@@ -1480,6 +1571,8 @@ def run(settings, conn, home, pool, now: int | None = None, put=media.put, send=
     hot = db.get_meta(conn, "memes_hot") or {}
     for slug, at in todo:
         key = f"{slug}@{at}"
+        if conn.execute("SELECT 1 FROM ig_posts WHERE account = ? AND slot_at = ?", (slug, at)).fetchone():
+            continue                   # made since the list was read: one slot, one meme (14-15 Dec 2026)
         try:
             did = make(settings, conn, home, pool, slug, at, now, put=put, hot_key=hot.get(key))
         except igpost.SkipSlot as e:

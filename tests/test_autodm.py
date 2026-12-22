@@ -744,10 +744,11 @@ class Buttons(AutoDM):
 
     def test_it_stops_after_a_quiet_day_with_turn_on_again(self):
         """His rule, 14 Dec 2026: "when a reel didn't get any message for like 1 day, then we stop the AutoDM
-        automatically. Otherwise the AutoDM should run". No "keep it going?" card before the end any more."""
+        automatically. Otherwise the AutoDM should run". Since 17 Dec a warning comes 3 hours before (its own test)."""
         self.switch_on()
         self.go(NOW + 60)                                  # reads the comments: the newest is half a day old
-        self.assertEqual(autodm.notices(self.s, self.conn, {"jobs": {}}, NOW + 22 * HOUR), [], "no more-time card")
+        early = autodm.warn_at(self.s, NOW + DAY) - 60
+        self.assertEqual(autodm.notices(self.s, self.conn, {"jobs": {}}, early), [], "too early to warn")
         self.comments.append(comment("c20", "520", "lata", "guide", age_days=-1.5))    # a comment 1.5 days later
         self.assertNotEqual(self.oracle(self.go(NOW + 2 * DAY))["note"], "quiet", "people still comment: it runs")
         self.assertTrue(autodm.state(self.conn, "oracle")["on"])
@@ -765,6 +766,7 @@ class Buttons(AutoDM):
         self.assertIn("Vidur · Instagram auto-DM 'oracle' stopped: no new comment for 24 hours. So far: 3 DMs",
                       cards[0].text)
         self.assertEqual(cards[0].keys, [[("▶ Turn on again", "vd:ar:oracle"), ("Details oracle", "vd:ai:oracle")]])
+        self.assertTrue(cards[0].alert, "the stop goes to his alerts bot (17 Dec 2026)")
         for row in cards[0].keys:
             for _label, data in row:
                 self.assertTrue(buttons.DATA.fullmatch(data) and len(data.encode()) <= 64, data)
@@ -777,7 +779,51 @@ class Buttons(AutoDM):
         self.assertEqual(r.row[0], ("✅ 'oracle' is on", buttons.OK), "the old +12 hours button turns it on again "
                          "(his tap of 14 Dec 2026 said it was over)")
         r = self.tap("vd:al:oracle", newest + 2 * DAY + 180)
-        self.assertIn("stops by itself after 24 hours with no new comment", r.toast)
+        self.assertIn("goes off at", r.toast)
+        self.assertIn("unless someone comments before", r.toast)
+
+    def test_a_warning_before_a_quiet_day_stops_it_and_a_day_more(self):
+        """His words, 17 Dec 2026: "when it going to off, give me a message on Vidur alerts as well, so I can, if I
+        want, I can just say no, make it for another day"."""
+        self.switch_on()
+        self.go(NOW + 60)                                  # the newest comment is older than the switch-on
+        end = NOW + DAY
+        self.assertEqual(autodm.end_of(self.s, self.conn, "oracle", autodm.jobs(self.s)["oracle"]), end)
+        cards = autodm.notices(self.s, self.conn, {"jobs": {}}, end - 3 * HOUR)
+        self.assertEqual(len(cards), 1)
+        self.assertTrue(cards[0].alert)
+        self.assertIn(f"Vidur · Instagram auto-DM 'oracle' goes off at {autodm.when(end, self.s.tz)} if nobody "
+                      "comments before then", cards[0].text)
+        self.assertEqual(cards[0].keys, [[("⏩ Keep on 1 more day", "vd:ak:oracle"), ("Let it go off", "vd:al:oracle")],
+                                         [("Details oracle", "vd:ai:oracle")]])
+        for row in cards[0].keys:
+            for _label, data in row:
+                self.assertTrue(buttons.DATA.fullmatch(data) and len(data.encode()) <= 64, data)
+        self.assertEqual(autodm.notices(self.s, self.conn, {"jobs": {}}, end - HOUR), [], "warned once per end")
+        r = self.tap("vd:al:oracle", end - HOUR)           # Let it go off: nothing changes
+        self.assertIn(f"goes off at {autodm.when(end, self.s.tz)} unless someone comments before", r.toast)
+        r = self.tap("vd:ak:oracle", end - HOUR)           # ⏩ Keep on 1 more day: the quiet day counts from the tap
+        self.assertEqual(r.row[0], ("✅ 'oracle' on for another day", buttons.OK))
+        self.assertIn(f"stays on until at least {autodm.when(end - HOUR + DAY, self.s.tz)}", r.toast)
+        self.assertEqual(autodm.end_of(self.s, self.conn, "oracle", autodm.jobs(self.s)["oracle"]), end - HOUR + DAY)
+        self.assertNotEqual(self.oracle(self.go(end + 600))["note"], "quiet", "the old end passes: it stays on")
+        self.assertTrue(autodm.state(self.conn, "oracle")["on"])
+        later = autodm.notices(self.s, self.conn, {"jobs": {}}, end - HOUR + DAY - 2 * HOUR)
+        self.assertEqual(len(later), 1, "a new end gets its own warning")
+        self.go(end - HOUR + DAY + 60)
+        self.assertEqual(self.oracle(self.go(end - HOUR + DAY + 400))["note"], "quiet", "then a quiet day stops it")
+        self.assertFalse(autodm.state(self.conn, "oracle")["on"])
+        self.assertTrue(self.tap("vd:ak:oracle", end + 2 * DAY).row, "on an ended one it switches it on again")
+        self.assertTrue(autodm.state(self.conn, "oracle")["on"])
+        self.assertNotIn("kept", autodm.state(self.conn, "oracle"), "a new window starts fresh")
+
+    def test_a_warning_due_at_night_comes_the_evening_before(self):
+        tz = self.s.tz
+        at = lambda d, h, m=0: int(dt.datetime(2026, 12, d, h, m, tzinfo=tz).timestamp())   # noqa: E731
+        self.assertEqual(autodm.warn_at(self.s, at(18, 14, 25)), at(18, 11, 25), "daytime: 3 hours before")
+        self.assertEqual(autodm.warn_at(self.s, at(18, 7, 58)), at(17, 22), "5 AM would be asleep: 10 PM before")
+        self.assertEqual(autodm.warn_at(self.s, at(19, 2, 30)), at(18, 22), "11:30 PM: 10 PM that evening")
+        self.assertEqual(autodm.warn_at(self.s, at(18, 11, 0)), at(18, 8), "8 AM is awake")
 
     def test_a_read_that_fails_never_stops_it_blind(self):
         self.switch_on()
@@ -794,8 +840,9 @@ class Buttons(AutoDM):
 
     def test_on_again_from_the_chat_after_it_ended(self):
         self.switch_on()
-        self.assertEqual(autodm.extend_chat(self.s, self.conn, "Oracle auto DM", 24, NOW + HOUR),
-                         "'oracle' is on: it stops by itself after 24 hours with no new comment.", "on stays on")
+        self.assertIn(f"'oracle' stays on until at least {autodm.when(NOW + HOUR + DAY, self.s.tz)}",
+                      autodm.extend_chat(self.s, self.conn, "Oracle auto DM", 24, NOW + HOUR),
+                      "on: a day more, as ⏩ Keep on 1 more day (17 Dec 2026)")
         self.assertIn("Which one?", autodm.extend_chat(self.s, self.conn, "", 24, NOW))
         self.assertIn("No auto-DM called 'netflix'", autodm.extend_chat(self.s, self.conn, "netflix", 24, NOW))
         autodm.stop(self.s, self.conn, "oracle", NOW + HOUR)

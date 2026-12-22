@@ -443,9 +443,18 @@ to send me a message on Telegram" (5 Dec 2026).*
   comment from anyone else, counted from the newest comment or from switch-on, whichever is later (meta
   `autodm_seen`: the newest comment and the last good read). It stops only after a read has seen the quiet hours, so a
   reel that can't be read is never stopped blind. An `until` he wrote in `vidur.yaml` is still a hard end; `days` is
-  no longer used. When it stops he gets one line with **[▶ Turn on again] [Details]**; the "keep it going?" card before
-  the end is gone. (On 10 Dec 2026 the Oracle one ended after its days; his +12 hours tap answered "send the reel's
-  link again", and 14 comments waited 4 days.)
+  no longer used. When it stops he gets one line with **[▶ Turn on again] [Details]**. (On 10 Dec 2026 the Oracle one
+  ended after its days; his +12 hours tap answered "send the reel's link again", and 14 comments waited 4 days.)
+- **The warning before it goes off (17 Dec 2026, his words: "when it going to off, give me a message on Vidur alerts as
+  well, so I can, if I want, I can just say no, make it for another day"):** 3 hours (`WARN_HOURS`) before a quiet day
+  would stop it, his alerts bot gets "'oracle' goes off at 2:25 PM if nobody comments before then" with **[⏩ Keep on
+  1 more day] [Let it go off] [Details]**, once per end time (meta `autodm_extend_asked`). A warning that would fall
+  between 11 PM and 8 AM comes at 10 PM the evening before instead (`warn_at`), so he sees it awake. ⏩ (`vd:ak`) makes the
+  quiet hours count again from the tap (`kept` in meta `autodm_switch`, `quiet_from`), so it stays on at least a day
+  more; "keep oracle one more day" in the chat does the same. Let it go off (`vd:al`) changes nothing. The line when
+  it stops goes to the alerts bot too (`Card.alert`; Vidur's bot only when the alerts bot can't send), and the alerts
+  bot does these buttons itself (`important._vidur_tap`, only `buttons.AUTODM_TAPS`). (On 15 Dec 2026 the Oracle one
+  stopped after a quiet day and two comments waited until 17 Dec.)
 - **Stop and list:** `/autodm` lists them all, each with a Stop button. `/autodm off <link>`, `/autodm oracle off`,
   "Oracle auto DM off" in the chat (`vidur_autodm_stop`, by name or link). On again: ▶ Turn on again (`vd:ar`), the
   old more-time buttons (`vd:ae`), `/autodm oracle on`, or "turn the oracle auto DM on again" in the chat
@@ -1664,7 +1673,13 @@ truth check on every word).
   word on #6 and #9); the last look's pass is 6 (was 5); did-it-land judges only what is on the meme, the writer's
   note being only what was meant (it once turned down a meme for a name the note had and the meme didn't need).
 - **Gemini's free limits** (20 calls a day per key and model): a key told it hit its DAILY limit rests until Gemini's
-  day turns (13:30 IST), read from the error's quota id (`ai.daily_limit`); the truth check reads only the judge's
+  day turns (13:30 IST), read from the error's quota id (`ai.daily_limit`). Since 17 Dec 2026 (1.21.2) it rests for
+  THAT MODEL ONLY (`ai.limit_hit`, `KeyPool.block_model`, meta `ai_model_rests`; `pick` and `soonest` take the
+  model), and a minute's limit too; the key keeps serving the other Gemini models. Until then one model's day rested
+  the whole key: on 16-17 Dec Hydrogen's day rested all 6 keys, the backup writer Gemini 3.8 Flash found no key, and 7
+  memes and experiments did not go out. Groq and NVIDIA still rest the whole key. The "no meme" line says it plainly
+  (`memes.limit_words`: what ran out, when it comes back, nothing for him to do), and the health card says "hit a
+  model's limit" for Gemini; the truth check reads only the judge's
   shortlist, a second shortlist only when the first leaves fewer than 3 (`TRUTH_ROUNDS`, `SHORT_ENOUGH`). Found on
   12 Dec: the 11 Dec laptop trial used Gemini keys 1 to 5, and keys 2 to 5 are the server's too, so the server's keys
   2, 3 and 4 were spent next morning after a few calls. Laptop trials now blank every Gemini key but key 1.
@@ -1879,6 +1894,8 @@ News and trends older than 30 days are dropped (a setting).
 - **Hermes' main brain** (NVIDIA, with backups) handles chat and decisions.
 - **Vidur's code makes its own small calls:** Groq `gpt-oss-120b` writes (your 7 keys take turns), Gemini checks, Qwen on Groq is the last backup.
 - **Every call stays small** (under about 6,000 tokens). The models are settings.
+- **Every call is counted** (1.22.0) by model, key and step, with how it ended (ok, limit, busy, cut off):
+  `python -m vidur calls [days]`, table `ai_calls`.
 - **The AI-sounding check** is plain code: it looks for the give-aways listed in [persona.md](persona.md) and asks for a rewrite.
   Hermes' bundled "humanizer" skill is tried alongside it.
 
@@ -2019,8 +2036,10 @@ inside that … you could use your Gemini model for watching that video". Code: 
 2. **The auto-DMs first** (`autodm_busy`, `autodm_posts`, `Calls`). The replies make no call at all while Instagram's
    limit has paused the auto-DMs, while an auto-DM's run says it has more to do ("more next run", the hour's writes
    used, Meta's hourly budget, its AI calls) or has comments waiting, or once the hour's calls to Meta reach
-   `CALLS_CAP` (120: the last 60 of the safe 180 are kept for the auto-DMs). A post or reel with an auto-DM on is left
-   to it, and a comment the auto-DM handled (`autodm_sent`) is never answered again. A refusal for Meta's limit
+   `CALLS_CAP` (120: the last 60 of the safe 180 are kept for the auto-DMs). A post or reel with an auto-DM is never
+   touched, whether that auto-DM is on or off (since 17 Dec 2026, his words: "we cannot just reply at that, we have to
+   DM on that as well"; a reply with no DM annoys people waiting for the guide). When it is off he turns it on again,
+   and it answers what it missed. A comment the auto-DM handled (`autodm_sent`) is never answered again. A refusal for Meta's limit
    during the replies pauses the auto-DMs too (`autodm.pause`: the limit is the app's), and they go first after it.
    `/igreplies` shows "Waiting for the auto-DMs now: …" when the last hour had such a wait.
 3. **Reading** (every `read_minutes`, 15). One call lists each account's posts of the last `post_days` (7) days with
@@ -2158,3 +2177,167 @@ limit, "measure first point is good". Code: `vidur/important.py`, `vidur/publish
     queue: at 11:30 it got "Totally, she's the perfect mix of brain and beauty 😄" (built on his own line), and the
     Kate Bishop comment got its reply from its ClipKaro clip (the first live clip match). Meta's meter: the answers
     carry only `X-Business-Use-Case-Usage` (the account's own Instagram limit, 1% at 11:30), no `X-App-Usage`.
+
+### 3.29 Version 1.21.0 (16 Dec 2026): no meme twice, Reels go out by themselves
+
+His words, 16 Dec 2026: "some exactly same meme being repost … one post you write template Shark Tank India, and one
+post you write template Pushpa"; "from now on you can simply post reels without my approval as well. Like you are
+doing with post, you give me that reel post, and if I not click on post now, you could post it on their time. You
+just have to replace the approve button with the post now"; "if no song fits a reel, then it's go with its own sound".
+
+1. **The double memes (14 Dec #116/#117, 15 Dec #130/#131 and #132/#133).** Not a restart: the server had been up since
+   2 Dec. `memes._move_for_hot` puts a hot moment at now + 35 minutes, rounded to 5; around 11:52 that is 12:30, already
+   a meme slot of the five a day (1.16.1). It checked only posts already made, so it moved the 17:30 meme onto 12:30.
+   `slots()` then listed 12:30 twice, one run made two memes with one `now`, and the file name
+   (`meme-<page>-<slot>-<now % 100000>`) was the same: the second meme drew over the first's picture, so both posts
+   showed the second picture with two captions. The evening meme was lost each day. Fixes:
+   - a hot time near (under GAP) a meme slot of its own: that slot takes the moment, nothing moves (marked as the
+     day's move); a move never lands within GAP of any planned meme, experiment or news post (`memes.planned`);
+   - `slots()` is a set; `due()` lists a slot once; `run()` checks again before each meme;
+   - each meme's file name ends in 6 random letters;
+   - `igpost.posted_twin`: a post whose picture address another post already put out, or a meme for a slot whose meme
+     already went out, is refused (he hears it).
+   The wrong posts (#116, #130, #132) can't be deleted by Vidur: deleting needs `instagram_manage_contents`, which his
+   sign-in doesn't have. He deletes them in the app.
+2. **Reels lost to two uploads (#9, #12, #16, #17).** Two ✅ taps seconds apart pushed to the picture repo at once; the
+   second push failed ("cannot lock ref"). `media.put` now holds a file lock (`media-repo.lock`, waits up to 5
+   minutes) around the copy, commit and push, and tries a failed push once more after 5 seconds.
+3. **Reels by themselves** (`reels.py`, DB layout 39: `reels.post_at`, `reels.tries`): a Reel's time is an hour after
+   its card (or the time he named in the chat), moved to keep GAP (50 minutes) from every post, meme, experiment and
+   Reel of the page, between 08:00 and 23:30 (GAP 30 minutes for a Reel: 50 left Gaming Things no free time on the
+   evening of 16 Dec, with posts at 18:00, 19:30, 20:30, 22:00 and 23:30). The card says the time; ▶ Post now (same code as ✅ Approve, old cards
+   still work), 🔁 Other song, 🎵 My song (holds the clock: post_at NULL; when his song is in, `resend` gives it a time
+   30 minutes on), 🔇 No song, ✖ Skip (`rx`). The 5-minute job `vidur-publish` runs `reels.post_due`: claims the Reel
+   (state posting, so his tap and the job never both post it), posts it with its song, with its own sound when
+   Instagram refuses the song (he hears that), tries 3 times 10 minutes apart, then tells him and waits for his tap.
+   Its card's buttons then say "✅ Reel #N posted". Only a Reel held for his song is let go after 48 hours.
+4. **The song test** (`songs.py`, his words: "every second post have the song … half will go in the same old way and
+   half will go with the song, and then we will review that after a week how it's doing. If it's boosting our reach,
+   then we adapt the thing which is working well"; "song should go on memes too"; "if someone died and we are posting
+   about rest in peace post, then you could use Chitthi Na Koi Sandesh type of song"):
+   - **What the API allows (checked live, 16 Dec)**: a picture post with `audio_configuration` is refused ("Invalid
+     parameter"; the same container without it is taken), so a post with a song goes out as a short Reel of its own
+     card (`reel.still`: the card whole over a heavily blurred, darkened copy, 9:16, 10 seconds for news and 8 for a
+     meme, silent; Instagram puts the song on, at full volume). Only Instagram's list for apps: 25 trending tracks (on
+     16 Dec 8 real Indian songs, two of them Chhath songs, which `music.DEVOTIONAL` now catches) and the Sound
+     Collection by search. A search by a film song's name ("Veja Veja", "Chitthi Na Koi Sandesh", "Kesariya")
+     finds only stock music, so a film's own song is possible only while it trends (the Doomsday anthem did on 14
+     Dec); else a song whose kind fits, from the trending list or 12 moods of stock music (`MOODS`, 6 tracks each,
+     read once a day per page).
+   - **Turns**: per page, news posts (single pictures; a carousel keeps its own Reel) and memes (not the day's
+     experiment) each take turns, song then picture (`turn`). When no song fits one whose turn it is, it goes as a
+     picture and the next takes the song's turn. A change from the chat keeps the post's half and song.
+   - **The choice** (`choose`, `ai.meme_judge`, one call): the post's own film song first, else the kind of sound
+     for its feeling (the reel-sounds card for memes); never devotional, never a song used on the page in 3 days;
+     answer 0 or a fit under 6 of 10 is no song. A story title about harm (stampede, killed, blast, flood …, read in
+     the title only) gets no song and no AI call; one person's death may get a calm song.
+   - **The card**: "🎵 Song test: this one goes out as a short Reel of the same card with …" (where the song is from,
+     why, a link to hear it), with 🔁 Other song (`so`) and 🔇 No song (`sn`); or "this one goes out as a picture".
+   - **Posting** (`igpost.publish` → `songs.publish`): the video, then `publish_reel` with the song; when the video
+     can't be made or Instagram refuses the song, the picture as before (kept as `song_posted: false` with why).
+   - **The review**: `songs.report_lines` in the Sunday review, per page: the middle reach and sends and saves per
+     1,000 reached of the posts with a song against those without, news and memes apart. His one-week look: about 23
+     Dec 2026.
+   - **The laptop trial (16 Dec)**: 26 real posts and memes of 14-16 Dec and 3 written ones (a star's death, a
+     stampede, "GTA 6 delayed again"), the real song list, Gemini 3.5 Flash. Run 1: sensible kinds of sound (epic
+     trailer music for box-office news, electronic for phone launches, soft piano for the death, none for the
+     stampede, suspense under the parents-and-kissing-scene meme); one mistake (the Meta outage meme taken for a
+     tragedy from its "crash" line: the check now reads only the story's title); one stock track picked 8 times (live,
+     a page never repeats a song within 3 days); two calls lost to Gemini timeouts (the post then goes as a picture).
+     Run 2 (oldest first, no song twice on a page, as live): more variety; a fresh reviewer: 10 good, 14
+     acceptable, 5 bad, "nearly ready, not ready as is": stock tracks judged by their search word not their title
+     ("A Final Snowfall" under hype news), phonk on a malware warning and on a Hera Pheri meme, a frantic track
+     under a warm reunion, ironic sad piano that can read as a real sad post. The prompt now has rules for warnings,
+     warm moments, tech launches, a meme's own world (a comedy template wants comedy), no phonk or edit sounds on news,
+     a sad song on a meme only when the joke treats a small loss as a tragedy, a stock track judged by its title first,
+     and a trending song only for a reason tied to the post. Run 3: the malware warning got "Tension", the Hera Pheri
+     meme light comedy, Ramayana's record a celebration track, the South-dubs meme a trending Telugu song.
+     The second fresh review (run 3): "ready for a one-week half-and-half test: yes, with caution", 1 bad of 29 (an
+     overused meme track, "In the Hall of the Mountain King", now never offered: `songs.WORN`), the safety rules hold
+     (no song on the tragedy, no devotional song); still mostly stock music (Instagram's list for apps has few
+     Indian songs), and an ironic sad piano on a meme stays a gamble his numbers will judge.
+5. **Deployed 16 Dec 2026** with the song test on (`instagram.songs.on`, default true).
+
+### 3.30 Version 1.22.0 (22 Dec 2026): Gemini's free calls go to the meme writer first, and experiments work
+
+Task VD-001 (Vishwakarma-HQ, `Vidur/tasks/…/001-gemini-calls-for-the-writer`). His words, 22 Dec 2026: "every day the
+health check where all out of 6 keys of Gemini hitting their model limit. So see if hitting the limit is making some
+problem or not"; then "yes, write the plan and test it on the laptop".
+
+**What the health check found (22 Dec, server data):** about 340 Gemini calls a day on 6 keys, every key at 2-3 model
+limits by morning; Hydrogen and 3.5 Flash resting on all 6 keys until 13:29. Since 20 Dec not one meme was written by
+Hydrogen (all by the backup 3.8 Flash); about one meme in three went out unjudged; the song test's "song" half often
+had no song. The experiments table was empty: none made since 12 Dec, each "no answer", and the night's designs failed
+too. The cause of the shortage: `meme_judge` (3.5 Flash) had `spare: meme_writer`, so once Flash ran out, the
+shortlist, the pair judging, the last look and the song pickers spent Hydrogen's calls, and the writer had none left.
+The cause of "no answer": a thinking model's thinking counts against `maxOutputTokens`, so with 2,500 tokens the
+designer often ended `MAX_TOKENS` with no text, and the error list was not passed in.
+
+1. **The call counter** (DB layout 40, table `ai_calls`: day, service, model, key_name, step, calls, ok, limited, busy,
+   cut, failed, tokens). `KeyPool.note` adds to it in the service's own day (like `usage`). `ai.ask`, `ai.see`,
+   `ai.embed` and the two direct video watches (`igreplies`, `videomemory`) note every try. The step is found by
+   itself (`ai.step`): the first calling function outside `ai.py` whose name is not one of the small ask helpers
+   (`ai.PASS_ON`), as `module.function`, so no caller changed. `ai.outcome`: HTTP 200 with text is ok, 200 ending
+   `MAX_TOKENS`/`length` is cut, 429 is limit, 5xx or a slow time-out is busy, the rest failed. `ai.Reply.finish`
+   carries the finish reason. `python -m vidur calls [days]` (`calls.py`) prints per day each model's calls with
+   their ends and the number of keys, then the eight steps that used it most; `calls` is a safe read command in the
+   chat (`vidur_command`).
+2. **Calls left per model** (`KeyPool.left`): over the keys not full and not resting for that model,
+   `limits.gemini.calls_per_model_day` (default 20) minus today's ok, busy and cut calls (busy and cut counted, to be
+   safe: forum reports say a 503 may count). A key Google stops early still rests at its first limit reply, so the
+   estimate corrects itself.
+3. **What the writer still needs** (`memes.writer_need`): from 30 minutes before now (a meme is made before its slot)
+   to Gemini's next day, each open meme slot takes `WRITE_CALLS` (2), each open experiment `TEST_CALLS` + 2, each
+   page's 1 AM night `NIGHT_CALLS` (3) when it comes first; then half again (`NEED_MARGIN`).
+4. **The judge borrows only what the writer can spare** (`ai.chain`, `ai.kept`, `ai.KEEPERS`): `spare` may be a list,
+   and `meme_judge.spare` is now `[meme_writer, meme_spare]`. A spare role in `KEEPERS` (the meme writer) is asked
+   only while `left > writer_need`; else it is passed over with "kept for the meme writer (N calls left today, it
+   needs about M)" and NVIDIA's big model answers. The asked role itself is never held back, so the writer always
+   writes. `limits.gemini.keep_for_writer: false` turns the check off; `spare: meme_writer` gives the old chain.
+   `settings.spare_ok` checks a list; `_ask_checker` skips a role whose models the judge's chain already asked (NVIDIA
+   is asked once).
+5. **Cut-off answers**: a JSON ask whose answer ends cut off goes to the next model at once ("cut off, it needed more
+   room than N tokens"), since the same ask would be cut again; a plain answer with text is still used.
+   `memewriter._ask` adds "answered with something that is not JSON (cut off: it ran out of room)".
+6. **Room to think**: `experiments.DESIGN_OUT` 8,000 (was 2,500) and `night.THINK_OUT` 6,000 (was 2,000). The designer
+   passes its error list in, so its "no style" line says the real reason ("no answer: …").
+7. **Tests**: `tests/test_calls.py` (19: the counter, outcomes, cut-off handling, the reserve with lent / kept / never
+   for the writer / switched off / the old chain, NVIDIA asked once, list spares in the settings and the chat,
+   `writer_need`), and one in `tests/test_experiments.py` (a cut-off designer says so). The suite: 1071 pass.
+8. **Dry run on the server's data (22 Dec, 11:15 IST copy; made-up key values, no internet):** the judge's chain is
+   Flash → Hydrogen → NVIDIA Ultra. At 11:15 Hydrogen rests on all 6 keys: 0 left, the writer needs about 6 → the
+   judge goes to NVIDIA. At 13:35 (the new day): 120 left, the writer needs about 51 → the judge may borrow Hydrogen.
+   With 84 Hydrogen calls counted by 18:00: 36 left, the writer needs 51 → kept for the writer.
+9. **The laptop trial with real models (22 Dec, 15:20-16:15 IST)**: the lab refreshed from the server; Gemini key 1
+   alone, then the server's last key (6) when key 1's Hydrogen and 3.8 Flash days were used up; NVIDIA and Groq as on
+   the server; nothing posted. Google's models were very busy that afternoon: of 77 Gemini calls 18 were answered (55
+   busy, 2 cut off, 2 refused for the day's limit).
+   - **The designer's room was the cause of "no answer"**: with 2,500 tokens Hydrogen thought 2,504 and was cut off
+     with no text; with 8,000 it thought 3,100 to 4,800 and answered in about 240 (3.8 Flash: 1,716 + 198).
+   - **Busy replies count against the free day**: key 1's 21st Hydrogen call was refused for quota after 17 busy
+     replies, 2 answers and 1 cut off; its 21st 3.8 Flash call after 16 busy and 4 answers. A try right after a busy
+     reply was answered 3 times in 21. So `ai.GEMINI_BUSY_TRIES` (2): a busy Gemini model is left for the spare after
+     two tries (was three); the meme job's half-hour retry stays. NVIDIA and Groq keep three tries.
+   - **Two more reasons no experiment was made**, both fixed: the designer didn't know the page's code checks, so its
+     style ("tally": made-up counts) had all 12 memes turned down (`DESIGN_SYSTEM` now names them: 16 and 9 words, no
+     number above 12 not in the news, named stills); and the writer copied reaction templates the shelf doesn't have
+     from the designer's example (12 of 12 "no picture chosen"): the example now describes its picture in words, and
+     `EXPERIMENT_EXTRA` says the picture comes only from the page's templates and stills.
+   - **The first experiment made end to end** (Gaming Things, "Blunt Tweet Callout": "Windows waiting silently for your
+     final 1v4 clutch round to trigger an unavoidable restart" on a Homelander still; last look 7/10). My verdict
+     5-6/10; the fresh reviewer 4/10, not postable (a plain caption, not the callout voice; a heroic poster where a
+     side-eye still was needed). One normal ALL THINGS meme ("Ramayana on Day 46", "Hum yahin the, hum yahin
+     rahenge" on a Mirzapur poster; above his meme in both orders, last look 7/10): mine 5/10, the reviewer's 6/10
+     (who is speaking is unclear). It cost 23 AI calls, 9 answered; Hydrogen once thought 16,000 tokens and was cut
+     off, and 3.8 Flash wrote at once (before 1.22.0 Hydrogen would have been asked twice more).
+   - **NVIDIA's big model as the judge's last line**: it reasons before it answers and was cut off with 4,000 (the
+     shortlist) and 6,000 (a pair-judging call). With 16,000 it used 3,600 to 4,750 and always answered, in 34-42
+     seconds a call. So a model's own room, `ai.<role>.room` (settings, the chat), and `meme_spare.room: 12000`.
+     The same 8-meme shortlist judged by both: 72% of the votes the same; Flash turned 1 pair of 36 with the order,
+     NVIDIA 7. Against a blind ranking by the fresh reviewer, NVIDIA's ranking agreed 0.71 (Spearman), Flash's 0.14;
+     against mine 0.55 and 0.45 (Flash's first pick was the reviewer's seventh). One shortlist only, but NVIDIA is no
+     worse a last line than borrowing the writer's model.
+   - NVIDIA's small model that sees pictures (`advisor`, faces) was busy on every call that afternoon (6 of 6).
+10. **Later, from the counter's numbers** (two days after the deploy): how often Hydrogen is cut off writing (then its
+   thinking level, tested first); fewer pair-judging calls per meme (36 pairs a call instead of 30) only if pair
+   judging is a big share and the picks stay the same; then the exact number of Gemini keys needed.

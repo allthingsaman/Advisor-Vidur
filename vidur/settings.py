@@ -68,8 +68,14 @@ DEFAULTS = {
         # Nemotron (meme_spare) wrote no meme in our format and stays only as the truth check's last, non-Google line.
         "meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_backup"},
         "meme_backup": {"service": "gemini", "model": "gemini-3.8-flash"},
-        "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": "meme_writer"},
-        "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b"},
+        # The judge's spares (VD-001, 22 Dec 2026): the writer's model only from what the writer can spare that day
+        # (ai.kept), then NVIDIA's big model. Until then the judge took Hydrogen whenever 3.5 Flash ran out, and from
+        # 20 Dec the writer found no Hydrogen calls left. A list is asked in its order; "meme_writer" alone is the old
+        # way.
+        "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": ["meme_writer", "meme_spare"]},
+        "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b", "room": 12000},
+        # room (VD-001 trial, 22 Dec 2026): it reasons before it answers, 3,400 to over 6,000 tokens for the
+        # pair judging; with 4,000 and 6,000 it was cut off with no answer.
         "max_tokens_per_call": 6000,
     },
     # The weekly plan (Saturday 7 PM): his hours are a guide, never a cap on a good idea.
@@ -108,7 +114,12 @@ DEFAULTS = {
     "instagram_replies": {"on": False, "accounts": [], "delay_minutes": [10, 60], "max_per_hour": 15,
                           "max_per_day": 150, "per_thread": 2, "post_days": 7, "backlog_days": 7, "hide_abuse": True,
                           "read_minutes": 15},
-    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 90}},
+    # gemini.calls_per_model_day (VD-001): Gemini's free calls a day for each model on each key (measured 11 Dec
+    # 2026), for the estimate of what a model has left today (keys.KeyPool.left); it never stops a call by itself.
+    # gemini.keep_for_writer: another role borrows the meme writer's model only from what the writer can spare today
+    # (ai.kept); false is the way back to before VD-001 (borrowed whenever the borrower's own model ran out).
+    "limits": {"groq": {"calls_per_day": 1000}, "youtube": {"units_per_day": 10000, "searches_per_day": 90},
+               "gemini": {"calls_per_model_day": 20, "keep_for_writer": True}},
     # Where /post sends a post that is meant for a Telegram channel: its @username (a public channel) and its name.
     # "signature" is the last line of every post Vidur writes himself ({owner} is owner.call_me; empty: no line).
     # "channel_from" (1.4.0): his own channels (slugs) whose new videos and Shorts go to the channel by themselves.
@@ -156,9 +167,13 @@ DEFAULTS = {
         "media": {"repo": "", "url": "", "key": "~/.ssh/vidur_media", "keep_days": 7, "author": ""},
         # Music on every Reel (vidur/publish/music.py, his word, 9 Dec 2026: "by default add a music to the reel which
         # is popular in India and trending and fit the vibe of that reel"): on, each Reel's card comes with a song
-        # trending on Instagram in India that fits it (Instagram attaches it when he taps ✅ Approve); off, Reels come
+        # trending on Instagram in India that fits it (Instagram attaches it when the Reel goes out); off, Reels come
         # as before, with only their own sound.
-        "reels": {"music": {"on": True}}},
+        "reels": {"music": {"on": True}},
+        # The song test (vidur/publish/songs.py, his word, 16 Dec 2026: "every second post have the song … then we
+        # will review that after a week"): every second news post and meme of each page goes out as a short Reel of
+        # its card with a song; off, every post goes as a picture.
+        "songs": {"on": True}},
     # LinkedIn, his own profile: the API version, the name on the picture card, the Python that draws the card where
     # Hermes' own has no Pillow, the card's colours, (laptop only) the folder whose git projects feed the work log, and
     # daily_time: when the day's draft card comes (HH:MM, never earlier than 19:00 is his rule; empty: no daily card)
@@ -221,6 +236,12 @@ DEFAULTS = {
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
 AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_backup", "meme_judge", "meme_spare")
+
+
+def spare_ok(role: str, spare) -> bool:
+    """A role's spare: another role's name, or a non-empty list of other roles' names (VD-001)."""
+    names = spare if isinstance(spare, list) else [spare]
+    return bool(names) and all(isinstance(n, str) and n in AI_ROLES and n != role for n in names)
 NEWS_LANGUAGES = ("en", "hi")
 CALENDARS = ("anime",)
 LEANS = ("shorts", "long")
@@ -419,8 +440,11 @@ def check(data) -> list[str]:
         r = ai.get(role)
         if not isinstance(r, dict) or r.get("service") not in AI_SERVICES or not str(r.get("model", "")).strip():
             p.append(f"ai.{role} needs a service ({' or '.join(AI_SERVICES)}) and a model name.")
-        elif r.get("spare") is not None and r.get("spare") not in AI_ROLES:
-            p.append(f"ai.{role}.spare must name another AI role ({', '.join(AI_ROLES)}).")
+        elif r.get("spare") is not None and not spare_ok(role, r.get("spare")):
+            p.append(f"ai.{role}.spare must name another AI role, or a list of them ({', '.join(AI_ROLES)}).")
+        elif r.get("room") is not None and (not isinstance(r.get("room"), int) or isinstance(r.get("room"), bool)
+                                            or not 0 <= r["room"] <= 32000):
+            p.append(f"ai.{role}.room must be a whole number of tokens, 0 to 32000.")
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")

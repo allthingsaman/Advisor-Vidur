@@ -115,7 +115,7 @@ class Carousels(Social):
         self.assertEqual(posts[4], ("POST", "77/media_publish", {"creation_id": "C1"}))
         self.assertEqual(drafts.get(self.conn, 1)["state"], "posted")
         self.assertEqual(len(self.videos), 1, "the Reel went to his chat")
-        self.assertIn("✅ Approve: I post it now. 🎵 Add music".encode(), self.videos[0])
+        self.assertIn("▶ Post now: I post it now. 🎵 Add music".encode(), self.videos[0])
         self.assertIn(b'"callback_data": "vd:rp:1"', self.videos[0], "with its two buttons")
         self.assertIn(b'"callback_data": "vd:rm:1"', self.videos[0])
         self.assertIn(b'name="chat_id"\r\n\r\n111', self.videos[0])

@@ -308,7 +308,8 @@ class Memes(Social):
         with mock.patch("vidur.publish.memes.memewriter.write", side_effect=spent):
             out = self.run_memes(RUN)
         self.assertEqual(len(out), 1)
-        self.assertIn("today's free AI limits are used up", out[0])
+        self.assertIn("free Gemini calls for today are used up on every key, so no AI could write it. They come "
+                      "back at 1:30 PM, and the next memes are made as usual. Nothing for you to do.", out[0])
         self.assertEqual(memes.due(self.s, self.conn, RUN + 600), [], "no more tries")
         self.assertEqual(memes.due(self.s, self.conn, SLOT + 2), [], "and no half-hour retry")
 
@@ -439,6 +440,7 @@ class Memes(Social):
         self.assertEqual(radar.open_moments(self.conn, RUN + 6000, "riyacooks"), [], "used once per account")
 
     def test_a_hot_moment_brings_the_next_meme_forward(self):
+        self.s.data["instagram"]["posts"]["accounts"]["riyacooks"]["times"] = ["20:00"]   # no news post near 10:05
         morning = int(dt.datetime(2027, 1, 14, 9, 30, tzinfo=IST).timestamp())
         self.conn.execute("INSERT INTO moments (key, title, kind, pages, state, heat, sources, seen, first_seen, "
                           "last_seen) VALUES ('trailer', 'A trailer drops', 'moment', 'riyacooks', 'rising', 9, '[]', 1, "
@@ -454,6 +456,7 @@ class Memes(Social):
 
     def test_a_hot_moment_never_lands_on_a_post_moved_by_hand(self):
         """7 Dec: post #27 had its 10 AM slot but was moved to 5:30 PM; a meme was moved onto that same minute."""
+        self.s.data["instagram"]["posts"]["accounts"]["riyacooks"]["times"] = ["20:00"]
         morning = int(dt.datetime(2027, 1, 14, 9, 30, tzinfo=IST).timestamp())
         self.conn.execute("INSERT INTO moments (key, title, kind, pages, state, heat, sources, seen, first_seen, "
                           "last_seen) VALUES ('trailer', 'A trailer drops', 'moment', 'riyacooks', 'rising', 9, '[]', 1, "
@@ -469,6 +472,75 @@ class Memes(Social):
         self.conn.execute("UPDATE drafts SET state = 'skipped' WHERE id = 900")
         memes.due(self.s, self.conn, morning)
         self.assertTrue(db.get_meta(self.conn, "memes_moved"), "a skipped post doesn't hold the time")
+
+    def five_a_day(self):
+        """His five memes a day (1.16.1), as on 14-16 Dec 2026, with the news posts away from them."""
+        self.s.data["instagram"]["memes"]["per_day"] = 5
+        self.s.data["instagram"]["memes"]["times"] = ["08:30", "12:30", "17:30", "21:30", "23:00"]
+        self.s.data["instagram"]["posts"]["accounts"]["riyacooks"]["times"] = ["10:00", "15:00", "19:00"]
+        at = lambda h, m: int(dt.datetime(2027, 1, 14, h, m, tzinfo=IST).timestamp())
+        self.conn.execute("INSERT INTO moments (key, title, kind, pages, state, heat, sources, seen, first_seen, "
+                          "last_seen) VALUES ('ipl', 'A record IPL deal', 'moment', 'riyacooks', 'rising', 9, '[]', 1, "
+                          "?, ?)", (at(11, 0), at(11, 50)))
+        return at
+
+    def test_a_hot_moment_never_puts_two_memes_on_one_slot(self):
+        """14 and 15 Dec 2026: at about 11:55 the hot time came out as 12:30, already a meme slot; the 17:30 meme was
+        moved onto it, and two memes (one picture, two captions) went out at 12:30, none at 17:30."""
+        at = self.five_a_day()
+        self.assertEqual(memes.due(self.s, self.conn, at(11, 52)), [])
+        got = memes.slots(self.s, self.conn, "riyacooks", DAY)
+        self.assertEqual(len(got), 5, "all five memes stay")
+        self.assertEqual(got.count(at(12, 30)), 1)
+        self.assertIn(at(17, 30), got, "the evening meme keeps its time")
+        self.assertEqual(db.get_meta(self.conn, "memes_hot").get(f"riyacooks@{at(12, 30)}"), "ipl",
+                         "the 12:30 meme takes the hot moment instead")
+        self.assertEqual(memes.due(self.s, self.conn, at(12, 0)), [("riyacooks", at(12, 30))], "one slot, once")
+        memes.due(self.s, self.conn, at(12, 5))
+        self.assertEqual(len(memes.slots(self.s, self.conn, "riyacooks", DAY)), 5, "and once a day")
+
+    def test_a_hot_moment_never_moves_a_meme_next_to_a_planned_post(self):
+        at = self.five_a_day()
+        self.conn.execute("UPDATE moments SET first_seen = ?, last_seen = ?", (at(14, 0), at(14, 10)))
+        memes.due(self.s, self.conn, at(14, 15))           # 14:50 would be ten minutes before the 15:00 news post
+        self.assertFalse(db.get_meta(self.conn, "memes_moved"), "the 15:00 post isn't made yet, but it is planned")
+
+    def test_a_run_never_makes_two_memes_for_one_slot(self):
+        at = self.five_a_day()
+        made = []
+        with mock.patch.object(memes, "due", return_value=[("riyacooks", at(12, 30))] * 2), \
+                mock.patch.object(memes, "make", side_effect=lambda *a, **k: (made.append(a[5]), self._one(a[5]))[1]):
+            memes.run(self.s, self.conn, self.home, make_pool(self.conn), now=at(12, 0), put=self.put,
+                      send=lambda *a: "")
+        self.assertEqual(made, [at(12, 30)])
+
+    def _one(self, slot):
+        self.conn.execute("INSERT INTO drafts (target, text, made_by, state, created_at, account) VALUES "
+                          "('instagram', 'm', 'vidur', 'scheduled', 1, 'riyacooks')")
+        did = self.conn.execute("SELECT MAX(id) FROM drafts").fetchone()[0]
+        self.conn.execute("INSERT INTO ig_posts (draft_id, account, slot_at, kind) VALUES (?, 'riyacooks', ?, 'meme')",
+                          (did, slot))
+        return did
+
+    def test_a_meme_whose_twin_went_out_is_never_posted(self):
+        """The last guard: the same picture, or a second meme for a slot whose meme went out, is refused."""
+        a, b = self._one(SLOT), self._one(SLOT)
+        self.conn.execute("UPDATE ig_posts SET image_url = 'https://m.example/x.jpg'")
+        self.conn.execute("UPDATE ig_posts SET posted_at = 5 WHERE draft_id = ?", (a,))
+        p = self.conn.execute("SELECT * FROM ig_posts WHERE draft_id = ?", (b,)).fetchone()
+        self.assertIn("same post twice", igpost.posted_twin(self.conn, b, p))
+        self.conn.execute("UPDATE ig_posts SET image_url = 'https://m.example/y.jpg' WHERE draft_id = ?", (b,))
+        p = self.conn.execute("SELECT * FROM ig_posts WHERE draft_id = ?", (b,)).fetchone()
+        self.assertIn("a time gets one meme", igpost.posted_twin(self.conn, b, p))
+        self.assertEqual(igpost.posted_twin(self.conn, a, self.conn.execute(
+            "SELECT * FROM ig_posts WHERE draft_id = ?", (a,)).fetchone()), "")
+        with self.assertRaises(drafts.DraftError):
+            igpost.publish(self.s, self.conn, self.home, drafts.get(self.conn, b))
+
+    def test_two_memes_never_share_a_picture_file(self):
+        self.run_memes()
+        stems = [Path(r[0]).name for r in self.conn.execute("SELECT image FROM drafts WHERE image IS NOT NULL")]
+        self.assertTrue(stems and all(re.search(r"-[0-9a-f]{6}\.jpg$", x) for x in stems), stems)
 
     def test_the_radar_never_holds_the_database_while_the_internet_answers(self):
         """8 Dec 9:01 AM: "YouTube replies: this run failed (database is locked)" while the radar fetched YouTube's

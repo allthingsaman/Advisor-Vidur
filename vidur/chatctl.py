@@ -5,7 +5,8 @@ for that day?").
 
 - Make now (`make_now`): a news post on a topic he names, a meme on it, or a GIF meme Reel, for one of his Instagram
   accounts, on top of the day's plan. It comes to his chat as the real card and waits for his tap (or goes out at the
-  time he named, unless he taps Skip). A Reel always waits for ✅ Approve or 🎵 Add music.
+  time he named, unless he taps Skip). A Reel goes out an hour later, or at the time he named, unless he
+  taps ✖ Skip (1.21.0; until then it waited for ✅ Approve).
 - His settings (`change`, `undo`, `shown`): what he changes in the chat is kept in settings-chat.json next to
   vidur.yaml, so his own file and its notes stay as they are; settings.load reads it over vidur.yaml. Each change
   keeps its old value, so "undo" brings it back. Only the settings in ALLOWED can change. Since 1.16.0 (his words,
@@ -224,8 +225,8 @@ AI_EXAMPLE = '{"service": "gemini", "model": "gemini-3.5-flash"}'
 
 def _ai_role(dotted: str, raw, old: dict) -> dict:
     """His new AI for one role (ai.writer, ai.meme_judge …), checked before it is kept (1.16.0): a service Vidur has
-    keys for and a model name; "spare" (another role that answers when this one can't) and "reasoning" (groq only)
-    when he gives them. What he doesn't give is kept from the role as it is now, except the old model's reasoning.
+    keys for and a model name; "spare" (another role that answers when this one can't), "reasoning" (groq only) and
+    "room" (the least room to answer, for a model that reasons first) when he gives them. What he doesn't give is kept from the role as it is now, except the old model's reasoning.
     Never a key or a limit. Raises ChatError."""
     role = dotted.split(".", 1)[1]
     value = raw
@@ -236,9 +237,9 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
             value = None
     if not isinstance(value, dict):
         raise ChatError(f"'{dotted}' takes the service and the model together, like {AI_EXAMPLE}.")
-    extra = sorted(set(value) - {"service", "model", "spare", "reasoning"})
+    extra = sorted(set(value) - {"service", "model", "spare", "reasoning", "room"})
     if extra:
-        raise ChatError(f"'{dotted}' takes only service, model, spare and reasoning, not {', '.join(extra)}. Keys "
+        raise ChatError(f"'{dotted}' takes only service, model, spare, reasoning and room, not {', '.join(extra)}. Keys "
                         "and service limits can't be set from the chat.")
     service = str(value.get("service") or "").strip().lower()
     if service not in settings_mod.AI_SERVICES:
@@ -250,9 +251,9 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
     new = {**(old or {}), "service": service, "model": model}
     if "spare" in value:
         spare = value["spare"]
-        if spare is not None and (spare not in settings_mod.AI_ROLES or spare == role):
-            raise ChatError(f"The spare must be another AI role ({', '.join(r for r in settings_mod.AI_ROLES if r != role)}), "
-                            "or null for none.")
+        if spare is not None and not settings_mod.spare_ok(role, spare):
+            raise ChatError(f"The spare must be another AI role, or a list of them "
+                            f"({', '.join(r for r in settings_mod.AI_ROLES if r != role)}), or null for none.")
         new["spare"] = spare
     reasoning = value.get("reasoning")
     if reasoning is not None:
@@ -261,6 +262,13 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
         new["reasoning"] = str(reasoning).lower()
     elif (old or {}).get("reasoning") and (service, model) != (old.get("service"), old.get("model")):
         new["reasoning"] = None                  # the old model's reasoning effort doesn't carry to another model
+    if "room" in value:                          # the least room to answer, for a model that reasons first (VD-001)
+        got = value["room"]
+        if got is not None and (not isinstance(got, int) or isinstance(got, bool) or not 0 <= got <= 32000):
+            raise ChatError("room is a whole number of tokens, 0 to 32000, or null for none.")
+        new["room"] = got
+    elif (old or {}).get("room") and (service, model) != (old.get("service"), old.get("model")):
+        new["room"] = None                       # like reasoning: the old model's room doesn't carry to another model
     return new
 
 
@@ -458,7 +466,7 @@ def _clock(text: str) -> str:
 # --- Vidur's own commands ----------------------------------------------------------------------------------------
 
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
-audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack""".split())
+audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack calls""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
     ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),
@@ -557,10 +565,12 @@ def make_now(settings, conn, home, pool, kind: str, account: str, topic: str = "
         elif kind in ("meme", "memes"):
             did = memes.make(settings, conn, home, pool, slug, slot, now, topic=topic, wait=wait)
         elif kind in ("reel", "gif", "gif meme", "gif reel"):
-            rid = memes.make_reel(settings, conn, home, pool, slug, now, topic=topic)
-            return (f"The GIF meme Reel #{rid} for {igpost.account_name(settings, conn, slug)} is in your chat: ✅ "
-                    "Approve posts it with its own sound, 🎵 Add music lets you post it by hand with a song." +
-                    (BELOW if _below(conn, "reels", "id", rid) else ""))
+            from .publish import reels
+            rid = memes.make_reel(settings, conn, home, pool, slug, now, topic=topic, post_at=None if wait else slot)
+            at = (reels.get(conn, rid) or {}).get("post_at")
+            return (f"The GIF meme Reel #{rid} for {igpost.account_name(settings, conn, slug)} is in your chat and "
+                    f"goes out{' at ' + igpost._clock(settings, at) if at else ''} unless you tap ✖ Skip (▶ Post now "
+                    "puts it out at once)." + (BELOW if _below(conn, "reels", "id", rid) else ""))
         else:
             raise ChatError(f"'{kind}' is not something Vidur makes: post, meme or reel.")
     except igpost.SkipSlot as e:

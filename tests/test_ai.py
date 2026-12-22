@@ -104,6 +104,51 @@ class Asking(Base):
             {"violations": [{"quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]}]}}).encode())
         self.assertFalse(ai.daily_limit(minute, ai._problem(minute)), "a minute's limit is a short rest")
 
+    def test_a_gemini_models_day_rests_that_model_only(self):
+        # 16-17 Dec 2026: Hydrogen used its ~20 calls a day on each key, and each key then rested for every Gemini
+        # model, so the backup writer (Gemini 3.8 Flash) found no key and 7 memes and experiments did not go out.
+        from vidur.settings import Settings
+        s = Settings({"ai": {"meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "meme_backup"},
+                             "meme_backup": {"service": "gemini", "model": "gemini-3.8-flash"},
+                             "checker": {"service": "gemini", "model": "gemini-3.5-flash"}}})
+        day = {"error": {"code": 429, "message": "You exceeded your current quota.", "details": [
+            {"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}
+        asked = []
+
+        def gemini(call):
+            model = call["url"].split("/models/")[1].split(":")[0]
+            asked.append(model)
+            if model == "gemini-4-hydrogen":
+                return net.Response(429, json.dumps(day).encode(), {"retry-after": "30"})
+            return net.Response(200, data("gemini_ok.json"))
+        self.net.on(GEMINI, gemini)
+        r = ai.ask("Ek meme likho.", settings=s, pool=self.pool, role="meme_writer")
+        self.assertEqual((r.model, r.key_name), ("gemini-3.8-flash", "API_KEY_9"), "the backup answers on the same key")
+        self.assertEqual(asked, ["gemini-4-hydrogen", "gemini-3.8-flash"])
+        asked.clear()
+        self.assertEqual(ai.ask("Ek aur.", settings=s, pool=self.pool, role="meme_writer").model, "gemini-3.8-flash")
+        self.assertEqual(asked, ["gemini-3.8-flash"], "Hydrogen is not asked again today on that key")
+        self.assertEqual(ai.ask("Check.", settings=s, pool=self.pool, role="checker").model, "gemini-3.5-flash")
+        row = self.conn.execute("SELECT blocked_until, errors, last_error FROM usage WHERE key_name = 'API_KEY_9'"
+                                ).fetchone()
+        self.assertEqual((row["blocked_until"], row["errors"]), (0, 1), "the key itself never rests")
+        self.assertIn("gemini-4-hydrogen", row["last_error"])
+        self.assertEqual(self.pool.models_resting("gemini"), {"gemini-4-hydrogen": 1})
+        self.assertGreater(self.pool.soonest("gemini", "gemini-4-hydrogen"), ai.SHORT_REST, "a day's rest: no wait")
+        self.assertEqual(self.pool.soonest("gemini", "gemini-3.8-flash"), 0.0)
+        with self.assertRaises(ai.NoKey) as e:
+            self.pool.pick("gemini", "gemini-4-hydrogen")
+        self.assertIn("for gemini-4-hydrogen", str(e.exception))
+        later = pool(self.conn, clock=lambda: self.pool.clock() + 86400)     # the next day: Hydrogen is back
+        self.assertEqual(later.pick("gemini", "gemini-4-hydrogen").name, "API_KEY_9")
+
+    def test_other_services_still_rest_the_whole_key(self):
+        replies = iter([net.Response(429, b'{"error": {"message": "Quota exceeded for metric: requests per day"}}'),
+                        net.Response(200, json.dumps(groq_says("ok")).encode())])
+        self.net.on(GROQ, lambda call: next(replies))
+        self.ask()
+        self.assertEqual(self.pool.models_resting("groq"), {})
+
     def test_a_meme_role_falls_to_its_own_spare(self):
         from vidur.settings import Settings
         s = Settings({"ai": {"meme_writer": {"service": "gemini", "model": "gemini-4-hydrogen", "spare": "checker"},
@@ -169,7 +214,7 @@ class Asking(Base):
         self.net.on(GROQ, body=groq_says('{"ok": false}'))
         answer, r = ai.ask_json("Check this.", settings=self.s, pool=self.pool, role="checker")
         self.assertEqual((answer, r.service, r.model), ({"ok": False}, "groq", "qwen/qwen3.8-27b"))
-        self.assertEqual(len(self.net.urls(GEMINI)), ai.TRIES_PER_MODEL)
+        self.assertEqual(len(self.net.urls(GEMINI)), ai.GEMINI_BUSY_TRIES, "a busy reply costs Gemini's free day")
         sent = json.loads(self.net.calls[-1]["body"])
         self.assertEqual(sent["response_format"], {"type": "json_object"})
         self.assertNotIn("reasoning_effort", sent, "only a model set up with reasoning gets that setting")

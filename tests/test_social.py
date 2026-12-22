@@ -324,7 +324,8 @@ class Posting(Social):
         self.made()
         drafts.skip(self.conn, 1)
         self.assertEqual(drafts.publish_due(self.s, self.conn, self.home, now=SLOT + 60), [])
-        self.assertEqual(self.graph, [], "a skipped post never reaches Instagram")
+        self.assertEqual([g for g in self.graph if g[1] != "ig_audio"], [],
+                         "a skipped post never reaches Instagram (reading the music list for its song is no post)")
         self.conn.execute("UPDATE drafts SET state = 'scheduled' WHERE id = 1")
         r = buttons.tap(self.s, self.conn, self.home, "vd:dp:1", PLAN + 600)
         self.assertEqual(r.job, ("post", 1), "one tap on Post now")
@@ -550,6 +551,60 @@ class Repo(Social):
         self.assertIn("--amend", again, "then always the same one commit")
         self.assertIn("--reset-author", again, "with the name of now, not the first commit's")
         self.assertEqual(again[:4], ["-c", "user.name=riya", "-c", "user.email=123+riya@users.noreply.github.com"])
+
+    def test_two_uploads_at_once_take_turns(self):
+        """16 Dec 2026: two ✅ taps on Reels seconds apart pushed at once; the second failed with "cannot lock ref",
+        and Reels #9, #12, #16 and #17 never went out. Now one upload waits for the other, and a failed push is tried
+        once more."""
+        import threading
+        import time as _time
+        calls, base = self.git()
+        inside, most, lock = [0], [0], threading.Lock()
+
+        def run(cmd, **kw):
+            if "push" in cmd:
+                with lock:
+                    inside[0] += 1
+                    most[0] = max(most[0], inside[0])
+                _time.sleep(0.2)
+                with lock:
+                    inside[0] -= 1
+            return base(cmd, **kw)
+
+        pics = []
+        for name in ("a.jpg", "b.jpg"):
+            pic = self.home / "out" / name
+            pic.parent.mkdir(parents=True, exist_ok=True)
+            pic.write_bytes(JPEG)
+            pics.append(pic)
+        (self.home / media.WORK).mkdir(parents=True, exist_ok=True)
+        base(["git", "-C", str(self.home / media.WORK), "init"])
+        errors = []
+
+        def one(pic):
+            try:
+                media.put(self.s, self.home, str(pic), NOW, run=run,
+                          fetch=lambda url, timeout: net.Response(200, JPEG), wait=lambda s: None)
+            except Exception as e:      # noqa: BLE001
+                errors.append(e)
+        jobs = [threading.Thread(target=one, args=(p,)) for p in pics]
+        for j in jobs:
+            j.start()
+        for j in jobs:
+            j.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(most[0], 1, "never two pushes at once")
+
+        fails = [1]
+
+        def flaky(cmd, **kw):
+            if "push" in cmd and fails[0]:
+                fails[0] -= 1
+                return subprocess.CompletedProcess(cmd, 1, "", "! [remote rejected] main -> main (cannot lock ref)")
+            return base(cmd, **kw)
+        url = media.put(self.s, self.home, str(pics[0]), NOW, run=flaky,
+                        fetch=lambda url, timeout: net.Response(200, JPEG), wait=lambda s: None)
+        self.assertTrue(url.endswith("/a.jpg"), "a push that fails once is tried again")
 
     def test_a_reel_video_passes_the_address_check(self):
         calls, run = self.git()

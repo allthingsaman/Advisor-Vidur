@@ -3,6 +3,63 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.22.0 (22 Dec 2026): Gemini's free calls go to the meme writer first, and experiments work
+
+- **The meme writer keeps its calls.** Every day Gemini's free calls ran out by morning, and from 20 Dec the backup
+  model wrote every meme. The cause: when the meme judge's own model ran out, it borrowed the writer's model and used
+  up its calls. Now the judge borrows the writer's model only while more calls are left today than the writer still
+  needs before Gemini's day turns (1:30 PM). After that it goes to NVIDIA's big model instead.
+- **Experiments get made again.** Not one experiment was made from 12 to 22 Dec: the designer model ran out of room
+  while it was still thinking, and the message said only "no answer". It now has more room (8,000 tokens, was 2,500;
+  the night's learning 6,000, was 2,000). When it still fails, the message says why (cut off, no calls left, busy).
+  A half-written answer goes to the next model at once.
+- **Every AI call is counted**, by model, key and step (ok, limit, busy, cut off): `python -m vidur calls`, also from
+  the chat. After two days it shows how many Gemini keys are really needed.
+- **Fewer free calls lost to "busy".** Google counts a "busy" reply against the free day (the laptop trial: a key's
+  21st call was refused after 17 busy replies). A busy Gemini model is now asked twice, not three times, before its
+  backup; the meme still gets its half-hour retry.
+- **Experiments that can pass the checks.** The designer now knows the page's rules (short lines, no made-up numbers,
+  pictures of named people, films or games), and the writer takes an experiment's picture only from the page's own
+  templates and stills. The first experiment was made end to end on the laptop.
+- **NVIDIA's big model gets room to think** (12,000 tokens): as the judge's and the truth check's last line it was
+  cut off with no answer. A model's room is a setting, also from the chat.
+- **The way back** is one setting, from the chat: `limits.gemini.keep_for_writer: false`.
+
+## 1.21.2 (17 Dec 2026): Gemini's limits counted per model
+
+- **One Gemini model running out no longer stops the others.** Google gives about 20 free calls a day for each model
+  on each key. Until now, when one model (the meme writer, Gemini 4 Hydrogen) used up its calls, Vidur stopped using
+  that key for every Gemini model, so the backup meme writer had no key left and 7 memes and experiments did not go out
+  on 16 and 17 Dec. Now the key rests for that model only, and the backup writer and the fact checker keep working.
+- **A clearer "no meme" message.** When the free calls really are used up, it says what ran out, when it comes back
+  (1:30 PM), and that there is nothing for you to do. The morning health card also says a key "hit a model's limit".
+
+## 1.21.1 (17 Dec 2026): auto-DM reels kept apart, a warning before one goes off
+
+- **Auto-DM reels are kept apart.** The replies to comments on your whole Instagram account never touch a reel that
+  has an auto-DM, even after the auto-DM has gone off. A public reply there with no DM would annoy people waiting for
+  the guide. When comments come in on such a reel, turn its auto-DM on again, and it answers what it missed.
+- **A warning before an auto-DM goes off.** 3 hours before a quiet day would stop an auto-DM, your alerts bot says
+  when it goes off, with ⏩ Keep on 1 more day and Let it go off. The line when it stops, with ▶ Turn on again, comes
+  to the alerts bot too. "Keep oracle one more day" in the chat does the same as ⏩.
+
+## 1.21.0 (16 Dec 2026): no meme twice, Reels go out by themselves
+
+- **Reels go out by themselves.** A Reel's card comes with its time (an hour later, never within 30 minutes of another
+  post of that page, between 8 AM and 11:30 PM) and ▶ Post now, 🔁 Other song, 🎵 My song, 🔇 No song and ✖ Skip.
+  With no tap it goes out at its time with its song; when Instagram refuses the song, with its own sound. 🎵 My song
+  holds it until your song is in.
+- **The song test.** For a week, every second news post and every second meme on each page goes out as a short Reel
+  of its card with a song from Instagram's music (Instagram puts a song only on a Reel): the film's own song when it
+  is trending, else one whose sound fits the post; a calm one for a farewell, none for a tragedy. Its card says which
+  song, with 🔁 Other song and 🔇 No song. The Sunday review compares the two halves.
+- **Fix: the same meme twice.** A trending moment could move the evening meme onto the midday slot, and that slot then
+  got two memes sharing one picture (14 and 15 Dec). A moved meme now keeps 50 minutes from every planned meme, post
+  and experiment; a slot gets one meme; each meme has its own picture file; and a picture already posted is never
+  posted again.
+- **Fix: Reels lost to two uploads at once.** Two taps a few seconds apart made two uploads collide ("cannot lock
+  ref"). Uploads now take turns, and a failed upload is tried once more.
+
 ## 1.20.0 (16 Dec 2026): a second bot for what matters, replies that wait for your OK
 
 - **An alerts bot**, separate from Vidur's chat: a job that failed, a decision to make, or a reply that needs your OK
