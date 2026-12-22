@@ -359,6 +359,7 @@ Rules:
 - Something stated that rules it out is a NO, however good the repo is. But it is ruled out only when every useful way to use it is: if one way stays open (a ready-made model instead of training one, a smaller size, running it on his own machine), judge that way and put the limit under unknown.
 - A ready-made kit, a list of services or a training tool counts too when it gives a project a concrete thing it lacks.
 - What the project is for decides, not the topic: a repo about video doesn't help a video project unless it touches a line of its card.
+- A project that is planned or on hold counts like the others: he collects what it needs for the day he goes on with it.
 - Stars and big claims prove nothing.
 - {STRANGERS}
 
