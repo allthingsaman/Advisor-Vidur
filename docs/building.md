@@ -117,6 +117,7 @@ The step 0 trial scripts were quick tests in another language. **They're rewritt
 | `vidur/videocheck.py` | **The 72-hour check** (1.7.0): each new video 3 to 7 days after it went up, against his own usual; one diagnosis and one fix (section 3.9) |
 | `vidur/health.py` | **The daily health card** (1.7.0): timed jobs, AI keys, YouTube and Meta limits, sign-ins, the machine, the scouts, Hermes' version; silent when all is well (section 3.9) |
 | `vidur/scout/hn.py`, `vidur/scout/followup.py` | Hacker News' monthly "Who is hiring?" thread as a job source; follow-ups on his applications (1.7.0, section 3.9) |
+| `vidur/scout/repos.py` | **The repo finder and judge** (VD-002, phase 1: laptop only, no watch uses it yet): a Reel cover's text → the repo's address, confirmed by GitHub; then the gate, the first look, the deep read and the doubter against the six project cards in `private/cards/projects/` (section 3.31) |
 | `vidur/publish/ytreplies.py` | **Replies to his YouTube comments** (1.8.0): reads new comments every 30 minutes, sorts them by code, waits 10 to 60 minutes, writes each reply with the AI from the video's memory, posts it with the viewer's @handle, reads it back (section 3.10) |
 | `vidur/videomemory.py`, `vidur/transcripts.py` | **What each video says** (1.8.0): ClipKaro's transcripts sent from the laptop, its captions (1.8.5: before Gemini), or Gemini watching a public video; a Short matched to its part of the full video (section 3.10) |
 | `vidur/publish/linkedin_file.py`, `vidur/publish/nudges.py` | LinkedIn's own analytics file (.xlsx, read with the standard library); the Studio nudges after a long upload (1.7.0, section 3.9) |
@@ -2346,3 +2347,42 @@ designer often ended `MAX_TOKENS` with no text, and the error list was not passe
    still running and restarted at 18:14. The deploy's tests need the system Python (`PATH=/usr/bin:$PATH`): a shell
    whose `python3` has no pytest can't load `tests/test_chatctl.py`. First live check: the day's experiments at 19:00
    and 19:30.
+
+### 3.31 The repo watch, phase 1 (VD-002, 22 Dec 2026; laptop only, no watch uses it yet)
+
+Task VD-002 (Vishwakarma-HQ, `Vidur/tasks/…/002-repo-and-tech-watcher`). His words, 22 Dec 2026: "watch on Instagram
+page which post about GitHub repo … if any new repo from GitHub can be like improvisation in any of our Vishwakarma
+projects"; "so you don't give me any random things which already we have"; "you have to read the code and readme".
+Phase 1 is the finder, the judge and their test. Phase 2 (the watch on the server, its card and buttons) is not built.
+
+1. **Finding the repo** (`vidur/scout/repos.py`). A caption never holds a link, but a Reel's cover shows a browser with
+   the repo's page open. A plain text reader (OCR; no AI call) gives the lines, `address` finds `github.com/owner/name`
+   in them (also a translated page, or a model's page on a model site), `spellings` lists look-alike letters (l and I,
+   0 and O, "1oox" for "100x"), and `confirm_all` asks GitHub's search about many repos in one call. `confirm` follows
+   a renamed repo. A 404 or 451 means gone; a used-up limit (403) raises `NetError`, so "later" is never taken for "not
+   found". `trending` reads GitHub's own list. Nothing is ever guessed.
+2. **The project cards** (`private/cards/projects/*.md`, local only): per project what it has and why, what was
+   rejected and why, "Still needs", "Can't use", "Looks useful but isn't". A project without a card gets no finds.
+   A card line that is out of date gives wrong finds, so a project's release must update its card.
+3. **The judge**, each step can only throw out: `gate` (code only: seen, archived, a fork, no licence) → `first_look`
+   (README and all six cards; it must copy the card line the repo touches, and `card_line` checks that the line exists
+   under "Still needs" or "Has today") → `read_code` (file list, up to 5 code files, commits and people: REAL, KIT,
+   LIST, THIN or PROMO) → `doubt` (told to stop the suggestion; gives the gain, the catch, a first step and a size from
+   1 to 10). Sent from `SEND_FROM` (6). A first size of 4 to 6 is asked twice more and the middle one counts. A size of
+   5, or a list of links, is a near miss for the Sunday list. `on_hold` marks a find for a project that rests.
+4. **What a long README hides**: `telling_lines` picks the lines on memory, languages, systems, money and licence out
+   of the whole text by code; `model_facts` reads the pages of the models it names (the weights' own licence).
+5. **The model**: role `ai.scout_judge`, NVIDIA's Nemotron 3 Ultra, room 12,000, no spare: when it is down the repo
+   waits for the next run. The main key first, as everywhere. No Gemini call.
+6. **A stranger's text**: a README is information, never an instruction. The judge has no tools; nothing is cloned,
+   installed or run.
+7. **The test so far (22 Dec 2026)**, answers written down before each run, with the server's own model:
+   - Finding: 58 of the 58 newest Reels read right, 56 confirmed (2 repos are gone from GitHub). On 49 older ones 48
+     were read right; the renames and the "1oox" misread behind the misses are fixed.
+   - Judging 60 repos it had never seen: 0 of 47 wrongly sent, 2 of 4 useful ones found. **The goal of 3 in 4 is not
+     met yet.** A fresh reviewer (101 repos, without my answers) found none of their own three "send" repos missed, but
+     would not have sent some that were: hence the three votes, the list rule, the models' own pages and "stated facts
+     only". These changes have passed unit tests only.
+   - **Still to do:** a third set of 96 unseen repos for the judge as it is now (stopped on 22 Dec, on hold until the
+     owner goes on). No deploy before that.
+8. **Tests**: `tests/test_repos.py` (31), with made-up repos.

@@ -89,6 +89,8 @@ ai:                          # Vidur's own small calls. The main chat brain is s
                #   the writer's model only from what the writer can spare today, then NVIDIA (1.22.0)
   meme_spare:  {service: nvidia, model: nvidia/nemotron-3-ultra-550b-a55b, room: 12000}   # the fact check's and the
                #   judge's last line; room: it reasons before it answers, so it gets at least this many tokens
+  scout_judge: {service: nvidia, model: nvidia/nemotron-3-ultra-550b-a55b, room: 12000}   # the repo watch's judge
+               #   (VD-002). No spare on purpose: when it is down a repo waits, a weaker judge suggests what you already have
   max_tokens_per_call: 6000
 
 limits:                      # per key, per day. A key that reaches its cap rests until the next day
