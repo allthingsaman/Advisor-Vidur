@@ -85,13 +85,16 @@ ai:                          # Vidur's own small calls. The main chat brain is s
   backup:  {service: groq, model: qwen/qwen3.8-27b}
   meme_writer: {service: gemini, model: gemini-4-hydrogen, spare: meme_backup}  # memes: Gemini writes ...
   meme_backup: {service: gemini, model: gemini-3.8-flash}                       # ... another Gemini when it can't
-  meme_judge:  {service: gemini, model: gemini-3.5-flash, spare: meme_writer}   # ... and judges
+  meme_judge:  {service: gemini, model: gemini-3.5-flash, spare: [meme_writer, meme_spare]}   # ... judges; borrows
+               #   the writer's model only from what the writer can spare today, then NVIDIA (1.22.0)
   meme_spare:  {service: nvidia, model: nvidia/nemotron-3-ultra-550b-a55b}      # the fact check's last line
   max_tokens_per_call: 6000
 
 limits:                      # per key, per day. A key that reaches its cap rests until the next day
   groq: {calls_per_day: 1000}
   youtube: {units_per_day: 10000, searches_per_day: 60}   # searches have their own, smaller daily allowance
+  gemini: {calls_per_model_day: 20, keep_for_writer: true}   # Google's free day per key and model; false
+               #   lets the judge borrow the meme writer's model with no reserve (before 1.22.0)
 
 keys:
   file: ""                   # a file with NAME=value lines, if your keys are not in Hermes' own .env

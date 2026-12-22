@@ -1894,6 +1894,8 @@ News and trends older than 30 days are dropped (a setting).
 - **Hermes' main brain** (NVIDIA, with backups) handles chat and decisions.
 - **Vidur's code makes its own small calls:** Groq `gpt-oss-120b` writes (your 7 keys take turns), Gemini checks, Qwen on Groq is the last backup.
 - **Every call stays small** (under about 6,000 tokens). The models are settings.
+- **Every call is counted** (1.22.0) by model, key and step, with how it ended (ok, limit, busy, cut off):
+  `python -m vidur calls [days]`, table `ai_calls`.
 - **The AI-sounding check** is plain code: it looks for the give-aways listed in [persona.md](persona.md) and asks for a rewrite.
   Hermes' bundled "humanizer" skill is tried alongside it.
 
@@ -2256,3 +2258,58 @@ just have to replace the approve button with the post now"; "if no song fits a r
      Indian songs), and an ironic sad piano on a meme stays a gamble his numbers will judge.
 5. **Deployed 16 Dec 2026** with the song test on (`instagram.songs.on`, default true).
 
+### 3.30 Version 1.22.0 (22 Dec 2026): Gemini's free calls go to the meme writer first, and experiments work
+
+Task VD-001 (Vishwakarma-HQ, `Vidur/tasks/…/001-gemini-calls-for-the-writer`). His words, 22 Dec 2026: "every day the
+health check where all out of 6 keys of Gemini hitting their model limit. So see if hitting the limit is making some
+problem or not"; then "yes, write the plan and test it on the laptop".
+
+**What the health check found (22 Dec, server data):** about 340 Gemini calls a day on 6 keys, every key at 2-3 model
+limits by morning; Hydrogen and 3.5 Flash resting on all 6 keys until 13:29. Since 20 Dec not one meme was written by
+Hydrogen (all by the backup 3.8 Flash); about one meme in three went out unjudged; the song test's "song" half often
+had no song. The experiments table was empty: none made since 12 Dec, each "no answer", and the night's designs failed
+too. The cause of the shortage: `meme_judge` (3.5 Flash) had `spare: meme_writer`, so once Flash ran out, the
+shortlist, the pair judging, the last look and the song pickers spent Hydrogen's calls, and the writer had none left.
+The cause of "no answer": a thinking model's thinking counts against `maxOutputTokens`, so with 2,500 tokens the
+designer often ended `MAX_TOKENS` with no text, and the error list was not passed in.
+
+1. **The call counter** (DB layout 40, table `ai_calls`: day, service, model, key_name, step, calls, ok, limited, busy,
+   cut, failed, tokens). `KeyPool.note` adds to it in the service's own day (like `usage`). `ai.ask`, `ai.see`,
+   `ai.embed` and the two direct video watches (`igreplies`, `videomemory`) note every try. The step is found by
+   itself (`ai.step`): the first calling function outside `ai.py` whose name is not one of the small ask helpers
+   (`ai.PASS_ON`), as `module.function`, so no caller changed. `ai.outcome`: HTTP 200 with text is ok, 200 ending
+   `MAX_TOKENS`/`length` is cut, 429 is limit, 5xx or a slow time-out is busy, the rest failed. `ai.Reply.finish`
+   carries the finish reason. `python -m vidur calls [days]` (`calls.py`) prints per day each model's calls with
+   their ends and the number of keys, then the eight steps that used it most; `calls` is a safe read command in the
+   chat (`vidur_command`).
+2. **Calls left per model** (`KeyPool.left`): over the keys not full and not resting for that model,
+   `limits.gemini.calls_per_model_day` (default 20) minus today's ok, busy and cut calls (busy and cut counted, to be
+   safe: forum reports say a 503 may count). A key Google stops early still rests at its first limit reply, so the
+   estimate corrects itself.
+3. **What the writer still needs** (`memes.writer_need`): from 30 minutes before now (a meme is made before its slot)
+   to Gemini's next day, each open meme slot takes `WRITE_CALLS` (2), each open experiment `TEST_CALLS` + 2, each
+   page's 1 AM night `NIGHT_CALLS` (3) when it comes first; then half again (`NEED_MARGIN`).
+4. **The judge borrows only what the writer can spare** (`ai.chain`, `ai.kept`, `ai.KEEPERS`): `spare` may be a list,
+   and `meme_judge.spare` is now `[meme_writer, meme_spare]`. A spare role in `KEEPERS` (the meme writer) is asked
+   only while `left > writer_need`; else it is passed over with "kept for the meme writer (N calls left today, it
+   needs about M)" and NVIDIA's big model answers. The asked role itself is never held back, so the writer always
+   writes. `limits.gemini.keep_for_writer: false` turns the check off; `spare: meme_writer` gives the old chain.
+   `settings.spare_ok` checks a list; `_ask_checker` skips a role whose models the judge's chain already asked (NVIDIA
+   is asked once).
+5. **Cut-off answers**: a JSON ask whose answer ends cut off goes to the next model at once ("cut off, it needed more
+   room than N tokens"), since the same ask would be cut again; a plain answer with text is still used.
+   `memewriter._ask` adds "answered with something that is not JSON (cut off: it ran out of room)".
+6. **Room to think**: `experiments.DESIGN_OUT` 8,000 (was 2,500) and `night.THINK_OUT` 6,000 (was 2,000). The designer
+   passes its error list in, so its "no style" line says the real reason ("no answer: …").
+7. **Tests**: `tests/test_calls.py` (19: the counter, outcomes, cut-off handling, the reserve with lent / kept / never
+   for the writer / switched off / the old chain, NVIDIA asked once, list spares in the settings and the chat,
+   `writer_need`), and one in `tests/test_experiments.py` (a cut-off designer says so). The suite: 1071 pass.
+8. **Dry run on the server's data (22 Dec, 11:15 IST copy; made-up key values, no internet):** the judge's chain is
+   Flash → Hydrogen → NVIDIA Ultra. At 11:15 Hydrogen rests on all 6 keys: 0 left, the writer needs about 6 → the
+   judge goes to NVIDIA. At 13:35 (the new day): 120 left, the writer needs about 51 → the judge may borrow Hydrogen.
+   With 84 Hydrogen calls counted by 18:00: 36 left, the writer needs 51 → kept for the writer.
+9. **The laptop trial with real models** (the experiment designer's thinking and room, one meme's calls per step,
+   Flash and NVIDIA judging the same shortlist): waiting; see the task's record.
+10. **Later, from the counter's numbers** (two days after the deploy): fewer pair-judging calls per meme (36 pairs a
+   call instead of 30) only if pair judging is a big share and the picks stay the same; fewer tries on a busy model
+   only if busy calls turn out to count; then the exact number of Gemini keys needed.

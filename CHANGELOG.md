@@ -3,6 +3,20 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.22.0 (22 Dec 2026): Gemini's free calls go to the meme writer first, and experiments work
+
+- **The meme writer keeps its calls.** Every day Gemini's free calls ran out by morning, and from 20 Dec the backup
+  model wrote every meme. The cause: when the meme judge's own model ran out, it borrowed the writer's model and used
+  up its calls. Now the judge borrows the writer's model only while more calls are left today than the writer still
+  needs before Gemini's day turns (1:30 PM). After that it goes to NVIDIA's big model instead.
+- **Experiments get made again.** Not one experiment was made from 12 to 22 Dec: the designer model ran out of room
+  while it was still thinking, and the message said only "no answer". It now has more room (8,000 tokens, was 2,500;
+  the night's learning 6,000, was 2,000). When it still fails, the message says why (cut off, no calls left, busy).
+  A half-written answer goes to the next model at once.
+- **Every AI call is counted**, by model, key and step (ok, limit, busy, cut off): `python -m vidur calls`, also from
+  the chat. After two days it shows how many Gemini keys are really needed.
+- **The way back** is one setting, from the chat: `limits.gemini.keep_for_writer: false`.
+
 ## 1.21.2 (17 Dec 2026): Gemini's limits counted per model
 
 - **One Gemini model running out no longer stops the others.** Google gives about 20 free calls a day for each model

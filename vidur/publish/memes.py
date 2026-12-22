@@ -271,6 +271,8 @@ def due(settings, conn, now: int) -> list[tuple[str, int]]:
 
 NIGHT_HOUR = 1                      # the night job's learning run (vidur-night, "0 1,8 * * *")
 NIGHT_CALLS = 3                     # a page's night: one thinking call and up to two designer calls
+TEST_CALLS = 2                      # an experiment's own calls before its meme is written: its design when the
+#                                   night's failed, and one more for the second try (experiments.TRIES)
 NEED_MARGIN = 1.5                   # busy spells and a second drawing cost more calls than the plan
 
 
@@ -299,7 +301,7 @@ def writer_need(settings, conn, now: int) -> int:
                 for at in igpost.slots(settings, {"times": [experiments.time_of(settings, slug)]}, day)[
                         :experiments.per_day(settings)]:
                     if open_slot(slug, moved_later(conn, "experiments_later", slug, at)):
-                        n += experiments.TRIES + memewriter.WRITE_CALLS
+                        n += TEST_CALLS + memewriter.WRITE_CALLS
     if tests_on:
         for day in days:
             t = int(dt.datetime.combine(day, dt.time(NIGHT_HOUR), tz).timestamp())
