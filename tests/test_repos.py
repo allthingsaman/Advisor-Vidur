@@ -199,6 +199,37 @@ class Judge(Base):
         got = self.run_it()
         self.assertEqual((got["send"], got["step"], got["why"]), (False, "doubter", "small"))
 
+    def test_a_close_call_is_asked_three_times_and_the_middle_counts(self):
+        sizes = iter([6, 4, 5])
+        old = repos.doubt
+        repos.doubt = lambda *a, **k: {**self.doubt, "size": next(sizes)}
+        self.addCleanup(setattr, repos, "doubt", old)
+        got = self.run_it()
+        self.assertEqual((got["send"], got["sizes"], got["near"]), (False, [6, 4, 5], True))
+        sizes = iter([8])                                   # a clear one is asked once
+        self.assertTrue(self.run_it()["send"])
+
+    def test_a_list_of_links_is_never_a_message(self):
+        self.code["verdict"], self.doubt["size"] = "LIST", 9
+        got = self.run_it()
+        self.assertEqual((got["send"], got["step"], got["near"]), (False, "doubter", True))
+
+    def test_a_find_for_a_project_on_hold_is_marked(self):
+        self.assertFalse(self.run_it()["on_hold"])
+        self.have["tulika"] = CARD.replace("State: growing.", "State: planned, on hold.")
+        got = self.run_it()
+        self.assertEqual((got["send"], got["on_hold"]), (True, True))
+
+    def test_the_models_a_readme_names_are_read_too(self):
+        self.net.on("huggingface.co/api/models/ann/Voice-1", body={"id": "ann/Voice-1", "tags": ["license:cc-by-nc-4.0"]})
+        self.net.on("huggingface.co/ann/Voice-1/raw", body="---\nx: 1\n---\nRuns on a CPU, 2 GB of memory.")
+        self.run_it(readme="# Brushy\nBuilt on https://huggingface.co/ann/Voice-1 and "
+                           "https://huggingface.co/datasets/ann/clips")
+        for a in self.asked:
+            self.assertIn("cc-by-nc-4.0", a["messages"][1]["content"])
+            self.assertIn("2 GB of memory", a["messages"][1]["content"])
+        self.assertEqual(repos.models_named("hf download bob/tiny --local-dir x"), ["bob/tiny"])
+
     def test_a_need_the_card_doesnt_have_is_thrown_out(self):
         self.look["touches"] = "A ladder that climbs stairs by itself"
         got = self.run_it()
