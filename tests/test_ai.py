@@ -214,7 +214,7 @@ class Asking(Base):
         self.net.on(GROQ, body=groq_says('{"ok": false}'))
         answer, r = ai.ask_json("Check this.", settings=self.s, pool=self.pool, role="checker")
         self.assertEqual((answer, r.service, r.model), ({"ok": False}, "groq", "qwen/qwen3.8-27b"))
-        self.assertEqual(len(self.net.urls(GEMINI)), ai.TRIES_PER_MODEL)
+        self.assertEqual(len(self.net.urls(GEMINI)), ai.GEMINI_BUSY_TRIES, "a busy reply costs Gemini's free day")
         sent = json.loads(self.net.calls[-1]["body"])
         self.assertEqual(sent["response_format"], {"type": "json_object"})
         self.assertNotIn("reasoning_effort", sent, "only a model set up with reasoning gets that setting")

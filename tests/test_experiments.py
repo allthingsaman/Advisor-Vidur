@@ -62,6 +62,16 @@ class Experiments(base.Memes):
         self.assertEqual(self.run_at(EARLY), [])
         return self.conn.execute("SELECT * FROM experiments").fetchone()
 
+    def test_the_designer_knows_the_pages_checks(self):
+        # VD-001 (22 Dec 2026): a style of made-up counts could never pass memes.problems; the prompt names its limits
+        from vidur.publish import memes as m
+        text = experiments.DESIGN_SYSTEM
+        self.assertIn(f"a top line of at most {m.SETUP_MAX[0]} words", text)
+        self.assertIn(f"a bottom line of at most {m.PUNCH_MAX[0]} words", text)
+        self.assertIn(f"no number above {m.SMALL_NUMBERS} ", text)
+        self.assertIn("never a template id", text)
+        self.assertIn("a template from the list above (its exact id)", experiments.EXPERIMENT_EXTRA)
+
     def test_a_cut_off_designer_says_so(self):
         # VD-001, 22 Dec 2026: every experiment from 12 to 22 Dec failed with "no answer"; the designer now has more
         # room (DESIGN_OUT), and when it still runs out the line says so.

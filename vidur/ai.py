@@ -19,6 +19,11 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 TRIES_PER_MODEL = 3
+GEMINI_BUSY_TRIES = 2       # a Gemini model that is busy (HTTP 5xx) this many times in one ask is left for the spare:
+#                             Google counts a busy reply against the free day (VD-001 laptop trial, 22 Dec 2026: the
+#                             key's 21st Hydrogen call was refused for quota after 17 busy replies and 3 answers), and a
+#                             try right after a busy reply was answered only 3 times in 21. The meme job tries again
+#                             half an hour later (memes.Busy).
 
 
 class AIError(Exception):
@@ -157,7 +162,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
         if why_not:
             said.append(f"{service} {model}: {why_not}")
             continue
-        slow, rested = 0, False
+        slow, busy, rested = 0, 0, False
         for attempt in range(TRIES_PER_MODEL):
             try:
                 key = pool.pick(service, model)
@@ -204,6 +209,9 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             if r.status == 429:
                 limit_hit(pool, key, model, r, problem)
             elif r.status >= 500:
+                busy += 1
+                if service == "gemini" and busy >= GEMINI_BUSY_TRIES:
+                    break         # each busy reply costs a free call (GEMINI_BUSY_TRIES): the spare may answer
                 _rest(attempt)    # the model is busy (Gemini's 503 "overloaded"): another key won't help, a pause may
             elif r.status in (401, 403):
                 pool.block_for_today(key, "the service refused this key")

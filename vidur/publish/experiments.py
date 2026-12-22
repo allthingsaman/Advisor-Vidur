@@ -65,11 +65,21 @@ DESIGN_SYSTEM = (
     "film, show or game), labels on the parts of a template, two pictures side by side, or a line said ON the "
     "picture like a film subtitle. No video, no words without a picture, no screenshot of a real app, account or "
     "person.\n"
+    # The page's code checks (memes.problems; VD-001, 22 Dec 2026: a "tally" style of made-up counts had all 12 of its
+    # memes turned down before the judge saw them). The numbers are memes.SETUP_MAX, PUNCH_MAX, SMALL_NUMBERS and
+    # STILL_WORDS; tests/test_experiments.py keeps them in step.
+    "- It fits the page's checks, which turn down every meme that breaks them: a top line of at most 16 words and a "
+    "bottom line of at most 9 words; no number above 12 that is not in the day's news (a made-up count, price, score "
+    "or percentage is turned down, so no tallies, counters, stats or lists of numbers); a real still shows a named "
+    "person, film, show or game, never a described scene (a scene is a meme template or an AI picture of made-up "
+    "people).\n"
     "- Never a style he DROPPED. A style he kept or found okay comes back only in a clearly new form, with a new name.\n"
     "- Never politics, religion, caste, a community or a tragedy. Words in Roman Hinglish or simple English.\n"
     'Answer only with JSON: {{"style": "the style\'s name, 2 to 5 words", "recipe": "how to write a meme in this '
     'style, in 2 or 3 plain sentences a writer can follow", "form": "band, labels, two or dialogue", "example": "one '
-    'meme in this style for this page: the words, and the picture in brackets", "learned_from": [the W numbers], '
+    'meme in this style for this page: the words, and in brackets the picture in plain words (who or what it shows, '
+    'never a template id: the writer picks the real picture from the page\'s own templates and stills)", '
+    '"learned_from": [the W numbers], '
     '"why": "what out there shows it works, in one line", "differs": "how it differs from the page\'s usual memes, in '
     'one line"}}')
 
@@ -78,7 +88,10 @@ EXPERIMENT_EXTRA = (
     "{style}. How to write it: {recipe} An example of the style (never copy it): {example}\n"
     "Learned from these memes working on other Indian pages:\n{learned}\n"
     "Every meme you write is in this style, on the MATERIAL, and still follows every rule above: a turn, the laugh "
-    "word last, names everyone knows, true facts.")
+    "word last, names everyone knows, true facts. Its picture is still a template from the list above (its exact id) "
+    "or a real still of a named person, film, show or game: a picture the style or its example names is only a hint "
+    "of the mood, never an id to copy.")   # VD-001 trial, 22 Dec 2026: all 12 of an experiment's memes named
+#   reaction templates the shelf doesn't have (from the designer's example) and were turned down
 
 
 class NoExperiment(Exception):
