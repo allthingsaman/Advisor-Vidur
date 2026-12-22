@@ -74,6 +74,7 @@ DEFAULTS = {
         # way.
         "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": ["meme_writer", "meme_spare"]},
         "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b", "room": 12000},
+        "scout_judge": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b", "room": 12000},
         # room (VD-001 trial, 22 Dec 2026): it reasons before it answers, 3,400 to over 6,000 tokens for the
         # pair judging; with 4,000 and 6,000 it was cut off with no answer.
         "max_tokens_per_call": 6000,
@@ -235,7 +236,8 @@ DEFAULTS = {
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
-AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_backup", "meme_judge", "meme_spare")
+AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_backup", "meme_judge", "meme_spare",
+            "scout_judge")
 
 
 def spare_ok(role: str, spare) -> bool:
