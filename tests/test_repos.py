@@ -80,7 +80,25 @@ class Confirm(Base):
         self.github("annl/brushy", "ann1/brushy")            # read as annI: two real repos fit
         self.assertIsNone(repos.confirm(repos.address(["github.com/annI/brushy"])))
         self.github("bob/other")
+        self.net.on("api.github.com/repos/", status=404)
         self.assertIsNone(repos.confirm(repos.address(["github.com/ann/brushy"])))
+
+    def test_a_renamed_repo_is_followed(self):
+        self.github("ann/other")
+        self.net.on("api.github.com/repos/ann/old-name", body=item("ann-group/new-name"))
+        self.assertEqual(repos.confirm(repos.address(["github.com/ann/old-name"]))["full_name"], "ann-group/new-name")
+
+    def test_a_used_up_limit_is_never_not_found(self):
+        self.github("ann/other")
+        self.net.on("api.github.com/repos/", status=403)
+        with self.assertRaises(net.NetError):
+            repos.confirm(repos.address(["github.com/ann/brushy"]))
+        self.net.on("api.github.com/repos/", status=451)         # blocked by GitHub: it is gone
+        self.assertIsNone(repos.confirm(repos.address(["github.com/ann/brushy"])))
+
+    def test_letters_beside_a_digit(self):
+        self.assertIn("ann/100x-skill", repos.spellings("ann", "1oox-skill")[:3])
+        self.assertIn("ann/v10-tool", repos.spellings("ann", "vlO-tool") + repos.spellings("ann", "v1O-tool"))
 
     def test_a_cut_off_name_needs_one_fit(self):
         seen = repos.address(["github.com/ann/brush-for-cor..."])

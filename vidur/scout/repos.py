@@ -80,6 +80,10 @@ def spellings(owner: str, name: str, most: int = 12) -> list[str]:
             seen.add(s.lower())
             out.append(s)
     add(whole)
+    # letters beside a digit are most often digits: "1oox" is "100x"
+    beside = re.sub(r"(?<=\d)[oO]+|[oO]+(?=\d)", lambda m: "0" * len(m[0]), whole)
+    add(re.sub(r"(?<=\d)[lI]+|[lI]+(?=\d)", lambda m: "1" * len(m[0]), beside))
+    add(beside)
     spots = [(i, c) for i, ch in enumerate(whole) for c in ALIKE.get(ch, "")]
     for n in (1, 2):
         for some in itertools.combinations(spots, n):
@@ -138,7 +142,13 @@ def confirm(seen: dict | None) -> dict | None:
     found = look_up(names)
     if names[0].lower() in found:
         return found[names[0].lower()]
-    return next(iter(found.values())) if len(found) == 1 else None
+    if found:
+        return next(iter(found.values())) if len(found) == 1 else None
+    r = net.get(f"{API}/repos/{names[0]}", HEADERS)      # a renamed repo: the search doesn't know its old name, but its
+    if r.status not in (200, 404, 451):                  # old address leads to the new one (2 of 49 posts, 22 Dec 2026)
+        raise net.NetError(f"GitHub said HTTP {r.status}")     # its free hour is used up: "later", never "not found"
+    got = r.json() if r.status == 200 else None
+    return got if isinstance(got, dict) and got.get("full_name") else None
 
 
 def confirm_all(seen: list[dict | None]) -> list[dict | None]:
