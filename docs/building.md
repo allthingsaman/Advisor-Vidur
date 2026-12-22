@@ -2341,3 +2341,8 @@ designer often ended `MAX_TOKENS` with no text, and the error list was not passe
 10. **Later, from the counter's numbers** (two days after the deploy): how often Hydrogen is cut off writing (then its
    thinking level, tested first); fewer pair-judging calls per meme (36 pairs a call instead of 30) only if pair
    judging is a big share and the picks stay the same; then the exact number of Gemini keys needed.
+11. **Deployed 22 Dec 2026, 18:03 to 18:14 IST** (his word: "yes, deploy it and push to develop"; GitHub `develop`,
+   the first time: GitHub's main plus 1.21.0 to 1.22.0). DB layout 40; the chat link waited for a meme job that was
+   still running and restarted at 18:14. The deploy's tests need the system Python (`PATH=/usr/bin:$PATH`): a shell
+   whose `python3` has no pytest can't load `tests/test_chatctl.py`. First live check: the day's experiments at 19:00
+   and 19:30.
