@@ -2308,8 +2308,36 @@ designer often ended `MAX_TOKENS` with no text, and the error list was not passe
    Flash → Hydrogen → NVIDIA Ultra. At 11:15 Hydrogen rests on all 6 keys: 0 left, the writer needs about 6 → the
    judge goes to NVIDIA. At 13:35 (the new day): 120 left, the writer needs about 51 → the judge may borrow Hydrogen.
    With 84 Hydrogen calls counted by 18:00: 36 left, the writer needs 51 → kept for the writer.
-9. **The laptop trial with real models** (the experiment designer's thinking and room, one meme's calls per step,
-   Flash and NVIDIA judging the same shortlist): waiting; see the task's record.
-10. **Later, from the counter's numbers** (two days after the deploy): fewer pair-judging calls per meme (36 pairs a
-   call instead of 30) only if pair judging is a big share and the picks stay the same; fewer tries on a busy model
-   only if busy calls turn out to count; then the exact number of Gemini keys needed.
+9. **The laptop trial with real models (22 Dec, 15:20-16:15 IST)**: the lab refreshed from the server; Gemini key 1
+   alone, then the server's last key (6) when key 1's Hydrogen and 3.8 Flash days were used up; NVIDIA and Groq as on
+   the server; nothing posted. Google's models were very busy that afternoon: of 77 Gemini calls 18 were answered (55
+   busy, 2 cut off, 2 refused for the day's limit).
+   - **The designer's room was the cause of "no answer"**: with 2,500 tokens Hydrogen thought 2,504 and was cut off
+     with no text; with 8,000 it thought 3,100 to 4,800 and answered in about 240 (3.8 Flash: 1,716 + 198).
+   - **Busy replies count against the free day**: key 1's 21st Hydrogen call was refused for quota after 17 busy
+     replies, 2 answers and 1 cut off; its 21st 3.8 Flash call after 16 busy and 4 answers. A try right after a busy
+     reply was answered 3 times in 21. So `ai.GEMINI_BUSY_TRIES` (2): a busy Gemini model is left for the spare after
+     two tries (was three); the meme job's half-hour retry stays. NVIDIA and Groq keep three tries.
+   - **Two more reasons no experiment was made**, both fixed: the designer didn't know the page's code checks, so its
+     style ("tally": made-up counts) had all 12 memes turned down (`DESIGN_SYSTEM` now names them: 16 and 9 words, no
+     number above 12 not in the news, named stills); and the writer copied reaction templates the shelf doesn't have
+     from the designer's example (12 of 12 "no picture chosen"): the example now describes its picture in words, and
+     `EXPERIMENT_EXTRA` says the picture comes only from the page's templates and stills.
+   - **The first experiment made end to end** (Gaming Things, "Blunt Tweet Callout": "Windows waiting silently for your
+     final 1v4 clutch round to trigger an unavoidable restart" on a Homelander still; last look 7/10). My verdict
+     5-6/10; the fresh reviewer 4/10, not postable (a plain caption, not the callout voice; a heroic poster where a
+     side-eye still was needed). One normal ALL THINGS meme ("Ramayana on Day 46", "Hum yahin the, hum yahin
+     rahenge" on a Mirzapur poster; above his meme in both orders, last look 7/10): mine 5/10, the reviewer's 6/10
+     (who is speaking is unclear). It cost 23 AI calls, 9 answered; Hydrogen once thought 16,000 tokens and was cut
+     off, and 3.8 Flash wrote at once (before 1.22.0 Hydrogen would have been asked twice more).
+   - **NVIDIA's big model as the judge's last line**: it reasons before it answers and was cut off with 4,000 (the
+     shortlist) and 6,000 (a pair-judging call). With 16,000 it used 3,600 to 4,750 and always answered, in 34-42
+     seconds a call. So a model's own room, `ai.<role>.room` (settings, the chat), and `meme_spare.room: 12000`.
+     The same 8-meme shortlist judged by both: 72% of the votes the same; Flash turned 1 pair of 36 with the order,
+     NVIDIA 7. Against a blind ranking by the fresh reviewer, NVIDIA's ranking agreed 0.71 (Spearman), Flash's 0.14;
+     against mine 0.55 and 0.45 (Flash's first pick was the reviewer's seventh). One shortlist only, but NVIDIA is no
+     worse a last line than borrowing the writer's model.
+   - NVIDIA's small model that sees pictures (`advisor`, faces) was busy on every call that afternoon (6 of 6).
+10. **Later, from the counter's numbers** (two days after the deploy): how often Hydrogen is cut off writing (then its
+   thinking level, tested first); fewer pair-judging calls per meme (36 pairs a call instead of 30) only if pair
+   judging is a big share and the picks stay the same; then the exact number of Gemini keys needed.

@@ -15,6 +15,14 @@ What changed in each version of Vidur, newest first. The full design notes of ev
   A half-written answer goes to the next model at once.
 - **Every AI call is counted**, by model, key and step (ok, limit, busy, cut off): `python -m vidur calls`, also from
   the chat. After two days it shows how many Gemini keys are really needed.
+- **Fewer free calls lost to "busy".** Google counts a "busy" reply against the free day (the laptop trial: a key's
+  21st call was refused after 17 busy replies). A busy Gemini model is now asked twice, not three times, before its
+  backup; the meme still gets its half-hour retry.
+- **Experiments that can pass the checks.** The designer now knows the page's rules (short lines, no made-up numbers,
+  pictures of named people, films or games), and the writer takes an experiment's picture only from the page's own
+  templates and stills. The first experiment was made end to end on the laptop.
+- **NVIDIA's big model gets room to think** (12,000 tokens): as the judge's and the truth check's last line it was
+  cut off with no answer. A model's room is a setting, also from the chat.
 - **The way back** is one setting, from the chat: `limits.gemini.keep_for_writer: false`.
 
 ## 1.21.2 (17 Dec 2026): Gemini's limits counted per model
