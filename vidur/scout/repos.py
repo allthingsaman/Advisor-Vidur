@@ -144,11 +144,24 @@ def confirm(seen: dict | None) -> dict | None:
         return found[names[0].lower()]
     if found:
         return next(iter(found.values())) if len(found) == 1 else None
-    r = net.get(f"{API}/repos/{names[0]}", HEADERS)      # a renamed repo: the search doesn't know its old name, but its
-    if r.status not in (200, 404, 451):                  # old address leads to the new one (2 of 49 posts, 22 Dec 2026)
-        raise net.NetError(f"GitHub said HTTP {r.status}")     # its free hour is used up: "later", never "not found"
+    return _moved(names[0])
+
+
+def _moved(name: str) -> dict | None:
+    """A renamed repo: the search doesn't know its old name, but its old address leads to the new one (2 of 49 posts,
+    22 Dec 2026)."""
+    r = net.get(f"{API}/repos/{name}", HEADERS)
+    if r.status not in (200, 404, 451):                  # its free hour is used up: "later", never "not found"
+        raise net.NetError(f"GitHub said HTTP {r.status}")
     got = r.json() if r.status == 200 else None
     return got if isinstance(got, dict) and got.get("full_name") else None
+
+
+def by_name(name: str, host: str = "github") -> dict | None:
+    """The repo (or model page) with exactly this name, as it is now, or None."""
+    if host == "huggingface":
+        return model_page(*name.split("/", 1))
+    return look_up([name]).get(name.lower()) or _moved(name)
 
 
 def confirm_all(seen: list[dict | None]) -> list[dict | None]:
@@ -160,6 +173,27 @@ def confirm_all(seen: list[dict | None]) -> list[dict | None]:
         hit = known.get(f"{x['owner']}/{x['name']}".lower()) if x and x["host"] == "github" and not x["cut"] else None
         out.append(hit or confirm(x))
     return out
+
+
+LISTED = re.compile(r"^\s*\d{1,2}[.)]\s*([A-Za-z0-9][A-Za-z0-9._-]{1,99}(?:/[A-Za-z0-9._-]{1,100})?)\s*[:–-]", re.M)
+
+
+def listed(caption: str) -> list[str]:
+    """The names in a "top 10" post's caption ("3. blood: Systems language ..."); [] for any other post."""
+    names = list(dict.fromkeys(LISTED.findall(caption or "")))
+    return names if len(names) >= 3 else []
+
+
+def by_bare_name(name: str, known: list[str]) -> str:
+    """The "owner/name" behind a bare name: from the trending list read just now, else the one repo of exactly this name
+    that stands far above the rest on GitHub. "" when it isn't clear."""
+    same = [x for x in known if x.split("/")[-1] == name] or [x for x in known if x.split("/")[-1].lower() == name.lower()]
+    if same:
+        return same[0] if len(same) == 1 else ""
+    found = sorted((x for x in _search(f"{name} in:name") if x["name"].lower() == name.lower()),
+                   key=lambda x: -int(x.get("stargazers_count") or 0))
+    stars = [int(x.get("stargazers_count") or 0) for x in found[:2]] + [0, 0]
+    return found[0]["full_name"] if stars[0] >= 1000 and stars[0] >= 5 * stars[1] else ""
 
 
 def trending(page: str) -> list[str]:
@@ -183,6 +217,16 @@ def readme(full_name: str) -> str:
         if r.status != 404:
             raise net.NetError(f"GitHub's file server said HTTP {r.status}")
     return ""
+
+
+def page_text(item: dict) -> str:
+    """The README of a repo, or of a model's page."""
+    if not item.get("model_page"):
+        return readme(item["full_name"])
+    r = net.get(f"{HF}/{item['full_name']}/raw/main/README.md", {"User-Agent": "repo-reader"})
+    if r.status not in (200, 404):
+        raise net.NetError(f"the model's page said HTTP {r.status}")
+    return re.sub(r"\A---\n.*?\n---\n", "", r.text, flags=re.S) if r.status == 200 else ""
 
 
 def plain(text: str) -> str:
@@ -670,7 +714,8 @@ def read_code(item: dict, facts: dict, readme_text: str, look: dict, settings, p
     return out
 
 
-def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, settings, pool, his: str = "") -> dict:
+def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, settings, pool, his: str = "",
+          turned: list[str] | None = None) -> dict:
     text = plain(readme_text)
     first = {k: look.get(k) for k in ("does", "touches", "today", "better", "unknown", "why")}
     second = {k: code.get(k) for k in ("does", "shown", "answers", "needs", "selling", "verdict", "why")}
@@ -682,6 +727,9 @@ def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, sett
                           "TELLING README LINES\n" + json.dumps(telling_lines(text), ensure_ascii=False, indent=0),
                           "CODE LINES ABOUT HINDI\n" + json.dumps(code.get("hindi") or {}, ensure_ascii=False, indent=0),
                           "README (its start)\n" + text[:README_CHARS]])
+    if turned:                                           # only once he has turned something down: until then the prompt is
+        prompt = ("FINDS FOR THIS PROJECT HE CALLED \"NOT USEFUL\" (the same kind of thing again isn't useful either)\n- "
+                  + "\n- ".join(turned) + "\n\n" + prompt)       # word for word the tested one
     got = _ask(DOUBT_SYSTEM, prompt, settings, pool)
     out = {k: " ".join(str(got.get(k) or "").split()) for k in ("against", "evidence", "gain", "catch", "first_step")}
     out["known"] = str(got.get("known") or "").strip().lower().startswith("y")
@@ -696,9 +744,10 @@ def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, sett
 
 
 def judge(item: dict, readme_text: str, caption: str, have: dict[str, str], settings, pool, now: int,
-          seen: set[str] | None = None) -> dict:
+          seen: set[str] | None = None, turned: dict[str, list[str]] | None = None) -> dict:
     """One repo through all the steps: {"repo", "send": True|False, "step": where it ended, "why", and what each step
-    said}. Raises AIError when the service is busy (the repo waits for the next run)."""
+    said}. Raises AIError when the service is busy (the repo waits for the next run). `turned`: per project, the finds he
+    called "not useful"."""
     out = {"repo": item["full_name"], "send": False}
     why = gate(item, seen)
     if why:
@@ -719,7 +768,8 @@ def judge(item: dict, readme_text: str, caption: str, have: dict[str, str], sett
     out["code"] = code
     if code["verdict"] in ("THIN", "PROMO"):
         return {**out, "step": "deep read", "why": f"{code['verdict'].lower()}: {code['why']}"}
-    ask = lambda: doubt(facts, readme_text, look, code, have[look["project"]], settings, pool, _his(have))    # noqa: E731
+    ask = lambda: doubt(facts, readme_text, look, code, have[look["project"]], settings, pool, _his(have),    # noqa: E731
+                         (turned or {}).get(look["project"]))
     said = [ask()]
     if said[0]["size"] in CLOSE and not said[0]["known"]:
         said += [ask(), ask()]

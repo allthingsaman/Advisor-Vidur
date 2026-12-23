@@ -107,7 +107,7 @@ class Plugin(PluginHome):
         self.assertEqual(sorted(self.ctx.commands), [
             "alerts", "applied", "audit", "autodm", "brief", "clip", "clips", "comments", "daily", "drafts", "fill",
             "goals", "hitrate", "idea", "ideas", "igreplies", "important", "jobs", "learned", "linkedin", "linkedin_numbers", "monetise", "news",
-            "pack", "photo", "post", "result", "rule", "score", "skip", "studio", "target", "titlecheck", "watches",
+            "pack", "photo", "post", "repos", "result", "rule", "score", "skip", "studio", "target", "titlecheck", "watches",
             "week", "weekreview", "ytreplies"])
         self.assertFalse(set(self.ctx.commands) & HERMES_OWN, "Hermes skips a plugin command that has one of its names")
         self.assertEqual(self.ctx.tools["vidur_pack"][2]["parameters"]["required"], ["idea_id"])

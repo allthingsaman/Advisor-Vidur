@@ -2617,7 +2617,7 @@ def tool_scout(params):
         if action == "drop":
             w = scout.drop(settings, conn, watch)
             return {"result": f"Dropped {w['id']} {w['name']}." if w else
-                    f"Can't drop '{watch}': Vidur's own watches (clips, news, jobs) can only be switched off."}
+                    f"Can't drop '{watch}': Vidur's own watches (clips, news, jobs, repos) can only be switched off."}
         return {"watches": scout.list_text(settings, conn, now)}
     except ValueError as e:
         return {"result": str(e)}
@@ -2897,7 +2897,7 @@ TOOLS = [
      "new jobs?'. Action 'add' when he asks for a daily list on something ('send me GTA 6 news every day at 9'): about "
      "= the search words, time = when; it stays off until he says yes. Also 'list', 'on', 'off', 'time', 'drop'.",
      {"action": {"type": "string", "enum": ["list", "show", "add", "on", "off", "time", "drop", "pick"]},
-      "watch": {"type": "string", "description": "For show, on, off, time, drop: clips, news, jobs, or W1, W2 …"},
+      "watch": {"type": "string", "description": "For show, on, off, time, drop: clips, news, jobs, repos, or W1, W2 …"},
       "numbers": {"type": "string", "description": "For pick: the Clip Scout list's numbers he wants for ClipKaro, "
                                                    "like '3' or '3 7'"},
       "about": {"type": "string", "description": "For add: the words to search news for, like 'GTA 6'"},
@@ -2997,7 +2997,8 @@ TOOLS = [
      "saying you can't. Commands: status (what is set up, limits used today), ideas [channel], numbers, daily, score "
      "[channel], monetise, goals, review, timing [channel] (when to post), audit [channel], comments [channel], "
      "hitrate, alerts (what is hot now), title \"<title>\" (check a title), learned, rule, scout [clips|news|jobs], "
-     "watch list, memes status | memes moments (trending moments) | memes bank | memes experiments (the daily "
+     "watch list, repos (the repo watch: new GitHub repos for his projects) | repos check <link> (is this GitHub repo or "
+     "Hugging Face model worth it for one of his projects? takes 1 to 4 minutes) | repos tasks | repos new, memes status | memes moments (trending moments) | memes bank | memes experiments (the daily "
      "experiment memes: each style tried, his rating, its numbers) | memes picks (the memes he sent as great, what "
      "was kept from each) | memes lessons (what the night taught the meme writer) | memes night (last night's "
      "report) | memes library find films|gaming <a "
@@ -3380,6 +3381,14 @@ def cmd_watches(settings, conn, home, arg):
     return scout.command(settings, conn, keys.KeyPool.from_env(settings, conn), home, arg, int(time.time()))
 
 
+def cmd_repos(settings, conn, home, arg):
+    """The repo watch (1.23.0): how it stands and the finds without an answer; a link is judged at once."""
+    from vidur.scout import repo_watch, repos
+    if any(repos.address([w]) for w in (arg or "").split()):
+        _say("Reading its README and its code, 1 to 4 minutes…")
+    return repo_watch.command(settings, conn, home, keys.KeyPool.from_env(settings, conn), arg, int(time.time()))
+
+
 def cmd_clip(settings, conn, home, arg):
     return scout.clip(settings, conn, arg, int(time.time()))
 
@@ -3477,6 +3486,8 @@ COMMANDS = [
                              "when one replied", "[reply N]"),
     ("watches", cmd_watches, "Your daily watches: /watches on|off|time X, /watches add GTA 6 9am, /watches W1",
      "[W1|on|off|time|add|drop]"),
+    ("repos", cmd_repos, "The repo watch: new GitHub repos that would improve your projects; /repos check <link> judges "
+     "one now · /repos tasks · /repos new", "[check link|tasks|new]"),
     ("clip", cmd_clip, "Hand Clip Scout's video N to ClipKaro: /clip 3 (or /clip 3 7)", "[N]"),
     ("rule", cmd_rule, "Your rules for Vidur: /rule linkedin: never use the word 'journey' · /rule drop N", "[place: rule]"),
     ("learned", cmd_learned, "What Vidur has learned about you: your rules, ideas, clips, LinkedIn results", ""),

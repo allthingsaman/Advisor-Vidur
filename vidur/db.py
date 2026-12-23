@@ -495,6 +495,20 @@ MIGRATIONS = [
         tokens INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (day, service, model, key_name, step));
     """,
+    # 41 (1.23.0, VD-002, 23 Dec 2026): the repo watch. One row per repo ever met (host: github or huggingface), or per
+    # post whose repo could not be found (repo NULL). state: waiting (for the night), judged, lost (not found, gone, or
+    # never readable). tier: message (7 of 10 and up), sunday (6, a list of links, a project on hold), no. need: the
+    # line of the project's card it answers, so one need gives one message. answer: his button (task, no, later), or
+    # done (Claude has written the task). result: everything the judge said, as JSON.
+    """
+    CREATE TABLE repo_finds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT NOT NULL DEFAULT 'github', repo TEXT COLLATE NOCASE,
+        source TEXT NOT NULL, link TEXT, caption TEXT, found_at INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'waiting', tries INTEGER NOT NULL DEFAULT 0, problem TEXT, judged_at INTEGER,
+        step TEXT, tier TEXT, project TEXT, need TEXT, why TEXT, size INTEGER, result TEXT,
+        sent_at INTEGER, answer TEXT, answered_at INTEGER, UNIQUE (host, repo));
+    CREATE INDEX repo_finds_by_state ON repo_finds (state, tier, sent_at);
+    """,
 ]
 
 

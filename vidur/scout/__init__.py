@@ -1,10 +1,12 @@
 """The scout (step 5): watches that bring back what is new, once a day at their time.
 
-Three of its own, set in the settings (`scout:`):
+Four of its own, set in the settings (`scout:`):
   clips.py   Clip Scout: the most-viewed clippable videos of the last day, by category (podcasts, mysteries, and the
              Open Feed: anything taking off), for his clipping channel.
   news.py    Tech news: the stories that matter to him, the same story from many sites as one item.
   jobs.py    Jobs: only new ones since the last list, matched to his roles and skills.
+  repo_watch.py  Repo watch (1.23.0): new GitHub repos that would really improve one of his projects; repos.py finds and
+             judges them.
 And any watch he asks for in one message ("roz 9 baje GTA 6 ki khabar bhejo"): watches.py keeps those, decides what
 is due, and lays every list out.
 

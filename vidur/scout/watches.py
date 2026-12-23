@@ -1,4 +1,4 @@
-"""Every watch: Vidur's three (clips, news, jobs) and the keyword watches he asks for. What is due, running one, the
+"""Every watch: Vidur's own (clips, news, jobs, repos) and the keyword watches he asks for. What is due, running one, the
 lists the commands show, and adding or changing a watch.
 
 A watch goes once a day at its time. The timed job runs every 15 minutes from 6 AM to 11 PM and sends the first watch
@@ -17,8 +17,8 @@ from ..settings import parse_hhmm
 from ..words import cut
 from . import clips, mark, news, seen_all
 
-OWN = {"clips": "Clip Scout", "news": "Tech news", "jobs": "Jobs"}
-COMMAND = {"clips": "/clips", "news": "/news", "jobs": "/jobs"}
+OWN = {"clips": "Clip Scout", "news": "Tech news", "jobs": "Jobs", "repos": "Repo watch"}
+COMMAND = {"clips": "/clips", "news": "/news", "jobs": "/jobs", "repos": "/repos"}
 LATE = 3 * 60                           # minutes: a watch still goes this late, after the server was off
 EARLIEST, LATEST = 6 * 60, 22 * 60 + 45  # the timed job runs from 6:00 to 22:59
 MAX_CUSTOM = 10
@@ -85,6 +85,9 @@ def make(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> 
     if w["id"] == "jobs":
         from . import apply                              # 1.5.0: applied to by e-mail, or ready to apply
         return apply.run(settings, conn, pool, home, now, already)
+    if w["id"] == "repos":                               # 1.23.0: judged at night, only the finds come here
+        from . import repo_watch
+        return repo_watch.make(settings, conn, now)
     return (*news.run_watch(settings, conn, w, now, already), [])
 
 
@@ -95,6 +98,9 @@ def run(settings, conn, pool, home, w: dict, now: int, use_ai: bool = True) -> t
     db.set_meta(conn, f"watch_last:{w['id']}", {"at": now, "text": text, "new": len(keys), "items": numbered})
     counts = (db.get_meta(conn, f"watch_counts:{w['id']}", []) or []) + [[_day(settings, now), len(keys)]]
     db.set_meta(conn, f"watch_counts:{w['id']}", counts[-7:])          # the health card: nothing new 3 days running
+    if w["id"] == "repos":
+        from . import repo_watch
+        repo_watch.sent(conn, numbered, now)
     if w["id"] == "clips" and keys:
         db.set_meta(conn, "clips_warned", now)
     conn.commit()
@@ -126,6 +132,9 @@ def show(settings, conn, pool, home, wid: str, now: int, new: bool = False) -> s
     w = get(settings, conn, wid)
     if w is None:
         return f"No watch named '{wid}'. All watches: /watches"
+    if w["id"] == "repos":                               # a find goes out once, with its buttons: here only how it stands
+        from . import repo_watch
+        return repo_watch.overview(settings, conn, now).text
     again = COMMAND.get(w["id"], f"/watches {w['id']}")
     last = ran_today(settings, conn, w["id"], now)
     if not new and last:
@@ -233,7 +242,7 @@ def list_text(settings, conn, now: int) -> str:
             day = "today" if _day(settings, last["at"]) == _day(settings, now) else f"{when:%d %b}"
             line += f" · last list {day} {when:%H:%M} ({last.get('new', 0)} new)"
         out.append(line)
-    out += ["", "See now: /clips, /news, /jobs, /watches W1 (add 'new' at the end for a fresh list)",
+    out += ["", "See now: /clips, /news, /jobs, /repos, /watches W1 (add 'new' at the end for a fresh list)",
             "Change: /watches off clips · /watches time news 9:30am · /watches add GTA 6 9am · /watches drop W1",
             "Or just write: \"send me GTA 6 news every day at 9am\"."]
     return "\n".join(out)
@@ -266,7 +275,7 @@ def command(settings, conn, pool, home, arg: str, now: int) -> str:
     if m:
         w = drop(settings, conn, m.group(1))
         if w is None:
-            return (f"Can't remove '{m.group(1)}': Vidur's own watches (clips, news, jobs) can be turned off but not "
+            return (f"Can't remove '{m.group(1)}': Vidur's own watches (clips, news, jobs, repos) can be turned off but not "
                     f"removed (/watches off {m.group(1)}); or there is no watch by that name.")
         return f"Removed: {w['id']} {w['name']}.\n\n" + list_text(settings, conn, now)
     # a time needs a colon or am/pm/baje, so "add GTA 6" is about GTA 6, not GTA at 6 AM

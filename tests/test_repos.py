@@ -295,6 +295,17 @@ class Judge(Base):
         self.doubt["can_do"] = "unknown"
         self.assertTrue(self.run_it()["send"])
 
+    def test_what_he_turned_down_reaches_only_the_last_reader_of_that_project(self):
+        self.run_it()
+        self.assertNotIn("NOT USEFUL", self.asked[2]["messages"][1]["content"], "the tested prompt, until he turns one down")
+        self.nvidia()
+        repos.judge(item(), "# Brushy\nPaints corners without a drip.", "", self.have, self.settings, self.pool, NOW,
+                    turned={"tulika": ["old/brush: paints corners"], "vidur": ["x/y: z"]})
+        first, code, last = (a["messages"][1]["content"] for a in self.asked[3:])
+        self.assertIn("- old/brush: paints corners", last)
+        self.assertNotIn("x/y", last)
+        self.assertNotIn("old/brush", first + code)
+
     def test_a_quote_must_really_stand_in_the_text(self):
         text = "Paints **corners** in 3 seconds, without a drip.\nNeeds 2 GB."
         self.assertTrue(repos.quoted("Paints corners in 3 seconds without a drip", text))

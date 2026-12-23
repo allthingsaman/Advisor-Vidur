@@ -232,6 +232,13 @@ DEFAULTS = {
                  # or more. The rest come ready to apply (`ready` a list), with ✅ Applied and ✖ Skip.
                  "apply": {"email": False, "per_day": 5, "min_fit": 7, "ready": 4, "resume": "cards/resume.pdf",
                            "sign_off": ""}},
+        # The repo watch (1.23.0, VD-002): the new posts of public Instagram pages that show GitHub repos (`pages`, read
+        # with your own connected Instagram account) and GitHub's trending list. Judged at night against the cards of
+        # your projects (cards/projects/*.md in the data folder); a message only for a real improvement, the rest on
+        # Sundays. `log_only`: nothing is sent, `python -m vidur repos log` shows what would have been. `reader`: a
+        # Python with rapidocr, which reads the address on a Reel's cover.
+        "repos": {"on": False, "time": "09:30", "pages": [], "trending": True, "log_only": True,
+                  "reader": "~/.hermes/vidur/venv-ocr/bin/python"},
     },
 }
 

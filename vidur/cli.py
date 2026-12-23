@@ -49,8 +49,10 @@
     python -m vidur linkedin ["about"]  write a LinkedIn draft in your voice (saved as a draft; /post publishes it)
     python -m vidur publish-due         post the drafts whose time has come (the timed job vidur-publish runs this)
     python -m vidur scout               the daily watches: Clip Scout, tech news, jobs and his own keyword watches
-    python -m vidur scout clips         one watch's list now (clips, news, jobs, W1 …); nothing is sent or remembered
+    python -m vidur scout clips         one watch's list now (clips, news, jobs, repos, W1 …); nothing is sent or remembered
                                         (--no-ai: without the AI's check of clips and the "why" lines of news)
+    python -m vidur repos               the repo watch: how it stands (tasks · check LINK · new · open N · log [DAYS] ·
+                                        done N: its task is written · night: judge what waits now)
     python -m vidur learned             what Vidur has learned: your rules, the ideas you take, clips, LinkedIn results
     python -m vidur rule "linkedin: 'journey' mat likho"    save a rule (rule alone lists them; rule drop N)
     python -m vidur music todo          the songs from YouTube his laptop should download (JSON; scripts/music.sh)
@@ -172,8 +174,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p.add_argument("about", nargs="*", help="what it should be about, in your words (optional)")
     sub.add_parser("publish-due", help="post the drafts whose time has come")
     p = sub.add_parser("scout", help="the daily watches; one watch's list now (nothing is sent or remembered)")
-    p.add_argument("which", nargs="?", default="list", help="list (default), clips, news, jobs, or W1 …")
+    p.add_argument("which", nargs="?", default="list", help="list (default), clips, news, jobs, repos, or W1 …")
     p.add_argument("--no-ai", action="store_true", help="without the AI's check of clips and the 'why' lines")
+    p = sub.add_parser("repos", help="the repo watch: status, tasks, check LINK, new, open N, log [DAYS], done N, night")
+    p.add_argument("words", nargs="*")
     sub.add_parser("learned", help="what Vidur has learned about you")
     p = sub.add_parser("rule", help="your rules: rule \"place: words\", rule drop N, rule on N; alone it lists them")
     p.add_argument("words", nargs="*")
@@ -359,6 +363,11 @@ def main(argv: list[str] | None = None, out=None) -> int:
             text, found, _ = scout.make(settings, conn, pool, home, w, now, use_ai=not args.no_ai)
             say(text)
             say(f"\n({len(found)} new; nothing was sent or remembered.)")
+            return 0
+        if args.command == "repos":                     # the repo watch (1.23.0)
+            from .scout import repo_watch
+            got = repo_watch.command(settings, conn, home, pool, " ".join(args.words), int(time.time()))
+            say(got if isinstance(got, str) else got.text)
             return 0
         if args.command == "publish-due":
             for line in drafts.publish_due(settings, conn, home):

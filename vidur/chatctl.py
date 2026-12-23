@@ -62,11 +62,14 @@ ALLOWED = (
                                          "later)"),
     ("instagram.memes.watch", "the Instagram meme pages Vidur watches for proven ideas"),
     ("instagram.autodm_defaults.*", "an auto-DM's default texts and limits"),
-    ("scout.*.on", "a daily watch (clips, news, jobs), on or off"),
+    ("scout.*.on", "a daily watch (clips, news, jobs, repos), on or off"),
     ("scout.*.time", "a daily watch's time"),
     ("scout.*.top", "how many items a daily watch sends"),
     ("scout.clips.min_score", "the lowest score a Clip Scout video needs"),
     ("scout.news.topics", "the tech news topics"),
+    ("scout.repos.pages", "the Instagram pages whose GitHub repos the repo watch reads"),
+    ("scout.repos.trending", "the repo watch also reads GitHub's trending list, or not"),
+    ("scout.repos.log_only", "the repo watch only writes its log (true) or also sends him its finds (false)"),
     ("scout.jobs.roles", "the job roles the job watch looks for"),
     ("scout.jobs.skills", "his skills for the job watch"),
     ("scout.jobs.places", "where the jobs may be (remote, cities)"),
@@ -369,7 +372,7 @@ JOB_NAMES = {               # what he may call a job -> its Hermes name
     "instagram posts": "vidur-social", "autodm": "vidur-autodm", "auto dm": "vidur-autodm",
     "ytreplies": "vidur-ytreplies", "youtube replies": "vidur-ytreplies", "comment replies": "vidur-ytreplies",
     "collect": "vidur-collect", "night": "vidur-night", "night report": "vidur-night", "night learning": "vidur-night",
-    "learning": "vidur-night",
+    "learning": "vidur-night", "repos": "vidur-repos", "repo watch": "vidur-repos",
 }
 
 
@@ -466,10 +469,11 @@ def _clock(text: str) -> str:
 # --- Vidur's own commands ----------------------------------------------------------------------------------------
 
 SAFE = frozenset("""status check brief ideas numbers alerts voice title daily score monetise goals goal review timing
-audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack calls""".split())
+audit comments hitrate learned rule scout memes ytreplies igreplies important watch week pack calls repos""".split())
 NOT_THESE = (                       # parts of a safe command that stay with Claude Code (heavy, or long AI work)
     ("memes", ("trial", "experiment", "night learn", "warm", "library files", "library card", "library recard", "library embed", "library export",
                "library spots", "library list")),
+    ("repos", ("night", "done", "log")),
 )
 COMMAND_SECONDS = 240
 

@@ -11,6 +11,8 @@ Buttons are in these places, and nowhere else:
   its "keep it going?" card, 3 hours before the end                  +12 hours · +1 day · +2 days · Let it end
   the auto-DM list (/autodm)                                         ⏹ Stop <name> · Details <name>
   a job follow-up card (1.7.0)                                       ✉ Send · ✖ Skip · 💬 Got a reply
+  a repo find (1.23.0)                                               ✅ Make it a task · ✖ Not useful · 🕒 Later
+  the Sunday list of repos, /repos                                   one button per find, which opens its card
 (The "are you sure?" questions in chat are Hermes' own clarify buttons: the AI asks with its clarify tool.)
 
 Every button does what its command does, through the same code: "Accept" is /pack, "Post" is /post N in one tap (his
@@ -412,6 +414,10 @@ def tap(settings, conn, home, data: str, now: int | None = None) -> Reply:
     if what in AUTODM_TAPS:                             # an Instagram auto-DM: texts, stop, on again, a day more, details
         from . import autodm                             # imported here: autodm builds its cards with this module
         return autodm.tap(settings, conn, what, value, extra, now)
+
+    if what in ("gt", "gx", "gl", "go"):                # a repo find (1.23.0): a task, not useful, later, open its card
+        from .scout import repo_watch
+        return repo_watch.tap(conn, what, value, now)
 
     if what == "cc":                                    # a Clip Scout video for ClipKaro
         last = db.get_meta(conn, "watch_last:clips") or {}

@@ -11,6 +11,7 @@ It looks at:
   and a Gmail app password that no longer logs in;
 - free disk and memory on the server;
 - a scout that found nothing new 3 days running (a broken source usually fails quietly);
+- the repo watch (1.23.0): a source or the judge silent for 2 days, a project newer than its card;
 - Hermes' version against its newest stable release, and the LinkedIn API version before LinkedIn retires it;
 - one-time notices other parts left (db.add_notice), shown once.
 Each problem is one line. The full picture, problems and all that is fine, goes into the Sunday review from the
@@ -245,6 +246,8 @@ def scouts(conn) -> list[dict]:
     out = []
     for (key,) in conn.execute("SELECT key FROM meta WHERE key LIKE 'watch_counts:%'"):
         wid = key.split(":", 1)[1]
+        if wid == "repos":                               # most days nothing is worth a message: it has its own check
+            continue
         runs = db.get_meta(conn, key) or []
         last = {d: n for d, n in runs}                       # one count a day: the day's last run
         days = sorted(last)[-3:]
@@ -253,6 +256,11 @@ def scouts(conn) -> list[dict]:
             out.append(_check("scouts", False, f"{name[0].upper() + name[1:]} found nothing new 3 days running: a "
                                                "source may be broken."))
     return out
+
+
+def repo_watch(settings, conn, home: Path, now: int) -> list[dict]:
+    from .scout import repo_watch as watch
+    return [_check("repo watch", ok, line) for ok, line in watch.health(settings, conn, home, now)]
 
 
 def _version(text: str | None) -> tuple[int, ...] | None:
@@ -315,6 +323,7 @@ def check_all(settings, conn, home: Path | None = None, now: int | None = None, 
     out = (jobs(home.parent / "cron" / "jobs.json", now, run, settings.tz) + collect_parts(conn, now) + ai(conn, now)
            + youtube(settings, conn, now) + meta(settings, conn, now)
            + sign_ins(settings, conn, home, now, environ, smtp) + machine(home) + scouts(conn)
+           + repo_watch(settings, conn, home, now)
            + hermes_version(conn, run) + linkedin_version(settings, now) + alerts_bot(settings, conn, environ)
            + notices(conn))
     db.set_meta(conn, "health_last", {"at": now, "checks": out})

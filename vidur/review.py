@@ -12,7 +12,7 @@ import time
 
 from . import channels as channels_mod, db, goals, health, hitrate, instagram, learn, monetise, report, scoreboard
 from .publish import igpost
-from .scout import apply
+from .scout import apply, repo_watch
 from .daily import _uploads
 
 REVIEW_SYSTEM = (
@@ -92,6 +92,8 @@ def facts_text(settings, conn, now: int) -> tuple[str, dict]:
     applied = apply.week_lines(conn, a, b)
     if applied:
         lines += ["", "JOBS"] + applied
+    if repo_watch.is_on(settings, conn) and not repo_watch.quiet(settings):
+        lines += ["", "REPO WATCH", repo_watch.week_line(conn, a, b)]
     lines += ["", "MONETISE (by 1 Feb 2027)"]
     for own in settings.channels("own"):
         lines.append(f"{own['name']}: " + monetise.verdict(monetise.channel(settings, conn, own, now)))
