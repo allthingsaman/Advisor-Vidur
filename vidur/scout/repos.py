@@ -179,7 +179,7 @@ LISTED = re.compile(r"^\s*\d{1,2}[.)]\s*([A-Za-z0-9][A-Za-z0-9._-]{1,99}(?:/[A-Z
 
 
 def listed(caption: str) -> list[str]:
-    """The names in a "top 10 on GitHub" post's caption ("3. blood: Systems language ..."); [] for any other post, also
+    """The names in a "top 10 on GitHub" post's caption ("3. clover: a paint mixer ..."); [] for any other post, also
     for one that only numbers its points."""
     names = list(dict.fromkeys(LISTED.findall(caption or "")))
     start = (caption or "").strip().split("\n")[0]

@@ -275,7 +275,7 @@ class Judge(Base):
 
     def test_the_doubter_is_told_when_the_card_already_names_the_repo(self):
         self.assertEqual(repos.named_in("bob/spray-kit", CARD), ["SprayKit: needs 12 GB."])
-        self.assertEqual(repos.named_in("wan/Wan2.2", "- Wan 2.2 shots, none measured."), ["Wan 2.2 shots, none measured."])
+        self.assertEqual(repos.named_in("fan/Fan3.1", "- Fan 3.1 shots, none measured."), ["Fan 3.1 shots, none measured."])
         self.assertEqual(repos.named_in("ann/skills", "- Marketplace skills are out."), [])
         self.run_it(item("bob/MixLib-2"))
         self.assertIn("MixLib 2 (won a test in May)", self.asked[2]["messages"][1]["content"].split("NAME THIS REPO: ")[1][:80])

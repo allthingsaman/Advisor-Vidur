@@ -110,9 +110,9 @@ class Collect(Watch):
     def test_a_top_ten_post_names_its_repos_in_the_caption(self):
         self.lines = {}
         self.posts = [{"permalink": "https://ig/9", "media_url": "https://cdn.example/9", "caption":
-                       "Top 10 on GitHub\n1. mixer: mixes\n2. brushy: paints\n3. blood: a language"}]
+                       "Top 10 on GitHub\n1. mixer: mixes\n2. brushy: paints\n3. clover: a language"}]
         self.go()
-        self.assertEqual([r[0] for r in self.rows()], ["ann/brushy", "bob/mixer", "big/blood"])
+        self.assertEqual([r[0] for r in self.rows()], ["ann/brushy", "bob/mixer", "big/clover"])
 
     def test_numbered_points_are_not_a_list_of_repos(self):
         self.posts[0]["caption"] = "How it works\n1. Memory: keeps\n2. Skills: knows\n3. Agents: run"
@@ -150,8 +150,8 @@ class Collect(Watch):
         self.assertEqual(rw.counts(self.conn, NOW - DAY, NOW + DAY)["lost"], 2, "the same lost post counts once")
 
     def test_a_name_many_repos_share_is_never_a_guess(self):
-        with mock.patch.object(repos, "_search", return_value=[gh("a/blood", 3000), gh("b/blood", 2500)]):
-            self.assertEqual(repos.by_bare_name("blood", []), "")
+        with mock.patch.object(repos, "_search", return_value=[gh("a/clover", 3000), gh("b/clover", 2500)]):
+            self.assertEqual(repos.by_bare_name("clover", []), "")
         self.assertEqual(repos.by_bare_name("skills", ["g/skills", "m/Skills"]), "g/skills")
         self.assertEqual(repos.listed("1. one: a\n2. two: b"), [], "two lines are not a list")
 
