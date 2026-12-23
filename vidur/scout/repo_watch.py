@@ -300,7 +300,8 @@ def text_of(row, others=()) -> str:
     name = NAMES.get(row["project"] or "", "none of your projects")
     out = [f"{TITLE} · {row['repo']}", f"For {name}" + (f" · size of the gain {row['size']} of 10" if row["size"] else ""), ""]
     for head, said in (("What it is", look.get("does")), ("What gets better", d.get("gain") or look.get("better")),
-                       ("You use now", look.get("today")), ("The need", row["need"]),
+                       ("You use now", look.get("today")), ("On the project's card" if not str(look.get("under") or "still needs").lower().startswith("still needs")
+                        else "The need", row["need"]),
                        ("The catch", d.get("catch")), ("First step", d.get("first_step"))):
         if said and said.strip().lower() not in ("none", "not stated", ""):
             out.append(f"{head}: {said}")

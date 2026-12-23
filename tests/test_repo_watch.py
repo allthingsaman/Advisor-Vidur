@@ -322,6 +322,10 @@ class Morning(Watch):
                      "The catch: Only English.", "First step: Run it once.", "50 stars · licence MIT",
                      "from GitHub's trending list", "https://github.com/ann/brushy"):
             self.assertIn(part, text)
+        self.assertIn("The need: A tool that attacks", text)
+        old = said(3, step="first look")
+        old["look"]["under"] = "Tried or looked at, and rejected"
+        self.assertIn("On the project's card: A tool that attacks", rw.text_of(self.row("bob/mixer", old)))
 
     def test_the_sunday_list_with_its_line(self):
         self.row("ann/brushy", said(6))
