@@ -3,6 +3,25 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.23.0 (23 Dec 2026): the repo watch: new GitHub repos that would really improve one of your projects
+
+- **What it does.** Through the day Vidur collects the repos that a page you follow on Instagram posts, and GitHub's own
+  trending list. A caption never holds a link, so he reads the address off the Reel's cover. At night he reads each
+  repo's README, code and history, and checks it against a card of each of your projects: what it has and why, what was
+  tried and rejected, what it still needs, what your machines can't run.
+- **Two tiers, so your chat stays quiet.** A message comes only for a gain of 7 of 10 or more, one per need, with what
+  gets better, what you use now, the catch and a first step. A 6, a list of links and every find for a project on hold
+  wait for a short list on Sunday, with one line: how many were looked at, and why the rest were not worth it.
+- **Your answer counts.** ✅ Make it a task puts the find on a list that Claude Code reads and checks once more. ✖ Not
+  useful is a lesson for the judge. 🕒 Later brings it back on a Sunday.
+- **Ask any time:** `/repos check <link>` judges a repo or a model's page in 1 to 4 minutes and always answers, also
+  with a no. `/repos` shows how it stands, `/repos tasks` your tasks. On and off: `/watches off repos`.
+- **The first nights only write a log.** Nothing is sent until the log has been read (`scout.repos.log_only`).
+- **Honest limits.** On repos the judge had never seen, 3 of 167 were sent that shouldn't have been, and 5 of the 11 useful
+  ones were found; the higher bar and the two tiers came out of that. A missed repo is better than a noisy chat.
+- It costs nothing: NVIDIA's free model, no Gemini call. The health card says when a source or the judge is silent for
+  2 days, or when a project is newer than its card.
+
 ## 1.22.0 (22 Dec 2026): Gemini's free calls go to the meme writer first, and experiments work
 
 - **The meme writer keeps its calls.** Every day Gemini's free calls ran out by morning, and from 20 Dec the backup

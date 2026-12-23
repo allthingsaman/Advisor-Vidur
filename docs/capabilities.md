@@ -50,6 +50,7 @@ Behind all four: **he learns** from your marks and results, and **everything abo
 | `/studio gaming 12 lakh shorts 812 hours` | What Studio's Earn page shows, once a week: `/monetise` then shows Studio's exact numbers next to Vidur's, with a safety margin (1.7.0) |
 | *(send LinkedIn's analytics .xlsx in the chat)*, `/linkedin_numbers` | Every LinkedIn post's numbers from LinkedIn's own file, saved on Vidur's drafts (1.7.0) |
 | `/applied reply 12` | Job 12 replied: no more follow-ups for it, and it counts for your reply rate (1.7.0) |
+| `/repos`, `/repos check <link>` | New GitHub repos that would really improve one of your projects (1.23.0); any repo or model checked in 1 to 4 minutes |
 | *"Roz 9 baje GTA 6 ki khabar bhejo"*, `/watches add GTA 6 9am` | Makes a new watch; one asked for in the chat starts after your okay |
 | `/watches` | Every watch, its time, on or off; `/watches off clips`, `/watches time news 9:30am`, `/watches drop W1` |
 | *"Sleep time 11 se 7 kar do"* | Changes the setting and repeats it back |
@@ -507,6 +508,7 @@ any time with its command (the day's list, or `new` for what came after it).
 | **Clip Scout** | 8 AM | `/clips` | YouTube searches, India, Hindi, the last 24 hours, sorted by views |
 | **Tech news** | 10 AM | `/news` | Hacker News front page and Google News |
 | **Jobs** | 11 AM | `/jobs` | Remotive, Himalayas, Remote OK; company job boards you name; a starter list of boards that hire Forward Deployed Engineers; Hacker News' monthly "Who is hiring?" thread (1.7.0); Adzuna India once you add its free key |
+| **Repo watch** (1.23.0) | 9:30 AM | `/repos` | The Instagram pages you name that post GitHub repos, and GitHub's trending list |
 | **Your own** (W1, W2 …) | your time | `/watches W1` | Hacker News search and Google News, English and Hindi |
 
 - **Clip Scout:** the most-viewed **clippable** videos of the last 24 hours in three sections: **Podcasts** (top 5),
@@ -562,6 +564,15 @@ any time with its command (the day's list, or `new` for what came after it).
     the posting is checked; one that disappeared is marked **likely closed** and gets no card. After 4 weeks with no
     reply: **closed – no reply**. No card when the ad asked not to be followed up; at most 5 cards a day. Got a reply
     some other way? `/applied reply 12`.
+- **Repo watch (1.23.0):** on most days you hear nothing. At night the free AI reads each new repo's README, code and
+  history in three steps, each of which can only throw out: does any project need it, does the code really do what the
+  page claims, and is there a reason not to bother you? It knows your projects from their cards
+  (`cards/projects/*.md`).
+  - **A message** only for a gain of 7 of 10 or more, one per need: what gets better, what you use now, the catch, a first
+    step of an hour or two, the link. ✅ Make it a task · ✖ Not useful · 🕒 Later.
+  - **The Sunday list:** smaller gains, lists of links, finds for a project on hold, and one line on all the rest.
+  - `/repos check <link>` checks one now, also a model's page. `/repos tasks`: what waits to become a task.
+  - It misses good ones too: 6 of 11 in the tests. That is the price of a quiet chat.
 - **Your own watch:** say *"roz 9 baje GTA 6 ki khabar bhejo"* and he shows a sample list and asks first; it starts
   after your yes. `/watches add GTA 6 9am` starts it at once. Up to 10.
 

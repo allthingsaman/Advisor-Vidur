@@ -60,7 +60,7 @@ Vidur/
     content/                 ← ideas, pack, titles, plan, audit, comments
     publish/                 ← drafts, queue, linkedin, instagram posts, cards, (later) x
     business/                ← scoreboard, goals, review
-    scout/                   ← clips, news, jobs, watches (built 4 Dec 2026)
+    scout/                   ← clips, news, jobs, watches (built 4 Dec 2026), repos, repo_watch, cover_text (1.23.0)
     checks/                  ← facts, timing, deai (the AI-sounding check)
     learn.py                 ← his rules, his picks, what was learned (built 4 Dec 2026)
     buttons.py               ← Telegram buttons: the cards with buttons, sending them, what a tap does (4 Dec 2026)
@@ -206,6 +206,7 @@ The collector reads each list, so "Short or long" is never a guess.
 | **Comment replies** (`scripts/server/vidur_ytreplies.py`) | Hermes timed job `vidur-ytreplies`, every 10 minutes, day and night (1.8.0, made with `--no-wrap-response`) | Reads each channel's new comments every 30 minutes, posts the replies that are due, reads back the ones posted, and makes the memory of new uploads. Prints only the first-start line per channel, a channel paused or a missing permission (section 3.10) |
 | **The 72-hour check** (`scripts/server/vidur_videocheck.py`) | Hermes timed job `vidur-videocheck`, 12:20 PM (1.7.0, made with `--no-wrap-response`) | Up to 3 of his new videos that are 3 to 7 days old: a card each with the diagnosis and one fix. Nothing due, no message (section 3.9) |
 | **The scout** (`scripts/server/vidur_scout.py`) | Hermes timed job `vidur-scout`, every 15 minutes from 6:00 AM to 10:45 PM (job id `5a17bd57039f`, made 4 Dec 2026 with `--no-wrap-response`) | Sends the first watch that is due: its time has come today, it hasn't gone today, and it is less than 3 hours late. Clip Scout 8 AM, tech news 10 AM, jobs 11 AM, his own watches at their times. A list with nothing new sends nothing. A watch is marked as sent before it runs, so a failure is not tried again every 15 minutes (Clip Scout spends YouTube points). After the jobs list come the day's follow-up cards on his applications (1.7.0) |
+| **The repo watch's work** (`scripts/server/vidur_repos.py`) | Hermes timed job `vidur-repos`, `10,30,50 3-5,13,20 * * *` (1.23.0, made with `--no-wrap-response`) | Collects new repos (at most every 4 hours) and judges them at night, 3 to 6 AM. Prints nothing; the finds go out with the scout's watch `repos` at 9:30 AM (section 3.31) |
 | **The persona file** | `~/.hermes/SOUL.md` | Version 2.3 ([persona.md](persona.md), section 9; 2.3 is the auto-DM's publish rule, sent with it). `scripts/deploy.sh` sends it whenever that section changes (the old one is kept as `SOUL.md.before-<date-time>`) and runs `hermes sessions refresh-prompts`, so every chat picks it up with its next message: no `/new` needed |
 | **The configuration page** | user service `hermes-dashboard` | Survives a restart; still only on the server, reached through the SSH link |
 
@@ -2348,12 +2349,12 @@ designer often ended `MAX_TOKENS` with no text, and the error list was not passe
    whose `python3` has no pytest can't load `tests/test_chatctl.py`. First live check: the day's experiments at 19:00
    and 19:30.
 
-### 3.31 The repo watch, phase 1 (VD-002, 22-23 Dec 2026; laptop only, no watch uses it yet)
+### 3.31 The repo watch (VD-002, 1.23.0, 22-23 Dec 2026)
 
 Task VD-002 (Vishwakarma-HQ, `Vidur/tasks/…/002-repo-and-tech-watcher`). His words, 22 Dec 2026: "watch on Instagram
 page which post about GitHub repo … if any new repo from GitHub can be like improvisation in any of our Vishwakarma
 projects"; "so you don't give me any random things which already we have"; "you have to read the code and readme".
-Phase 1 is the finder, the judge and their test. Phase 2 (the watch on the server, its card and buttons) is not built.
+Points 1 to 8 are the finder, the judge and their test (phase 1); 9 to 16 the watch on the server (phase 2).
 
 1. **Finding the repo** (`vidur/scout/repos.py`). A caption never holds a link, but a Reel's cover shows a browser with
    the repo's page open. A plain text reader (OCR; no AI call) gives the lines, `address` finds `github.com/owner/name`
@@ -2394,4 +2395,30 @@ Phase 1 is the finder, the judge and their test. Phase 2 (the watch on the serve
      messages (the reviewers: one "send", one "maybe"), none they call a "no"; 15 finds for the Sunday list (3 "send",
      8 "maybe", 4 "no"). Of the 5 "send" repos 1 comes as a message, 3 on Sunday, 1 is turned down (a 5).
    - Its size moves by about one from run to run, so 6 and 7 can't be told apart reliably: that is why both tiers exist.
-8. **Tests**: `tests/test_repos.py` (39), with made-up repos.
+8. **Tests**: `tests/test_repos.py`, with made-up repos.
+9. **Collecting** (`vidur/scout/repo_watch.py` `collect`, at most every 4 hours): the pages in `scout.repos.pages` through
+   Business Discovery (`thumbnail_url` is a Reel's cover) and GitHub's trending list. The covers go to
+   `vidur/scout/cover_text.py`, run by the Python of `scout.repos.reader` (its own folder `venv-ocr/`, 272 MB, so the picture
+   cards' Python is untouched). On the server: 1.5 seconds a cover on one core, 365 MB while it runs; 23 of 23 addresses
+   right. A "top 10" post names its repos in the caption (`repos.listed`); a bare name is taken from the trending
+   list, else only when one repo of exactly that name has 1,000 stars and five times the next one's
+   (`by_bare_name`; 10 of 10 right on 23 Dec). A post is remembered (`scout_seen`) only when its repo is settled.
+   No picture AI as a backup: NVIDIA's was busy on every call on 22 and 23 Dec, and the text reader didn't need one.
+10. **The table `repo_finds`** (layout 41): each repo once for ever, with its state, tier, the need it answers, everything
+    the judge said (JSON) and his answer. The 259 repos of the tests were put in as seen.
+11. **The night** (`night`): the job `vidur-repos` runs every 20 minutes from 3 to 6 AM, after the 1 AM learning, and starts
+    no new repo after 14 minutes. A busy judge or GitHub's used-up hour (60 calls) stops the run, and the rest waits. A
+    page that can't be read 5 times is given up.
+12. **The morning** (the watch `repos`, 9:30 AM): one card per need (`ready`: the best find, the others named under it); a
+    need that had a message in the last 30 days goes to the Sunday list. On Sundays the list (at most 10) with
+    `week_line`. Buttons: `vd:gt` task, `vd:gx` not useful, `vd:gl` later, `vd:go` open the card.
+13. **His answers**: "task" waits on `python -m vidur repos tasks` for Claude Code, which checks it again, writes the task
+    and says `repos done N`. "Not useful" goes, per project, into the last reader's prompt (`turned`); until there is one,
+    that prompt is word for word the tested one.
+14. **The chat path**: `/repos` (new, tasks, check <link>, open N), the AI through `vidur_command`, on and off through
+    `/watches`, the settings `scout.repos.*` through `vidur_settings`. A link he sends is always answered.
+15. **Log only**: `scout.repos.log_only: true` sends nothing; `python -m vidur repos log [days]` shows every verdict and
+    every card that would have gone. After 3 nights the health card says once that the log is ready to be read. The way
+    back at any time: `scout.repos.on: false`.
+16. **Health** (`repo_watch.health`): a source or the judge silent for 2 days; a project whose newest release is newer than
+    the version on its card. Tests: `tests/test_repo_watch.py`.

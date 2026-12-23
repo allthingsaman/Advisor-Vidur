@@ -130,8 +130,9 @@ def from_page(settings, conn, home, page: str, trending: list[str], now: int, re
                 item = repos.model_page(where["owner"], where["name"])
             rows.append((item["full_name"] if item else None, host, p, "" if item else
                          f"GitHub knows no {where['owner']}/{where['name']}" if where else "no address on its picture"))
-    new = sum(add(conn, name, source, now, host, p["permalink"], p.get("caption") or "", why)
-              for name, host, p, why in rows)
+    new = 0
+    for name, host, p, why in rows:
+        new += add(conn, name, source, now, host, p["permalink"], p.get("caption") or "", why) and bool(name)
     mark(conn, "repos", [p["permalink"] for p in todo], now)             # commits
     return new
 

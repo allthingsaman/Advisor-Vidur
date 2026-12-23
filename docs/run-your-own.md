@@ -428,6 +428,22 @@ curl -fL -o ~/.hermes/vidur/models/face_detection_yunet_2023mar.onnx \
 ```
 The last file is OpenCV's free face finder. It keeps words and crops off people's faces.
 
+Only for the repo watch (new GitHub repos for your projects): a small text reader in a Python of its own, 272 MB.
+```
+python3 -m venv ~/.hermes/vidur/venv-ocr
+~/.hermes/vidur/venv-ocr/bin/pip install rapidocr onnxruntime opencv-python-headless
+```
+Write one card per project in `private/cards/projects/` (`clipkaro.md` and so on; the names are in `CARDS` in
+`vidur/scout/repos.py`): a "State:" line, then "Has today", "Tried or looked at, and rejected", "Still needs", "Can't use"
+and "Looks useful but isn't", and `machines.md` with your computers. Then in `vidur.yaml`:
+```
+scout:
+  repos:
+    on: true
+    pages: [a_page_that_posts_repos]     # its Instagram name; [] for GitHub's trending list alone
+    log_only: true                       # false once you have read `python -m vidur repos log`
+```
+
 **5.4 Send your settings, then deploy.** On your computer:
 ```
 ssh vidur 'mkdir -p ~/.hermes/vidur ~/.hermes/plugins ~/.hermes/scripts'
@@ -475,6 +491,7 @@ add "*/15 6-22 * * *" vidur-scout     vidur_scout.py        # clips, news and jo
 add "*/5 * * * *"    vidur-publish    vidur_publish.py      # LinkedIn and channel posts at their time
 add "*/5 8-21 * * *" vidur-social     vidur_social.py       # Instagram news posts
 add "*/10 7-23 * * *" vidur-memes     vidur_memes.py        # trends, memes and Reels
+add "10,30,50 3-5,13,20 * * *" vidur-repos vidur_repos.py   # the repo watch: collects, judges at night
 add "0 1,8 * * *"    vidur-night      vidur_night.py        # 1 AM learning, 8 AM report
 add "*/5 * * * *"    vidur-autodm     vidur_autodm.py       # auto-DMs on a reel
 add "*/10 * * * *"   vidur-ytreplies  vidur_ytreplies.py    # YouTube comment replies
