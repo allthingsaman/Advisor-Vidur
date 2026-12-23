@@ -2399,8 +2399,8 @@ Points 1 to 8 are the finder, the judge and their test (phase 1); 9 to 16 the wa
 9. **Collecting** (`vidur/scout/repo_watch.py` `collect`, at most every 4 hours): the pages in `scout.repos.pages` through
    Business Discovery (`thumbnail_url` is a Reel's cover) and GitHub's trending list. The covers go to
    `vidur/scout/cover_text.py`, run by the Python of `scout.repos.reader` (its own folder `venv-ocr/`, 272 MB, so the picture
-   cards' Python is untouched). On the server: 1.5 seconds a cover on one core, 365 MB while it runs; 23 of 23 addresses
-   right. A "top 10" post names its repos in the caption (`repos.listed`); a bare name is taken from the trending
+   cards' Python is untouched). On the server: 1.5 seconds a cover on one core, 365 MB while it runs; 23 of 23 repos
+   found, one after GitHub repaired a letter. A "top 10" post names its repos in the caption (`repos.listed`); a bare name is taken from the trending
    list, else only when one repo of exactly that name has 1,000 stars and five times the next one's
    (`by_bare_name`; 10 of 10 right on 23 Dec). A post is remembered (`scout_seen`) only when its repo is settled.
    No picture AI as a backup: NVIDIA's was busy on every call on 22 and 23 Dec, and the text reader didn't need one.
@@ -2413,8 +2413,10 @@ Points 1 to 8 are the finder, the judge and their test (phase 1); 9 to 16 the wa
     need that had a message in the last 30 days goes to the Sunday list. On Sundays the list (at most 10) with
     `week_line`. Buttons: `vd:gt` task, `vd:gx` not useful, `vd:gl` later, `vd:go` open the card.
 13. **His answers**: "task" waits on `python -m vidur repos tasks` for Claude Code, which checks it again, writes the task
-    and says `repos done N`. "Not useful" goes, per project, into the last reader's prompt (`turned`); until there is one,
-    that prompt is word for word the tested one.
+    and says `repos done N`. After "not useful" the last reader gets one more question for that project: is this the
+    same kind of tool as one he turned down (`SAME_KIND`)? Code then stops it. As a mere hint in the prompt the lesson
+    was ignored (an attack-test tool got a 7); as a question 8 of 8 answers were right (23 Dec, the server's model).
+    Until he turns something down, the prompt is word for word the tested one.
 14. **The chat path**: `/repos` (new, tasks, check <link>, open N), the AI through `vidur_command`, on and off through
     `/watches`, the settings `scout.repos.*` through `vidur_settings`. A link he sends is always answered.
 15. **Log only**: `scout.repos.log_only: true` sends nothing; `python -m vidur repos log [days]` shows every verdict and

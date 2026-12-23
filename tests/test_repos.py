@@ -297,7 +297,7 @@ class Judge(Base):
 
     def test_what_he_turned_down_reaches_only_the_last_reader_of_that_project(self):
         self.run_it()
-        self.assertNotIn("NOT USEFUL", self.asked[2]["messages"][1]["content"], "the tested prompt, until he turns one down")
+        self.assertNotIn("ONE MORE QUESTION", self.asked[2]["messages"][1]["content"], "the tested prompt, until he turns one down")
         self.nvidia()
         repos.judge(item(), "# Brushy\nPaints corners without a drip.", "", self.have, self.settings, self.pool, NOW,
                     turned={"tulika": ["old/brush: paints corners"], "vidur": ["x/y: z"]})
@@ -305,6 +305,14 @@ class Judge(Base):
         self.assertIn("- old/brush: paints corners", last)
         self.assertNotIn("x/y", last)
         self.assertNotIn("old/brush", first + code)
+
+    def test_the_same_kind_of_thing_he_turned_down_is_not_shown_again(self):
+        self.doubt["same_kind"] = "yes"
+        self.assertTrue(self.run_it()["send"], "it counts only when he has turned something down")
+        got = repos.judge(item(), "# Brushy\nPaints corners without a drip.", "", self.have, self.settings, self.pool, NOW,
+                          turned={"tulika": ["old/brush: paints corners"]})
+        self.assertEqual((got["send"], got["near"]), (False, False))
+        self.assertIn("not useful", got["why"])
 
     def test_a_quote_must_really_stand_in_the_text(self):
         text = "Paints **corners** in 3 seconds, without a drip.\nNeeds 2 GB."

@@ -554,6 +554,14 @@ Answer only with JSON:
 {{"against": "", "known": "yes|no", "evidence": "", "gain": "", "catch": "", "first_step": "", "can_do": "yes|no|unknown", "size": 1}}"""
 
 
+# As a hint the lesson was ignored (23 Dec 2026: an attack-test tool got a 7 after he had turned another one down), so the
+# judge is asked a plain question and code decides.
+SAME_KIND = """
+
+ONE MORE QUESTION. Below are finds for this project that he called "not useful". Add the key "same_kind" to your JSON: "yes" when this repo is the same kind of tool as one of them, so it would do the same job for him; "no" when its job is another one, also when it only serves the same project.
+- """
+
+
 def cards(home) -> dict[str, str]:
     """The project cards on this machine: {"clipkaro": its text, ...}. A project without a card is never suggested to.
     "machines" holds the facts of his machines, which every step reads."""
@@ -734,11 +742,11 @@ def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, sett
                           "CODE LINES ABOUT HINDI\n" + json.dumps(code.get("hindi") or {}, ensure_ascii=False, indent=0),
                           "README (its start)\n" + text[:README_CHARS]])
     if turned:                                           # only once he has turned something down: until then the prompt is
-        prompt = ("FINDS FOR THIS PROJECT HE CALLED \"NOT USEFUL\" (the same kind of thing again isn't useful either)\n- "
-                  + "\n- ".join(turned) + "\n\n" + prompt)       # word for word the tested one
+        prompt += SAME_KIND + "\n- ".join(turned)        # word for word the tested one
     got = _ask(DOUBT_SYSTEM, prompt, settings, pool)
     out = {k: " ".join(str(got.get(k) or "").split()) for k in ("against", "evidence", "gain", "catch", "first_step")}
     out["known"] = str(got.get("known") or "").strip().lower().startswith("y")
+    out["same_kind"] = bool(turned) and str(got.get("same_kind") or "").strip().lower().startswith("y")
     can = str(got.get("can_do") or "").strip().lower()
     out["can_do"] = "no" if can.startswith("no") else "yes" if can.startswith("y") else "unknown"
     out["shown"] = quoted(out["evidence"], "\n".join([text, _bare(facts), *_models(facts), json.dumps(code.get("hindi") or {})]))
@@ -785,6 +793,8 @@ def judge(item: dict, readme_text: str, caption: str, have: dict[str, str], sett
     out["on_hold"] = on_hold(have[look["project"]])
     if most(lambda x: x["known"]):
         return {**out, "step": "doubter", "why": "he already knows it: " + d["against"], "near": False}
+    if most(lambda x: bool(x.get("same_kind"))):
+        return {**out, "step": "doubter", "why": "the same kind of thing as one he called not useful. " + d["gain"], "near": False}
     if d["size"] >= SEND_FROM and most(lambda x: x["can_do"] == "no"):
         return {**out, "step": "doubter", "why": "its first step can't be done on his machines. " + d["catch"], "near": True}
     if d["size"] >= SEND_FROM and not d["shown"]:

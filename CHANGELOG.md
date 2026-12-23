@@ -13,7 +13,7 @@ What changed in each version of Vidur, newest first. The full design notes of ev
   gets better, what you use now, the catch and a first step. A 6, a list of links and every find for a project on hold
   wait for a short list on Sunday, with one line: how many were looked at, and why the rest were not worth it.
 - **Your answer counts.** ✅ Make it a task puts the find on a list that Claude Code reads and checks once more. ✖ Not
-  useful is a lesson for the judge. 🕒 Later brings it back on a Sunday.
+  useful means the same kind of tool doesn't come again for that project. 🕒 Later brings it back on a Sunday.
 - **Ask any time:** `/repos check <link>` judges a repo or a model's page in 1 to 4 minutes and always answers, also
   with a no. `/repos` shows how it stands, `/repos tasks` your tasks. On and off: `/watches off repos`.
 - **The first nights only write a log.** Nothing is sent until the log has been read (`scout.repos.log_only`).
