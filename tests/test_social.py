@@ -114,14 +114,26 @@ class Social(Base):
         seen.start()
         self.addCleanup(seen.stop)
         # the critic's AI that sees pictures (1.9.2) is pretend too: by default it doesn't answer (code's checks only);
-        # a test puts its answers in self.critic_said: {"sheet": {...}, "review": [{...}, ...]}
+        # a test puts its answers in self.critic_said: {"sheet": {...}, "looks": [{"unclear": True}, ...]} ("looks": the
+        # answers about each finished news card, 1.24.0; "review": a meme's picture checks)
         self.critic_said: dict = {}
         self.critic_asked: list[str] = []
-        looked = mock.patch("vidur.publish.critic._see", self.critic_see)
-        looked.start()
-        self.addCleanup(looked.stop)
+        self.photos_asked: list[str] = []
+        for name, stand_in in (("_see", self.critic_see), ("_opinions", self.critic_opinions)):
+            looked = mock.patch(f"vidur.publish.critic.{name}", stand_in)
+            looked.start()
+            self.addCleanup(looked.stop)
 
-    def critic_see(self, settings, pool, home, path, prompt, max_out=400, most=768):
+    def critic_opinions(self, settings, pool, home, path, prompt):
+        if prompt.startswith("This picture was found"):      # 1.24.0: one found photo, before anything is drawn on it
+            self.photos_asked.append(path)
+            return (self.critic_said.get("photos") or {}).get(len(self.photos_asked)) or []
+        self.critic_asked.append(prompt)
+        said = self.critic_said.get("looks") or []
+        got = said.pop(0) if len(said) > 1 else (said[0] if said else None)
+        return [] if got is None else got if isinstance(got, list) else [got]
+
+    def critic_see(self, settings, pool, home, path, prompt, max_out=400, most=768, down=False):
         self.critic_asked.append(prompt)
         if "numbered pictures" in prompt:
             return self.critic_said.get("sheet")

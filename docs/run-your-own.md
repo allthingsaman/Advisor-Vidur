@@ -314,9 +314,9 @@ decision, a reply that would speak for you. Make one more bot the same way, pres
 
 | Service | Used for | How to get it | Key line |
 |---|---|---|---|
-| **Google Gemini** (required) | Memes, judging, checking facts, reading videos | Google AI Studio → **Get API key** → Create | `GEMINI_API_KEY=…` |
+| **Google Gemini** (required) | Memes, judging, checking facts, reading videos, looking at pictures | Google AI Studio → **Get API key** → Create | `GEMINI_API_KEY=…` |
 | **Groq** (required) | Plain writing jobs, and turning your voice notes into text | console.groq.com → **API Keys** → Create | `GROQ_API_KEY=…` |
-| **NVIDIA** (required) | The chat's main brain, reading pictures | build.nvidia.com → sign in → profile → **API Keys** → Generate (starts with `nvapi-`) | `NVIDIA_API_KEY=…` |
+| **NVIDIA** (required) | The chat's main brain, a spare for looking at pictures | build.nvidia.com → sign in → profile → **API Keys** → Generate (starts with `nvapi-`) | `NVIDIA_API_KEY=…` |
 | OpenRouter (optional) | A backup for the chat | openrouter.ai → Settings → Privacy: allow free models → **Keys** → Create | `OPENROUTER_API_KEY=…` |
 
 - **When a free limit runs out, that job waits:** no meme or reply goes out until the limit comes back (most come

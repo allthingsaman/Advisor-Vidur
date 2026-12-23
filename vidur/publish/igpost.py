@@ -1152,7 +1152,7 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
     measures: dict = {}
     options = iter(_options(photos, look, two, str(answer.get("subject_kind") or ""), last))
     faces: dict = {}
-    passing, failing = [], []             # (image, measure, problems, (photo, second, look), faces known)
+    passing, failing = [], []             # (image, measure, problems, (photo, second, look))
 
     def more(want: int, skip=None, flat: bool = False) -> list:
         """Draw the next options (not with the picture `skip`; with `flat`, no nested look) until `want` pass code's
@@ -1177,8 +1177,7 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
             specs[image], measures[image] = spec, measure
             drawn = measure.get("look") or look_now
             found = critic.measured(measure, photo, background, subject)
-            entry = (image, measure, found, (photo, second if drawn in design.TWO else None, drawn),
-                     photo is None or (b1 is not None and (second is None or b2 is not None)))
+            entry = (image, measure, found, (photo, second if drawn in design.TWO else None, drawn))
             if any(q in critic.HARD for q in found):
                 failing.append(entry)
                 continue
@@ -1201,12 +1200,14 @@ def _draw(settings, conn, home, pool, slug: str, cfg: dict, name: str, answer: d
                                                -(x[1].get("filled") or 0)))[:1]
     tried: list = []                      # (verdict, image, look, photo, second)
     while queue and len(tried) < REVIEWS:
-        image, measure, found, (photo, second, look_now), known = queue.pop(0)
+        image, measure, found, (photo, second, look_now) = queue.pop(0)
         verdict = None
         for _ in range(2 if look_now in NESTED else 1):  # a nested card is seen by the AI or not taken (12 Dec 2026)
             try:
                 verdict = critic.review(settings, pool, home, image, measure, about=_about(answer), subject=subject,
-                                        rules=rules, photo=photo, background=background, faces_known=known)
+                                        photo=photo, background=background, second=second,
+                                        nested=second is not None and look_now in NESTED,
+                                        words=[base["big"], base["small"], base["footer"], base["label"], *base["points"]])
             except Exception:
                 verdict = {"score": 5 if found else 7, "problems": found, "fix": "good", "note": "", "by": "code",
                            "ok": not found, "filled": measure.get("filled")}

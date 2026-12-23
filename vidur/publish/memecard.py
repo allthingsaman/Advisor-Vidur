@@ -26,7 +26,7 @@ import json
 import re
 from pathlib import Path
 
-from . import colour, design
+from . import colour, design, vision
 
 LAYOUTS = ("band-top", "band-bottom", "on-picture", "subtitle", "labels", "side-by-side", "stacked", "one-liner",
            "spots")
@@ -482,7 +482,7 @@ def trimmed(spec: dict, key: str = "photo", faces_key: str = "faces") -> dict:
         return spec
     try:
         with Image.open(path) as p:
-            pic = p.convert("RGB")
+            pic = vision.flat(p)
     except (OSError, ValueError):
         return spec
     box = blank_box(pic)
@@ -884,7 +884,7 @@ def _whole(path):
         return None
     try:
         with Image.open(path) as p:
-            return p.convert("RGB")
+            return vision.flat(p)
     except (OSError, ValueError):
         return None
 

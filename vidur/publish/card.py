@@ -24,6 +24,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from . import vision
+
 SIZE = 1200
 INSTAGRAM = (1080, 1080)         # 1:1 (his word, 5 Dec 2026, Vidur 1.2.0)
 LOOKS = ("photo", "split", "framed", "pair", "number", "text")
@@ -190,7 +192,7 @@ def _open(path: str | None):
         return None
     try:
         with Image.open(path) as p:
-            pic = p.convert("RGB")
+            pic = vision.flat(p)
     except (OSError, ValueError):
         return None
     return pic.crop((0, 0, pic.width, pic.height - round(pic.height * TRIM))) if pic.height > 200 else pic
@@ -717,7 +719,7 @@ def _sheet(spec: dict) -> str:
         x, y = gap + (k % cols) * (tw + gap), gap + (k // cols) * (th + gap)
         try:
             with Image.open(path) as p:
-                pic = _contain(p.convert("RGB"), tw, th)
+                pic = _contain(vision.flat(p), tw, th)
         except OSError:
             continue
         img.paste(pic, (x + (tw - pic.width) // 2, y + (th - pic.height) // 2))
@@ -802,7 +804,7 @@ def cut_band(settings, path: str, out: str, edge: str, share: float) -> str | No
 def _trim(spec: dict) -> str:
     from PIL import Image
     with Image.open(spec["trim"]) as p:
-        pic = p.convert("RGB")
+        pic = vision.flat(p)
     w, h = pic.size
     cut = int(h * float(spec.get("share") or 0.3))
     pic = pic.crop((0, cut, w, h) if spec.get("edge") == "top" else (0, 0, w, h - cut))
@@ -814,7 +816,7 @@ def _trim(spec: dict) -> str:
 def _small(spec: dict) -> str:
     from PIL import Image
     with Image.open(spec["shrink"]) as p:
-        pic = p.convert("RGB")
+        pic = vision.flat(p)
     pic.thumbnail((int(spec.get("most") or 768),) * 2)
     Path(spec["out"]).parent.mkdir(parents=True, exist_ok=True)
     pic.save(spec["out"], "JPEG", quality=82)
@@ -899,7 +901,6 @@ def helper(settings, spec: dict, timeout: int = 120):
 
 def _draw_spec(s: dict) -> str:
     if s.get("vision"):                          # 1.10.0: fingerprints, re-cuts, faces, A/B sheets (vision.py)
-        from . import vision
         return json.dumps(vision.run(s))
     if s.get("match"):
         return str(_match(s))

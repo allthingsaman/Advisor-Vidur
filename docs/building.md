@@ -896,7 +896,7 @@ edit the picture."
   and, after a few weeks, the kinds that got the most comments go to the writer. The hook is kept with the post
   (`ig_posts.hook`, database layout 24); the Sunday review adds "Most comments: the question hooks (… on average)".
 - **Where the faces are** (`picture.subjects`): a small copy of the picture (`card.small_copy`, 768 px) goes once to
-  the AI that sees pictures (`ai.see`: NVIDIA's `ai.advisor` model, thinking off, about 2 seconds); it answers the
+  the AI that sees pictures (`ai.see`: NVIDIA's `ai.advisor` model until 1.24.0, now Google's: 3.32); it answers the
   boxes of the faces (people and drawn characters) and the main subject. Groq has no model that sees pictures now.
 - **The look from the faces** (`igpost.choose_look`): the `photo` look (words over the lower half) only when no face
   is there once the picture is cropped (`card.covers_faces`); otherwise `split`, `framed` or `pair`. An extra far
@@ -2427,3 +2427,47 @@ Points 1 to 8 are the finder, the judge and their test (phase 1); 9 to 16 the wa
 17. **Deployed 23 Dec 2026, 16:47 to 16:50 IST** (layout 41, 1152 tests, job id `70dbe0255df4`), in log-only mode. Before
     it, a dry run on the server with a copy of the data: 6 new repos judged in 5 minutes with 35 MB of memory, all rightly
     turned down; a link he sends answered in 70 seconds. First night: 24 Dec, 3 AM.
+
+### 3.32 Version 1.24.0 (23 Dec 2026): eyes that work, and a word when they don't
+
+His word, 23 Dec 2026: "yes, look into the picture model problem", then "yes, build the fix, test it and put it live".
+**The fault:** since 18 Dec, 9 PM, every picture call to NVIDIA came back 503 ("content safety screening is temporarily
+unavailable"). `ai.see` had no other model, the critic fell back to code's checks and wrote 8/10, and the meme bank
+counted each failed look as a try, so about 335 new memes were dropped unread. 28 news cards went out; 8 had a clear fault.
+
+1. **Who looks** (`vidur/settings.py`, `ai.see`): `ai.looker` = `gemini-3.5-flash-lite`, `ai.looker_second` =
+   `gemini-3.1-flash-lite`, each the other's spare, `ai.advisor` (NVIDIA) last. A busy model is asked twice, a key at
+   its limit gives way to the next key (his rule: the main key first). `ai.NoEyes` = nobody could look, which is
+   never the picture's fault. Limit seen: 15 calls a minute per model and key; no daily limit was met on test day with
+   a few hundred calls.
+2. **Faces and the subject** (`picture._subjects_ai`): on 32 real photos `3.1` found 20 of 20 faces exactly where they
+   were, `3.5` 7 of 25 (it boxes the whole body). So the boxes come from `looker_second`, and when only `looker`
+   answers its faces are thrown away and the subject kept. Named sides in the answer (left, top, right, bottom);
+   Google's own box format came back with changing key names.
+3. **The finished card** (`critic.QUESTIONS`, `check_prompt`, `_opinions`, `review`): both models, plain questions, code
+   decides. Asked for a score like the big model, the small ones gave a broken picture 9/10 and failed good cards on old
+   knowledge. For another page's words the AI copies them and code compares (`_others`, 0.7 alike is ours): asked yes/no,
+   it took our own label for a watermark ten times in 50 cards. The score says who looked: 9 two, 8 one, 7 nobody.
+4. **The found photo** (`critic._clean`, `PHOTO_PROMPT`, `photo_faults`): the best of the numbered sheet are looked at one by
+   one until three have no fault. A photo with a fault scores 2 at most and goes behind the rest. "graphic" needs both
+   models (one alone was wrong on four makers' banners). A photo found clean isn't asked about other pages' words again.
+   Measured on 50 real photos: 7 of 9 bad ones found, 0 of 41 good ones stopped.
+   **A big title in the photo** (`_titled`) isn't a fault, it costs 3 points in the order: a card shows only a part of the
+   photo, so "vivo V80 FE" became "80 FE" and a film's title a few stray letters. In a blind review of 28 cards that was
+   the reason for 5 of the 8 refused. The still without words is taken now when it scored nearly as well. On 17 photos
+   both models copied every title right.
+5. **See-through pictures** (`vision.flat`): `convert("RGB")` threw the transparency away and showed the garbage under it
+   (stripes, stair-step edges). Every place that opens a picture lays it on white first, or on #2A2A2E when what shows
+   is nearly white.
+6. **Nobody can look:** `memebank.read` stops the run and gives the try back, `picks.read` and the shelf's still search
+   too. `ai.LOOKS` (meta) keeps when the last look worked and since when none did. `health.eyes` warns after 4 fails
+   and an hour; `health.eyes_alarm` sends one message per outage from the meme job (every 10 minutes, 7 AM to midnight).
+7. **Tried and dropped:** a question about a poster's title cut by the photo's edge: 1 of 8 found. Google's native box
+   format. One call for both the sheet and the faults.
+8. **Whole posts on the laptop** (`private/reports/picture-model-2026-12-23/t_e2e.py`, the server's models through a relay):
+   14 stories with the photos that were found for them, 16 calls a card, shown to a fresh reviewer mixed with the 14
+   cards that really went out for them, unmarked. First round, before the title rule: 4 of 14 refused, no better than the
+   old cards (4). With it: 1 of 14 (a small photo of the same phone as the big one), the old ones again 4.
+9. **The memes' looks with the new models:** the bank's reading agreed with NVIDIA's older one on 25 of 26 (the second
+   looker 22 of 25), the shelf's scene check was right on 14 of 14. The still check (`memes.PICTURE_PROMPT`) refused real pictures
+   of a game newer than the model, so it got a line about old knowledge: 9 of 9 right ones pass, 6 of 8 wrong ones don't.

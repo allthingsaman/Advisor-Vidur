@@ -333,7 +333,8 @@ last 24 hours:
   me"**):** every post is looked at before its preview card comes: code measures the empty space and the words, the AI
   that sees pictures judges the picture and the card against your style card and your rules, and a weak card is drawn
   again (another picture, two pictures, another look), three drawings at most. The card says what the critic thought
-  ("Critic: 7/10 after 2 drawings").
+  ("Critic: 7/10 after 2 drawings"). Since 1.24.0 two free Google models look, each found photo is checked before
+  anything is drawn on it, and you get one message when no AI can look at pictures (the morning health card shows it too).
 - **The whole square used, the story's own pictures (1.9.2,** your words: "you are not utilizing the space"; "do a
   Google search, use TMDB … fan art"**):** Vidur gathers up to 8 pictures (the film's stills and posters on TMDB, the
   game's art, web searches for the subject itself) and the AI picks the best; short facts sit under the small line; the

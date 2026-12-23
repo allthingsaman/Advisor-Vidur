@@ -26,7 +26,7 @@ import statistics
 import time
 from pathlib import Path
 
-from .. import db, net
+from .. import ai, db, net
 
 BANK_DAYS = 4                     # Instagram posts this young are looked at
 KEEP_DAYS = 10                    # rows older than this go
@@ -187,7 +187,12 @@ def read(settings, conn, pool, home, now: int | None = None, most: int = 4, fetc
         if got:
             path = folder / f"{hashlib.sha1(r['key'].encode()).hexdigest()[:16]}.jpg"
             path.write_bytes(got[0])
-            reading = see(settings, pool, home, str(path), READ_PROMPT.format(page=r["page"]), max_out=400)
+            try:
+                reading = see(settings, pool, home, str(path), READ_PROMPT.format(page=r["page"]), max_out=400, down=True)
+            except ai.NoEyes:                    # nobody can look now: the meme keeps its try, the next run goes on
+                conn.execute("UPDATE meme_bank SET tries = tries - 1 WHERE key = ?", (r["key"],))
+                conn.commit()
+                break
         if not isinstance(reading, dict):
             if int(r["tries"]) + 1 >= READ_TRIES:
                 conn.execute("UPDATE meme_bank SET state = 'skip' WHERE key = ?", (r["key"],))

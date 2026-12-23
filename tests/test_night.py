@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 
-from vidur import buttons, chatctl, db
+from vidur import ai, buttons, chatctl, db
 from vidur.publish import experiments, memebank, memes, night, picks
 
 from .helpers import pool as make_pool
@@ -44,7 +44,7 @@ class Night(ex.Experiments):
             return self.think_answer
         return super().ai(system, prompt)
 
-    def see(self, settings, pool, home, path, prompt, max_out=400, most=768):
+    def see(self, settings, pool, home, path, prompt, max_out=400, most=768, down=False):
         self.seen.append(prompt)
         return dict(self.pick_reading) if self.pick_reading is not None else None
 
@@ -189,6 +189,16 @@ class Night(ex.Experiments):
             self.assertIn("your pick #1 could not be read", report)
         self.assertEqual(self.conn.execute("SELECT state FROM his_picks").fetchone()[0], "failed")
         self.assertIn("could not be read", picks.listing(self.s, self.conn))
+
+    def test_a_night_when_nobody_can_look_costs_his_pick_nothing(self):
+        self.pick()
+
+        def nobody(*a, **k):
+            raise ai.NoEyes("all busy")
+        self.see = nobody
+        for n in range(picks.READ_TRIES + 1):
+            self.learn(NIGHT + n * 86400)
+        self.assertEqual(tuple(self.conn.execute("SELECT state, tries FROM his_picks").fetchone()), ("new", 0))
 
     def test_the_page_he_names_is_found_in_his_words(self):
         self.assertEqual(picks.page_of(self.s, self.conn, "for riya cooks"), "riyacooks")

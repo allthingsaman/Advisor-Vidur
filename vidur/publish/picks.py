@@ -25,7 +25,7 @@ import shutil
 import time
 from pathlib import Path
 
-from .. import db
+from .. import ai, db
 from ..words import cut
 from . import igpost, memebank, shelf
 
@@ -122,8 +122,13 @@ def read(settings, conn, home, pool, p: dict, see=None) -> dict | None:
     conn.execute("UPDATE his_picks SET tries = tries + 1 WHERE id = ?", (p["id"],))
     conn.commit()
     note = f' His words with it: "{p["note"]}".' if p.get("note") else ""
-    got = see(settings, pool, home, p["path"], READ_PROMPT.format(note=note), max_out=700, most=READ_SIZE) \
-        if Path(p["path"]).is_file() else None
+    try:
+        got = see(settings, pool, home, p["path"], READ_PROMPT.format(note=note), max_out=700, most=READ_SIZE,
+                  down=True) if Path(p["path"]).is_file() else None
+    except ai.NoEyes:                    # nobody can look tonight: his pick keeps its try for the next night
+        conn.execute("UPDATE his_picks SET tries = tries - 1 WHERE id = ?", (p["id"],))
+        conn.commit()
+        return None
     if not isinstance(got, dict):
         if int(p.get("tries") or 0) + 1 >= READ_TRIES:
             conn.execute("UPDATE his_picks SET state = 'failed' WHERE id = ?", (p["id"],))

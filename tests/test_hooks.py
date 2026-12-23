@@ -24,33 +24,117 @@ def nvidia_pool():
     return KeyPool(find_keys(NV), None, {}, lambda: 0)
 
 
+BOTH = {**NV, "GEMINI_API_KEY": "AIzaFAKEfakeFAKE0001", "GEMINI_API_KEY_2": "AIzaFAKEfakeFAKE0002"}
+ONLY_NVIDIA = {"ai": {"looker": {"service": "nvidia", "model": "seer"}, "looker_second": {"service": "groq", "model": "m"}}}
+
+
 class Seeing(unittest.TestCase):
     def setUp(self):
         self.fake = FakeNet()
         old = net.set_transport(self.fake)
         self.addCleanup(lambda: net.set_transport(old))
+        self.waits = []
+        waiting = mock.patch.object(ai, "pause", self.waits.append)
+        waiting.start()
+        self.addCleanup(waiting.stop)
+        self.conn = db.connect(":memory:")
+        self.addCleanup(self.conn.close)
+        self.now = 1_000_000
 
-    def test_the_picture_goes_to_nvidia_as_a_picture_without_thinking(self):
-        self.fake.on("integrate.api.nvidia.com", body={"choices": [{"message": {"content": '{"faces": []}'}}],
-                                                       "usage": {"total_tokens": 300}})
-        reply = ai.see("Where are the faces?", b"\xff\xd8jpeg", settings=Settings({}), pool=nvidia_pool())
-        self.assertEqual((reply.text, reply.service), ('{"faces": []}', "nvidia"))
+    def pool(self, env=None):
+        return KeyPool(find_keys(BOTH if env is None else env), self.conn, {}, lambda: self.now)
+
+    def google(self, **says):
+        """What each Google model answers: words, or an HTTP status."""
+        self.asked = []
+
+        def answer(call):
+            model = call["url"].split("/models/")[1].split(":")[0]
+            self.asked.append((model, call["headers"].get("x-goog-api-key", "")[-1:]))
+            said = says["first" if "3.5" in model else "second"]
+            said = said.pop(0) if isinstance(said, list) else said
+            if isinstance(said, int):
+                return net.Response(said, b'{"error": {"message": "no"}}')
+            return net.Response(200, json.dumps({"candidates": [{"content": {"parts": [{"text": said}]}}],
+                                                 "usageMetadata": {"totalTokenCount": 7}}).encode())
+        self.fake.on("generativelanguage.googleapis.com", answer)
+
+    def see(self, **kw):
+        return ai.see("Where are the faces?", b"\xff\xd8jpeg", settings=Settings({}), pool=self.pool(), **kw)
+
+    def looks(self):
+        return db.get_meta(self.conn, ai.LOOKS) or {}
+
+    def test_google_looks_first_and_is_asked_for_json(self):
+        self.google(first='{"faces": []}')
+        reply = self.see()
+        self.assertEqual((reply.text, reply.service, reply.model), ('{"faces": []}', "gemini", "gemini-3.5-flash-lite"))
         body = json.loads(self.fake.calls[0]["body"])
+        self.assertEqual(body["contents"][0]["parts"][1], {"text": "Where are the faces?"})
+        self.assertEqual(body["contents"][0]["parts"][0]["inline_data"]["mime_type"], "image/jpeg")
+        self.assertEqual(body["generationConfig"]["responseMimeType"], "application/json")
+        self.assertEqual(self.looks(), {"ok_at": self.now})
+
+    def test_a_busy_model_leaves_it_to_the_next(self):
+        self.google(first=503, second="{}")
+        self.assertEqual(self.see().model, "gemini-3.1-flash-lite")
+        self.assertEqual(len(self.asked), 2, "no second try on the busy one: the next model answers at once")
+        self.assertEqual(self.waits, [])
+
+    def test_a_key_at_its_limit_leaves_it_to_the_next_key(self):
+        self.google(first=[429, "{}"])
+        self.assertEqual(self.see().model, "gemini-3.5-flash-lite")
+        self.assertEqual([k for _, k in self.asked], ["1", "2"], "the main key first, the other only once it is refused")
+
+    def test_nvidia_stands_behind_both_and_gets_the_picture_without_thinking(self):
+        self.google(first=503, second=503)
+        self.fake.on("integrate.api.nvidia.com", body={"choices": [{"message": {"content": "{}"}}],
+                                                       "usage": {"total_tokens": 300}})
+        self.assertEqual(self.see().service, "nvidia")
+        body = json.loads(self.fake.calls[-1]["body"])
         content = body["messages"][0]["content"]
         self.assertEqual(content[0], {"type": "text", "text": "Where are the faces?"})
         self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
         self.assertEqual(body["chat_template_kwargs"], {"enable_thinking": False}, "else the answer is all thinking")
 
-    def test_no_nvidia_advisor_or_a_full_key_is_an_error_not_a_guess(self):
-        with self.assertRaises(ai.AIError):
-            ai.see("x", b"j", settings=Settings({"ai": {"advisor": {"service": "groq", "model": "m"}}}),
-                   pool=nvidia_pool())
+    def test_when_nobody_can_look_it_says_so_and_it_is_written_down(self):
+        self.google(first=503, second=503)
+        self.fake.on("integrate.api.nvidia.com", status=503,
+                     body={"error": {"message": "content safety screening is temporarily unavailable"}})
+        with self.assertRaises(ai.NoEyes):
+            self.see()
+        self.assertEqual((len(self.fake.calls), len(self.waits)), (6, 1), "one more round after a short wait")
+        first = self.now
+        self.now += 700
+        with self.assertRaises(ai.NoEyes):
+            self.see()
+        got = self.looks()
+        self.assertEqual((got["fails"], got["since"]), (2, first))
+        self.assertIn("content safety screening", got["why"])
+        self.google(first="{}")
+        self.see()
+        self.assertEqual(self.looks(), {"ok_at": self.now}, "an answer ends the outage")
+
+    def test_a_second_opinion_is_that_model_or_nothing(self):
+        self.google(first="{}", second=503)
+        with self.assertRaises(ai.NoEyes):
+            self.see(role="looker_second", backup=False)
+        self.assertEqual({m for m, _ in self.asked}, {"gemini-3.1-flash-lite"})
+        self.assertEqual(self.looks(), {}, "one model's bad minute is no outage")
+
+    def test_a_model_that_cant_see_is_never_asked(self):
+        with self.assertRaises(ai.AIError) as e:
+            ai.see("x", b"j", settings=Settings({"ai": {"looker": {"service": "groq", "model": "m",
+                                                                       "spare": "writer"}}}), pool=self.pool())
+        self.assertNotIsInstance(e.exception, ai.NoEyes, "a wrong setting is not an outage")
+        self.assertEqual(self.fake.calls, [])
+
+    def test_a_key_nvidia_refused_rests(self):
         self.fake.on("integrate.api.nvidia.com", status=429, body={"error": "slow down"})
-        pool = nvidia_pool()
-        with self.assertRaises(ai.AIError):
-            ai.see("x", b"j", settings=Settings({}), pool=pool)
-        with self.assertRaises(ai.AIError):
-            ai.see("x", b"j", settings=Settings({}), pool=pool)
+        pool = self.pool(NV)
+        for _ in range(2):
+            with self.assertRaises(ai.AIError):
+                ai.see("x", b"j", settings=Settings(ONLY_NVIDIA), pool=pool)
         self.assertEqual(len(self.fake.calls), 1, "a key that hit its limit rests")
 
 
@@ -74,6 +158,15 @@ class Subjects(unittest.TestCase):
         self.assertEqual(got, {"faces": [[0.1, 0.05, 0.3, 0.4]], "subject": [0.0, 0.0, 1.0, 1.0]},
                          "a box with no size is dropped")
         self.assertEqual(list((self.home / "out" / "instagram" / "photos").iterdir()), [])
+
+    def test_sides_by_name_and_faces_only_from_the_model_that_finds_them(self):
+        said = ('{"faces": [{"left": 400, "top": 100, "right": 500, "bottom": 300}], '
+                '"subject": {"left": 300, "top": 0, "right": 900, "bottom": 1000}}')
+        self.assertEqual(self.see(said), {"faces": [[0.4, 0.1, 0.5, 0.3]], "subject": [0.3, 0.0, 0.9, 1.0]})
+        with mock.patch.object(ai, "see", lambda *a, **k: ai.Reply(said, "gemini", "gemini-3.5-flash-lite", "k", 1, .1)):
+            got = picture.subjects(Settings({}), None, self.home, str(self.pic))
+        self.assertEqual(got, {"faces": [], "subject": [0.3, 0.0, 0.9, 1.0]},
+                         "3.5 Flash-Lite boxes whole bodies as faces (7 of 25 right on real pictures): only its subject")
 
     def test_fractions_stay_and_no_answer_means_none(self):
         self.assertEqual(self.see('{"faces": [[0.2, 0.1, 0.4, 0.5]]}'),

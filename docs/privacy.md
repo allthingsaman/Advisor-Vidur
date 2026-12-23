@@ -52,7 +52,7 @@ Vidur uses AI services that you choose and set up with your own keys.
   public video says, Vidur may also send its public YouTube link to Google's Gemini, which watches it.
 - **Instagram comments and DMs** are handled the same way: the AI that writes a reply sees the comment's text and what
   your post says, never the person's name (their @name is added by code). Pictures of your posts may be sent to an AI
-  that sees pictures, to check them before they go out.
+  that sees pictures (Google's Gemini, or NVIDIA's when that is down), to check them before they go out.
 - Any new use of your numbers by an AI service will be written on this page first.
 
 ## How to remove your data

@@ -5,6 +5,8 @@ It looks at:
   (read from Hermes' own jobs file, read only), and what `hermes cron doctor` and `hermes cron incidents` report;
 - the collect's parts that failed in the last day;
 - the free AI per provider (Groq, Gemini, NVIDIA): calls, limits hit, a provider with every key resting;
+- the AIs that look at pictures (1.24.0): no answer since when, and what goes out unlooked meanwhile; his alerts bot
+  hears it the same day (eyes_alarm, run with the meme job), not only the next morning;
 - YouTube: points and searches used against Vidur's caps;
 - Meta: refused calls, and an hour near its budget (instagram.GRAPH_HOUR_SAFE);
 - sign-ins: LinkedIn's pass running out, a YouTube sign-in Google ended (an app in "Testing" ends them every 7 days),
@@ -29,7 +31,7 @@ import time
 from pathlib import Path
 
 from . import db, instagram, keys, mail, net, paths
-from .ai import PER_MODEL
+from .ai import LOOKS, PER_MODEL
 from .publish import linkedin
 
 DAY = 86400
@@ -139,6 +141,42 @@ def ai(conn, now: int) -> list[dict]:
                                                                   "have failed")
         out.append(_check("ai", not bad, line + "."))
     return out or [_check("ai", True, "Free AI: no calls yesterday.")]
+
+
+EYES_FAILS = 4                 # looks in a row that nobody answered ...
+EYES_S = 3600                  # ... for this long: no longer a busy minute
+
+
+def _eyes(settings, conn, now: int) -> str:
+    """What to tell him when nobody has looked at a picture for a while ("" when all is well). From 18 to 23 Dec 2026
+    every look failed and 28 news cards went out on code's checks alone, with nothing on the health card."""
+    got = db.get_meta(conn, LOOKS) or {}
+    since, fails = int(got.get("since") or 0), int(got.get("fails") or 0)
+    if fails < EYES_FAILS or now - since < EYES_S:
+        return ""
+    at = dt.datetime.fromtimestamp(since, settings.tz)
+    return (f"No AI has been able to look at a picture since {at.day} {at:%b, %H:%M} ({fails} tries): Instagram cards go "
+            "out on code's checks alone, with no look at the photo. Ask Claude to check the picture models "
+            f"(ai.looker). Last answer: {keys.scrub(str(got.get('why') or 'none'))[:140]}")
+
+
+def eyes(settings, conn, now: int) -> list[dict]:
+    why = _eyes(settings, conn, now)
+    got = db.get_meta(conn, LOOKS) or {}
+    if why:
+        return [_check("pictures", False, why)]
+    return [_check("pictures", True, "Picture checks: the AIs that see pictures answer.")] if got.get("ok_at") else []
+
+
+def eyes_alarm(settings, conn, now: int) -> str:
+    """The same line for his alerts bot, once per outage, as soon as it is one ("" otherwise)."""
+    why = _eyes(settings, conn, now)
+    got = db.get_meta(conn, LOOKS) or {}
+    if not why or got.get("told"):
+        return ""
+    db.set_meta(conn, LOOKS, {**got, "told": now})
+    conn.commit()
+    return "⚠️ " + why
 
 
 def youtube(settings, conn, now: int) -> list[dict]:
@@ -321,6 +359,7 @@ def check_all(settings, conn, home: Path | None = None, now: int | None = None, 
     now = int(now or time.time())
     home = Path(home or paths.home())
     out = (jobs(home.parent / "cron" / "jobs.json", now, run, settings.tz) + collect_parts(conn, now) + ai(conn, now)
+           + eyes(settings, conn, now)
            + youtube(settings, conn, now) + meta(settings, conn, now)
            + sign_ins(settings, conn, home, now, environ, smtp) + machine(home) + scouts(conn)
            + repo_watch(settings, conn, home, now)

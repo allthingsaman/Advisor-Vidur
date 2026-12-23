@@ -290,6 +290,42 @@ class Options(unittest.TestCase):
         self.assertEqual(igpost._options([]), [(None, None, "text")], "no picture at all: the words alone")
 
 
+class SeeThrough(unittest.TestCase):
+    """A see-through picture (1.24.0): the Gaming card of 21 Dec 2026 showed headphones on black with white stripes."""
+
+    def setUp(self):
+        _pillow(self)
+
+    def test_a_see_through_picture_is_laid_on_a_plain_colour(self):
+        from PIL import Image, ImageDraw
+        img = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        for y in range(0, 100, 9):                       # what the file keeps under its see-through part
+            d.line([0, y, 99, y], fill=(255, 255, 255, 0), width=3)
+        d.ellipse([30, 30, 70, 70], fill=(20, 20, 20, 255))
+        got = vision.flat(img)
+        self.assertEqual({got.getpixel((5, y)) for y in range(0, 100, 5)}, {(255, 255, 255)}, "no stripes")
+        self.assertEqual(got.getpixel((50, 50)), (20, 20, 20))
+        white = Image.new("RGBA", (100, 100), (255, 255, 255, 0))
+        ImageDraw.Draw(white).ellipse([30, 30, 70, 70], fill=(255, 255, 255, 255))
+        self.assertLess(vision.flat(white).getpixel((5, 5))[0], 60, "a white logo gets a dark ground, or it is gone")
+
+    def test_a_plain_picture_stays_as_it_is(self):
+        from PIL import Image
+        self.assertEqual(vision.flat(Image.new("RGB", (9, 9), "#335577")).getpixel((1, 1)), (0x33, 0x55, 0x77))
+        self.assertEqual(vision.flat(Image.new("RGBA", (9, 9), (1, 2, 3, 255))).getpixel((1, 1)), (1, 2, 3))
+        self.assertEqual(vision.flat(Image.new("RGBA", (9, 9), (1, 2, 3, 0))).getpixel((1, 1)), (255, 255, 255))
+
+    def test_the_drawing_opens_pictures_that_way(self):
+        import tempfile
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "p.png"
+            Image.new("RGBA", (40, 40), (0, 0, 0, 0)).save(path)
+            for opened in (vision._open(str(path)), design._open(str(path))[0]):
+                self.assertEqual(opened.getpixel((5, 5)), (255, 255, 255))
+
+
 class Judging(Base):
     def test_code_measures_before_any_ai(self):
         m = {"filled": 0.9, "cut": False, "unreadable": ["subline"], "faces_cut": 1, "faces_covered": 1}
@@ -310,23 +346,12 @@ class Judging(Base):
                               "the first: no real choice")
         self.assertIsNone(critic.better(None, None, "/tmp", "a.jpg", "b.jpg", about="x"), "no AI")
 
-    def test_a_card_drawn_by_the_new_kit_leaves_readability_to_code(self):
-        said = {"score": 8, "problems": ["hard to read"], "fix": "other look", "note": ""}
-        with mock.patch.object(critic, "_see", lambda *a, **k: dict(said)):
-            got = critic.review(None, object(), "/tmp", "x.jpg", {"filled": 0.9, "look": "corner", "contrast": {}},
-                                about="x", subject="", rules="", photo={"credit": "TMDB", "source": "tmdb"},
-                                background=False, faces_known=True)
-        self.assertTrue(got["ok"])
-        self.assertNotIn("hard to read", got["problems"])
-
     def test_the_ai_may_see_a_head_cut(self):
-        said = {"score": 8, "problems": ["head cut"], "fix": "other look", "note": "The head is cut at the top."}
-        with mock.patch.object(critic, "_see", lambda *a, **k: dict(said)):
+        with mock.patch.object(critic, "_opinions", lambda *a, **k: [{"shows": "A hood.", "head_cut": True}]):
             got = critic.review(None, object(), "/tmp", "x.jpg", {"filled": 0.9, "look": "corner", "contrast": {}},
-                                about="x", subject="", rules="", photo={"credit": "TMDB", "source": "tmdb"},
-                                background=False, faces_known=True)
+                                about="x", subject="", photo={"credit": "TMDB", "source": "tmdb"}, background=False)
         self.assertFalse(got["ok"])
-        self.assertIn("head cut", got["problems"])
+        self.assertEqual((got["problems"], got["fix"]), (["head cut"], "other look"))
 
 
 class Faces(unittest.TestCase):
@@ -373,15 +398,6 @@ class Credits(unittest.TestCase):
         again = igpost.hooked({"headline": "Ramayana crosses Rs 1,900 crore", "caption": "It crossed Rs 1,900 crore. "
                                "Is it the year's biggest?\n\nSource: TOI\n\nHit or miss for you? Tell us why."})
         self.assertEqual(again["caption"], "It crossed Rs 1,900 crore. Is it the year's biggest?", "one question")
-
-    def test_a_note_that_code_knows_is_wrong_is_not_shown(self):
-        said = {"score": 7, "problems": [], "fix": "good",
-                "note": "The hook sits over the main figure's face and the small line is hard to read."}
-        with mock.patch.object(critic, "_see", lambda *a, **k: dict(said)):
-            got = critic.review(None, object(), "/tmp", "x.jpg", {"filled": 0.9, "look": "corner", "contrast": {}},
-                                about="x", subject="", rules="", photo={"credit": "TMDB", "source": "tmdb"},
-                                background=False, faces_known=True)
-        self.assertEqual(got["note"], "")
 
     def test_the_new_film_before_an_old_one_of_the_same_name(self):
         items = [{"title": "Ramayana", "release_date": "1987-01-25", "poster_path": "/old.jpg"},

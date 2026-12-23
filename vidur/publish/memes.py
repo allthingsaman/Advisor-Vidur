@@ -76,9 +76,11 @@ LOOK_PROMPT = (
     'picture and words have nothing to do with each other, "readable": true if every word can be read easily}}')
 
 PICTURE_PROMPT = (
-    'A meme page found this picture. It should be {want}. Answer only with JSON: {{"shows": "what the picture shows, '
-    'in a few words", "right": false if it plainly shows something else (a screenshot of an app or a website, a '
-    'chart, a logo, a different thing or person), else true (when you cannot tell who a person is, a photo of a '
+    'A meme page found this picture. It should be {want}. Your knowledge may be older than today: never say it '
+    'is wrong only because you don\'t know this film, game or phone, or its new pictures. But a game\'s picture is never '
+    'right for a phone, nor a film star\'s for a gadget, nor another film\'s for a film. Answer only with JSON: '
+    '{{"shows": "what the picture shows, in a few words", "right": false if it plainly shows something else (a '
+    'screenshot of an app or a website, a chart, a logo, a different thing or person), else true (when you cannot tell who a person is, a photo of a '
     'person is right for a person), "words": true if letters or words are written anywhere in the picture, "mark": '
     'true if a stock-photo watermark or another page\'s logo or handle is on it, "ui": true if a screenshot\'s '
     'buttons are on it (a close ×, a play button, a progress or scroll bar, a phone\'s status bar)}}')

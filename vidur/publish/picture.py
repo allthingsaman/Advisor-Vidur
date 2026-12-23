@@ -542,9 +542,10 @@ def gather(settings, home, answer: dict, story: dict, results: list[dict], image
 
 
 SEE_PROMPT = ("Find every face in this picture (people, and drawn or animated characters) and its main subject. "
-              "Answer only with JSON: {\"faces\": [[x0, y0, x1, y1], ...], \"subject\": [x0, y0, x1, y1]}: each box "
-              "on a scale of 0 to 1000 of the picture's width (x) and height (y), from its top-left corner; "
-              "\"faces\": [] when there is none.")
+              "Answer only with JSON: {\"faces\": [{\"left\": 0, \"top\": 0, \"right\": 0, \"bottom\": 0}, ...], "
+              "\"subject\": {\"left\": 0, \"top\": 0, \"right\": 0, \"bottom\": 0}}: each box in whole numbers from 0 to "
+              "1000, left and right along the picture's width, top and bottom down its height (0, 0 is the top-left "
+              "corner); \"faces\": [] when there is none.")
 
 
 def _one_face(a, b) -> bool:
@@ -579,7 +580,10 @@ def subjects(settings, pool, home, path: str) -> dict | None:
 
 
 def _subjects_ai(settings, pool, home, path: str) -> dict | None:
-    """The faces and the main subject, as the AI that sees pictures (NVIDIA) finds them on a small copy (1.9.0)."""
+    """The faces and the main subject, as the AI that sees pictures finds them on a small copy (1.9.0). The sides are
+    asked for by name (1.24.0): Google's models are used to boxes with the top first, and mixed the numbers up. The
+    second looker is asked first: on 32 real pictures (23 Dec 2026) it had 20 of the 20 faces OpenCV found, the first
+    one 7 of 25, whole bodies boxed as faces. So when only the first answers, its faces are left out."""
     import json
     from .. import ai
     from . import card
@@ -591,7 +595,7 @@ def _subjects_ai(settings, pool, home, path: str) -> dict | None:
     finally:
         Path(small).unlink(missing_ok=True)
     try:
-        reply = ai.see(SEE_PROMPT, data, settings=settings, pool=pool)
+        reply = ai.see(SEE_PROMPT, data, settings=settings, pool=pool, role="looker_second")
         got = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip()))
     except (ai.AIError, ValueError):
         return None
@@ -600,13 +604,16 @@ def _subjects_ai(settings, pool, home, path: str) -> dict | None:
 
     def box(b):
         try:
-            x0, y0, x1, y1 = (float(v) for v in b)
-        except (TypeError, ValueError):
+            x0, y0, x1, y1 = (float(v) for v in ([b[k] for k in ("left", "top", "right", "bottom")]
+                                                 if isinstance(b, dict) else b))
+        except (TypeError, ValueError, KeyError):
             return None
         scale = 1000.0 if max(x0, y0, x1, y1) > 1.5 else 1.0
         x0, y0, x1, y1 = (min(1.0, max(0.0, v / scale)) for v in (x0, y0, x1, y1))
         return [x0, y0, x1, y1] if x1 > x0 and y1 > y0 else None
     faces = [b for b in (box(x) for x in (got.get("faces") or [])) if b][:12]
+    if reply.model == settings.get("ai.looker.model") != settings.get("ai.looker_second.model"):
+        faces = []
     return {"faces": faces, "subject": box(got.get("subject")) if got.get("subject") else None}
 
 

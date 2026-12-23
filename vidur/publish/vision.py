@@ -23,10 +23,27 @@ YUNET = "face_detection_yunet_2023mar.onnx"
 _COS = [[math.cos((2 * x + 1) * u * math.pi / 64) for x in range(32)] for u in range(8)]
 
 
+def flat(img):
+    """The picture in plain colours, a see-through one laid on white (on dark grey when what shows is nearly white).
+    Until 1.24.0 the see-through part was only dropped, and whatever colours the file kept under it came out: black
+    with white stripes round a pair of headphones (the Gaming card of 21 Dec 2026)."""
+    from PIL import Image, ImageStat
+    if img.mode not in ("RGBA", "LA", "PA") and "transparency" not in img.info:
+        return img.convert("RGB")
+    img = img.convert("RGBA")
+    alpha = img.getchannel("A")
+    if alpha.getextrema()[0] >= 250:
+        return img.convert("RGB")
+    light = ImageStat.Stat(img.convert("L"), alpha.point(lambda v: 255 if v > 128 else 0))
+    back = Image.new("RGB", img.size, "#2A2A2E" if light.count[0] and light.mean[0] > 225 else "#FFFFFF")
+    back.paste(img, mask=alpha)
+    return back
+
+
 def _open(path: str):
     from PIL import Image
     with Image.open(path) as p:
-        return p.convert("RGB")
+        return flat(p)
 
 
 def _trim(img):

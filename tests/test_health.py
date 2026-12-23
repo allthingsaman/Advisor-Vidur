@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from vidur import db, health, keys
+from vidur import ai, db, health, keys
 
 from .helpers import DAY, NOW, Base, niche_settings
 from .test_apply import ENV, FakeSMTP
@@ -92,6 +92,21 @@ class Health(Base):
         self.assertIn("• YouTube yesterday: 9,500 of 10,000 points, 0 of 90 searches. Near the cap", card)
         self.assertIn("• Meta yesterday: 190 calls, busiest hour 15h with 190; 2 refused (last: HTTP 400).", card)
         self.assertIn("• NVIDIA yesterday: 3 calls on 1 key.", health.review_lines(self.conn, NOW))
+
+    def test_nobody_looking_at_pictures_is_told_the_same_day_and_once(self):
+        """18 to 23 Dec 2026: 28 news cards went out with no look at their photo, and nothing said so."""
+        self.assertEqual(health.eyes(self.s, self.conn, NOW), [], "nothing looked at yet: nothing to say")
+        db.set_meta(self.conn, ai.LOOKS, {"ok_at": NOW - 9000, "since": NOW - 1800, "fails": 9, "why": "HTTP 503"})
+        self.assertEqual(health.eyes_alarm(self.s, self.conn, NOW), "", "half an hour may be a busy spell")
+        said = health.eyes_alarm(self.s, self.conn, NOW + 1800)
+        self.assertIn("No AI has been able to look at a picture since", said)
+        self.assertIn("HTTP 503", said)
+        self.assertEqual(health.eyes_alarm(self.s, self.conn, NOW + 3600), "", "once per outage")
+        self.assertIn("on code's checks alone", self.daily(NOW + 7200), "and every morning until it works again")
+        db.set_meta(self.conn, ai.LOOKS, {"ok_at": NOW + 8000})
+        self.assertEqual(health.eyes(self.s, self.conn, NOW + 9000)[0]["ok"], True)
+        db.set_meta(self.conn, ai.LOOKS, {"ok_at": NOW, "since": NOW, "fails": 2, "why": "x"})
+        self.assertTrue(health.eyes(self.s, self.conn, NOW + 90000)[0]["ok"], "two misses in a quiet day are no outage")
 
     def test_sign_ins(self):
         db.set_meta(self.conn, "linkedin_account", {"sub": "x", "name": "Riya", "since": NOW - 50 * DAY,

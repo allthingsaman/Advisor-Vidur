@@ -9,6 +9,8 @@
 3. The memes (vidur/publish/memes.py): before each meme time of each account, the meme is written, ranked, drawn and
    its preview card sent; "vidur-publish" posts it at its time with no tap.
 
+When no AI has been able to look at a picture for an hour, his alerts bot hears it once (health.eyes_alarm, 1.24.0).
+
 It prints nothing on a normal run. One line when a meme slot gets no meme after three tries.
 """
 import datetime as dt
@@ -17,7 +19,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.expanduser("~/.hermes/plugins/vidur"))
-from vidur import db, important, keys, paths, settings as settings_mod  # noqa: E402
+from vidur import db, health, important, keys, paths, settings as settings_mod  # noqa: E402
 from vidur.publish import memebank, memes, radar  # noqa: E402
 
 conn = home = None
@@ -54,9 +56,10 @@ try:
                                                      if k.endswith(dt.date.today().isoformat())})
                     conn.commit()
                     fails.append(f"Vidur · memes ({part}) failed: {keys.scrub(e)}"[:300])
+        fails.append(health.eyes_alarm(settings, conn, int(time.time())))    # nobody can look at pictures (1.24.0)
         if lines:
             print("\n\n".join(lines))
-        important.say(settings, "\n\n".join(fails), conn)
+        important.say(settings, "\n\n".join(x for x in fails if x), conn)
 except Exception as e:                                   # no database or settings: a stamp keeps it to once a day
     stamp = (home or paths.home()) / "memes.told"
     if not stamp.exists() or stamp.read_text().strip() != dt.date.today().isoformat():

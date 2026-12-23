@@ -263,10 +263,18 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
             continue
         data, _ = got
         looked += 1
-        verdict = _verdict(settings, pool, see, t, data)
+        try:
+            verdict = _verdict(settings, pool, see, t, data)
+        except ai.NoEyes:                # nobody can look now: the template isn't "without a still", the next want tries
+            conn.execute("UPDATE meme_templates SET tried_at = ? WHERE id = ?", (t.get("tried_at"), t["id"]))
+            conn.commit()
+            return None
         if verdict.get("match") is True and verdict.get("words") is True and verdict.get("where") in ("top", "bottom"):
             cut = _trim(settings, folder, data, verdict["where"])   # the right scene with a caption: cut that band
-            again = _verdict(settings, pool, see, t, cut) if cut else {}
+            try:
+                again = _verdict(settings, pool, see, t, cut) if cut else {}
+            except ai.NoEyes:
+                again = {}
             if again.get("match") is True and again.get("words") is not True:
                 data, verdict = cut, again
         if verdict.get("match") is True and verdict.get("words") is not True:
@@ -282,14 +290,17 @@ def still(settings, conn, home, pool, tid: str, now: int | None = None, search=N
 
 
 def _verdict(settings, pool, see, t: dict, data: bytes) -> dict:
-    """The AI's answer on one picture of the template ({} when none). 600 tokens: the AI that sees pictures thinks
-    first, and at 120 it answered nothing (42 of 62 templates had no still until 8 Dec 2026)."""
+    """The AI's answer on one picture of the template ({} when none; ai.NoEyes when nobody could look). 600 tokens:
+    the AI that sees pictures thinks first, and at 120 it answered nothing (42 of 62 templates had no still until 8
+    Dec 2026)."""
     try:
         reply = see(CHECK.format(source=t.get("source") or "an Indian film", scene=t.get("scene") or t["line"],
                                  who=t.get("who") or ""), _small(data) or data, settings=settings, pool=pool,
                     max_out=600)
         text = re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.text.strip())
         got = json.loads(text[text.find("{"):text.rfind("}") + 1])
+    except ai.NoEyes:
+        raise
     except (ai.AIError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}

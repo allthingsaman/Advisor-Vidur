@@ -50,8 +50,8 @@ class Reply:
 CUT = ("MAX_TOKENS", "length")
 
 # Functions that only pass a call on: the step a call is counted under is the first function above them.
-PASS_ON = frozenset({"ask", "ask_json", "_ask", "_ask_checker", "_see", "see", "embed", "first_answer", "<lambda>",
-                     "note", "watch_note", "_note", "say"})
+PASS_ON = frozenset({"ask", "ask_json", "_ask", "_ask_checker", "_see", "_look", "_opinions", "see", "_asked", "embed",
+                     "first_answer", "<lambda>", "note", "watch_note", "_note", "say"})
 
 
 def step() -> str:
@@ -251,37 +251,109 @@ def _rest(attempt: int) -> None:
 pause = time.sleep           # the tests put a stand-in here
 
 
-def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "advisor", max_out: int = 600) -> Reply:
-    """Ask the model that has this role about a picture (a small JPEG). Only NVIDIA's models that see pictures are
-    called this way (Groq has none now; Gemini's free requests go to its other jobs). Raises AIError."""
+SEERS = ("gemini", "nvidia")     # the services whose models Vidur shows a picture to
+LOOK_TIMEOUT = 40               # seconds: a look is answered in 1 to 8 (23 Dec 2026), a longer wait is a stuck one
+LOOK_AGAIN = 30                 # when every model was busy and that took less than this many seconds, one more round
+LOOKS = "picture_looks"         # meta: {"ok_at", "since", "fails", "why", "told"}, for the health check (health.pictures)
+OK_EVERY = 600                  # an answered look is written down at most this often
+
+
+class NoEyes(AIError):
+    """No model that sees pictures could be reached: all busy, at their limit, or down. Nobody looked, so nothing may be
+    held against the picture (1.24.0: from 18 to 23 Dec 2026 a dead service used up the tries of 335 memes)."""
+
+
+def see(prompt: str, image: bytes, *, settings, pool: KeyPool, role: str = "looker", max_out: int = 600,
+        backup: bool = True) -> Reply:
+    """Ask the model that has this role about a picture (a small JPEG); every prompt asks for JSON. When it can't answer,
+    its spares are asked in turn (1.24.0, 23 Dec 2026: NVIDIA's one model refused every picture from 18 Dec, "content
+    safety screening is temporarily unavailable", and there was no other). `backup=False`: only the role's own model
+    (the critic's second opinion). Raises NoEyes when no model could be reached, AIError when the models are set wrong."""
+    models = [(n, c) for n, c in chain(settings, role, backup) if c["service"] in SEERS]
+    if not models:
+        raise AIError(f"no AI that can see pictures is set up (ai.{role} must be a Gemini or NVIDIA model that sees "
+                      "pictures)")
+    said, where, started = [], step(), time.time()
+    for turn in range(2):
+        for _, choice in models:
+            got = _look(prompt, image, choice, pool, max(max_out, room(choice)), said, where)
+            if got:
+                if backup:
+                    _looked(pool, True)
+                return got
+        if turn or time.time() - started > LOOK_AGAIN or not any("HTTP 5" in x for x in said):
+            break
+        pause(BUSY_PAUSE[0])
+    why = scrub(" | ".join(dict.fromkeys(said)))
+    if backup:
+        _looked(pool, False, why)
+    raise NoEyes("no AI that sees pictures answered: " + why)
+
+
+def _look(prompt: str, image: bytes, choice: dict, pool, out: int, said: list, where: str) -> Reply | None:
+    """One model asked about a picture, on the next key when a key is at its limit. None when it has no answer (why is
+    added to `said`)."""
+    service, model = choice["service"], choice["model"]
+    for _ in range(TRIES_PER_MODEL):
+        try:
+            key = pool.pick(service, model)
+        except NoKey as e:
+            said.append(f"{service} {model}: {e}")
+            return None
+        started = time.time()
+        try:
+            r = _show(service, model, key, prompt, image, out)
+        except net.NetError as e:
+            pool.used(key)
+            note(pool, key, model, outcome(0, slow=bool(SLOW.search(str(e)))), where=where)
+            said.append(f"{service} {model}: {e}")
+            return None
+        text, tokens = _read(service, r)
+        finish = _finish(service, r)
+        pool.used(key, tokens=tokens)
+        note(pool, key, model, outcome(r.status, text, finish), tokens, where=where)
+        if r.status == 200 and text.strip():
+            return Reply(text.strip(), service, model, key.name, tokens, round(time.time() - started, 2), finish)
+        problem = _problem(r) if r.status != 200 else "an empty reply"
+        said.append(f"{service} {model}: HTTP {r.status}, {problem}")
+        if r.status == 429:
+            limit_hit(pool, key, model, r, problem)
+        elif r.status in (401, 403):
+            pool.block_for_today(key, "the service refused this key")
+        else:
+            return None              # busy, or the request itself: another key won't help, another model may
+    return None
+
+
+def _show(service: str, model: str, key, prompt: str, image: bytes, out: int) -> net.Response:
+    if service == "gemini":
+        return _call(service, model, key, "", prompt, True, out, 0.1, {}, image, timeout=LOOK_TIMEOUT)
     import base64
-    choice = settings.get(f"ai.{role}") or {}
-    if choice.get("service") != "nvidia":
-        raise AIError("no AI that can see pictures is set up (ai.advisor must be an NVIDIA model that sees pictures)")
-    try:
-        key = pool.pick("nvidia")
-    except NoKey as e:
-        raise AIError(f"nvidia: {e}") from None
     content = [{"type": "text", "text": prompt},
                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(image).decode()}}]
-    body = {"model": choice["model"], "messages": [{"role": "user", "content": content}], "max_tokens": max_out,
+    body = {"model": model, "messages": [{"role": "user", "content": content}], "max_tokens": out,
             "temperature": 0.1, "chat_template_kwargs": {"enable_thinking": False}}
-    started = time.time()
+    return net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=LOOK_TIMEOUT)
+
+
+def _looked(pool, ok: bool, why: str = "") -> None:
+    """Write down whether pictures are being looked at, for the health check. Never stops a call."""
+    conn = getattr(pool, "conn", None)
+    if conn is None:
+        return
+    from . import db
     try:
-        r = net.post_json(NVIDIA_URL, body, {"Authorization": f"Bearer {key.reveal()}"}, timeout=60)
-    except net.NetError as e:
-        pool.used(key)
-        note(pool, key, choice["model"], outcome(0, slow=bool(SLOW.search(str(e)))))
-        raise AIError(f"nvidia: {e}") from None
-    text, tokens = _read("nvidia", r)
-    pool.used(key, tokens=tokens)
-    note(pool, key, choice["model"], outcome(r.status, text, _finish("nvidia", r)), tokens)
-    if r.status == 200 and text.strip():
-        return Reply(text.strip(), "nvidia", choice["model"], key.name, tokens, round(time.time() - started, 2),
-                     _finish("nvidia", r))
-    if r.status == 429:
-        pool.block(key, _retry_after(r), "this key hit its limit")
-    raise AIError(f"nvidia: HTTP {r.status}, {_problem(r) if r.status != 200 else 'an empty reply'}")
+        now = int(pool.clock())
+        was = db.get_meta(conn, LOOKS) or {}
+        if ok:
+            if was.get("fails") or now - int(was.get("ok_at") or 0) >= OK_EVERY:
+                db.set_meta(conn, LOOKS, {"ok_at": now})
+        else:
+            db.set_meta(conn, LOOKS, {**was, "since": was.get("since") or now, "fails": int(was.get("fails") or 0) + 1,
+                                      "why": why[:300]})
+        conn.commit()
+    except Exception:            # noqa: BLE001
+        pass
 
 
 EMBED_URL = "https://integrate.api.nvidia.com/v1/embeddings"
@@ -341,7 +413,7 @@ def ask_json(prompt: str, **kw):
 
 
 def _call(service, model, key, system, prompt, want_json, max_out, temperature, choice,
-          image: bytes | None = None) -> net.Response:
+          image: bytes | None = None, timeout: float | None = None) -> net.Response:
     if service == "nvidia":
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
         body = {"model": model, "messages": messages, "max_tokens": max_out, "temperature": temperature}
@@ -368,7 +440,7 @@ def _call(service, model, key, system, prompt, want_json, max_out, temperature, 
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         return net.post_json(GEMINI_URL.format(model=model), body, {"x-goog-api-key": key.reveal()},
-                             timeout=waited(max_out))
+                             timeout=timeout or waited(max_out))
     raise AIError(f"'{service}' is not an AI service Vidur's code can call.")
 
 

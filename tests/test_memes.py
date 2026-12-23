@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from unittest import mock
 
-from vidur import db, net, settings as S
+from vidur import ai, db, net, settings as S
 from vidur.publish import aiimage, drafts, igpost, jokes, library, memebank, memecard, memes, memewriter, radar, shelf
 
 from .helpers import pool as make_pool
@@ -892,6 +892,35 @@ class Memes(Social):
         self.assertEqual(n, 3)
         states = dict(self.conn.execute("SELECT key, state FROM meme_bank").fetchall())
         self.assertEqual(sorted(states.values()), ["new", "read", "skip", "skip"], "no answer: tried again later")
+
+    def test_a_dead_service_never_uses_up_a_memes_tries(self):
+        """18 to 23 Dec 2026: NVIDIA refused every picture, and 335 memes were skipped unread after three "tries" each."""
+        for k in range(3):
+            memebank.save(self.conn, f"m{k}", "instagram:@p", "@p", RUN - 3600, 900, 5.0 - k,
+                          f"https://cdn.example/m{k}.jpg", "", RUN)
+        asked = []
+
+        def nobody(*a, **k):
+            asked.append(k.get("down"))
+            raise ai.NoEyes("all busy")
+        for _ in range(5):
+            self.assertEqual(memebank.read(self.s, self.conn, None, self.home, RUN, most=3, see=nobody,
+                                           fetch=lambda url: (jpeg(800, 800, "#123456"), (800, 800))), 0)
+        self.assertEqual(asked, [True] * 5, "one ask a run: the rest of the run waits too")
+        self.assertEqual({tuple(r) for r in self.conn.execute("SELECT state, tries FROM meme_bank")}, {("new", 0)})
+
+    def test_a_dead_service_never_marks_a_template_without_a_still(self):
+        self.conn.execute("UPDATE meme_templates SET image = NULL, state = 'new', tried_at = NULL "
+                          "WHERE id = 'majnu-control'")
+
+        def nobody(*a, **k):
+            raise ai.NoEyes("all busy")
+        got = shelf.still(self.s, self.conn, self.home, make_pool(self.conn), "majnu-control", RUN, see=nobody,
+                          search=lambda *a, **k: ([], ["https://cdn.example/a.jpg"], ""),
+                          fetch=lambda url: (jpeg(1280, 720), (1280, 720)))
+        self.assertIsNone(got)
+        self.assertEqual(tuple(self.conn.execute("SELECT state, tried_at FROM meme_templates WHERE id = "
+                                                 "'majnu-control'").fetchone()), ("new", None), "tried again next time")
 
     def test_the_bank_keeps_out_politics_and_languages_his_followers_dont_read(self):
         ok = {"meme": True, "niche": "general", "joke": "a joke", "clear": 9, "off": False, "language": "english"}

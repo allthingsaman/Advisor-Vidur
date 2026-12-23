@@ -95,6 +95,9 @@ ALLOWED = (
     ("ai.checker", "the AI that checks facts and words: {\"service\", \"model\"}"),
     ("ai.backup", "the AI that answers when another can't: {\"service\", \"model\"}"),
     ("ai.advisor", "the AI behind the brief's advice lines: {\"service\", \"model\"}"),
+    ("ai.looker", "the AI that looks at pictures (Instagram cards, memes): {\"service\": gemini or nvidia, \"model\", "
+                  "\"spare\"}"),
+    ("ai.looker_second", "the second AI that looks at every finished news card: {\"service\", \"model\", \"spare\"}"),
     ("ai.meme_writer", "the AI that writes memes: {\"service\", \"model\", \"spare\"}"),
     ("ai.meme_backup", "the AI that writes memes when the meme writer can't (its \"spare\"): {\"service\", \"model\"}"),
     ("ai.meme_judge", "the AI that judges memes: {\"service\", \"model\", \"spare\"}"),

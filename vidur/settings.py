@@ -57,6 +57,14 @@ DEFAULTS = {
         "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
         # Vidur's two lines of advice on top of the morning brief: the same brain as his chat.
         "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
+        # The AIs that look at pictures (1.24.0, 23 Dec 2026, his yes): NVIDIA's one model (advisor) refused every picture
+        # from 18 Dec on, and nothing stood behind it. Google's two small models have free calls of their own, apart from
+        # the meme models'. The critic asks both about a finished card (critic.review); elsewhere the second answers when
+        # the first can't, and NVIDIA's after both.
+        "looker": {"service": "gemini", "model": "gemini-3.5-flash-lite", "room": 1500,
+                   "spare": ["looker_second", "advisor"]},
+        "looker_second": {"service": "gemini", "model": "gemini-3.1-flash-lite", "room": 1500,
+                          "spare": ["looker", "advisor"]},
         # Meaning fingerprints for the meme template map (1.14.0): NVIDIA's free embedding model.
         "embedder": {"service": "nvidia", "model": "nvidia/nemotron-3.5-embed-1b"},
         # Memes (1.16.0, his yes, 9 Dec 2026 night): the best free models measured on his own keys. Gemini 4 Hydrogen
@@ -243,7 +251,7 @@ DEFAULTS = {
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
-AI_ROLES = ("writer", "checker", "backup", "advisor", "meme_writer", "meme_backup", "meme_judge", "meme_spare",
+AI_ROLES = ("writer", "checker", "backup", "advisor", "looker", "looker_second", "meme_writer", "meme_backup", "meme_judge", "meme_spare",
             "scout_judge")
 
 

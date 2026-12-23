@@ -3,6 +3,29 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.24.0 (23 Dec 2026): Vidur sees pictures again, and says so when he can't
+
+- **What was wrong.** From 18 Dec, 9 PM, NVIDIA's free model that looks at pictures refused every call (a fault on their
+  side). 28 news cards went out on code's checks alone, 8 of them with a clear fault in the picture, and the card
+  still said "8/10". Nothing told you.
+- **Two of Google's small free models look now,** each by itself, with NVIDIA's behind them. They are asked plain yes/no
+  questions about the photo (broken? unclear? about something else? another page's words?), and code decides. One "yes"
+  is enough for another drawing.
+- **Each found photo is looked at before anything is drawn on it.** That is the only moment when every word in the photo
+  is somebody else's. A photo with a fault is left out while a clean one is left; a post never loses its picture over it.
+- **Titles don't get chopped.** A card shows only a part of a photo, so a poster's title came out as a few stray letters.
+  A photo with a big title in it now goes behind a clean one that scored nearly as well.
+- **See-through pictures come out clean.** A product photo without a background got stripes and jagged edges. That was
+  Vidur's own bug: he threw the see-through part away. Now it lies on white, or on dark grey when the thing itself is white.
+- **You hear about it the same day.** When no AI could look at a picture for an hour, one message says so, and the
+  health card shows it until it works again. The card on your phone says "code's checks only" with 7/10, not 8.
+- **No meme is thrown away because a service is down.** A meme, a template or a pick of yours that nobody could look at
+  keeps its try and waits. The memes lost since 18 Dec were put back in the line.
+- **Memes are read as before:** on 26 memes that NVIDIA had read earlier, the new model agreed on 25.
+- **Honest limits.** On 50 real photos the check found 7 of 9 bad ones and stopped none of the 41 good ones. When every photo
+  of a story has a title or a fault, the least bad one still goes on the card. A very faint watermark is missed.
+- It costs nothing: about 16 small calls a card. The models can be changed from the chat (`ai.looker`, `ai.looker_second`).
+
 ## 1.23.0 (23 Dec 2026): the repo watch: new GitHub repos that would really improve one of your projects
 
 - **What it does.** Through the day Vidur collects the repos that a page you follow on Instagram posts, and GitHub's own
