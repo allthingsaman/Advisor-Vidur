@@ -2424,3 +2424,6 @@ Points 1 to 8 are the finder, the judge and their test (phase 1); 9 to 16 the wa
     back at any time: `scout.repos.on: false`.
 16. **Health** (`repo_watch.health`): a source or the judge silent for 2 days; a project whose newest release is newer than
     the version on its card. Tests: `tests/test_repo_watch.py`.
+17. **Deployed 23 Dec 2026, 16:47 to 16:50 IST** (layout 41, 1152 tests, job id `70dbe0255df4`), in log-only mode. Before
+    it, a dry run on the server with a copy of the data: 6 new repos judged in 5 minutes with 35 MB of memory, all rightly
+    turned down; a link he sends answered in 70 seconds. First night: 24 Dec, 3 AM.
