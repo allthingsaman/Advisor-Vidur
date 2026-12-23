@@ -435,7 +435,7 @@ def counts(conn, a: int, b: int) -> dict:
 def week_line(conn, a: int, b: int) -> str:
     n = counts(conn, a, b)
     why = [f"{n[k]} {words}" for k, words in (
-        ("no need", "no project needs"), ("have", "you already have as good or better"),
+        ("no need", "that no project needs"), ("have", "you already have as good or better"),
         ("ruled out", "without a licence, closed or a copy"), ("thin", "with little real code behind the claim"),
         ("weak", "too small a gain"), ("lost", "that could not be found")) if n[k]]
     return (f"{n['looked']} repos looked at in 7 days: {n['message']} good enough for a message, {n['sunday']} for a Sunday "
