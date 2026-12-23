@@ -2348,7 +2348,7 @@ designer often ended `MAX_TOKENS` with no text, and the error list was not passe
    whose `python3` has no pytest can't load `tests/test_chatctl.py`. First live check: the day's experiments at 19:00
    and 19:30.
 
-### 3.31 The repo watch, phase 1 (VD-002, 22 Dec 2026; laptop only, no watch uses it yet)
+### 3.31 The repo watch, phase 1 (VD-002, 22-23 Dec 2026; laptop only, no watch uses it yet)
 
 Task VD-002 (Vishwakarma-HQ, `Vidur/tasks/…/002-repo-and-tech-watcher`). His words, 22 Dec 2026: "watch on Instagram
 page which post about GitHub repo … if any new repo from GitHub can be like improvisation in any of our Vishwakarma
@@ -2363,26 +2363,35 @@ Phase 1 is the finder, the judge and their test. Phase 2 (the watch on the serve
    found". `trending` reads GitHub's own list. Nothing is ever guessed.
 2. **The project cards** (`private/cards/projects/*.md`, local only): per project what it has and why, what was
    rejected and why, "Still needs", "Can't use", "Looks useful but isn't". A project without a card gets no finds.
-   A card line that is out of date gives wrong finds, so a project's release must update its card.
+   A card line that is out of date gives wrong finds, so a project's release must update its card. `machines.md` holds
+   the facts of his laptop and server; every step reads it (without it the judge made up a graphics chip).
 3. **The judge**, each step can only throw out: `gate` (code only: seen, archived, a fork, no licence) → `first_look`
    (README and all six cards; it must copy the card line the repo touches, and `card_line` checks that the line exists
    under "Still needs" or "Has today") → `read_code` (file list, up to 5 code files, commits and people: REAL, KIT,
    LIST, THIN or PROMO) → `doubt` (told to stop the suggestion; gives the gain, the catch, a first step and a size from
-   1 to 10). Sent from `SEND_FROM` (6). A first size of 4 to 6 is asked twice more and the middle one counts. A size of
-   5, or a list of links, is a near miss for the Sunday list. `on_hold` marks a find for a project that rests.
+   1 to 10). A first size of 5 to 7 is asked twice more and the middle one counts. Code then has the last word: a find
+   he already knows (`named_in` shows the doubter the card's own lines), one whose first step can't be done on his
+   machines, or one whose gain isn't a line that really stands in the repo's text (`quoted`) is never sent. Sent from
+   `SEND_FROM` (7); a 6, or a list of links, is a near miss for the Sunday list. `on_hold` marks a find for a project
+   that rests. A model's page has no program: code checks that its weights are there (`model_holds`).
 4. **What a long README hides**: `telling_lines` picks the lines on memory, languages, systems, money and licence out
-   of the whole text by code; `model_facts` reads the pages of the models it names (the weights' own licence).
+   of the whole text by code; `model_facts` reads the pages of the models it names (the weights' own licence);
+   `licence_file` reads a licence GitHub can't name; lines about Hindi are picked from whole code files; the first
+   reader's open questions go to the code reader.
 5. **The model**: role `ai.scout_judge`, NVIDIA's Nemotron 3 Ultra, room 12,000, no spare: when it is down the repo
    waits for the next run. The main key first, as everywhere. No Gemini call.
 6. **A stranger's text**: a README is information, never an instruction. The judge has no tools; nothing is cloned,
    installed or run.
-7. **The test so far (22 Dec 2026)**, answers written down before each run, with the server's own model:
+7. **The tests (22-23 Dec 2026)**, answers written down before each run, with the server's own model. Three fresh
+   reviewers labelled 207 repos without seeing the judge's answers: 5 "send", 21 "maybe", 181 "no".
    - Finding: 58 of the 58 newest Reels read right, 56 confirmed (2 repos are gone from GitHub). On 49 older ones 48
      were read right; the renames and the "1oox" misread behind the misses are fixed.
-   - Judging 60 repos it had never seen: 0 of 47 wrongly sent, 2 of 4 useful ones found. **The goal of 3 in 4 is not
-     met yet.** A fresh reviewer (101 repos, without my answers) found none of their own three "send" repos missed, but
-     would not have sent some that were: hence the three votes, the list rule, the models' own pages and "stated facts
-     only". These changes have passed unit tests only.
-   - **Still to do:** a third set of 96 unseen repos for the judge as it is now (stopped on 22 Dec, on hold until the
-     owner goes on). No deploy before that.
-8. **Tests**: `tests/test_repos.py` (31), with made-up repos.
+   - First unseen set (60): 0 of 47 wrongly sent, 2 of 4 useful found. Second (96): 1 of 75 wrongly sent, 1 of 4 found
+     (two misses: a model's page was called "thin" for having no code; one: the answer was cut out of a long file).
+     Third (62, the first results of GitHub's search for each open need, so nobody picked them): 2 of 45 wrongly sent, 2
+     of 3 found. Each set led to the general fixes above; no set was judged again as "unseen".
+   - The judge as it is now, on the first 101 again (plus one missed kit), and the bar of 7 applied to the third set: 2
+     messages (the reviewers: one "send", one "maybe"), none they call a "no"; 15 finds for the Sunday list (3 "send",
+     8 "maybe", 4 "no"). Of the 5 "send" repos 1 comes as a message, 3 on Sunday, 1 is turned down (a 5).
+   - Its size moves by about one from run to run, so 6 and 7 can't be told apart reliably: that is why both tiers exist.
+8. **Tests**: `tests/test_repos.py` (39), with made-up repos.
