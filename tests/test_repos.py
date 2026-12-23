@@ -182,7 +182,8 @@ class Judge(Base):
                      "today": "nothing yet", "better": "no drips in 9 of 10 corners", "blocked": "", "unknown": "",
                      "verdict": "LOOK", "why": "It answers a need."}
         self.code = {"does": "paints", "shown": "yes, main.py", "needs": "", "selling": "no", "verdict": "REAL", "why": "ok"}
-        self.doubt = {"against": "small", "gain": "Corners without drips.", "catch": "new", "first_step": "try", "size": 7}
+        self.doubt = {"against": "small", "gain": "Corners without drips.", "catch": "new", "first_step": "try", "size": 7,
+                      "known": "no", "evidence": "Paints corners without a drip.", "can_do": "yes"}
         self.asked = []
 
     def nvidia(self):
@@ -196,7 +197,7 @@ class Judge(Base):
             return net.Response(200, json.dumps({"choices": [{"message": {"content": text}}]}).encode())
         self.net.on("integrate.api.nvidia.com", reply)
 
-    def run_it(self, it=None, readme="# Brushy\nPaints corners."):
+    def run_it(self, it=None, readme="# Brushy\nPaints corners without a drip."):
         self.nvidia()
         return repos.judge(it or item(), readme, "", self.have, self.settings, self.pool, NOW)
 
@@ -220,7 +221,7 @@ class Judge(Base):
     def test_a_close_call_is_asked_three_times_and_the_middle_counts(self):
         sizes = iter([6, 4, 5])
         old = repos.doubt
-        repos.doubt = lambda *a, **k: {**self.doubt, "size": next(sizes)}
+        repos.doubt = lambda *a, **k: {**self.doubt, "known": False, "shown": True, "size": next(sizes)}
         self.addCleanup(setattr, repos, "doubt", old)
         got = self.run_it()
         self.assertEqual((got["send"], got["sizes"], got["near"]), (False, [6, 4, 5], True))
@@ -247,6 +248,71 @@ class Judge(Base):
             self.assertIn("cc-by-nc-4.0", a["messages"][1]["content"])
             self.assertIn("2 GB of memory", a["messages"][1]["content"])
         self.assertEqual(repos.models_named("hf download bob/tiny --local-dir x"), ["bob/tiny"])
+
+    def test_a_models_page_is_judged_on_its_weights_not_on_code(self):
+        self.net.on("huggingface.co/api/models/ann/Voice-1", body={
+            "id": "ann/Voice-1", "gated": "auto", "downloads": 9, "siblings": [
+                {"rfilename": "model.safetensors", "size": 2_000_000_000}, {"rfilename": "voice/run.py", "size": 3000}]})
+        self.net.on("huggingface.co/ann/Voice-1/raw/main/voice/run.py", body='LANGS = {"en": 1, "hi": 2}\n')
+        got = self.run_it(item("ann/Voice-1", model_page=True))
+        self.assertEqual(got["code"]["read"], ["voice/run.py"])
+        self.assertEqual((got["code"]["files"]["weights"], got["code"]["files"]["access"], got["code"]["files"]["gb"]),
+                         (["model.safetensors"], "must be asked for", 2.0))
+        self.assertEqual([c for c in self.net.calls if "api.github.com" in c["url"]], [])
+        self.code["verdict"] = "THIN"                        # "no program in it" is no fault of a model
+        self.assertTrue(self.run_it(item("ann/Voice-1", model_page=True))["send"])
+        self.net.on("huggingface.co/api/models/ann/Voice-1", body={"id": "ann/Voice-1", "siblings": [{"rfilename": "README.md"}]})
+        self.code["verdict"] = "REAL"
+        self.assertEqual(self.run_it(item("ann/Voice-1", model_page=True))["step"], "deep read")
+
+    def test_the_open_questions_and_hindi_lines_reach_the_code_reader(self):
+        self.look["unknown"] = "Does it know Hindi?"
+        self.net.on("raw.githubusercontent.com", body="x = 1\n" * 3000 + '    "hi": "ann/hindi-brush",\n' + "y = 2\n" * 3000)
+        self.run_it()
+        asked = self.asked[1]["messages"][1]["content"]
+        self.assertIn("OPEN QUESTIONS: Does it know Hindi?", asked)
+        self.assertIn("ann/hindi-brush", asked)
+
+    def test_the_doubter_is_told_when_the_card_already_names_the_repo(self):
+        self.assertEqual(repos.named_in("bob/spray-kit", CARD), ["SprayKit: needs 12 GB."])
+        self.assertEqual(repos.named_in("wan/Wan2.2", "- Wan 2.2 shots, none measured."), ["Wan 2.2 shots, none measured."])
+        self.assertEqual(repos.named_in("ann/skills", "- Marketplace skills are out."), [])
+        self.run_it(item("bob/MixLib-2"))
+        self.assertIn("MixLib 2 (won a test in May)", self.asked[2]["messages"][1]["content"].split("NAME THIS REPO: ")[1][:80])
+        self.run_it()
+        self.assertIn("NAME THIS REPO: none", self.asked[-1]["messages"][1]["content"])
+
+    def test_what_he_knows_or_cant_do_or_isnt_shown_is_never_sent(self):
+        for change, word in (({"known": "yes"}, "already knows"), ({"can_do": "no"}, "can't be done"),
+                             ({"evidence": "Ten times faster than any other brush in the world"}, "isn't in the repo's text"),
+                             ({"evidence": ""}, "isn't in the repo's text")):
+            old = dict(self.doubt)
+            self.doubt.update(change)
+            got = self.run_it()
+            self.assertFalse(got["send"], change)
+            self.assertIn(word, got["why"])
+            self.doubt = old
+        self.doubt["can_do"] = "unknown"
+        self.assertTrue(self.run_it()["send"])
+
+    def test_a_quote_must_really_stand_in_the_text(self):
+        text = "Paints **corners** in 3 seconds, without a drip.\nNeeds 2 GB."
+        self.assertTrue(repos.quoted("Paints corners in 3 seconds without a drip", text))
+        self.assertTrue(repos.quoted("Needs 2 GB", text))
+        self.assertFalse(repos.quoted("Paints corners faster than any brush without a drip", text))
+        self.assertFalse(repos.quoted("corners", text))
+
+    def test_every_step_reads_the_facts_of_his_machines(self):
+        self.have["machines"] = "# HIS MACHINES\n- Laptop: a red one."
+        self.run_it()
+        self.assertEqual(len(self.asked), 3)
+        for a in self.asked:
+            self.assertEqual(a["messages"][1]["content"].count("a red one"), 1)
+        self.assertEqual(repos.project_of("machines", self.have), "")
+
+    def test_nothing_better_shown_ends_at_the_first_look(self):
+        self.look["better"] = ""
+        self.assertEqual(self.run_it()["step"], "first look")
 
     def test_a_need_the_card_doesnt_have_is_thrown_out(self):
         self.look["touches"] = "A ladder that climbs stairs by itself"

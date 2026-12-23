@@ -305,6 +305,7 @@ def gate(item: dict, seen: set[str] | None = None) -> str:
 CODE = {"py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "rs", "go", "java", "kt", "swift", "c", "cc", "cpp", "h", "hpp", "cs",
         "rb", "php", "sh", "lua", "dart", "vue", "svelte", "scala", "zig", "ex", "sql", "glsl", "wgsl"}
 TEXT = {"md", "mdx", "txt", "rst"}
+WEIGHTS = re.compile(r"\.(safetensors|gguf|onnx|bin|pt|pth|ckpt|mlmodel|tflite|npz)$", re.I)
 NOT_ITS_OWN = re.compile(r"(^|/)(node_modules|vendor|vendored|third_party|dist|build|\.next|\.yarn|locales?|i18n|fixtures|"
                          r"__snapshots__|migrations)/|\.min\.|\.lock$|-lock\.|\.d\.ts$|generated|bundle", re.I)
 ENTRY = re.compile(r"(^|/)(main|index|app|cli|server|engine|core|pipeline|render|renderer|model|infer(ence)?|generate|"
@@ -336,6 +337,22 @@ def files(item: dict) -> dict:
                      [(x["path"], int(x.get("size") or 0)) for x in text if "readme" not in x["path"].lower()]}
 
 
+def model_holds(name: str) -> dict:
+    """What a model's page really holds, as the file list of a repo does: {"files", "gb", "weights", "access", "downloads",
+    "paths"}. A model needs no program of its own: what counts is that its weights are there and how it is run."""
+    r = net.get(f"{HF}/api/models/{name}?blobs=true", {"User-Agent": "repo-reader"})
+    if r.status != 200:
+        raise net.NetError(f"the model's page said HTTP {r.status}")
+    d = r.json()
+    names = [(str(x.get("rfilename") or ""), int(x.get("size") or 0)) for x in d.get("siblings") or []]
+    weights = [n for n, _ in names if WEIGHTS.search(n)]
+    return {"note": "a model's page: the model itself, not a program", "files": len(names),
+            "gb": round(sum(x for _, x in names) / 1e9, 2), "weights": weights[:12] or "none",
+            "access": "must be asked for" if d.get("gated") else "open", "downloads": int(d.get("downloads") or 0),
+            "all_files": [n for n, _ in names][:40],
+            "paths": [(n, x) for n, x in names if n.rsplit(".", 1)[-1].lower() in CODE]}
+
+
 def to_read(paths: list[tuple[str, int]], words: str = "", most: int = CODE_FILES) -> list[str]:
     """The files that show best what a repo really does: named like a way in, near the top, of a real size, and
     about what the find is for. Tests and examples come last."""
@@ -363,13 +380,19 @@ def history(full_name: str) -> dict:
     return {"commits": sum(n), "people": len(n), "top_share": round(max(n) / sum(n), 2) if n and sum(n) else None}
 
 
-def code_pieces(full_name: str, paths: list[str], chars: int = CODE_CHARS) -> list[dict]:
+HINDI = re.compile(r"[\"']hi(-IN|_IN)?[\"']|\b(hindi|hinglish|devanagari|indic)\b", re.I)
+
+
+def code_pieces(full_name: str, paths: list[str], chars: int = CODE_CHARS, base: str = "") -> list[dict]:
+    """The text of these files, long ones cut; lines about Hindi are kept from the whole file, since all six projects
+    turn on it and a language table is easily cut in two."""
     out = []
     for p in paths:
-        r = net.get(f"{RAW}/{full_name}/HEAD/{urllib.parse.quote(p)}", {"User-Agent": "repo-reader"})
+        r = net.get(f"{base or f'{RAW}/{full_name}/HEAD'}/{urllib.parse.quote(p)}", {"User-Agent": "repo-reader"})
         if r.status == 200 and b"\0" not in r.body[:2000]:
             t = r.text
             out.append({"file": p, "lines": t.count("\n") + 1,
+                        "hindi": [x.strip()[:160] for x in t.splitlines() if HINDI.search(x)][:6],
                         "text": t if len(t) <= chars else t[:chars * 2 // 3] + "\n[...]\n" + t[len(t) // 2:][:chars // 3]})
     return out
 
@@ -378,6 +401,8 @@ def code_pieces(full_name: str, paths: list[str], chars: int = CODE_CHARS) -> li
 
 ROLE = "scout_judge"
 CARDS = ("clipkaro", "postkaro", "editkaro", "designkaro", "vidur", "tulika")
+MACHINES = "machines"           # a card of his machines and services, read by every step: without it the judge made up an
+#                                 Intel graphics chip and a first step no machine of his could do (23 Dec 2026)
 CAP = 60000                     # the judge reads six cards and a README; only NVIDIA's big model is asked
 ROOM = 6000                     # and it reasons before it answers (ai.scout_judge.room raises this)
 SEND_FROM = 6                   # the doubter's size of the gain (1 to 10) from which a find is sent
@@ -417,50 +442,56 @@ Answer only with JSON, the keys in this order:
 
 CODE_SYSTEM = f"""You read a repository's code to find out if it is real, for a person who may build on it. You can't run it. Pages that post repos are often paid, so the README may promise more than the code does.
 
-You get the CLAIM (what a first reader hopes it gives), and REPO: facts, its file list summed up, who made it, telling README lines, and the text of some code files.
+You get the CLAIM (what a first reader hopes it gives), his OPEN QUESTIONS, and REPO: facts, its file list summed up, who made it, telling README lines, and the text of some code files.
 
 Decide:
 - does: what the code you see really does. Name the files that show it.
 - shown: is the CLAIM shown in the code? "yes" (name the file), "partly" (what is missing), or "not seen" (the files given don't show it).
+- answers: each open question, answered from the files or the README with where you saw it, or "not seen". Look at the lines about Hindi picked from the whole files.
 - needs: what it needs to work: other models, paid services or keys, a graphics card and how much memory, a system.
 - selling: is it mainly there to sell something (a paid plan, a hosted service, an affiliate link)? Say what, or "no".
-- verdict: REAL (working code does the job), KIT (mostly templates, styles, prompts or guides he can use as they are, and they are there), LIST (a directory of other people's services, tools or links: he would still have to try each one), THIN (little there, or the claim isn't shown), PROMO (a shop window for something paid).
+- verdict: REAL (working code does the job), KIT (mostly templates, styles, prompts or guides he can use as they are, and they are there), LIST (a directory, catalogue or database of other people's services, tools, models or links, also one with an API: he would still have to try each one), THIN (little there, or the claim isn't shown), PROMO (a shop window for something paid).
+- A model's page holds the model itself, not a program, and needs none. Then judge the model: REAL when its weights are there and the page says how to run them or their format runs in common tools; THIN when the weights are missing. If access must be asked for, say so under needs.
 Say only what the files show. If a file you would need isn't given, say so.
 - {STRANGERS}
 
 Answer only with JSON:
-{{"does": "", "shown": "", "needs": "", "selling": "", "verdict": "REAL|KIT|LIST|THIN|PROMO", "why": "one or two plain sentences"}}"""
+{{"does": "", "shown": "", "answers": "", "needs": "", "selling": "", "verdict": "REAL|KIT|LIST|THIN|PROMO", "why": "one or two plain sentences"}}"""
 
 DOUBT_SYSTEM = f"""You are the last check before a busy person is interrupted. Two readers think a GitHub repo would improve one of his projects. Your job is to stop bad suggestions: assume it is one, and look for the reason. He is annoyed by suggestions of things he already has, already rejected, can't run, or would never use.
 
-You get the PROJECT'S CARD, what the two readers said, and the REPO's facts and README lines.
+You get the facts of HIS MACHINES, the PROJECT'S CARD, the card lines that already name this repo (found by code), what the two readers said, and the REPO's facts and README lines.
 
 Ask, one by one:
-1. Does the card name a tool that already does this job? Then only a shown, concrete advantage counts.
+1. Does the card already name this very repo or model, as used, planned, rejected or waiting for a test? Then he knows it: known is "yes". Does the card name another tool that already does this job? Then only a shown, concrete advantage counts.
 2. Was this, or the same kind of thing, tried or rejected for a reason that is still true here?
 3. Does "Can't use" rule it out: memory, a graphics card, money, licence, a system, languages, his rules?
 4. Is the project complete? Then a small gain isn't worth his time.
-5. What would he do with it, as a first step of an hour or two? If you can't name it, it isn't useful.
+5. What would he do with it, as a first step of an hour or two, and can that be done on HIS MACHINES or a free service named there? If you can't name such a step, it isn't useful.
 But be fair: an open question that a short test would answer doesn't make it useless, and a card line under "Still needs" that this really answers is worth a message.
 
 Then:
 - against: the strongest reason not to send it, in one sentence.
+- known: "yes" when the card already names this very repo or model (question 1), else "no".
+- evidence: the one line of the README, of a model's page or of the code lines that shows best what would get better, copied word for word. Code checks that it is there; "" when there is none.
 - gain: what would get better for the project, in one plain sentence without big words. When the numbers are better in one test and worse in another, say both.
 - catch: the main limit he must know. The code's licence isn't the model's: when the README gives a model's weights their own licence, say that first.
 - first_step: the test of an hour or two that would settle it, on his laptop, never on a live server. Say it in words: no command, option or file name that isn't in the text you were given.
+- can_do: can that first step be done on his machines? "yes", "no" (it needs a processor, a graphics card, memory, a system or money he doesn't have), or "unknown" (the text doesn't say what it needs).
 - Every number, limit, licence and claim you write must be stated in the text you were given. A machine the makers tested on isn't the least it needs. When something isn't stated, write "not stated"; never fill it in from memory.
-- size: 1 to 10. 1 to 3: no real gain, or ruled out. 4 to 5: nice to know. 6 to 7: answers something the card says is missing. 8 to 10: fixes one of the strongest needs and nothing stands in the way.
+- size: 1 to 10. 1 to 3: no real gain, or ruled out. 4 to 5: nice to know. 6 to 7: answers something the card says is missing, the evidence shows it, and the first step can be done now; matching the topic isn't enough. 8 to 10: fixes one of the strongest needs and nothing stands in the way.
 - {STRANGERS}
 
 Answer only with JSON:
-{{"against": "", "gain": "", "catch": "", "first_step": "", "size": 1}}"""
+{{"against": "", "known": "yes|no", "evidence": "", "gain": "", "catch": "", "first_step": "", "can_do": "yes|no|unknown", "size": 1}}"""
 
 
 def cards(home) -> dict[str, str]:
-    """The project cards on this machine: {"clipkaro": its text, ...}. A project without a card is never suggested to."""
+    """The project cards on this machine: {"clipkaro": its text, ...}. A project without a card is never suggested to.
+    "machines" holds the facts of his machines, which every step reads."""
     folder = Path(home) / "cards" / "projects"
     out = {}
-    for name in CARDS:
+    for name in (*CARDS, MACHINES):
         p = folder / f"{name}.md"
         if p.is_file():
             out[name] = p.read_text(encoding="utf-8").strip()
@@ -480,7 +511,7 @@ def _flat(s) -> str:
 def project_of(name, have: dict[str, str]) -> str:
     """The card a model's project name means ("Tulika AI" is tulika), or ""."""
     n = _flat(name).replace(" ", "")
-    return next((k for k in have if n and (n.startswith(k) or k in n)), "")
+    return next((k for k in have if k != MACHINES and n and (n.startswith(k) or k in n)), "")
 
 
 def card_line(quote, card: str) -> tuple[str, str]:
@@ -500,6 +531,33 @@ def card_line(quote, card: str) -> tuple[str, str]:
             if share > best[0]:
                 best = (share, line.strip("- ").strip(), head)
     return (best[1], best[2]) if best[0] >= 0.7 else ("", "")
+
+
+COMMON = {"agents", "skills", "plugins", "models", "studio", "editor", "video", "claude", "whisper", "python", "server",
+          "assistant", "awesome", "design", "tools"}
+
+
+def named_in(full_name: str, card: str) -> list[str]:
+    """The card's lines that already name this repo: he uses it, plans it, rejected it or has it on his list to test."""
+    squash = lambda x: re.sub(r"[^a-z0-9]+", "", x.lower())    # noqa: E731
+    name = squash(full_name.split("/")[-1])
+    if len(name) < 5 or name in COMMON:
+        return []
+    return [x.strip("- ").strip() for x in card.splitlines() if not x.startswith("#") and name in squash(x)][:4]
+
+
+def _his(have: dict[str, str]) -> str:
+    return have[MACHINES] + "\n\n" if have.get(MACHINES) else ""
+
+
+def quoted(quote: str, text: str) -> bool:
+    """The quote really stands in the text (small slips allowed): 7 of 10 of its runs of five words are there."""
+    q, t = _flat(quote).split(), f" {_flat(text)} "
+    if len(q) < 3:
+        return False
+    n = min(5, len(q))
+    runs = [" ".join(q[i:i + n]) for i in range(len(q) - n + 1)]
+    return sum(f" {r} " in t for r in runs) >= 0.7 * len(runs)
 
 
 def _models(facts: dict) -> list[str]:
@@ -547,13 +605,15 @@ def _ask(system: str, prompt: str, settings, pool) -> dict:
 
 
 def first_look(facts: dict, readme_text: str, caption: str, have: dict[str, str], settings, pool) -> dict:
-    prompt = ("CARDS\n\n" + "\n\n".join(have.values()) + "\n\n\n" + repo_text(facts, readme_text, caption))
+    prompt = (_his(have) + "CARDS\n\n" + "\n\n".join(v for k, v in have.items() if k != MACHINES) + "\n\n\n" + repo_text(facts, readme_text, caption))
     got = _ask(FIRST_SYSTEM, prompt, settings, pool)
     out = {k: " ".join(str(got.get(k) or "").split()) for k in
            ("does", "project", "touches", "today", "better", "blocked", "unknown", "why")}
     v = str(got.get("verdict") or "").upper()
     out["verdict"] = "LOOK" if "LOOK" in v else "HAVE" if "HAVE" in v else "NO"
     out["project"] = project_of(out["project"], have)
+    if out["verdict"] == "LOOK" and _flat(out["better"]) in ("", "none", "nothing", "n a"):
+        out.update(verdict="NO", why="the README shows nothing that would get better. " + out["why"])
     if out["verdict"] == "LOOK":
         line, head = card_line(out["touches"], have.get(out["project"], ""))
         if not line:
@@ -564,40 +624,52 @@ def first_look(facts: dict, readme_text: str, caption: str, have: dict[str, str]
     return out
 
 
-def read_code(item: dict, facts: dict, readme_text: str, look: dict, settings, pool) -> dict:
+def read_code(item: dict, facts: dict, readme_text: str, look: dict, settings, pool, his: str = "") -> dict:
     claim = f"{look['does']} It would give: {look['better'] or look['touches']}"
     if item.get("model_page"):
-        seen, who, pieces = {"note": "a model's page, no code repository"}, {}, []
+        seen, who = model_holds(item["full_name"]), {}
+        pieces = code_pieces(item["full_name"], to_read(seen.pop("paths"), claim, 3), base=f"{HF}/{item['full_name']}/raw/main")
     else:
         seen = files(item)
         who = history(item["full_name"])
         pieces = code_pieces(item["full_name"], to_read(seen.pop("paths"), claim))
+    hindi = {p["file"]: p["hindi"] for p in pieces if p["hindi"]}
     text = plain(readme_text)
     prompt = "\n\n".join(
-        [f"CLAIM: {claim}", "REPO", _bare(facts), *_models(facts), "FILE LIST: " + json.dumps(seen, ensure_ascii=False),
+        [f"{his}CLAIM: {claim}", f"OPEN QUESTIONS: {look['unknown'] or 'none'}", "REPO", _bare(facts), *_models(facts), "FILE LIST: " + json.dumps(seen, ensure_ascii=False),
          "WHO MADE IT: " + json.dumps(who), "TELLING README LINES\n" + json.dumps(telling_lines(text), ensure_ascii=False, indent=0),
-         "README (its start)\n" + text[:3000]]
+         "README (its start)\n" + text[:3000],
+         "LINES ABOUT HINDI IN THE FILES BELOW\n" + (json.dumps(hindi, ensure_ascii=False, indent=0) if hindi else "none")]
         + [f"FILE {p['file']} ({p['lines']} lines)\n{p['text']}" for p in pieces])
     got = _ask(CODE_SYSTEM, prompt, settings, pool)
-    out = {k: " ".join(str(got.get(k) or "").split()) for k in ("does", "shown", "needs", "selling", "why")}
+    out = {k: " ".join(str(got.get(k) or "").split()) for k in ("does", "shown", "answers", "needs", "selling", "why")}
     v = str(got.get("verdict") or "").upper()
     out["verdict"] = next((x for x in ("PROMO", "THIN", "LIST", "KIT", "REAL") if x in v), "THIN")
+    if item.get("model_page") and out["verdict"] in ("THIN", "REAL", "KIT"):       # code sees that for itself: are the weights there?
+        out["verdict"] = "THIN" if seen["weights"] == "none" else "REAL"
     out["read"] = [p["file"] for p in pieces]
-    out["files"], out["who"] = seen, who
+    out["files"], out["who"], out["hindi"] = seen, who, hindi
     return out
 
 
-def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, settings, pool) -> dict:
+def doubt(facts: dict, readme_text: str, look: dict, code: dict, card: str, settings, pool, his: str = "") -> dict:
     text = plain(readme_text)
     first = {k: look.get(k) for k in ("does", "touches", "today", "better", "unknown", "why")}
-    second = {k: code.get(k) for k in ("does", "shown", "needs", "selling", "verdict", "why")}
-    prompt = "\n\n".join(["PROJECT'S CARD", card, "THE FIRST READER (README)\n" + json.dumps(first, ensure_ascii=False),
+    second = {k: code.get(k) for k in ("does", "shown", "answers", "needs", "selling", "verdict", "why")}
+    named = named_in(facts["repo"], card)
+    prompt = "\n\n".join([his + "PROJECT'S CARD", card, "CARD LINES THAT ALREADY NAME THIS REPO: " +
+                          (json.dumps(named, ensure_ascii=False) if named else "none"), "THE FIRST READER (README)\n" + json.dumps(first, ensure_ascii=False),
                           "THE SECOND READER (code)\n" + json.dumps(second, ensure_ascii=False),
                           "REPO", _bare(facts), *_models(facts), "WHO MADE IT: " + json.dumps(code.get("who") or {}),
                           "TELLING README LINES\n" + json.dumps(telling_lines(text), ensure_ascii=False, indent=0),
+                          "CODE LINES ABOUT HINDI\n" + json.dumps(code.get("hindi") or {}, ensure_ascii=False, indent=0),
                           "README (its start)\n" + text[:README_CHARS]])
     got = _ask(DOUBT_SYSTEM, prompt, settings, pool)
-    out = {k: " ".join(str(got.get(k) or "").split()) for k in ("against", "gain", "catch", "first_step")}
+    out = {k: " ".join(str(got.get(k) or "").split()) for k in ("against", "evidence", "gain", "catch", "first_step")}
+    out["known"] = str(got.get("known") or "").strip().lower().startswith("y")
+    can = str(got.get("can_do") or "").strip().lower()
+    out["can_do"] = "no" if can.startswith("no") else "yes" if can.startswith("y") else "unknown"
+    out["shown"] = quoted(out["evidence"], "\n".join([text, _bare(facts), *_models(facts), json.dumps(code.get("hindi") or {})]))
     try:
         out["size"] = max(1, min(10, int(float(got.get("size") or 1))))
     except (TypeError, ValueError):
@@ -622,16 +694,24 @@ def judge(item: dict, readme_text: str, caption: str, have: dict[str, str], sett
     out["look"] = look
     if look["verdict"] != "LOOK":
         return {**out, "step": "first look", "why": look["why"]}
-    code = read_code(item, facts, readme_text, look, settings, pool)
+    code = read_code(item, facts, readme_text, look, settings, pool, _his(have))
     out["code"] = code
     if code["verdict"] in ("THIN", "PROMO"):
         return {**out, "step": "deep read", "why": f"{code['verdict'].lower()}: {code['why']}"}
-    said = [doubt(facts, readme_text, look, code, have[look["project"]], settings, pool)]
-    if said[0]["size"] in CLOSE:
-        said += [doubt(facts, readme_text, look, code, have[look["project"]], settings, pool) for _ in range(2)]
+    ask = lambda: doubt(facts, readme_text, look, code, have[look["project"]], settings, pool, _his(have))    # noqa: E731
+    said = [ask()]
+    if said[0]["size"] in CLOSE and not said[0]["known"]:
+        said += [ask(), ask()]
     d = sorted(said, key=lambda x: x["size"])[len(said) // 2]
     out["doubt"], out["sizes"] = d, [x["size"] for x in said]
+    most = lambda test: sum(map(test, said)) * 2 > len(said)    # noqa: E731
     out["on_hold"] = on_hold(have[look["project"]])
+    if most(lambda x: x["known"]):
+        return {**out, "step": "doubter", "why": "he already knows it: " + d["against"], "near": False}
+    if d["size"] >= SEND_FROM and most(lambda x: x["can_do"] == "no"):
+        return {**out, "step": "doubter", "why": "its first step can't be done on his machines. " + d["catch"], "near": True}
+    if d["size"] >= SEND_FROM and not d["shown"]:
+        return {**out, "step": "doubter", "why": "the line that should show the gain isn't in the repo's text. " + d["gain"], "near": True}
     if code["verdict"] == "LIST" and d["size"] >= SEND_FROM:
         return {**out, "step": "doubter", "why": "a list of links, not an improvement by itself. " + d["gain"], "near": True}
     if d["size"] < SEND_FROM:
