@@ -182,7 +182,7 @@ class Judge(Base):
                      "today": "nothing yet", "better": "no drips in 9 of 10 corners", "blocked": "", "unknown": "",
                      "verdict": "LOOK", "why": "It answers a need."}
         self.code = {"does": "paints", "shown": "yes, main.py", "needs": "", "selling": "no", "verdict": "REAL", "why": "ok"}
-        self.doubt = {"against": "small", "gain": "Corners without drips.", "catch": "new", "first_step": "try", "size": 7,
+        self.doubt = {"against": "small", "gain": "Corners without drips.", "catch": "new", "first_step": "try", "size": 8,
                       "known": "no", "evidence": "Paints corners without a drip.", "can_do": "yes"}
         self.asked = []
 
@@ -214,17 +214,17 @@ class Judge(Base):
         self.assertEqual(self.run_it()["step"], "first look")
         self.look["verdict"], self.code["verdict"] = "LOOK", "PROMO"
         self.assertEqual(self.run_it()["step"], "deep read")
-        self.code["verdict"], self.doubt["size"] = "KIT", 5
+        self.code["verdict"], self.doubt["size"] = "KIT", 6
         got = self.run_it()
         self.assertEqual((got["send"], got["step"], got["why"]), (False, "doubter", "small"))
 
     def test_a_close_call_is_asked_three_times_and_the_middle_counts(self):
-        sizes = iter([6, 4, 5])
+        sizes = iter([7, 5, 6])
         old = repos.doubt
         repos.doubt = lambda *a, **k: {**self.doubt, "known": False, "shown": True, "size": next(sizes)}
         self.addCleanup(setattr, repos, "doubt", old)
         got = self.run_it()
-        self.assertEqual((got["send"], got["sizes"], got["near"]), (False, [6, 4, 5], True))
+        self.assertEqual((got["send"], got["sizes"], got["near"]), (False, [7, 5, 6], True))
         sizes = iter([8])                                   # a clear one is asked once
         self.assertTrue(self.run_it()["send"])
 
@@ -309,6 +309,18 @@ class Judge(Base):
         for a in self.asked:
             self.assertEqual(a["messages"][1]["content"].count("a red one"), 1)
         self.assertEqual(repos.project_of("machines", self.have), "")
+
+    def test_a_licence_github_cant_name_is_read_not_taken_for_none(self):
+        self.net.on("raw.githubusercontent.com/ann/brushy/HEAD/LICENSE", body="MIT License, with a note.\n" + "x\n" * 400 +
+                    "Commercial videos are allowed.")
+        self.run_it(item(license={"spdx_id": "NOASSERTION"}))
+        for a in self.asked:
+            self.assertIn("MIT License, with a note.", a["messages"][1]["content"])
+            self.assertIn("Commercial videos are allowed.", a["messages"][1]["content"])
+            self.assertNotIn("NOASSERTION", a["messages"][1]["content"])
+        self.net.on("raw.githubusercontent.com/ann/brushy/HEAD/LIC", status=404)
+        self.net.on("raw.githubusercontent.com/ann/brushy/HEAD/COPYING", status=404)
+        self.assertEqual(repos.licence_file(item()), "")
 
     def test_nothing_better_shown_ends_at_the_first_look(self):
         self.look["better"] = ""
