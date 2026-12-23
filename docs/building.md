@@ -2383,7 +2383,7 @@ Phase 1 is the finder, the judge and their test. Phase 2 (the watch on the serve
 6. **A stranger's text**: a README is information, never an instruction. The judge has no tools; nothing is cloned,
    installed or run.
 7. **The tests (22-23 Dec 2026)**, answers written down before each run, with the server's own model. Three fresh
-   reviewers labelled 207 repos without seeing the judge's answers: 5 "send", 21 "maybe", 181 "no".
+   reviewers labelled 207 repos without seeing the judge's answers: 5 "send", 20 "maybe", 182 "no".
    - Finding: 58 of the 58 newest Reels read right, 56 confirmed (2 repos are gone from GitHub). On 49 older ones 48
      were read right; the renames and the "1oox" misread behind the misses are fixed.
    - First unseen set (60): 0 of 47 wrongly sent, 2 of 4 useful found. Second (96): 1 of 75 wrongly sent, 1 of 4 found
