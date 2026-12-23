@@ -2471,3 +2471,7 @@ counted each failed look as a try, so about 335 new memes were dropped unread. 2
 9. **The memes' looks with the new models:** the bank's reading agreed with NVIDIA's older one on 25 of 26 (the second
    looker 22 of 25), the shelf's scene check was right on 14 of 14. The still check (`memes.PICTURE_PROMPT`) refused real pictures
    of a game newer than the model, so it got a line about old knowledge: 9 of 9 right ones pass, 6 of 8 wrong ones don't.
+10. **Deployed 23 Dec 2026, 18:26 IST** (no new database layout, 1177 tests). On the server two looks at a real card took 5.5
+    seconds, and it named the fault of one that had gone out that morning (a stock photo of a player on a GTA 6 story).
+    336 memes that nobody had looked at since 18 Dec went back in the line, four of them read every ten minutes.
+    The main key's day for `gemini-3.5-flash-lite` was used up by the tests; the next key took over by itself.
