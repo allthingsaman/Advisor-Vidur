@@ -108,11 +108,46 @@ class Collect(Watch):
         self.assertEqual(len(self.net.urls("cdn.example")), 2, "a post is read once")
 
     def test_a_top_ten_post_names_its_repos_in_the_caption(self):
+        self.lines = {}
         self.posts = [{"permalink": "https://ig/9", "media_url": "https://cdn.example/9", "caption":
                        "Top 10 on GitHub\n1. mixer: mixes\n2. brushy: paints\n3. blood: a language"}]
         self.go()
         self.assertEqual([r[0] for r in self.rows()], ["ann/brushy", "bob/mixer", "big/blood"])
-        self.assertEqual(self.net.urls("cdn.example"), [], "its pictures aren't needed")
+
+    def test_numbered_points_are_not_a_list_of_repos(self):
+        self.posts[0]["caption"] = "How it works\n1. Memory: keeps\n2. Skills: knows\n3. Agents: run"
+        self.lines = {0: ["github.com/eve/spray"]}
+        self.go()
+        self.assertEqual([r[0] for r in self.rows()], ["ann/brushy", "bob/mixer", "eve/spray"])
+        self.assertEqual(repos.listed(self.posts[0]["caption"]), [])
+        self.assertEqual(repos.by_bare_name("eve/spray", []), "eve/spray", "a full name is only confirmed")
+        self.assertEqual(repos.by_bare_name("no/body", []), "")
+
+    def test_a_list_whose_names_are_not_clear_is_lost_not_guessed(self):
+        self.lines = {}
+        self.posts = [{"permalink": "https://ig/9", "media_url": "https://cdn.example/9",
+                       "caption": "Top repos\n1. aaa: x\n2. bbb: y\n3. ccc: z"}]
+        with mock.patch.object(repos, "by_bare_name", side_effect=["", "", "x/ccc"]):
+            self.go()
+        self.assertIn((None, "@repo.page", "lost"), self.rows())
+
+    def test_a_picture_or_model_page_that_fails_means_next_time(self):
+        self.lines = {0: ["huggingface.co/lab/voice-1"], 1: ["github.com/eve/spray"]}
+        self.posts.append({"permalink": "https://ig/2", "caption": "", "thumbnail_url": "https://cdn.example/2"})
+        self.net.on("huggingface.co/api/models/lab/voice-1", status=503)
+        self.assertIn("503", self.go()["problems"][0])
+        self.assertEqual([r[2] for r in self.rows()], ["waiting"] * 2, "nothing lost")
+        self.net.on("huggingface.co/api/models/lab/voice-1", status=401)
+        self.net.on("cdn.example/2", status=403)
+        self.go(NOW + 5 * 3600)
+        self.assertEqual([r[2] for r in self.rows()], ["waiting"] * 2 + ["lost"], "the model is gone; post 2 waits")
+        self.net.on("cdn.example/2", body=b"picture")
+        self.lines = {0: ["github.com/eve/spray"]}
+        self.assertEqual(self.go(NOW + 10 * 3600)["new"], 1)
+        self.conn.execute("DELETE FROM scout_seen")
+        self.lines = {}
+        self.go(NOW + 15 * 3600)
+        self.assertEqual(rw.counts(self.conn, NOW - DAY, NOW + DAY)["lost"], 2, "the same lost post counts once")
 
     def test_a_name_many_repos_share_is_never_a_guess(self):
         with mock.patch.object(repos, "_search", return_value=[gh("a/blood", 3000), gh("b/blood", 2500)]):
@@ -194,8 +229,32 @@ class Night(Watch):
         self.assertEqual((got["judged"], got["left"]), (0, 3))
         for _ in range(rw.TRIES):
             rw.night(self.settings, self.conn, self.home, self.pool, NIGHT, clock=lambda: NIGHT)
+        self.assertEqual({r[0] for r in self.conn.execute("SELECT state FROM repo_finds WHERE repo != 'eve/spray'")},
+                         {"waiting"}, "never given up within a week")
+        for d in range(2):
+            rw.night(self.settings, self.conn, self.home, self.pool, NIGHT + 8 * DAY, clock=lambda: NIGHT)
         states = dict(self.conn.execute("SELECT repo, state FROM repo_finds").fetchall())
         self.assertEqual(states, {"ann/brushy": "lost", "bob/mixer": "waiting", "eve/spray": "judged"})
+
+    def test_an_outage_never_empties_the_line(self):
+        self.judge({n: net.NetError("HTTP 502") for n in self.exists})
+        for d in range(6):
+            got = rw.night(self.settings, self.conn, self.home, self.pool, NIGHT, clock=lambda: NIGHT)
+        self.assertEqual(got["left"], 3)
+        self.assertIn("can't be read", got["stopped"])
+        self.assertIsNone(db.get_meta(self.conn, "repos_nights"), "such a night doesn't count for the log")
+
+    def test_a_repo_the_judge_cant_read_never_blocks_the_others(self):
+        self.judge({"ann/brushy": ai.AIError("too big")})
+        self.assertEqual(rw.night(self.settings, self.conn, self.home, self.pool, NIGHT, clock=lambda: NIGHT)["judged"], 0)
+        got = rw.night(self.settings, self.conn, self.home, self.pool, NIGHT, clock=lambda: NIGHT)
+        self.assertEqual((got["judged"], got["left"]), (2, 1))
+
+    def test_without_cards_it_says_so(self):
+        for p in (self.home / "cards" / "projects").glob("*.md"):
+            p.unlink()
+        rw.night(self.settings, self.conn, self.home, self.pool, NIGHT, clock=lambda: NIGHT)
+        self.assertIn("no project cards", rw.health(self.settings, self.conn, self.home, NOW + 2 * DAY)[0][1])
 
     def test_no_new_repo_after_the_time_is_up(self):
         self.judge({})
@@ -291,6 +350,12 @@ class Morning(Watch):
         self.settings = conf()
         self.assertEqual(len(self.send(SUNDAY + DAY)), 1, "what waited goes out when it is switched on")
 
+    def test_at_most_three_a_morning(self):
+        self.exists |= {"d/d", "e/e"}
+        for i, n in enumerate(sorted(self.exists)):
+            self.row(n, said(8, need=f"Need number {i} of his project."))
+        self.assertEqual([len(self.send(MONDAY + d * DAY)) for d in range(3)], [3, 2, 0])
+
     def test_nothing_new_is_normal_for_the_health_card(self):
         for d in range(3):
             self.send(MONDAY + d * DAY)
@@ -316,9 +381,15 @@ class Answers(Watch):
         self.tap(f"vd:gl:{n}")
         rows = rw.for_sunday(self.conn, NOW + DAY)
         self.assertEqual([(r["id"], rw.why_sunday(r)) for r in rows], [(n, "you said later")])
-        rw.sent(self.conn, [{"sunday": [n]}], NOW + DAY)
+        self.row("bob/mixer", said(9))
+        self.assertEqual(rw.ready(self.conn, NOW + DAY), [], "the same need still had its message")
+        rw.sent(self.conn, [{"sunday": [r["id"] for r in rw.for_sunday(self.conn, NOW + DAY)]}], NOW + DAY)
         self.assertEqual(rw.for_sunday(self.conn, NOW + 2 * DAY), [])
         self.assertTrue(rw.keys(rw.get(self.conn, n)), "its card still has the buttons")
+
+    def test_the_other_finds_keep_their_buttons(self):
+        a, b = self.row(sent_at=NOW)["id"], self.row("bob/mixer", said(7), sent_at=NOW)["id"]
+        self.assertEqual(self.tap(f"vd:gx:{a}").keys, [[("✖ Not useful, noted", buttons.OK)], [("mixer", f"vd:go:{b}")]])
 
     def test_open_a_card_and_an_old_button(self):
         n = self.row()["id"]
@@ -364,5 +435,7 @@ class HealthLines(Watch):
 
     def test_a_judge_that_never_gets_through(self):
         rw.add(self.conn, "ann/brushy", "trending", NOW - 3 * DAY)
-        self.assertIn("wait for the judge since 3 days", rw.health(self.settings, self.conn, self.home, NOW)[0][1])
+        self.assertIn("some wait since 3 days", rw.health(self.settings, self.conn, self.home, NOW)[0][1])
+        self.row("bob/mixer", at=NOW - 3600)
+        self.assertTrue(rw.health(self.settings, self.conn, self.home, NOW)[0][0], "a long line that moves is fine")
         self.assertEqual(rw.health(conf(on=False), self.conn, self.home, NOW), [])

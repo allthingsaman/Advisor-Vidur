@@ -179,14 +179,18 @@ LISTED = re.compile(r"^\s*\d{1,2}[.)]\s*([A-Za-z0-9][A-Za-z0-9._-]{1,99}(?:/[A-Z
 
 
 def listed(caption: str) -> list[str]:
-    """The names in a "top 10" post's caption ("3. blood: Systems language ..."); [] for any other post."""
+    """The names in a "top 10 on GitHub" post's caption ("3. blood: Systems language ..."); [] for any other post, also
+    for one that only numbers its points."""
     names = list(dict.fromkeys(LISTED.findall(caption or "")))
-    return names if len(names) >= 3 else []
+    start = (caption or "").strip().split("\n")[0]
+    return names if len(names) >= 3 and re.search(r"github|\brepos?\b|repositor", start, re.I) else []
 
 
 def by_bare_name(name: str, known: list[str]) -> str:
     """The "owner/name" behind a bare name: from the trending list read just now, else the one repo of exactly this name
     that stands far above the rest on GitHub. "" when it isn't clear."""
+    if "/" in name:
+        return (look_up([name]).get(name.lower()) or {}).get("full_name") or ""
     same = [x for x in known if x.split("/")[-1] == name] or [x for x in known if x.split("/")[-1].lower() == name.lower()]
     if same:
         return same[0] if len(same) == 1 else ""
@@ -304,8 +308,10 @@ def _ts(iso) -> int:
 def model_page(owner: str, name: str) -> dict | None:
     """A model on Hugging Face as the same kind of item (some posts show a model's page, not a repo)."""
     r = net.get(f"{HF}/api/models/{owner}/{name}", {"User-Agent": "repo-reader"})
-    if r.status != 200:
+    if r.status in (401, 404):                           # it answers 401 for a model that doesn't exist
         return None
+    if r.status != 200:                                  # busy or a limit: "later", never "gone"
+        raise net.NetError(f"the model's page said HTTP {r.status}")
     d = r.json()
     tags = [str(t) for t in d.get("tags") or []]
     lic = next((t.split(":", 1)[1] for t in tags if t.startswith("license:")), None)

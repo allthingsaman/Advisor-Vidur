@@ -33,7 +33,10 @@ READER = Path(__file__).with_name("cover_text.py")
 COLLECT_REST = 4 * 3600         # the sources are read again after this long
 NIGHT = range(3, 6)             # hours (India) in which repos are judged; the learning has the hours before
 RUN_SECONDS = 14 * 60           # no new repo is started after this: the job runs every 20 minutes
-TRIES = 5                       # a repo whose page can't be read this often is given up
+TRIES = 5                       # a repo whose page can't be read this often, for this long, is given up
+GIVE_UP = 7 * DAY
+MISSES = 3                      # so many pages in a row that can't be read: the internet or GitHub is down, stop
+MORNING_MOST = 3                # messages a morning at most; the rest go the next days
 NEED_REST = 30 * DAY            # after a message for a need, the next find for the same need goes on the Sunday list
 SUNDAY_MOST = 10
 LOG_NIGHTS = 3
@@ -67,6 +70,8 @@ def url(row) -> str:
 def add(conn, repo: str | None, source: str, now: int, host: str = "github", link: str = "", caption: str = "",
         problem: str = "") -> bool:
     """One repo to judge, or (repo None) a post whose repo wasn't found. False when it is known already."""
+    if repo is None and conn.execute("SELECT 1 FROM repo_finds WHERE repo IS NULL AND link = ?", (link,)).fetchone():
+        return False
     return conn.execute(
         "INSERT OR IGNORE INTO repo_finds (host, repo, source, link, caption, found_at, state, problem) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (host, repo, source, link, cut(" ".join((caption or "").split()), 600), now,
@@ -105,35 +110,31 @@ def from_page(settings, conn, home, page: str, trending: list[str], now: int, re
     found = [p for p in posts(settings, conn, home, page, get) if p.get("permalink")]
     old = seen(conn, "repos", [p["permalink"] for p in found])
     todo = [p for p in found if p["permalink"] not in old]
-    source, rows, covers = f"@{page}", [], []
-    for p in todo:
-        names = repos.listed(p.get("caption") or "")
-        if names:                                        # a "top 10" post
-            full = [repos.by_bare_name(n, trending) for n in names]
-            rows += [(x, "github", p, "") for x in dict.fromkeys(full) if x]
-        else:
-            covers.append(p)
-    if covers:
-        with tempfile.TemporaryDirectory() as folder:
-            files = {}
-            for i, p in enumerate(covers):
-                r = net.get(p.get("thumbnail_url") or p.get("media_url") or "")
-                if r.status == 200:
-                    files[i] = str(Path(folder) / f"{i:02d}.jpg")
-                    Path(files[i]).write_bytes(r.body)
-            text = (read or read_covers)(settings, home, list(files.values())) if files else {}
-        saw = [repos.address(text.get(files.get(i, "")) or []) or repos.address((p.get("caption") or "").splitlines())
-               for i, p in enumerate(covers)]
-        for p, where, item in zip(covers, saw, repos.confirm_all(saw)):
-            host = where["host"] if where else "github"
-            if where and host == "huggingface":
-                item = repos.model_page(where["owner"], where["name"])
-            rows.append((item["full_name"] if item else None, host, p, "" if item else
-                         f"GitHub knows no {where['owner']}/{where['name']}" if where else "no address on its picture"))
-    new = 0
+    source, rows, new = f"@{page}", [], 0
+    with tempfile.TemporaryDirectory() as folder:
+        files = {}
+        for i, p in enumerate(todo):
+            r = net.get(p.get("thumbnail_url") or p.get("media_url") or "")
+            if r.status == 200:                          # else this post waits for the next time
+                files[i] = str(Path(folder) / f"{i:02d}.jpg")
+                Path(files[i]).write_bytes(r.body)
+        text = (read or read_covers)(settings, home, list(files.values())) if files else {}
+    todo = [(p, repos.address(text.get(files[i]) or []) or repos.address((p.get("caption") or "").splitlines()))
+            for i, p in enumerate(todo) if i in files]
+    for (p, where), item in zip(todo, repos.confirm_all([w for _, w in todo])):
+        host, names = where["host"] if where else "github", repos.listed(p.get("caption") or "")
+        if host == "huggingface":
+            item = repos.model_page(where["owner"], where["name"])
+        if not where and names:                          # a "top 10" post: taken only when most of its names are clear
+            full = [x for x in dict.fromkeys(repos.by_bare_name(n, trending) for n in names) if x]
+            if 2 * len(full) >= len(names):
+                rows += [(x, host, p, "") for x in full]
+                continue
+        rows.append((item["full_name"] if item else None, host, p, "" if item else
+                     f"GitHub knows no {where['owner']}/{where['name']}" if where else "no address on its picture"))
     for name, host, p, why in rows:
         new += add(conn, name, source, now, host, p["permalink"], p.get("caption") or "", why) and bool(name)
-    mark(conn, "repos", [p["permalink"] for p in todo], now)             # commits
+    mark(conn, "repos", [p["permalink"] for p, _ in todo], now)          # commits
     return new
 
 
@@ -225,29 +226,34 @@ def night(settings, conn, home, pool, now: int | None = None, clock=time.time) -
     """Judge what waits, until the time is up or a service says "later": {"judged", "left", "stopped"}."""
     now = int(now or clock())
     have = repos.cards(home)
+    end, done, misses, stopped = clock() + RUN_SECONDS, 0, 0, ""
+    rows = conn.execute("SELECT * FROM repo_finds WHERE state = 'waiting' ORDER BY tries, found_at, id").fetchall()
     if not [k for k in have if k != repos.MACHINES]:
-        return {"judged": 0, "left": 0, "stopped": "there are no project cards"}
-    end, done, stopped = clock() + RUN_SECONDS, 0, ""
-    for row in conn.execute("SELECT * FROM repo_finds WHERE state = 'waiting' ORDER BY tries, found_at, id").fetchall():
+        rows, stopped = [], "there are no project cards"
+
+    def missed(row, e, given_up=False):                  # it goes to the back of the line, so it never blocks the others
+        conn.execute("UPDATE repo_finds SET tries = tries + 1, problem = ?, state = ? WHERE id = ?",
+                     (str(e)[:200], "lost" if given_up else "waiting", row["id"]))
+        conn.commit()
+    for row in rows:
         if clock() >= end:
             stopped = "the time is up"
             break
         try:
             look_at(conn, settings, home, pool, row, now, have)
-            done += 1
+            done, misses = done + 1, 0
         except ai.AIError as e:                          # no weaker model steps in: the repo waits
+            missed(row, e)
             stopped = f"the judge is busy ({e})"
             break
         except net.NetError as e:
-            limit, tries = re.search(r"HTTP (403|429)", str(e)), row["tries"] + 1
-            conn.execute("UPDATE repo_finds SET tries = ?, problem = ?, state = ? WHERE id = ?",
-                         (tries, str(e)[:200], "lost" if tries >= TRIES and not limit else "waiting", row["id"]))
-            conn.commit()
-            if limit:
-                stopped = f"GitHub's free hour is used up ({e})"
+            limit, misses = re.search(r"HTTP (403|429)", str(e)), misses + 1
+            missed(row, e, not limit and row["tries"] + 1 >= TRIES and now - row["found_at"] >= GIVE_UP)
+            if limit or misses >= MISSES:
+                stopped = f"GitHub's free hour is used up ({e})" if limit else f"pages can't be read ({e})"
                 break
     left = conn.execute("SELECT COUNT(*) FROM repo_finds WHERE state = 'waiting'").fetchone()[0]
-    if done or not left:
+    if done or not (left or stopped):
         nights = db.get_meta(conn, "repos_nights") or []
         day = dt.datetime.fromtimestamp(now, settings.tz).date().isoformat()
         if day not in nights:
@@ -324,8 +330,14 @@ def card(row, others=()):
 
 
 def _open(conn, which: str) -> list:
-    return conn.execute("SELECT * FROM repo_finds WHERE state = 'judged' AND tier = ? AND sent_at IS NULL AND "
-                        "COALESCE(answer, 'later') = 'later' ORDER BY size DESC, judged_at", (which,)).fetchall()
+    return conn.execute("SELECT * FROM repo_finds WHERE state = 'judged' AND tier = ? AND sent_at IS NULL AND answer IS "
+                        "NULL ORDER BY size DESC, judged_at", (which,)).fetchall()
+
+
+def _later(conn) -> list:
+    """What he called "later", until it has been on a Sunday list."""
+    return conn.execute("SELECT * FROM repo_finds WHERE answer = 'later' AND answered_at >= sent_at ORDER BY size DESC"
+                        ).fetchall()
 
 
 def _same_need(row) -> tuple:
@@ -346,7 +358,7 @@ def ready(conn, now: int) -> list[list]:
 
 def for_sunday(conn, now: int) -> list:
     going = {r["id"] for g in ready(conn, now) for r in g}
-    rows = [r for r in _open(conn, "message") if r["id"] not in going] + _open(conn, "sunday")
+    rows = _later(conn) + [r for r in _open(conn, "message") if r["id"] not in going] + _open(conn, "sunday")
     return rows[:SUNDAY_MOST]
 
 
@@ -373,7 +385,7 @@ def make(settings, conn, now: int) -> tuple[str, list[str], list[dict]]:
     """For the watch engine: (text, keys, items). items: {"ids": [...]} per message, {"sunday": [...]} for the list."""
     if quiet(settings):
         return "", [], []
-    groups = ready(conn, now)
+    groups = ready(conn, now)[:MORNING_MOST]
     items = [{"ids": [r["id"] for r in g]} for g in groups]
     texts = [text_of(g[0], g[1:]) for g in groups]
     if dt.datetime.fromtimestamp(now, settings.tz).weekday() == 6:
@@ -437,28 +449,31 @@ def answer(conn, value, said: str, now: int):
     row = get(conn, value)
     if row is None or row["answer"] in ("task", "no", "done"):
         return row
-    conn.execute("UPDATE repo_finds SET answer = ?, answered_at = ?, sent_at = CASE WHEN ? = 'later' THEN NULL ELSE "
-                 "COALESCE(sent_at, ?) END, tier = CASE WHEN ? = 'later' THEN 'sunday' ELSE tier END WHERE id = ?",
-                 (said, now, said, now, said, row["id"]))
+    conn.execute("UPDATE repo_finds SET answer = ?, answered_at = ?, sent_at = COALESCE(sent_at, ?) WHERE id = ?",
+                 (said, now, now, row["id"]))
     conn.commit()
     return get(conn, value)
 
 
 def tap(conn, what: str, value: str, now: int):
-    """gt make it a task · gx not useful · gl later · go open its card."""
+    """gt make it a task · gx not useful · gl later · go open its card. An answer turns the three buttons into one line;
+    the buttons of the other finds on the card stay."""
     from ..buttons import OK, Reply
     row = get(conn, value)
     if row is None:
         return Reply("This find is no longer there. List: /repos", alert=True)
     if what == "go":
         return Reply(send=[card(row)])
+    others = [[(cut(o["repo"].split("/")[-1], 30), f"vd:go:{o['id']}")] for o in conn.execute(
+        "SELECT * FROM repo_finds WHERE tier = 'message' AND id != ? AND sent_at = ? AND project = ? AND need = ?",
+        (row["id"], row["sent_at"], row["project"], row["need"]))]
     if row["answer"] in ("task", "no", "done"):
-        return Reply("Already answered.", keys=[[(ANSWERED[row["answer"]], OK)]])
+        return Reply("Already answered.", keys=[[(ANSWERED[row["answer"]], OK)]] + others)
     said = {"gt": "task", "gx": "no", "gl": "later"}[what]
     answer(conn, value, said, now)
     toast = {"task": "On the list. The next Claude Code chat checks it once more and writes the task.",
              "no": "Noted. The judge remembers it for this project.", "later": "OK, it comes again on a Sunday list."}[said]
-    return Reply(toast, keys=[[(ANSWERED[said], OK)]])
+    return Reply(toast, keys=[[(ANSWERED[said], OK)]] + others)
 
 
 def _line(r) -> str:
@@ -594,9 +609,10 @@ def health(settings, conn, home, now: int) -> list[tuple[bool, str]]:
         if name in using and now - int(s.get("ok") or now) >= 2 * DAY:
             out.append((False, f"Repo watch: {name} can't be read for {(now - s['ok']) // DAY} days ({s.get('why') or '?'})."))
     oldest = conn.execute("SELECT MIN(found_at) FROM repo_finds WHERE state = 'waiting'").fetchone()[0]
-    if oldest and now - oldest >= 2 * DAY:
+    newest_judged = conn.execute("SELECT MAX(judged_at) FROM repo_finds").fetchone()[0] or 0
+    if oldest and now - oldest >= 2 * DAY and now - newest_judged >= 2 * DAY:       # a long line that moves is fine
         last = db.get_meta(conn, "repos_night") or {}
-        out.append((False, f"Repo watch: repos wait for the judge since {(now - oldest) // DAY} days "
+        out.append((False, f"Repo watch: no repo was judged for 2 days, and some wait since {(now - oldest) // DAY} days "
                            f"({last.get('stopped') or 'no night run'})."))
     have = repos.cards(home)
     newest = {r["repo"]: r["release"] for r in conn.execute("SELECT repo, release FROM github_repos WHERE day = (SELECT "
