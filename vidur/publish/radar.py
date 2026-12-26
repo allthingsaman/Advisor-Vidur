@@ -41,6 +41,11 @@ WATCH_REST = 7 * 86400            # a page Instagram won't show (not a business 
 FAST = 2.0                        # a watched post this many times quicker than its page's usual is a moment
 NEWS_SITES = 3                    # a story this many sites carry at once is a signal
 SORT_LINES = 70                   # signals shown to the AI an hour (the call stays under the size cap)
+# 26 Dec 2026: with 2,000 tokens the first model thought until its room was gone, every hour, and the backup was cut off 1
+# time in 3: it needs 1,800 to 2,200, the other one ("low" thinking) up to 2,500. Not more: question and room together
+# must fit Groq's free 8,000 tokens a minute.
+ROLE = "news_writer"
+SORT_ROOM, SORT_CAP = 2700, 7600
 MOMENT_HOURS = 48                 # a moment not seen again for this long is left
 STATES = ("rising", "peaking", "fading")
 KINDS = ("news", "moment", "format", "festival", "sport", "meme", "other")
@@ -363,7 +368,8 @@ def sort(settings, conn, pool, now: int | None = None, force: bool = False) -> i
     pages, slugs = pages_line(settings)
     try:
         got, _ = ai.ask_json("SIGNALS:\n" + "\n".join(lines) + "\n\nMOMENTS ALREADY OPEN:\n" + opened,
-                             settings=settings, pool=pool, max_out=2000, temperature=0.3,
+                             settings=settings, pool=pool, role=ROLE, max_out=SORT_ROOM, temperature=0.3, reasoning="low",
+                             cap=SORT_CAP,
                              system=SORT_SYSTEM.format(pages=pages, kinds=", ".join(KINDS)))
     except ai.AIError:
         return 0
@@ -434,8 +440,8 @@ def weekly(settings, conn, pool, home, now: int | None = None, search=None) -> s
         return "the weekly meme note found nothing to read"
     text = "\n".join(f"- {r['title']} ({r['url']}): {r['content']}" for r in found)[:9000]
     try:
-        got, _ = ai.ask_json("SEARCH RESULTS:\n" + text, settings=settings, pool=pool, max_out=1800,
-                             temperature=0.4, system=WEEK_SYSTEM)
+        got, _ = ai.ask_json("SEARCH RESULTS:\n" + text, settings=settings, pool=pool, role=ROLE, max_out=2500,
+                             temperature=0.4, reasoning="low", system=WEEK_SYSTEM)
     except ai.AIError as e:
         return f"the weekly meme note could not be written ({e})"
     note = _clean((got or {}).get("note") if isinstance(got, dict) else "", 1500)

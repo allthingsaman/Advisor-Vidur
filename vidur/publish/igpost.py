@@ -115,6 +115,11 @@ HOOKS = ("number", "change", "first", "versus", "gap", "question")
 HOOKS_META = "igpost_hooks"       # {account: [the last hook kinds]}: the next post tries another kind
 STYLE_CARD = "instagram-style.md"  # his rules for the posts, in his words (cards/), read for every post
 WRITER_CAP = 7600                  # the writer's and editor's calls: see writer_cap()
+# Who writes the news posts, with room to answer and little thinking (1.24.2). A thinking model's thinking counts against
+# the room: with "medium" and 300 or 1,100 tokens the first model used it all up and gave no post (140 of 181 calls, 22
+# to 26 Dec 2026), and the backup wrote nearly every one.
+ROLE, THINK = "news_writer", "low"
+PICK_ROOM, WRITE_ROOM, EDIT_ROOM = 600, 1500, 1500
 PLAYBOOK_CARD = "instagram-playbook.md"  # what makes a news post grow, from the research (cards/), read by the writer
 JUDGE = re.compile(r"\b(flop|flops|flopped|disaster|finished|dead|doomed|the end of|worst|failure|ruined|collapse[sd]?|"
                    r"bomb(?:ed|s)?|over for)\b", re.I)
@@ -779,7 +784,7 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
                      "the account's topic only loosely.\n" + (known or ""))
         try:
             got, _ = ai.ask_json("STORIES:\n" + listing + ("\n\n" + known if known else ""), settings=settings,
-                                 pool=pool, max_out=300, system=PICK_SYSTEM.format(
+                                 pool=pool, role=ROLE, max_out=PICK_ROOM, reasoning=THINK, system=PICK_SYSTEM.format(
                                      name=name, topic=cfg.get("topic") or "", kinds=", ".join(KINDS)))
             n = int(got.get("pick") or 0) if isinstance(got, dict) else 0
         except (ai.AIError, TypeError, ValueError) as e:
@@ -803,10 +808,10 @@ def make(settings, conn, home, pool, slug: str, slot_at: int, now: int, search=T
             f"\n\nHOOKS: {hooks_now}" if hooks_now else "")
         system = WRITE_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra)
         head = f"STORY: {story['title']} ({', '.join(sorted(story['sources']))})\n\nSEARCH RESULTS:\n"
-        facts = head + fit_results(results, settings, system + head, 1100)
+        facts = head + fit_results(results, settings, system + head, WRITE_ROOM)
         try:
-            answer, _ = ai.ask_json(facts, settings=settings, pool=pool, max_out=1100, system=system,
-                                    cap=writer_cap(settings))
+            answer, _ = ai.ask_json(facts, settings=settings, pool=pool, role=ROLE, max_out=WRITE_ROOM, system=system,
+                                    cap=writer_cap(settings), reasoning=THINK)
         except ai.AIError as e:
             raise SkipSlot(f"the AI could not write the post ({e})") from None
         if not isinstance(answer, dict) or answer.get("same_story") is not True:
@@ -1454,11 +1459,11 @@ def edit(settings, conn, home, pool, did=None, change: str = "", image: str = ""
            f"\ncaption: {old['caption']}\nlook: {p.get('layout') or 'text'}; picture: {p.get('picture') or 'none'}\n\n"
            f"HIS REQUEST: {change}\n\nTHE SOURCES:\n")
     system = EDIT_SYSTEM.format(name=name, topic=cfg.get("topic") or "", extra=extra)
-    room = max(400, (writer_cap(settings) - 1200 - ai.est_tokens(system + ask) - 60) * 4)
+    room = max(400, (writer_cap(settings) - EDIT_ROOM - ai.est_tokens(system + ask) - 60) * 4)
     ask += facts.encode("utf-8")[:room].decode("utf-8", errors="ignore")     # under the cap, whatever the sources
     try:
-        answer, _ = ai.ask_json(ask, settings=settings, pool=pool, max_out=1200, system=system,
-                                cap=writer_cap(settings))
+        answer, _ = ai.ask_json(ask, settings=settings, pool=pool, role=ROLE, max_out=EDIT_ROOM, system=system,
+                                cap=writer_cap(settings), reasoning=THINK)
     except ai.AIError as e:
         raise drafts.DraftError(f"The AI could not rewrite post #{did} just now ({e}). Ask me again in a minute.") \
             from None

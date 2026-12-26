@@ -3,6 +3,18 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.24.2 (26 Dec 2026): the right model for each job, with room to answer
+
+- **The news posts have a writer of their own.** The first model asked for each Instagram news post gave no answer about 4
+  times in 5: it spent all the room for its answer on thinking. The backup had been writing nearly every post. Both now get
+  the room they need. In a blind comparison on 14 real stories the backup's posts were liked better, 8 to 4, so it is
+  now the news writer, and the other one stands behind it.
+- **The trend radar works every hour again.** The same fault hit its hourly sort, and the backup was cut off 1 time in 3.
+- **"Cut off" is told apart from "failed"** in the count of AI calls, so a model without room no longer looks broken.
+- **The repo watch has a judge again.** NVIDIA closed the free model behind it on 23 Dec, and 62 repos were waiting. One of
+  Google's small free models does it now, tested on repos whose right answers were written down before. It takes no
+  free calls from the meme models.
+
 ## 1.24.1 (26 Dec 2026): posts go out again
 
 - **What was wrong.** From the evening of 25 Dec, posts, memes and Reels stopped. Instagram takes a picture only from a

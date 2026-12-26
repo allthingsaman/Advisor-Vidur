@@ -470,7 +470,7 @@ ROLE = "scout_judge"
 CARDS = ("clipkaro", "postkaro", "editkaro", "designkaro", "vidur", "tulika")
 MACHINES = "machines"           # a card of his machines and services, read by every step: without it the judge made up an
 #                                 Intel graphics chip and a first step no machine of his could do (23 Dec 2026)
-CAP = 60000                     # the judge reads six cards and a README; only NVIDIA's big model is asked
+CAP = 60000                     # the judge reads six cards and a README; only ai.scout_judge's model is asked
 ROOM = 6000                     # and it reasons before it answers (ai.scout_judge.room raises this)
 SEND_FROM = 7                   # the doubter's size of the gain (1 to 10) from which a find is sent. It was 6 until the
 #                                 fourth test: a blind reviewer called every 6 a "maybe" or a "no" (23 Dec 2026)

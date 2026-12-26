@@ -103,7 +103,8 @@ def test_an_ai_job_takes_only_a_known_service_and_a_model_name(home):
                       ("gemini-3.5-flash", "takes the service and the model together"),
                       ('{"service": "gemini", "model": "gemini 3.5 flash"}', "exact name"),
                       ('{"service": "gemini", "model": "x", "key": "AIza-FAKE"}', "not key"),
-                      ('{"service": "gemini", "model": "x", "reasoning": "high"}', "only for groq"),
+                      ('{"service": "nvidia", "model": "x", "reasoning": "high"}', "only for groq and gemini"),
+                      ('{"service": "gemini", "model": "x", "reasoning": "a lot"}', "minimal, low, medium, high"),
                       ('{"service": "groq", "model": "x", "spare": "meme_writer"}', "another AI role")):
         with pytest.raises(chatctl.ChatError, match=says):
             chatctl.change(s, home, "ai.meme_writer" if "spare" in bad else "ai.writer", bad)

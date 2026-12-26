@@ -174,7 +174,7 @@ class Judge(Base):
     def setUp(self):
         super().setUp()
         self.have = {"tulika": CARD}
-        self.settings, self.pool = settings(), pool(self.conn, {"NVIDIA_API_KEY": "nvapi-pretend-key-for-tests"})
+        self.settings, self.pool = settings(), pool(self.conn, {"GEMINI_API_KEY": "pretend-key-for-tests"})
         self.net.on("/git/trees/HEAD", body={"tree": [{"type": "blob", "path": "main.py", "size": 3000}]})
         self.net.on("/contributors", body=[{"contributions": 40}, {"contributions": 10}])
         self.net.on("raw.githubusercontent.com", body="def paint(): pass\n")
@@ -186,19 +186,21 @@ class Judge(Base):
                       "known": "no", "evidence": "Paints corners without a drip.", "can_do": "yes"}
         self.asked = []
 
-    def nvidia(self):
+    def judge_model(self):
+        """The judge's model (Google's), its question kept as {"model", "messages": [system, user]}."""
         def reply(call):
             body = json.loads(call["body"])
-            system = body["messages"][0]["content"]
-            self.asked.append(body)
+            system = body["systemInstruction"]["parts"][0]["text"]
+            self.asked.append({"model": call["url"].split("/models/")[1].split(":")[0], "messages": [
+                {"content": system}, {"content": body["contents"][0]["parts"][0]["text"]}]})
             got = self.look if "first of three checks" in system else self.code if "read a repository's code" in system \
                 else self.doubt
             text = got if isinstance(got, str) else json.dumps(got)
-            return net.Response(200, json.dumps({"choices": [{"message": {"content": text}}]}).encode())
-        self.net.on("integrate.api.nvidia.com", reply)
+            return net.Response(200, json.dumps({"candidates": [{"content": {"parts": [{"text": text}]}}]}).encode())
+        self.net.on("generativelanguage.googleapis.com", reply)
 
     def run_it(self, it=None, readme="# Brushy\nPaints corners without a drip."):
-        self.nvidia()
+        self.judge_model()
         return repos.judge(it or item(), readme, "", self.have, self.settings, self.pool, NOW)
 
     def test_a_real_improvement_is_sent(self):
@@ -207,7 +209,7 @@ class Judge(Base):
         self.assertEqual((got["step"], got["look"]["project"], got["look"]["under"]), ("sent", "tulika", "Still needs"))
         self.assertEqual(got["code"]["read"], ["main.py"])
         self.assertEqual(len(self.asked), 3)
-        self.assertTrue(all("nemotron-3-ultra" in a["model"] for a in self.asked))
+        self.assertTrue(all(a["model"] == "gemini-3.1-flash-lite" for a in self.asked))
 
     def test_each_step_can_stop_it(self):
         self.look["verdict"] = "HAVE"
@@ -298,7 +300,7 @@ class Judge(Base):
     def test_what_he_turned_down_reaches_only_the_last_reader_of_that_project(self):
         self.run_it()
         self.assertNotIn("ONE MORE QUESTION", self.asked[2]["messages"][1]["content"], "the tested prompt, until he turns one down")
-        self.nvidia()
+        self.judge_model()
         repos.judge(item(), "# Brushy\nPaints corners without a drip.", "", self.have, self.settings, self.pool, NOW,
                     turned={"tulika": ["old/brush: paints corners"], "vidur": ["x/y: z"]})
         first, code, last = (a["messages"][1]["content"] for a in self.asked[3:])
@@ -376,10 +378,10 @@ class Judge(Base):
         old = ai.pause
         ai.pause = lambda s: None
         self.addCleanup(setattr, ai, "pause", old)
-        self.net.on("integrate.api.nvidia.com", status=503, body="{}")
+        self.net.on("generativelanguage.googleapis.com", status=503, body="{}")
         with self.assertRaises(ai.AIError):
             repos.judge(item(), "x", "", self.have, self.settings, self.pool, NOW)
-        self.assertEqual({c["url"].split("/")[2] for c in self.net.calls}, {"integrate.api.nvidia.com"})
+        self.assertEqual({c["url"].split("/")[2] for c in self.net.calls}, {"generativelanguage.googleapis.com"})
 
     def test_cards_come_from_his_data_folder(self):
         with tempfile.TemporaryDirectory() as d:

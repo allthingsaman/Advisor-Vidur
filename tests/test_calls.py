@@ -111,6 +111,25 @@ class Counting(WithPool):
         self.assertEqual((cut["cut"], cut["ok"], cut["step"]), (1, 0, "test_calls.test_a_cut_off_json_answer_goes_to_"
                                                                      "the_next_model_at_once"))
 
+    def test_groqs_no_room_refusal_is_a_cut_off_not_a_broken_model(self):
+        # 26 Dec 2026: asked for JSON, Groq answers 400 "Failed to validate JSON" with an empty failed_generation when all
+        # the room went into thinking. It was counted as "failed", so the news writer looked broken for days.
+        def groq(failed):
+            return lambda call: net.Response(400, json.dumps({"error": {
+                "message": "Failed to validate JSON. Please adjust your prompt.", "code": "json_validate_failed",
+                "failed_generation": failed}}).encode()) if "gpt-oss" in model_of(call) else nvidia_says('{"pick": 2}')
+        for failed, cut, broken in (("", 1, 0), ('{"pick": 2', 0, 1)):
+            self.conn.execute("DELETE FROM ai_calls")
+            self.net.on("api.groq.com", groq(failed))
+            got, r = ai.ask_json("Pick.", settings=self.s, pool=self.pool, max_out=300)
+            self.assertEqual((got, r.model), ({"pick": 2}, "qwen/qwen3.8-27b"), "the backup answers, after one try")
+            row = next(x for x in self.rows() if "gpt-oss" in x["model"])
+            self.assertEqual((row["calls"], row["cut"], row["failed"]), (1, cut, broken))
+        with self.assertRaises(ai.AIError) as e:
+            self.net.on("api.groq.com", groq(""))
+            ai.ask_json("Pick.", settings=self.s, pool=self.pool, max_out=300, backup=False)
+        self.assertIn("cut off, it needed more room than 300 tokens", str(e.exception), "the real reason, in the log")
+
     def test_a_model_with_its_own_room_gets_it(self):
         # 22 Dec 2026 trial: NVIDIA's big model reasons before it answers; the shortlist's 4,000 tokens were all reasoning
         rooms = {}
@@ -128,6 +147,22 @@ class Counting(WithPool):
         self.assertEqual(set(gem), {4000}, "a model with no room setting keeps the room it was asked with")
         r = ai.ask("Write.", settings=s, pool=self.pool, role="meme_spare", want_json=True, max_out=16000, cap=40000)
         self.assertEqual(rooms["nvidia"], 16000, "the room is the least, never less than asked")
+
+    def test_a_google_model_thinks_as_long_as_its_role_says(self):
+        # 26 Dec 2026: at its own level Google's small model sent no repo at all; thinking long it finds the right ones
+        self.net.on(GEMINI, lambda call: gemini_says("{}"))
+        ai.ask("Judge.", settings=self.s, pool=self.pool, role="scout_judge", want_json=True)
+        ai.ask("Judge.", settings=self.s, pool=self.pool, role="meme_judge", want_json=True)
+        long, own = (json.loads(c["body"])["generationConfig"] for c in self.net.calls)
+        self.assertEqual((long["thinkingConfig"], long["maxOutputTokens"]), ({"thinkingLevel": "high"}, 12000))
+        self.assertNotIn("thinkingConfig", own, "a role without the setting is asked as before")
+
+    def test_a_thinking_level_is_checked_for_the_services_that_have_one(self):
+        for service, level, fine in (("gemini", "high", True), ("gemini", "none", False), ("groq", "none", True),
+                                     ("groq", "a lot", False), ("nvidia", "medium", True)):
+            data = S._merge(S.DEFAULTS, {"ai": {"writer": {"service": service, "model": "x", "reasoning": level}}})
+            self.assertEqual(any("ai.writer.reasoning" in p for p in S.check(data)), not fine,
+                             f"{service} {level}: NVIDIA's models ignore the default writer's level, which a file may keep")
 
     def test_a_cut_off_answer_that_is_not_json_is_still_used(self):
         self.net.on(GEMINI, lambda call: gemini_says("A long post that ends in the midd", "MAX_TOKENS"))

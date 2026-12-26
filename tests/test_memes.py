@@ -431,6 +431,9 @@ class Memes(Social):
             {"key": "cricket", "title": "A cricket match", "pages": "none", "state": "peaking", "heat": 9}]}
         self.assertEqual(radar.sort(self.s, self.conn, make_pool(self.conn), RUN + 1900, force=True), 1,
                          "a moment that fits no page is left out")
+        sent = [json.loads(c["body"]) for c in self.net.calls if "api.groq.com" in c["url"]]
+        self.assertEqual((sent[-1]["model"], sent[-1]["max_completion_tokens"]), ("qwen/qwen3.8-27b", radar.SORT_ROOM),
+                         "the news writer's model, with room for the whole answer (26 Dec 2026)")
         self.assertEqual(radar.sort(self.s, self.conn, make_pool(self.conn), RUN + 2000), 0, "once an hour")
         radar.sort(self.s, self.conn, make_pool(self.conn), RUN + 1900 + 3600)
         m = self.conn.execute("SELECT * FROM moments").fetchone()

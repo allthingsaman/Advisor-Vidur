@@ -91,9 +91,11 @@ ALLOWED = (
     ("linkedin.auto_minutes", "with linkedin.needs_tap false: how many minutes after the daily LinkedIn card it goes "
                               "out by itself (5 to 180)"),
     ("ai.writer", "the AI that writes posts, captions and drafts: {\"service\": groq, gemini or nvidia, \"model\": "
-                  "its name} (optional \"spare\": the role that answers when it can't, \"reasoning\" for groq)"),
+                  "its name} (optional \"spare\": the role that answers when it can't, \"reasoning\" for groq and gemini)"),
     ("ai.checker", "the AI that checks facts and words: {\"service\", \"model\"}"),
     ("ai.backup", "the AI that answers when another can't: {\"service\", \"model\"}"),
+    ("ai.news_writer", "the AI that writes the Instagram news posts and sorts the trends: {\"service\", \"model\", "
+                       "\"spare\"}"),
     ("ai.advisor", "the AI behind the brief's advice lines: {\"service\", \"model\"}"),
     ("ai.looker", "the AI that looks at pictures (Instagram cards, memes): {\"service\": gemini or nvidia, \"model\", "
                   "\"spare\"}"),
@@ -224,14 +226,13 @@ def _times_ok(dotted: str, value) -> str:
     return ""
 
 
-REASONING = ("none", "default", "low", "medium", "high")      # groq's reasoning efforts
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")
 AI_EXAMPLE = '{"service": "gemini", "model": "gemini-3.5-flash"}'
 
 
 def _ai_role(dotted: str, raw, old: dict) -> dict:
     """His new AI for one role (ai.writer, ai.meme_judge …), checked before it is kept (1.16.0): a service Vidur has
-    keys for and a model name; "spare" (another role that answers when this one can't), "reasoning" (groq only) and
+    keys for and a model name; "spare" (another role that answers when this one can't), "reasoning" (groq and gemini) and
     "room" (the least room to answer, for a model that reasons first) when he gives them. What he doesn't give is kept from the role as it is now, except the old model's reasoning.
     Never a key or a limit. Raises ChatError."""
     role = dotted.split(".", 1)[1]
@@ -263,8 +264,10 @@ def _ai_role(dotted: str, raw, old: dict) -> dict:
         new["spare"] = spare
     reasoning = value.get("reasoning")
     if reasoning is not None:
-        if service != "groq" or str(reasoning).lower() not in REASONING:
-            raise ChatError(f"reasoning is only for groq models: one of {', '.join(REASONING)}.")
+        levels = settings_mod.REASONING.get(service, ())
+        if str(reasoning).lower() not in levels:
+            raise ChatError(f"reasoning for {service} models is one of {', '.join(levels)}." if levels else
+                            "reasoning is only for groq and gemini models.")
         new["reasoning"] = str(reasoning).lower()
     elif (old or {}).get("reasoning") and (service, model) != (old.get("service"), old.get("model")):
         new["reasoning"] = None                  # the old model's reasoning effort doesn't carry to another model

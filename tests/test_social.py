@@ -14,7 +14,7 @@ import urllib.parse
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from vidur import db, net, settings as S, websearch
+from vidur import ai, db, net, settings as S, websearch
 from vidur.publish import card, drafts, igpost, linkedin_day, media
 
 from .helpers import NOW, Base, fake_groq, niche_settings, pool, rss
@@ -263,6 +263,29 @@ class Making(Social):
         self.assertEqual(websearch.used_today(self.s, self.conn, PLAN), 0, "the auto-DM's searches are apart")
         tavily = json.loads(next(c["body"] for c in self.net.calls if "tavily" in c["url"]))
         self.assertEqual((tavily["topic"], tavily["days"], tavily["include_images"]), ("news", 2, True))
+
+    def test_the_news_writer_has_its_own_model_and_room_to_answer(self):
+        # 26 Dec 2026: with "medium" thinking and 300 or 1,100 tokens the first model thought until its room was gone, and
+        # the backup had written nearly every post; a blind review liked the backup's better, so it is the news writer now
+        self.assertEqual(self.s.get("ai.news_writer"),
+                         {"service": "groq", "model": "qwen/qwen3.8-27b", "spare": "writer"})
+        self.assertEqual(len(self.plan()), 0)
+        sent = [json.loads(c["body"]) for c in self.net.calls if "api.groq.com" in c["url"]]
+        self.assertEqual([(b["model"], b["max_completion_tokens"], b.get("reasoning_effort")) for b in sent[:2]],
+                         [("qwen/qwen3.8-27b", igpost.PICK_ROOM, None), ("qwen/qwen3.8-27b", igpost.WRITE_ROOM, None)])
+
+    def test_the_news_writers_spare_thinks_little(self):
+        # the news writer's calls as igpost.make asks them, with its model gone: the spare gets "low", never its "medium"
+        def groq(call):
+            b = json.loads(call["body"])
+            return net.Response(404, b'{"error": {"message": "model not found"}}') if "qwen" in b["model"] else \
+                net.Response(200, json.dumps({"choices": [{"message": {"content": '{"pick": 1}'}}]}).encode())
+        self.net.on("api.groq.com", groq)
+        ai.ask_json("STORIES:", settings=self.s, pool=pool(self.conn), role=igpost.ROLE, max_out=igpost.PICK_ROOM,
+                    reasoning=igpost.THINK)
+        last = json.loads(self.net.calls[-1]["body"])
+        self.assertEqual((last["model"], last["reasoning_effort"], last["max_completion_tokens"]),
+                         ("openai/gpt-oss-120b", "low", igpost.PICK_ROOM))
 
     def test_a_post_he_asked_for_waits_and_takes_a_story_about_it_when_the_ai_picks_none(self):
         found = igpost.stories(self.s, self.conn, "riyacooks", self.s.get("instagram.posts.accounts.riyacooks"), PLAN)

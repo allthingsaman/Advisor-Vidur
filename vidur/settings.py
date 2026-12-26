@@ -55,6 +55,10 @@ DEFAULTS = {
         "writer": {"service": "groq", "model": "openai/gpt-oss-120b", "reasoning": "medium"},
         "checker": {"service": "gemini", "model": "gemini-3.5-flash"},
         "backup": {"service": "groq", "model": "qwen/qwen3.8-27b"},
+        # The Instagram news posts and the radar's hourly sort (1.24.2, 26 Dec 2026). Qwen had written nearly all of them as
+        # the backup, since the writer thought until its room was gone. With the writer repaired, a blind review of 14
+        # stories still liked Qwen's posts better (8 to 4, 2 ties), so Qwen keeps the job and the writer stands behind it.
+        "news_writer": {"service": "groq", "model": "qwen/qwen3.8-27b", "spare": "writer"},
         # Vidur's two lines of advice on top of the morning brief: the same brain as his chat.
         "advisor": {"service": "nvidia", "model": "nvidia/nemotron-3.5-super-vl-120b-a12b"},
         # The AIs that look at pictures (1.24.0, 23 Dec 2026, his yes): NVIDIA's one model (advisor) refused every picture
@@ -82,7 +86,10 @@ DEFAULTS = {
         # way.
         "meme_judge": {"service": "gemini", "model": "gemini-3.5-flash", "spare": ["meme_writer", "meme_spare"]},
         "meme_spare": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b", "room": 12000},
-        "scout_judge": {"service": "nvidia", "model": "nvidia/nemotron-3-ultra-550b-a55b", "room": 12000},
+        # The repo watch's judge (VD-002). NVIDIA's big model until 26 Dec 2026; from 23 Dec it answered "not found" (404) and
+        # 62 repos waited. Google's small 3.1 has free calls of its own, apart from the memes' models. It must think long
+        # ("high"): at its own level it sent nothing at all, not even the finds that are right. No spare on purpose.
+        "scout_judge": {"service": "gemini", "model": "gemini-3.1-flash-lite", "reasoning": "high", "room": 12000},
         # room (VD-001 trial, 22 Dec 2026): it reasons before it answers, 3,400 to over 6,000 tokens for the
         # pair judging; with 4,000 and 6,000 it was cut off with no answer.
         "max_tokens_per_call": 6000,
@@ -251,8 +258,10 @@ DEFAULTS = {
 }
 
 AI_SERVICES = ("groq", "gemini", "nvidia")
-AI_ROLES = ("writer", "checker", "backup", "advisor", "looker", "looker_second", "meme_writer", "meme_backup", "meme_judge", "meme_spare",
-            "scout_judge")
+REASONING = {"groq": ("none", "default", "low", "medium", "high"),      # how long a model thinks before it answers
+             "gemini": ("minimal", "low", "medium", "high")}
+AI_ROLES = ("writer", "checker", "backup", "news_writer", "advisor", "looker", "looker_second", "meme_writer", "meme_backup",
+            "meme_judge", "meme_spare", "scout_judge")
 
 
 def spare_ok(role: str, spare) -> bool:
@@ -462,6 +471,8 @@ def check(data) -> list[str]:
         elif r.get("room") is not None and (not isinstance(r.get("room"), int) or isinstance(r.get("room"), bool)
                                             or not 0 <= r["room"] <= 32000):
             p.append(f"ai.{role}.room must be a whole number of tokens, 0 to 32000.")
+        elif r.get("reasoning") is not None and r["reasoning"] not in REASONING.get(r["service"], (r["reasoning"],)):
+            p.append(f"ai.{role}.reasoning must be one of {', '.join(REASONING[r['service']])}.")     # others ignore it
     channel = str((data.get("publish") or {}).get("telegram_channel", "") if isinstance(data.get("publish"), dict) else "")
     if channel and not re.fullmatch(r"@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{6,}", channel):
         p.append("publish.telegram_channel must be a public channel's @username (like @mychannel) or its id (-100…).")

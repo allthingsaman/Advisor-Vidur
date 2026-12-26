@@ -48,6 +48,10 @@ class Reply:
 # A reply that stopped because it ran out of room (VD-001, 22 Dec 2026): a thinking model's thinking counts against
 # maxOutputTokens, so a small room can end with half an answer, or none.
 CUT = ("MAX_TOKENS", "length")
+# Groq says the same thing in another way when it was asked for JSON: HTTP 400 "Failed to validate JSON" with an empty
+# failed_generation (26 Dec 2026: 298 of 300 tokens went into thinking, so there was no JSON to check). Until 1.24.2 it
+# was counted as "failed", and the news posts' writer looked broken when it only had no room.
+NO_ROOM = "json_validate_failed"
 
 # Functions that only pass a call on: the step a call is counted under is the first function above them.
 PASS_ON = frozenset({"ask", "ask_json", "_ask", "_ask_checker", "_see", "_look", "_opinions", "see", "_asked", "embed",
@@ -70,6 +74,8 @@ def outcome(status: int, text: str = "", finish: str = "", slow: bool = False) -
     """What one call came to, for the counter (keys.OUTCOMES). status 0: no answer came (slow: it timed out)."""
     if status == 0:
         return "busy" if slow else "failed"
+    if status == 400 and finish in CUT:
+        return "cut"
     if status == 200:
         return "cut" if finish in CUT else "ok" if str(text or "").strip() else "failed"
     if status == 429:
@@ -208,7 +214,7 @@ def ask(prompt: str, *, settings, pool: KeyPool, role: str = "writer", system: s
             finish = _finish(service, r)
             pool.used(key, tokens=tokens)
             note(pool, key, model, outcome(r.status, text, finish), tokens, where=where)
-            if r.status == 200 and finish in CUT and (want_json or not text.strip()):
+            if r.status in (200, 400) and finish in CUT and (want_json or not text.strip()):
                 # Out of room before the end (VD-001): half a JSON answer can't be read, and the same ask would be
                 # cut again, so the next model answers instead.
                 said.append(f"{service} {model}: cut off, it needed more room than {out} tokens")
@@ -432,6 +438,8 @@ def _call(service, model, key, system, prompt, want_json, max_out, temperature, 
         config = {"temperature": temperature, "maxOutputTokens": max_out}
         if want_json:
             config["responseMimeType"] = "application/json"
+        if choice.get("reasoning"):              # how long it thinks first (1.24.2: the repo judge); its own level when not set
+            config["thinkingConfig"] = {"thinkingLevel": choice["reasoning"]}
         parts = [{"text": prompt}]
         if image is not None:
             import base64
@@ -461,9 +469,12 @@ def _read(service: str, r: net.Response) -> tuple[str, int]:
 
 def _finish(service: str, r: net.Response) -> str:
     """Why the model stopped: Gemini's finishReason ("STOP", "MAX_TOKENS" …), else the first choice's finish_reason
-    ("stop", "length" …); "" when the reply doesn't say."""
+    ("stop", "length" …); "" when the reply doesn't say. Groq's NO_ROOM refusal is a "length" too."""
     try:
         data = r.json()
+        if service == "groq" and r.status == 400:
+            err = data.get("error") or {}
+            return "length" if err.get("code") == NO_ROOM and not str(err.get("failed_generation") or "").strip() else ""
         if service in ("groq", "nvidia"):
             return str(data["choices"][0].get("finish_reason") or "")
         return str(data["candidates"][0].get("finishReason") or "")

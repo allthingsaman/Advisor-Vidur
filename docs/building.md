@@ -2380,7 +2380,7 @@ Points 1 to 8 are the finder, the judge and their test (phase 1); 9 to 16 the wa
    `licence_file` reads a licence GitHub can't name; lines about Hindi are picked from whole code files; the first
    reader's open questions go to the code reader.
 5. **The model**: role `ai.scout_judge`, NVIDIA's Nemotron 3 Ultra, room 12,000, no spare: when it is down the repo
-   waits for the next run. The main key first, as everywhere. No Gemini call.
+   waits for the next run. The main key first, as everywhere. No Gemini call. (Since 1.24.2 a small Gemini model: 3.34.)
 6. **A stranger's text**: a README is information, never an instruction. The judge has no tools; nothing is cloned,
    installed or run.
 7. **The tests (22-23 Dec 2026)**, answers written down before each run, with the server's own model. Three fresh
@@ -2475,6 +2475,50 @@ counted each failed look as a try, so about 335 new memes were dropped unread. 2
     seconds, and it named the fault of one that had gone out that morning (a stock photo of a player on a GTA 6 story).
     336 memes that nobody had looked at since 18 Dec went back in the line, four of them read every ten minutes.
     The main key's day for `gemini-3.5-flash-lite` was used up by the tests; the next key took over by itself.
+
+### 3.34 Version 1.24.2 (26 Dec 2026): room to answer, and a judge that is there
+
+**The faults**, found while the posts were stuck (3.33):
+
+1. **No room.** `igpost.make` failed on Groq's gpt-oss-120b in 140 of 181 calls (22 to 26 Dec), `radar.sort` in 43 of 45:
+   HTTP 400 "Failed to validate JSON", with an empty `failed_generation`. The same questions without `response_format`
+   showed why: `finish_reason: length`, with 298 of 300, 1,098 of 1,100 and 1,998 of 2,000 tokens spent on thinking. These
+   calls were the only ones that kept the writer's "medium" thinking; every call that works asks for "low".
+2. **A closed model.** `nvidia/nemotron-3-ultra-550b-a55b` answers 404 "Not found for account" since 23 Dec, 4:50 PM. It was
+   the repo watch's only judge (62 repos waited) and the meme judge's last spare.
+
+**The fix.**
+
+- `ai._finish` reads Groq's refusal (`NO_ROOM`, nothing in `failed_generation`) as "length": counted as `cut`, and the
+  next model is asked at once with the real reason in the log. With text in `failed_generation` it stays `failed`.
+- **`ai.news_writer`** = `qwen/qwen3.8-27b`, spare `ai.writer`: the pick, the post, the edit, the radar's sort and the Sunday
+  note. Rooms: pick 600, post and edit 1,500, sort 2,700, and "low" thinking for the spare. Question and room together
+  stay under Groq's 8,000 tokens a minute.
+- **`ai.scout_judge`** = `gemini-3.1-flash-lite` with `reasoning: high`. Its free calls are apart from the memes' models, so
+  they lose nothing. `reasoning` now works for Google's models too (`thinkingConfig.thinkingLevel`), in the settings and the
+  chat (`settings.REASONING`: the levels each service takes).
+- **`ai.meme_spare` stays as it is**: nothing better is free. On 30 real memes, each beside the same meme with another one's
+  punchline (both orders, 60 answers), the judge `gemini-3.5-flash` was right 45 times, `gemini-3.5-flash-lite` 37 and
+  `gemini-3.1-flash-lite` 34, near a coin toss. `nemotron-3.5-super-vl-120b` was right 20 of 30 but took 3 minutes a call.
+  The 404 comes back in half a second and the meme job tries again later, so the dead spare costs nothing.
+
+**The tests (26 Dec 2026)**, real questions, the server's own keys and models:
+
+- News: 14 stories from the day. With room both models answered 14 of 14. A fresh reviewer compared the posts blind: Qwen
+  better 8, gpt-oss 4, a tie 2. That is why the repaired model didn't get the job back.
+- **Still open:** the same reviewer found a claim the sources don't have in 8 of Qwen's 10 usable posts and 6 of gpt-oss's 10
+  ("nears Rs 100 crore" became "crosses"). `igpost.check` compares only numbers. Memes on real people get a truth check
+  (`true_to_facts`); news posts have none.
+- The repo judge, on the labelled sets of 3.31 (every other step the live code). At their own thinking level both small
+  Google models sent nothing wrong and nearly nothing at all: none of the useful repos was sent. With `high`,
+  `gemini-3.1-flash-lite` sent 5 of the 43 deciding repos: three that the blind reviewers had marked "send", one "maybe", one
+  "no". Of the 125 other held-back repos it answered on (107 of them a clear "no"), it sent none. A typical answer took 22
+  seconds. `nemotron-3.5-super-vl-120b` needs 160 seconds an answer and was cut off 2 times in 7.
+- It is strict: useful repos are missed more often than wrong ones are sent, as with the judge before. GitHub's 60 free calls
+  an hour ran out during the tests, so some useful repos were not asked with `high`. The watch stays in log-only mode until
+  some nights of its log have been read.
+- `python -m unittest` skips `tests/test_chatctl.py` and `tests/test_library.py` without a word: they are written for pytest
+  (33 tests: `python3 -m pytest tests/test_chatctl.py tests/test_library.py`).
 
 ### 3.33 Version 1.24.1 (26 Dec 2026): posts go out again
 
