@@ -2520,6 +2520,9 @@ counted each failed look as a try, so about 335 new memes were dropped unread. 2
 - `python -m unittest` skips `tests/test_chatctl.py` and `tests/test_library.py` without a word: they are written for pytest
   (33 tests: `python3 -m pytest tests/test_chatctl.py tests/test_library.py`).
 
+**Deployed 26 Dec 2026, 18:33 IST** (no new layout). On the server right after it: the news writer answered in 0.2 seconds, and the
+repo judge turned down four waiting repos, rightly, in 3 to 31 seconds each. Its first own night is 27 Dec, 3 AM.
+
 ### 3.33 Version 1.24.1 (26 Dec 2026): posts go out again
 
 **The fault.** The last post went out on 25 Dec at 8 PM. The picture repo held one commit, amended and force-pushed for each
