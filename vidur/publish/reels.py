@@ -35,7 +35,7 @@ import json
 import time
 from pathlib import Path
 
-from .. import db, instagram
+from .. import db, instagram, keys as keys_mod
 from . import media, music
 
 KEEP_HOURS = 48
@@ -50,6 +50,7 @@ GAP = 30 * 60                     # never this close to another post, meme or Re
 DAY_FROM, DAY_TO = (8, 0), (23, 30)   # Reels go out between these times (his day)
 AUTO_TRIES = 3                    # tries at its time before he hears it failed
 RETRY = 10 * 60                   # minutes between those tries
+STUCK = 60 * 60                   # a Reel still "posting" after this long: the job or the chat that had it stopped
 
 GUIDE = (
     "🎵 Post Reel #{id} with a song, by hand:\n"
@@ -460,7 +461,7 @@ def post_due(settings, conn, home, now: int | None = None, put=media.put, publis
     its own sound"). A try that fails is tried again RETRY later, AUTO_TRIES times. Its card's buttons then say what
     happened. Returns lines for him: only what went wrong or changed."""
     now = int(now if now is not None else time.time())
-    out = []
+    out = _unstick(settings, conn, home, now, environ, edit)
     for (rid,) in conn.execute("SELECT id FROM reels WHERE state = 'waiting' AND post_at IS NOT NULL AND post_at <= ? "
                                "ORDER BY post_at", (now,)).fetchall():
         claimed = conn.execute("UPDATE reels SET state = 'posting', decided_at = ? WHERE id = ? AND state = 'waiting'",
@@ -476,6 +477,11 @@ def post_due(settings, conn, home, now: int | None = None, put=media.put, publis
             continue
         extra = ""
         try:
+            up = _went_up(settings, conn, home, r) if r["tries"] else None
+            if up:                                     # the try before failed after Instagram had made the Reel
+                _is_out(conn, rid, up, now)
+                _mark_card(settings, r, f"✅ Reel #{rid} posted", environ, edit)
+                continue
             try:
                 r = post(settings, conn, home, rid, put=put, publish=publish, now=now, song=True)
             except instagram.SongRefused as e:
@@ -483,7 +489,13 @@ def post_due(settings, conn, home, now: int | None = None, put=media.put, publis
                 conn.commit()
                 r = post(settings, conn, home, rid, put=put, publish=publish, now=now, song=False)
                 extra = f" Instagram refused its song ({e}), so it went out with its own sound."
-        except (instagram.InstagramError, media.MediaError) as e:
+        except Exception as e:                         # noqa: BLE001 - one Reel never stops the next (1.24.1)
+            conn.rollback()
+            if (get(conn, rid) or {}).get("state") == "posted":
+                continue
+            if not isinstance(e, (instagram.InstagramError, media.MediaError)):
+                e = keys_mod.scrub(f"{type(e).__name__}: {e}")[:240]
+                conn.execute("UPDATE reels SET error = ? WHERE id = ?", (e, rid))
             tries = int((get(conn, rid) or {}).get("tries") or 0) + 1
             if tries < AUTO_TRIES:
                 conn.execute("UPDATE reels SET state = 'waiting', tries = ?, post_at = ? WHERE id = ?",
@@ -498,6 +510,42 @@ def post_due(settings, conn, home, now: int | None = None, put=media.put, publis
         _mark_card(settings, r, f"✅ Reel #{rid} posted", environ, edit)
         if extra:
             out.append(f"Reel #{rid} is live: {r.get('link') or ''}.{extra}")
+    return out
+
+
+def _went_up(settings, conn, home, r: dict) -> dict | None:
+    """The Reel on Instagram ({"id", "link"}), when a try that seemed to fail put it up after all."""
+    from . import igpost
+    return igpost.already_up(settings, conn, home, r["account"], r["caption"], reel=True)
+
+
+def _is_out(conn, rid: int, up: dict, now: int) -> None:
+    conn.execute("UPDATE reels SET state = 'posted', posted_at = ?, media_id = ?, link = ?, error = NULL WHERE id = ?",
+                 (now, up.get("id"), up.get("link"), rid))
+    conn.commit()
+
+
+def _unstick(settings, conn, home, now: int, environ=None, edit=None) -> list[str]:
+    """A Reel "posting" for over an hour belongs to a run that died with it (25 Dec 2026: #46 and #47 stayed so for a
+    day, and nothing looked at them again). One that is on Instagram after all is noted as posted. Else a timed one goes
+    out at the next try, and one from his tap waits for his tap again. Returns lines for him."""
+    out = []
+    for (rid,) in conn.execute("SELECT id FROM reels WHERE state = 'posting' AND COALESCE(decided_at, made_at) <= ?",
+                               (now - STUCK,)).fetchall():
+        r = get(conn, rid)
+        up = _went_up(settings, conn, home, r)
+        if up:
+            _is_out(conn, rid, up, now)
+            _mark_card(settings, r, f"✅ Reel #{rid} posted", environ, edit)
+            continue
+        tries = int(r["tries"] or 0) + 1
+        again = bool(r["post_at"]) and tries < AUTO_TRIES
+        conn.execute("UPDATE reels SET state = 'waiting', tries = ?, post_at = ? WHERE id = ?",
+                     (tries, now + RETRY if again else None, rid))
+        conn.commit()
+        if not again:
+            out.append(f"Reel #{rid} did not go out: Vidur stopped while posting it. Tap ▶ Post now on its card to try "
+                       "again.")
     return out
 
 

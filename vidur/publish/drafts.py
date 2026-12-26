@@ -307,7 +307,9 @@ def post(conn, settings, draft_id, send=None, now: int | None = None, when: str 
 
 @instagram.metered
 def publish_due(settings, conn, home=None, now: int | None = None, send=None) -> list[str]:
-    """What the timed job does every few minutes: post each scheduled draft whose time has come."""
+    """What the timed job does every few minutes: post each scheduled draft whose time has come. A draft that fails, in
+    whatever way, never keeps the ones after it from going out (25-26 Dec 2026: one post's upload timed out, and that
+    one error ended every run for a day)."""
     now = int(now or time.time())
     out = []
     for r in conn.execute("SELECT id FROM drafts WHERE state = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at",
@@ -329,7 +331,13 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
                     out.append(reel.group(0))
                 continue                          # an Instagram post: its preview card now says so, with the link
             out.append(line)
-        except DraftError as e:
+        except Exception as e:                    # noqa: BLE001 - a DraftError, or a fault nobody planned for
+            if not isinstance(e, DraftError):
+                conn.rollback()
+                if get(conn, r["id"])["state"] == "posted":      # it is out; only something after it failed
+                    out.append(f"Post #{r['id']} is out, but a step after it failed: {_fault(e)}")
+                    continue
+                e = DraftError(f"Draft #{r['id']} was NOT posted. {_fault(e)}")
             tries = retries(conn)
             n = int(tries.get(str(r["id"]), 0))
             if passing(str(e)) and n < len(RETRY_MINUTES):   # Instagram's or the network's side: try again by itself
@@ -352,8 +360,14 @@ def publish_due(settings, conn, home=None, now: int | None = None, send=None) ->
 # permission, a caption too long, a bad picture) is not tried again. Before a retry, igpost.publish checks the account's
 # newest posts, so a try that went up after all is never posted twice.
 RETRY_MINUTES = (10, 15)
-PASSING = re.compile(r"HTTP 5\d\d\b|TimeoutError|timed out|URLError|RemoteDisconnected|ConnectionResetError|"
+PASSING = re.compile(r"HTTP 5\d\d\b|TimeoutError|TimeoutExpired|timed out|URLError|RemoteDisconnected|ConnectionResetError|"
                      r"ConnectionRefusedError|IncompleteRead|temporarily unavailable|try again later", re.I)
+
+
+def _fault(e: Exception) -> str:
+    """An unplanned error in one safe line: its kind (so `passing` knows a time-out by its name) and its words."""
+    from .. import keys
+    return keys.scrub(f"{type(e).__name__}: {e}")[:240]
 
 
 def passing(error: str) -> bool:

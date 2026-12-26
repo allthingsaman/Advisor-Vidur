@@ -10,6 +10,7 @@ has a time an hour after its card and goes out by itself unless he taps ✖ Skip
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from vidur import buttons, instagram, net
@@ -189,6 +190,60 @@ class Reels(Social):
         self.assertIn("did not go out after 3 tries", out[0])
         r = reels.get(self.conn, 1)
         self.assertEqual((r["state"], r["post_at"]), ("waiting", None), "his ▶ Post now can still put it out")
+
+    def test_an_unplanned_fault_in_one_reel_never_stops_the_next(self):
+        self.offer()
+        reels.offer(self.s, self.conn, self.home, "riyacooks", str(self.video), "Second", "meme", False, "x", now=SLOT)
+        self.conn.execute("UPDATE reels SET post_at = ?", (SLOT,))
+        calls, go = self.publish()
+
+        def put(settings, home, path, now):
+            if not calls and not put.failed:
+                put.failed = True
+                raise subprocess.TimeoutExpired("git", 120)
+            return self.put(settings, home, path, now)
+        put.failed = False
+        self.assertEqual(reels.post_due(self.s, self.conn, self.home, SLOT + 60, put=put, publish=go), [])
+        self.assertEqual(reels.get(self.conn, 2)["state"], "posted")
+        r = reels.get(self.conn, 1)
+        self.assertEqual((r["state"], r["post_at"], r["tries"]), ("waiting", SLOT + 60 + reels.RETRY, 1))
+        self.assertIn("timed out", r["error"])
+
+    def stuck(self, **change):
+        """A Reel whose run died while posting it (25 Dec 2026: #46 and #47 stayed "posting" for a day)."""
+        self.offer()
+        self.conn.execute("UPDATE reels SET state = 'posting', decided_at = ?", (SLOT + 3600,))
+        for k, v in change.items():
+            self.conn.execute(f"UPDATE reels SET {k} = ?", (v,))
+
+    def test_a_reel_left_posting_goes_out_after_an_hour(self):
+        self.stuck()
+        calls, go = self.publish()
+        t = SLOT + 3600
+        self.assertEqual(reels.post_due(self.s, self.conn, self.home, t + 1800, put=self.put, publish=go), [])
+        self.assertEqual(reels.get(self.conn, 1)["state"], "posting", "a run may still be on it")
+        reels.post_due(self.s, self.conn, self.home, t + 3600, put=self.put, publish=go)
+        self.assertEqual((reels.get(self.conn, 1)["state"], calls), ("waiting", []))
+        reels.post_due(self.s, self.conn, self.home, t + 3600 + reels.RETRY, put=self.put, publish=go)
+        self.assertEqual((reels.get(self.conn, 1)["state"], len(calls)), ("posted", 1))
+
+    def test_a_reel_left_posting_that_is_on_instagram_is_never_posted_again(self):
+        self.stuck()
+        cap = reels.get(self.conn, 1)["caption"]
+        self.newest_posts = [{"id": "P1", "caption": cap, "permalink": "https://www.instagram.com/p/P1/"},
+                             {"id": "R7", "caption": cap, "permalink": "https://www.instagram.com/reel/R7/"}]
+        calls, go = self.publish()
+        self.assertEqual(reels.post_due(self.s, self.conn, self.home, SLOT + 9000, put=self.put, publish=go), [])
+        r = reels.get(self.conn, 1)
+        self.assertEqual((r["state"], r["media_id"], calls), ("posted", "R7", []), "the Reel, not a post like it")
+
+    def test_a_reel_left_posting_too_often_waits_for_his_tap(self):
+        self.stuck(tries=reels.AUTO_TRIES - 1)
+        calls, go = self.publish()
+        out = reels.post_due(self.s, self.conn, self.home, SLOT + 9000, put=self.put, publish=go)
+        self.assertIn("Vidur stopped while posting it", out[0])
+        r = reels.get(self.conn, 1)
+        self.assertEqual((r["state"], r["post_at"], calls), ("waiting", None, []))
 
     def test_his_tap_and_its_time_never_post_it_twice(self):
         self.offer()

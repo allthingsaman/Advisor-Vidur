@@ -3,6 +3,19 @@
 What changed in each version of Vidur, newest first. The full design notes of every version are in
 [docs/building.md](docs/building.md), section 3.
 
+## 1.24.1 (26 Dec 2026): posts go out again
+
+- **What was wrong.** From the evening of 25 Dec, posts, memes and Reels stopped. Instagram takes a picture only from a
+  public address, so Vidur puts each one in a public GitHub repo first. Every new picture sent the whole week's pictures
+  again (94 MB), and that no longer fitted in the 2 minutes an upload gets.
+- **Now only the new picture travels.** Each day has its own branch in the picture repo, and a day older than a week goes by
+  deleting its branch. An upload sends 3 small parts instead of 213.
+- **One failure no longer stops the rest.** A post that fails in a way nobody planned for used to end the whole run, so the
+  posts and Reels after it never got their turn. Now each one stands alone, and a time-out is tried again by itself.
+- **A Reel can't get stuck.** A Reel left "posting" by a run that died is looked at after an hour: if it is on Instagram it
+  is noted as posted, else it gets another try.
+- Pictures of posts made before this version keep their old address until their week is over.
+
 ## 1.24.0 (23 Dec 2026): Vidur sees pictures again, and says so when he can't
 
 - **What was wrong.** From 18 Dec, 9 PM, NVIDIA's free model that looks at pictures refused every call (a fault on their

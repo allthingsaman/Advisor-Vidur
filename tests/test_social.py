@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import tempfile
 from unittest import mock
@@ -523,46 +524,127 @@ class Cards(Social):
 
 
 class Repo(Social):
-    def git(self):
-        calls, made = [], []
+    """The picture repo, with real git: a folder on this disk stands in for GitHub."""
+    DAY = 86400
 
-        def run(cmd, **kw):
-            calls.append(cmd[3:])
-            code = 1 if cmd[3:5] == ["rev-parse", "--verify"] and not made else 0
-            if "commit" in cmd:
-                made.append(1)
-            if cmd[3] == "init":
-                (Path(cmd[2]) / ".git").mkdir()
-            return subprocess.CompletedProcess(cmd, code, "", "")
-        return calls, run
+    def setUp(self):
+        super().setUp()
+        self.hub = self.home / "github.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.hub)], check=True)
+        self.sent: list[int] = []            # how many files, folders and commits each push sent
+        self.trouble: list[Exception | str] = []    # what the next pushes run into
 
-    def test_pictures_go_to_the_repo_as_one_commit_and_old_ones_leave(self):
-        calls, run = self.git()
-        old = self.home / media.WORK / "2026-12-30"
-        old.mkdir(parents=True)
-        (old / "x.jpg").write_bytes(JPEG)
-        pic = self.home / "out" / "a.jpg"
-        pic.parent.mkdir(parents=True)
-        pic.write_bytes(JPEG)
-        url = media.put(self.s, self.home, str(pic), NOW, run=run,
-                        fetch=lambda url, timeout: net.Response(200, JPEG), wait=lambda s: None)
-        self.assertEqual(url, "https://raw.githubusercontent.com/riya/vidur-media/main/2027-01-10/a.jpg")
-        self.assertFalse(old.exists(), "a picture older than a week is taken out")
-        self.assertTrue((self.home / media.WORK / "2027-01-10" / "a.jpg").is_file())
-        self.assertEqual(calls[0], ["init", "-q", "-b", "main"])
-        self.assertIn(["push", "-q", "-f", "origin", "main"], calls)
-        first = next(c for c in calls if "commit" in c)
-        self.assertNotIn("--amend", first, "the first commit")
-        self.assertEqual(first[:4], ["-c", "user.name=riya", "-c", "user.email=riya@users.noreply.github.com"],
+    def run_git(self, cmd, **kw):
+        kw["env"] = {**kw["env"], "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{self.hub}.insteadOf",
+                     "GIT_CONFIG_VALUE_0": "git@github.com:riya/vidur-media.git"}
+        if "push" in cmd:
+            if self.trouble:
+                e = self.trouble.pop(0)
+                if isinstance(e, Exception):
+                    raise e
+                return subprocess.CompletedProcess(cmd, 1, "", e)
+            r = media._run(["--progress" if x == "-q" else x for x in cmd], **kw)
+            self.sent += [int(n) for n in re.findall(r"Writing objects: 100% \((\d+)/\d+\), ", r.stderr)]
+            return r
+        return media._run(cmd, **kw)
+
+    def on_github(self, *args) -> str:
+        return subprocess.run(["git", "-C", str(self.hub), *args], capture_output=True, text=True).stdout.strip()
+
+    def fetch(self, url, timeout=0):
+        day, name = url.removeprefix("https://raw.githubusercontent.com/riya/vidur-media/").split("/")
+        r = subprocess.run(["git", "-C", str(self.hub), "show", f"{day}:{name}"], capture_output=True)
+        return net.Response(200 if r.returncode == 0 else 404, r.stdout)
+
+    def pic(self, name: str, body: bytes = b"") -> str:
+        p = self.home / "out" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(JPEG + name.encode() + body)
+        return str(p)
+
+    def put(self, name: str, now: int = NOW, **kw) -> str:
+        return media.put(self.s, self.home, self.pic(name), now, run=self.run_git, fetch=self.fetch,
+                         wait=lambda s: None, **kw)
+
+    def test_each_picture_travels_alone(self):
+        """25-26 Dec 2026: every push sent the whole week again (213 parts, 94 MB), ran past its 2 minutes, and
+        nothing went out for a day. A push sends the new picture, its folder's list and its commit: 3 parts."""
+        url = self.put("a.jpg")
+        self.assertEqual(url, "https://raw.githubusercontent.com/riya/vidur-media/2027-01-10/a.jpg")
+        self.sent.clear()
+        for n in range(6):
+            self.put(f"b{n}.jpg")
+        self.put("next-day.jpg", NOW + self.DAY)
+        self.assertEqual(self.sent, [3] * 7, "never the pictures that are already there")
+        self.assertEqual(len(self.on_github("ls-tree", "--name-only", "2027-01-10").split()), 7, "all still there")
+        self.assertEqual(self.on_github("ls-tree", "--name-only", "2027-01-11"), "next-day.jpg")
+        self.assertEqual(self.on_github("ls-tree", "--name-only", "main"), "README.md")
+
+    def test_the_commits_are_in_his_name(self):
+        self.put("a.jpg")
+        who = ("log", "-1", "--format=%an <%ae>", "2027-01-10")
+        self.assertEqual(self.on_github(*who), "riya <riya@users.noreply.github.com>",
                          "the repo owner's own name, never a made-up one (a stranger's account, until 1.9.0)")
-        calls.clear()
         self.s.data["instagram"]["media"]["author"] = "riya <123+riya@users.noreply.github.com>"
-        media.put(self.s, self.home, str(pic), NOW, run=run, fetch=lambda url, timeout: net.Response(200, JPEG),
-                  wait=lambda s: None)
-        again = next(c for c in calls if "commit" in c)
-        self.assertIn("--amend", again, "then always the same one commit")
-        self.assertIn("--reset-author", again, "with the name of now, not the first commit's")
-        self.assertEqual(again[:4], ["-c", "user.name=riya", "-c", "user.email=123+riya@users.noreply.github.com"])
+        self.put("b.jpg")
+        self.assertEqual(self.on_github(*who), "riya <123+riya@users.noreply.github.com>")
+
+    def test_a_day_older_than_a_week_leaves(self):
+        for n in range(9):
+            self.put(f"d{n}.jpg", NOW + n * self.DAY)
+        days = self.on_github("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads").split()
+        self.assertEqual(days, [f"2027-01-{d}" for d in range(11, 19)] + ["main"], "10 Jan is gone, 7 days are kept")
+        here = subprocess.run(["git", "-C", str(self.home / media.WORK), "cat-file", "--batch-all-objects",
+                               "--batch-check=%(objecttype)"], capture_output=True, text=True).stdout.split()
+        self.assertEqual(here.count("blob"), 9, "and its picture is off this disk too (8 pictures and the README)")
+
+    def test_the_week_an_older_vidur_left_goes_once_it_is_over(self):
+        work = self.home / media.WORK
+        for day in ("2027-01-02", "2027-01-09"):
+            (work / day).mkdir(parents=True)
+            (work / day / "x.jpg").write_bytes(JPEG)
+        for cmd in (["init", "-q", "-b", "main"], ["remote", "add", "origin", str(self.hub)], ["add", "-A"],
+                    ["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "the week"],
+                    ["push", "-q", "origin", "main"]):
+            subprocess.run(["git", "-C", str(work), *cmd], check=True, capture_output=True)
+        self.put("a.jpg")
+        self.assertFalse((work / "2027-01-02").exists())
+        self.assertIn("2027-01-09", self.on_github("ls-tree", "--name-only", "main"),
+                      "a post made before the change still finds its picture")
+        self.put("b.jpg", NOW + 6 * self.DAY)
+        self.assertIn("2027-01-09", self.on_github("ls-tree", "--name-only", "main"), "still kept: 7 days old")
+        self.put("c.jpg", NOW + 7 * self.DAY)
+        self.assertEqual(self.on_github("ls-tree", "--name-only", "main"), "README.md")
+        self.assertFalse((work / "2027-01-09").exists())
+
+    def test_tidying_that_fails_never_stops_a_post(self):
+        self.put("a.jpg")
+        real = self.run_git
+        self.run_git = lambda cmd, **kw: (subprocess.CompletedProcess(cmd, 1, "", "no") if "ls-remote" in cmd
+                                          else real(cmd, **kw))
+        self.assertTrue(self.put("b.jpg", NOW + 8 * self.DAY).endswith("/2027-01-18/b.jpg"))
+
+    def test_a_push_that_takes_too_long_is_a_failure_he_can_retry(self):
+        self.put("a.jpg")
+        self.trouble = [subprocess.TimeoutExpired("git", 120)]
+        self.assertTrue(self.put("b.jpg").endswith("/b.jpg"), "once: tried again at once")
+        self.trouble = [subprocess.TimeoutExpired("git", 120)] * media.PUSH_TRIES
+        with self.assertRaises(media.MediaError) as e:
+            self.put("c.jpg")
+        self.assertIn("git push timed out after 120 seconds", str(e.exception))
+        self.assertTrue(drafts.passing(str(e.exception)), "a timed post is tried again 10 minutes later")
+        self.put("d.jpg")
+        self.assertEqual(len(self.on_github("ls-tree", "--name-only", "2027-01-10").split()), 4,
+                         "and the picture that didn't get through goes with the next one")
+
+    def test_a_command_that_takes_too_long_is_stopped_with_all_it_started(self):
+        """git push runs ssh. Stopping git alone left the ssh sending, next to the next try (26 Dec 2026)."""
+        import time as _time
+        mark = self.home / "still-running"
+        with self.assertRaises(subprocess.TimeoutExpired):
+            media._run(["sh", "-c", f"(sleep 1; touch '{mark}') & wait"], timeout=0.2, text=True)
+        _time.sleep(1.2)
+        self.assertFalse(mark.exists())
 
     def test_two_uploads_at_once_take_turns(self):
         """16 Dec 2026: two ✅ taps on Reels seconds apart pushed at once; the second failed with "cannot lock ref",
@@ -570,66 +652,51 @@ class Repo(Social):
         once more."""
         import threading
         import time as _time
-        calls, base = self.git()
         inside, most, lock = [0], [0], threading.Lock()
+        real = self.run_git
 
         def run(cmd, **kw):
-            if "push" in cmd:
-                with lock:
-                    inside[0] += 1
-                    most[0] = max(most[0], inside[0])
-                _time.sleep(0.2)
+            if "push" not in cmd:
+                return real(cmd, **kw)
+            with lock:
+                inside[0] += 1
+                most[0] = max(most[0], inside[0])
+            _time.sleep(0.2)
+            try:
+                return real(cmd, **kw)
+            finally:
                 with lock:
                     inside[0] -= 1
-            return base(cmd, **kw)
-
-        pics = []
-        for name in ("a.jpg", "b.jpg"):
-            pic = self.home / "out" / name
-            pic.parent.mkdir(parents=True, exist_ok=True)
-            pic.write_bytes(JPEG)
-            pics.append(pic)
-        (self.home / media.WORK).mkdir(parents=True, exist_ok=True)
-        base(["git", "-C", str(self.home / media.WORK), "init"])
+        self.run_git = run
         errors = []
 
-        def one(pic):
+        def one(name):
             try:
-                media.put(self.s, self.home, str(pic), NOW, run=run,
-                          fetch=lambda url, timeout: net.Response(200, JPEG), wait=lambda s: None)
+                self.put(name)
             except Exception as e:      # noqa: BLE001
                 errors.append(e)
-        jobs = [threading.Thread(target=one, args=(p,)) for p in pics]
+        jobs = [threading.Thread(target=one, args=(n,)) for n in ("a.jpg", "b.jpg")]
         for j in jobs:
             j.start()
         for j in jobs:
             j.join()
         self.assertEqual(errors, [])
         self.assertEqual(most[0], 1, "never two pushes at once")
-
-        fails = [1]
-
-        def flaky(cmd, **kw):
-            if "push" in cmd and fails[0]:
-                fails[0] -= 1
-                return subprocess.CompletedProcess(cmd, 1, "", "! [remote rejected] main -> main (cannot lock ref)")
-            return base(cmd, **kw)
-        url = media.put(self.s, self.home, str(pics[0]), NOW, run=flaky,
-                        fetch=lambda url, timeout: net.Response(200, JPEG), wait=lambda s: None)
-        self.assertTrue(url.endswith("/a.jpg"), "a push that fails once is tried again")
+        self.assertEqual(self.on_github("ls-tree", "--name-only", "2027-01-10").split(), ["a.jpg", "b.jpg"])
+        self.trouble = ["! [remote rejected] (cannot lock ref)"]
+        self.assertTrue(self.put("c.jpg").endswith("/c.jpg"), "a push that fails once is tried again")
 
     def test_a_reel_video_passes_the_address_check(self):
-        calls, run = self.git()
         video = self.home / "out" / "reel-allthings-1.mp4"
         video.parent.mkdir(parents=True, exist_ok=True)
         mp4 = b"\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41" + b"\x00" * 200
         video.write_bytes(mp4)
-        url = media.put(self.s, self.home, str(video), NOW, run=run,
+        url = media.put(self.s, self.home, str(video), NOW, run=self.run_git,
                         fetch=lambda url, timeout: net.Response(200, mp4), wait=lambda s: None)
         self.assertTrue(url.endswith("/2027-01-10/reel-allthings-1.mp4"),
                         "an MP4 is online once its address gives it back (until 12 Dec 2026 only a JPEG passed)")
         with self.assertRaises(media.MediaError) as e:
-            media.put(self.s, self.home, str(video), NOW, run=run,
+            media.put(self.s, self.home, str(video), NOW, run=self.run_git,
                       fetch=lambda url, timeout: net.Response(200, b"404: Not Found"), wait=lambda s: None)
         self.assertIn("The video was pushed", str(e.exception), "a page that is not the file still fails")
 
@@ -650,6 +717,12 @@ class Repo(Social):
         self.assertIn("run scripts/media-key.sh", media.setup_problem(self.s))
         self.s.data["instagram"]["media"]["url"] = "http://x"
         self.assertIn("https://", media.setup_problem(self.s))
+        for url in ("https://raw.githubusercontent.com/riya/vidur-media/main/",
+                    "https://raw.githubusercontent.com/riya/vidur-media/refs/heads/main"):
+            self.s.data["instagram"]["media"]["url"] = url
+            self.assertIn("deploy key", media.setup_problem(self.s), "both of GitHub's ways to write it are fine")
+        self.s.data["instagram"]["media"]["url"] = "https://riya.github.io/vidur-media"
+        self.assertIn("raw address", media.setup_problem(self.s))
 
 
 class LinkedInDay(Social):

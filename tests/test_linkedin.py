@@ -2,6 +2,7 @@
 picture card and the writer's checks. LinkedIn and the AI are pretend; nothing here reaches the internet."""
 import datetime as dt
 import json
+import subprocess
 import shutil
 import tempfile
 from pathlib import Path
@@ -143,6 +144,46 @@ class TimedPostsAndResults(LinkedInBase):
         self.assertIn("changed after you saw it", out[0])
         self.assertEqual(drafts.get(self.conn, n)["state"], "failed")
         self.assertEqual(drafts.publish_due(self.s, self.conn, None, now=NOW + 2 * DAY + 300), [])
+
+    def test_a_fault_nobody_planned_for_never_stops_the_drafts_after_it(self):
+        """25-26 Dec 2026: one post's upload ran past its time, and that one error ended every run for a day."""
+        a, b, c = self.add("Pehla"), self.add("Doosra"), self.add("Teesra")
+        for n in (a, b, c):
+            drafts.post(self.conn, self.s, n, when="5pm", now=NOW)
+        at = drafts.get(self.conn, a)["scheduled_at"]
+
+        def send(text):
+            if text == "Pehla":
+                raise subprocess.TimeoutExpired("git push", 120)
+            if text == "Doosra":
+                raise KeyError("id")
+            return {"id": "x", "link": "https://lnkd/x"}
+        out = drafts.publish_due(self.s, self.conn, None, now=at + 60, send=send)
+        self.assertEqual(drafts.get(self.conn, c)["state"], "posted", "the last one goes out")
+        first, second = drafts.get(self.conn, a), drafts.get(self.conn, b)
+        self.assertEqual((first["state"], first["scheduled_at"]), ("scheduled", at + 660), "a time-out: tried again")
+        self.assertEqual(second["state"], "failed", "a fault that would only repeat is not")
+        self.assertEqual(len(out), 2)
+        self.assertIn(f"Draft #{b} was NOT posted. KeyError", out[0])
+
+    def test_a_fault_after_the_post_is_out_never_posts_it_twice(self):
+        n = self.add()
+        drafts.post(self.conn, self.s, n, when="5pm", now=NOW)
+        at = drafts.get(self.conn, n)["scheduled_at"]
+        sent = []
+
+        def send(text):
+            sent.append(text)
+            return {"id": "x", "link": "https://lnkd/x"}
+        real = drafts.retries
+        drafts.retries = lambda conn: (_ for _ in ()).throw(OSError("disk"))
+        try:
+            out = drafts.publish_due(self.s, self.conn, None, now=at + 60, send=send)
+        finally:
+            drafts.retries = real
+        self.assertIn(f"Post #{n} is out, but a step after it failed: OSError", out[0])
+        self.assertEqual(drafts.publish_due(self.s, self.conn, None, now=at + 400, send=send), [])
+        self.assertEqual(sent, ["Mera LinkedIn post"])
 
     def test_times_it_reads_and_ones_it_wont_guess(self):
         tz = self.s.tz

@@ -498,8 +498,8 @@ it will be only one post after 7 p.m.", and every post Vidur writes is signed "-
 - **The picture's public address** (`vidur/publish/media.py`): Instagram takes a picture only by a public address. Each
   card goes into an empty public GitHub repo of his (`instagram.media.repo`, `vidur-media`), through a deploy key on the
   server that can write to that one repo only (`scripts/media-key.sh` makes it and prints the line to paste under the
-  repo's Settings → Deploy keys, with write access). Pictures older than 7 days are taken out and the repo always holds
-  a single commit, so it never grows. Before any AI call of the day, `git ls-remote` checks that the repo answers; if not,
+  repo's Settings → Deploy keys, with write access). Each day's pictures are on a branch of that day, and a day older
+  than 7 days goes by deleting its branch, so the repo never grows (one replaced commit until 1.24.1: 3.33). Before any AI call of the day, `git ls-remote` checks that the repo answers; if not,
   one line a day says what is missing and no slot is worked on.
 - **Limits:** about 6 Instagram posts a day (Instagram allows 50 a day per account), about 6 Tavily searches a day
   (no daily limit since 1.8.4, his word; `instagram.posts.searches_per_day` can set one; 8 ran out on 6 Dec 2026,
@@ -908,7 +908,7 @@ edit the picture."
 - **The picture repo's commit is his** (`media.author`): until 1.9.0 it said "vidur@users.noreply.github.com", and
   GitHub linked that address to a stranger's account called vidur (he found it on 6 Dec: "that's not us … you could use
   my account"). Now `instagram.media.author` ("name <address>": his GitHub name and GitHub's private address for it),
-  else the repo's owner; the one commit is amended with `--reset-author`, so the old name goes at the next picture. No
+  else the repo's owner; each commit is made with the name of now, so the old name goes with its week. No
   key or password: the push still uses the server's deploy key, and the name is only a label.
 
 ### 3.15 Version 1.9.1 (7 Dec 2026): change a post from the chat, never "I can't"
@@ -2475,3 +2475,31 @@ counted each failed look as a try, so about 335 new memes were dropped unread. 2
     seconds, and it named the fault of one that had gone out that morning (a stock photo of a player on a GTA 6 story).
     336 memes that nobody had looked at since 18 Dec went back in the line, four of them read every ten minutes.
     The main key's day for `gemini-3.5-flash-lite` was used up by the tests; the next key took over by itself.
+
+### 3.33 Version 1.24.1 (26 Dec 2026): posts go out again
+
+**The fault.** The last post went out on 25 Dec at 8 PM. The picture repo held one commit, amended and force-pushed for each
+picture. An amended first commit has no parent, so git finds nothing the two sides share and sends every file again:
+213 objects, 94 MB, for one new picture (`git rev-list --objects new ^old` on the server). A push gets 120 seconds; on
+26 Dec one was still sending after 94. Three more faults made it a full stop:
+
+- `media._git` didn't catch `subprocess.TimeoutExpired`, so it wasn't a `MediaError` and nobody up the line handled it.
+- `drafts.publish_due` caught only `DraftError`: the first due post ended the run, every 5 minutes, and
+  `vidur_publish.py` then never got to the Reels.
+- Stopping `git push` left its `ssh` sending, so tries ran on top of each other. Reels #46 and #47 stayed "posting".
+
+**The fix.**
+
+- `vidur/publish/media.py`: a branch per day (`2026-12-26`), each upload a normal commit on it, made with `hash-object`,
+  `update-index`, `write-tree` and `commit-tree`, so nothing is copied or checked out. The address is
+  `raw.githubusercontent.com/<user>/<repo>/<day>/<file>`. `instagram.media.url` stays as it was (`…/main`): the branch in it is
+  replaced by the day. `main` holds the README, pushed first in a new repo so that GitHub makes it the default branch.
+- The day's first upload tidies (`_tidy`): the branches of days that are over, the week the old way left in `main` (once its
+  last day is over: posts already made still point there), and this disk. A tidy that fails never stops the post.
+- `_run` starts each command in its own session and stops all of it when its time is up. A time-out is a `MediaError` that
+  says "timed out", which `drafts.passing` knows, so the post is tried again after 10 and 15 minutes.
+- `publish_due` and `reels.post_due` handle any fault per post. When a step fails after the post is out, it is never posted
+  again. `reels._unstick` takes up a Reel "posting" for over an hour: first a look at the account's newest Reels
+  (`igpost.already_up(reel=True)`), then another try at most (`AUTO_TRIES`), else his tap.
+
+**Tests:** the upload tests run real git against a folder that stands in for GitHub and count what each push sends.

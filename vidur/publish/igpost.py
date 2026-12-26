@@ -1740,10 +1740,10 @@ def _same(a: str, b: str) -> bool:
     return bool(words(a)) and words(a) == words(b)
 
 
-def already_up(settings, conn, home, slug: str, caption: str) -> dict | None:
+def already_up(settings, conn, home, slug: str, caption: str, reel: bool = False) -> dict | None:
     """The account's newest post with this caption ({"id", "link"}), when a try that failed went up after all (a 500
     from Instagram can come after the post was made). Looks at the 5 newest posts; None when none matches or the list
-    can't be read."""
+    can't be read. `reel`: only a Reel counts (a carousel's own post can have the words of its Reel)."""
     from .. import instagram
     try:
         uid, token = instagram._publisher(conn, home, slug, caption)
@@ -1751,7 +1751,7 @@ def already_up(settings, conn, home, slug: str, caption: str) -> dict | None:
     except (instagram.InstagramError, net.NetError):
         return None
     for m in got.get("data") or []:
-        if _same(m.get("caption"), caption):
+        if _same(m.get("caption"), caption) and (not reel or "/reel/" in str(m.get("permalink"))):
             return {"id": str(m.get("id")), "link": m.get("permalink") or ""}
     return None
 

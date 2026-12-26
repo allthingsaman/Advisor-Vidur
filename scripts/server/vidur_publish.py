@@ -15,7 +15,13 @@ try:
     home = paths.home()
     settings = settings_mod.load(home / paths.SETTINGS_FILE)
     conn = db.connect(home / paths.DB_FILE)
-    lines = drafts.publish_due(settings, conn, home)
+    lines = []
+    try:
+        lines += drafts.publish_due(settings, conn, home)
+    except Exception as e:                               # the Reels below still go (1.24.1)
+        conn.rollback()
+        lines.append(f"Posts at their time: this run failed ({keys.scrub(e)}). See /drafts, then post it now with "
+                     "/post N.")
     try:                                                 # Reels at their time, unless he skipped (1.21.0)
         lines += reels.post_due(settings, conn, home)
     except Exception as e:                               # the posts above already went
